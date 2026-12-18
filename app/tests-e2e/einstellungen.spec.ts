@@ -12,22 +12,22 @@ test('Akzentfarbe wählen: sofort sichtbar, nach dem Neuladen noch da', async ({
 	await oeffnen(page, '/einstellungen');
 	const farben = page.getByRole('form', { name: 'Akzentfarbe' });
 	await expect(farben.getByRole('button')).toHaveCount(8);
-	await expect(farben.getByRole('button', { name: 'Indigo' })).toHaveAttribute('aria-pressed', 'true');
+	await expect(farben.getByRole('button', { name: 'Petrol' })).toHaveAttribute('aria-pressed', 'true');
 	const vorher = await akzent(page);
 
 	await farben.getByRole('button', { name: 'Beere' }).click();
 	await expect(farben.getByRole('button', { name: 'Beere' })).toHaveAttribute('aria-pressed', 'true');
-	await expect(farben.getByRole('button', { name: 'Indigo' })).toHaveAttribute('aria-pressed', 'false');
+	await expect(farben.getByRole('button', { name: 'Petrol' })).toHaveAttribute('aria-pressed', 'false');
 	await expect(page.locator('html')).toHaveAttribute('data-akzent', 'beere');
 	await expect.poll(() => akzent(page)).not.toBe(vorher);
 
-	// Gilt auf jeder Seite und kommt vom Server mit (kein Aufblitzen im Standard).
+	// Gilt auf jeder Seite und kommt vom Server mit (kein Aufblitzen in Petrol).
 	await oeffnen(page, '/liste');
 	await expect(page.locator('html')).toHaveAttribute('data-akzent', 'beere');
 
 	await oeffnen(page, '/einstellungen');
-	await farben.getByRole('button', { name: 'Indigo' }).click();
-	await expect(page.locator('html')).toHaveAttribute('data-akzent', 'indigo');
+	await farben.getByRole('button', { name: 'Petrol' }).click();
+	await expect(page.locator('html')).toHaveAttribute('data-akzent', 'petrol');
 	await expect.poll(() => akzent(page)).toBe(vorher);
 });
 

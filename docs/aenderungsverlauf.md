@@ -2,6 +2,16 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2026-12-18: **Zurück zu Petrol.** Jan will wieder Linus' Farbe: App-Symbol
+  und Standard-Akzent sind wieder Petrol `#0b6274` (dunkel `#6ccfdd`), wie
+  in Linus' Symbol vom 2026-12-18. Der Commit „App-Symbol und
+  Standard-Akzent in Indigo“ ist zurückgenommen, mit seinen Symbolen,
+  Karten, Tests, Webseitenfarben und Bildschirmfotos. Die Migration
+  `0026_akzent_indigo` bleibt stehen, weil sie auf Instanzen schon lief;
+  `0027_akzent_petrol` setzt den Spaltenstandard wieder auf `petrol`.
+  Konten, die Indigo tragen, behalten es. Indigo bleibt wählbar.
+  `docs/bilder/symbol-rund.svg` für das README ebenfalls in Petrol.
+
 - 2026-12-18: **Waagen-Zeichen auf sty.re/waage zurückgenommen.** Jan
   gefiel es nicht. Die Seite beginnt wieder nur mit Titel und Vorspann,
   `zeichen:` und `ZEICHEN` in `bauen.mjs` sind wieder entfernt.

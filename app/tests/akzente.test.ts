@@ -35,10 +35,10 @@ function kontrast(a: string, b: string) {
 }
 
 describe('Akzentfarben', () => {
-	it('sind acht, eindeutig, mit Indigo als Standard', () => {
+	it('sind acht, eindeutig, mit Petrol als Standard', () => {
 		expect(AKZENTE).toHaveLength(8);
 		expect(new Set(AKZENTE.map((a) => a.schluessel)).size).toBe(8);
-		expect(STANDARD_AKZENT).toBe('indigo');
+		expect(STANDARD_AKZENT).toBe('petrol');
 	});
 
 	it.each(AKZENTE)('$name hält die Kontraste in allen Fassungen', (a) => {
@@ -58,12 +58,12 @@ describe('Akzentfarben', () => {
 		expect(kontrast(a.kontrast_dunkel, '#1c1c1e')).toBeGreaterThanOrEqual(10);
 	});
 
-	it('nimmt nur bekannte Schlüssel an und fällt sonst auf Indigo zurück', () => {
+	it('nimmt nur bekannte Schlüssel an und fällt sonst auf Petrol zurück', () => {
 		expect(ist_akzent('beere')).toBe(true);
 		expect(ist_akzent('rot')).toBe(false);
 		expect(ist_akzent('#ff0000')).toBe(false);
-		expect(akzent_oder_standard(undefined)).toBe('indigo');
-		expect(akzent_oder_standard("petrol'}body{display:none")).toBe('indigo');
+		expect(akzent_oder_standard(undefined)).toBe('petrol');
+		expect(akzent_oder_standard("petrol'}body{display:none")).toBe('petrol');
 	});
 
 	it('erzeugt für jede Farbe hell, dunkel und Kontrast', () => {
@@ -132,8 +132,8 @@ describe('Einstellungen: Akzentfarbe speichern', () => {
 		return actions.akzent({ request, locals } as any);
 	}
 
-	it('steht für neue Benutzer auf Indigo', async () => {
-		expect((await ben()).akzent).toBe('indigo');
+	it('steht für neue Benutzer auf Petrol', async () => {
+		expect((await ben()).akzent).toBe('petrol');
 	});
 
 	it('speichert eine gültige Farbe und zieht locals nach', async () => {
@@ -151,7 +151,7 @@ describe('Einstellungen: Akzentfarbe speichern', () => {
 		const antwort: any = await senden({ benutzer: b }, '#ff0000');
 		expect(antwort.status).toBe(400);
 		const [gespeichert] = await db.select().from(benutzer).where(eq(benutzer.id, b.id));
-		expect(gespeichert.akzent).toBe('indigo');
+		expect(gespeichert.akzent).toBe('petrol');
 	});
 
 	it('verlangt eine Anmeldung', async () => {

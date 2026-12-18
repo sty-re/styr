@@ -1,0 +1,1 @@
+ALTER TABLE "benutzer" ALTER COLUMN "akzent" SET DEFAULT 'petrol';

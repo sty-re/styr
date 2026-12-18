@@ -104,11 +104,8 @@ export const AKZENTE = [
 
 export type Akzent = (typeof AKZENTE)[number]['schluessel'];
 
-/**
- * Indigo, der Standard und die Farbe des App-Symbols (seit 2026-12-18,
- * vorher Petrol). Steht auch als Standard in `benutzer.akzent`.
- */
-export const STANDARD_AKZENT: Akzent = 'indigo';
+/** Petrol, der Standard. Steht auch als Standard in `benutzer.akzent`. */
+export const STANDARD_AKZENT: Akzent = 'petrol';
 
 export function ist_akzent(wert: unknown): wert is Akzent {
 	return typeof wert === 'string' && AKZENTE.some((a) => a.schluessel === wert);

@@ -103,7 +103,7 @@ Rezeptzutaten mitnehmen, sonst bleibt etwas am gelöschten Lebensmittel
 hängen.
 
 Die **Akzentfarbe wählt jeder selbst** (Einstellungen, acht Farben,
-Standard Indigo mit dem Schlüssel `indigo`, wie das App-Symbol). Die Palette steht einmal in
+Standard Petrol mit dem Schlüssel `petrol`). Die Palette steht einmal in
 `app/src/lib/akzente.ts` – Hex-Werte nicht in Komponenten schreiben,
 immer `var(--akzent)` und `var(--akzent-leise)`.
 

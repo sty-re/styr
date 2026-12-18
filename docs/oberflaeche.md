@@ -72,10 +72,8 @@ untereinander stehen.
 
 ## Farben
 
-Der Standard-Akzent ist Indigo, seit dem 2026-12-18, in derselben Farbe
-wie das App-Symbol. Vom 2026-11-22 bis dahin war es Petrol (`#0B6274` /
-`#6CCFDD`), davor ein Blau (`#1B3FA8` / `#9DB4F5`). Indigo ist nur der
-**Standard**: Jeder
+Der Standard-Akzent ist Petrol, seit dem 2026-11-22; vorher war es ein
+Blau (`#1B3FA8` / `#9DB4F5`). Petrol ist nur der **Standard**: Jeder
 kann sich eine andere Akzentfarbe wählen, siehe „Eigene Akzentfarbe“.
 
 | Rolle | Hell | Dunkel | Kontrast |
@@ -83,9 +81,9 @@ kann sich eine andere Akzentfarbe wählen, siehe „Eigene Akzentfarbe“.
 | Text | `#1C1C1E` | `#F2F2F7` | 16,1:1 / 15,0:1 |
 | Text, zweite Ebene | `#66666A` | `#98989F` | 5,7:1 / 5,9:1, hell auch auf den grauen Flächen (Marken, Seitenleiste, gedrückte Zeile) mindestens 4,5:1. Bis 2026-12-15 `#6C6C70`, dort nur 4,32:1 (#UX-1) |
 | Text, dritte Ebene | `#8E8E93` | `#8E8E93` | 3,5:1, auf dem Seitenhintergrund 2,9:1 – nur ab 18 px oder fett. Kleine Schrift nimmt die zweite Ebene |
-| Akzent | `#4B3FB8` | `#B3ABF7` | 7,8:1 / 8,2:1 |
-| Akzent, leise Fläche | `#ECEBFA` | `#262247` | Akzent darauf 6,6:1 / 7,2:1 |
-| Akzent, erhöhter Kontrast | `#2F2685` | `#D3CEFF` | 12,1:1 / 11,4:1 |
+| Akzent | `#0B6274` | `#6CCFDD` | 7,0:1 / 9,4:1 |
+| Akzent, leise Fläche | `#E3F1F3` | `#12343A` | Akzent darauf 6,0:1 / 7,4:1 |
+| Akzent, erhöhter Kontrast | `#074553` | `#A6E6EF` | 10,6:1 / 12,3:1 |
 | Fläche | `#FFFFFF` | `#1C1C1E` | – |
 | Seitenhintergrund | `#F2F2F7` | `#000000` | – |
 | Zerstörende Aktion (`--zerstoerend`, Schrift weiß) | `#D13438` | `#D13438` | 4,9:1, erhöhter Kontrast `#A4262C` 7,3:1 |
@@ -96,7 +94,7 @@ bis 17 pt und 3:1 ab 18 pt oder fett.
 
 Rot und Grün kommen als Akzent nicht in Frage: Das sind typische
 Personenfarben an der Plakette (etwa `#d13438` und `#2f9e44`), ein
-gleichfarbiger Akzent würde sie entwerten. Indigo liegt weit
+gleichfarbiger Akzent würde sie entwerten. Petrol liegt weit
 genug von beiden und vom iOS-Standardblau `#007AFF` – die App sieht
 verwandt aus, aber nicht wie eine Systemeinstellung.
 
@@ -122,12 +120,12 @@ trägt keinen (Issue #49).
 ## Eigene Akzentfarbe (seit 2026-11-22)
 
 Jeder wählt unter **Einstellungen → Akzentfarbe** eine von acht Farben.
-Standard ist Indigo (bis 2026-12-18 Petrol). Die Wahl hängt am **Benutzer**
+Standard ist Petrol. Die Wahl hängt am **Benutzer**
 (`benutzer.akzent`), nicht am Gerät: Wer am iPhone Beere wählt, sieht
 Beere auch am iPad. Jede Person hat ihre eigene.
 
 **Die acht:** Petrol, Blau (der Akzent bis 2026-11-22), Indigo, Pflaume,
-Beere, Terrakotta (wie das App-Symbol bis 2026-12-18), Bernstein (wie die Flipdot-App)
+Beere, Terrakotta (wie das App-Symbol), Bernstein (wie die Flipdot-App)
 und Graphit. **Kein Rot, kein Grün:** Das sind die Personenfarben an
 der Plakette (`#d13438`, `#2f9e44`) und zugleich die Signale
 für *leer* und *genug da*. Ein gleichfarbiger Akzent würde beides
@@ -163,7 +161,7 @@ zurück; ohne JavaScript lädt die Seite in der neuen Farbe neu.
 ausgelieferte `<html>` und das CSS aller acht Farben in einen
 `<style>`-Block im Kopf (erzeugt aus `akzente.ts`). Über das Layout
 allein käme die Farbe erst nach dem Skript an, und jede Seite zeigte
-kurz den Standard. `:root[data-akzent=…]` wiegt schwerer als das blanke
+kurz Petrol. `:root[data-akzent=…]` wiegt schwerer als das blanke
 `:root` in `app.css`, deshalb stehen dort alle vier Fassungen – sonst
 überstimmte die helle die dunkle.
 
@@ -485,8 +483,8 @@ und Aufräumen fragen nicht nach. Stattdessen steht sechs Sekunden lang
 „„Butter“ gelöscht · Rückgängig“ über der Tab-Leiste. `alerts.md`:
 „Avoid using an alert merely to provide information“, und eine
 Rückfrage bei jedem Löschen wird nach dem dritten Mal weggetippt. Die
-Farbe von „Rückgängig“ ist der Standard-Akzent der dunklen Fassung,
-`#b3abf7` auf `#2c2c2e`, 6,7:1.
+Farbe von „Rückgängig“ ist der Akzent der dunklen Fassung, `#6ccfdd`
+auf `#1c1c1e`, 7,7:1.
 
 **Langes Drücken auf eine Zeile der Einkaufsliste**
 ([Kontextmenue.svelte](../app/src/lib/components/Kontextmenue.svelte),
@@ -615,14 +613,9 @@ sahen trotzdem falsch aus.
 
 ## Das App-Symbol
 
-Ein **Vorratsglas, in dem ein Haken ausgespart ist**, creme auf Indigo
-`#4B3FB8` (Entscheidung vom 2026-12-18, aus zwei Runden mit zusammen 20
-Entwürfen; vorher ein Kochtopf auf Terrakotta). Am selben Tag von Petrol
-auf Indigo umgefärbt, nach einer dritten Runde mit fünf Motiven in zehn
-Farben; das Glas blieb. Die Fläche des Symbols ist immer der
-Standard-Akzent: Wer die eine Farbe ändert, ändert auch die andere
-(`akzente.ts`, `app.css`, `schema.ts` samt Migration, `website/stil.css`,
-`website/bilder/marke.svg`, `og.png`, die Bildschirmfotos der Webseite). Das Glas steht für den
+Ein **Vorratsglas, in dem ein Haken ausgespart ist**, creme auf Petrol
+(Entscheidung vom 2026-12-18, aus zwei Runden mit zusammen 20
+Entwürfen; vorher ein Kochtopf auf Terrakotta). Das Glas steht für den
 Vorrat, der Haken für die Liste. Quelle ist
 [app/static/symbol.svg](../app/static/symbol.svg), die Fassung für
 `purpose: maskable` (Motiv auf 80 %, damit es im sicheren Kreis liegt)

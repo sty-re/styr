@@ -1,6 +1,6 @@
 /*
  * Stil für sty.re und docs.sty.re. Farben und Schrift wie in der App
- * (app/src/app.css, Akzent Indigo aus app/src/lib/akzente.ts).
+ * (app/src/app.css, Akzent Petrol aus app/src/lib/akzente.ts).
  */
 
 :root {
@@ -9,8 +9,8 @@
 	--text: #1c1c1e;
 	--text-zweit: #66666a;
 	--linie: #d1d1d6;
-	--akzent: #4b3fb8;
-	--akzent-voll: #4b3fb8;
+	--akzent: #0b6274;
+	--akzent-voll: #0b6274;
 	--text-auf-voll: #ffffff;
 	--code-grund: #f2f2f7;
 	--schrift: -apple-system, BlinkMacSystemFont, system-ui, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
@@ -26,8 +26,8 @@
 		--text: #f2f2f7;
 		--text-zweit: #a1a1a8;
 		--linie: #3a3a3c;
-		--akzent: #b3abf7;
-		--akzent-voll: #4b3fb8;
+		--akzent: #6ccfdd;
+		--akzent-voll: #0b6274;
 		--text-auf-voll: #ffffff;
 		--code-grund: #2c2c2e;
 	}
