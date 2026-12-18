@@ -2,6 +2,14 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2026-12-18: **README neu.** Kopf mit Symbol und Leitsatz, fünf
+  Bildschirmfotos hell und dunkel nach Farbschema des Betrachters, was
+  Styr kann, Installation mit Home Assistant und Docker, Tabelle der
+  Betriebsseiten auf docs.sty.re, Schnellstart zum Entwickeln, Ordner
+  und die Nachbar-Repos `styr-homeassistant` und `styr-waage`. Die
+  Übersicht über alle Teile kommt ins Profil-README der Org (`.github`,
+  noch nicht angelegt).
+
 - 2026-12-18: **App-Symbol und Standard-Akzent in Indigo.** Das
   Vorratsglas bleibt, die Fläche wird Indigo `#4b3fb8` statt Petrol.
   Damit wird Indigo auch der Standard-Akzent: `STANDARD_AKZENT`,
