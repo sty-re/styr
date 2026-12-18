@@ -8,7 +8,7 @@
  * - Leerzeilen trennen Schritte. Gibt es keine, trennt jede Zeile.
  * - Eine Nummer vorn ("1.", "2)") fällt weg; der Kochmodus zählt selbst.
  *   Nicht aber eine Zahl: "1.5 l Milch erwärmen" bleibt, wie es ist
- *   (2026-12-06, Issue #16) – nach der Nummer folgt keine Ziffer.
+ *   (2026-12-06, styr-intern #16) – nach der Nummer folgt keine Ziffer.
  * - Eine kurze Zeile mit Doppelpunkt am Ende ("Teig:") ist eine
  *   Abschnittsüberschrift und hängt sich an den folgenden Schritt.
  */

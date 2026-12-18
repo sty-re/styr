@@ -14,7 +14,7 @@ import {
 import { erster_ort, lagerorte_lesen } from '#lib/server/lagerorte';
 
 /**
- * Scanstationen (2026-12-06, Issue #74): anlegen, koppeln, entfernen
+ * Scanstationen (2026-12-06, styr-intern #74): anlegen, koppeln, entfernen
  * (lib/server/station_geraet.ts). Jede angemeldete Person darf das –
  * eine Station gehört dem Haushalt.
  */

@@ -5,14 +5,14 @@
 		zeit: string;
 		/** Wie viele Scans; nur nach „Code gehört zu etwas anderem“ mehr als einer. */
 		faktor?: number;
-		/** Der gelesene GS1-Text für Datum, Los und Seriennummer (#81). */
+		/** Der gelesene GS1-Text für Datum, Los und Seriennummer (styr-intern #81). */
 		gs1?: string;
 	};
 </script>
 
 <script lang="ts">
 	/**
-	 * Codes mit der iPhone-Kamera scannen (2026-12-06, Issue #76), im Blatt
+	 * Codes mit der iPhone-Kamera scannen (2026-12-06, styr-intern #76), im Blatt
 	 * auf der Vorratsseite. Für Küche und Tiefkühler, wo keine Station steht.
 	 *
 	 * Derselbe Weg wie an der Station, kein zweiter im Server: Jeder Scan
@@ -204,7 +204,7 @@
 		}
 	}
 
-	/** `gs1`: der gelesene Text, wenn er Datum, Los oder Seriennummer tragen kann (#81). */
+	/** `gs1`: der gelesene Text, wenn er Datum, Los oder Seriennummer tragen kann (styr-intern #81). */
 	async function buchen(gtin: string, r_richtung: 'aus' | 'ein' = richtung, gs1?: string) {
 		beschaeftigt = true;
 		letzter_code = gtin;
@@ -549,7 +549,7 @@
 		text-decoration: underline;
 		text-underline-offset: 3px;
 	}
-	/* Haltbarkeit nach dem Scan (#84): Rand statt Fläche, gebucht ist es ja. */
+	/* Haltbarkeit nach dem Scan (styr-intern #84): Rand statt Fläche, gebucht ist es ja. */
 	.haltbar-warnung,
 	.haltbar-aelter,
 	.haltbar-datum {

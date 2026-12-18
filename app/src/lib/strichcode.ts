@@ -1,5 +1,5 @@
 /**
- * Strichcodes zum Ausdrucken (2026-12-06, Issues #67, #85): Code 128 für
+ * Strichcodes zum Ausdrucken (2026-12-06, styr-intern #67, #85): Code 128 für
  * die Befehlskarte und GS1-128, EAN-13 für den Prüfbogen.
  *
  * Die Striche im Konzept waren Zierde, die liest kein Scanner. Hier

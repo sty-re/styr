@@ -16,7 +16,7 @@
 	 * Blatt, Aktionsblatt und Kochmodus liegen als `showModal()` in der
 	 * obersten Ebene. Der Hinweis lag darunter: Meldete eine Aktion im
 	 * Blatt nur über ihn („Keine Verbindung …“), sah man nichts (Issue
-	 * #41). Als Popover liegt er selbst in der obersten Ebene, und jeder
+	 * styr-intern #41). Als Popover liegt er selbst in der obersten Ebene, und jeder
 	 * neue Hinweis holt ihn dort nach vorn – über ein Blatt, das nach ihm
 	 * aufging.
 	 */

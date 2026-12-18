@@ -1,5 +1,5 @@
 /**
- * Scanstation (2026-12-06, Issues #57–#73): Journal (lib/server/vorrat.ts),
+ * Scanstation (2026-12-06, styr-intern #57–#73): Journal (lib/server/vorrat.ts),
  * Abläufe an der Station (lib/server/station.ts), Namen aus Open Food
  * Facts (lib/produktname.ts) und das Nachschlagen selbst.
  */
@@ -145,7 +145,7 @@ describe('Journal', () => {
 });
 
 describe('Station', () => {
-	it('entnimmt im Ruhezustand, die Zeile im HWR zuerst (#57, #59)', async () => {
+	it('entnimmt im Ruhezustand, die Zeile im HWR zuerst (styr-intern #57, #59)', async () => {
 		const t = await ding('Tomaten');
 		const kueche = await zeile(t.id, 2, 'Dose', { ort: 'kueche' });
 		const hwr = await zeile(t.id, 4, 'Dose', { ort: 'hwr', geaendertAm: new Date(Date.now() - 86_400_000) });
@@ -169,7 +169,7 @@ describe('Station', () => {
 		expect(v).toMatchObject({ menge: 6, einheit: 'Dose', ort: 'hwr' });
 	});
 
-	it('trifft nur dieselbe Einheit, sonst neue Zeile daneben (#59)', async () => {
+	it('trifft nur dieselbe Einheit, sonst neue Zeile daneben (styr-intern #59)', async () => {
 		const t = await ding('Nudeln', 'g');
 		const g = await zeile(t.id, 500, 'g');
 		await code(GTIN, t.id, 1, 'Packung');
@@ -178,7 +178,7 @@ describe('Station', () => {
 		expect(await db.select().from(vorrat)).toHaveLength(2);
 	});
 
-	it('frischer Kauf: räumt ein und nimmt den Posten aus dem Wagen (#58, #69)', async () => {
+	it('frischer Kauf: räumt ein und nimmt den Posten aus dem Wagen (styr-intern #58, #69)', async () => {
 		const t = await ding('Tomaten');
 		const v = await zeile(t.id, 1);
 		await code(GTIN, t.id);
@@ -203,7 +203,7 @@ describe('Station', () => {
 		expect(await menge_von(v.id)).toBe(1);
 	});
 
-	it('über die Liste eingeräumt: bucht nichts und sagt es (#58)', async () => {
+	it('über die Liste eingeräumt: bucht nichts und sagt es (styr-intern #58)', async () => {
 		const t = await ding('Tomaten');
 		const v = await zeile(t.id, 1);
 		await code(GTIN, t.id);
@@ -223,7 +223,7 @@ describe('Station', () => {
 		expect(await menge_von(v.id)).toBe(2);
 	});
 
-	it('Mindestmenge: auf die Liste nur beim Unterschreiten, nicht wenn im Wagen (#70)', async () => {
+	it('Mindestmenge: auf die Liste nur beim Unterschreiten, nicht wenn im Wagen (styr-intern #70)', async () => {
 		const t = await ding('Tomaten');
 		const v = await zeile(t.id, 3, 'Dose', { mindestmenge: 2 });
 		await code(GTIN, t.id);
@@ -256,7 +256,7 @@ describe('Station', () => {
 		expect(await db.select().from(einkaufsposten)).toHaveLength(0);
 	});
 
-	it('Mindestmenge zählt über alle Zeilen derselben Einheit (#59)', async () => {
+	it('Mindestmenge zählt über alle Zeilen derselben Einheit (styr-intern #59)', async () => {
 		const t = await ding('Nudeln');
 		await zeile(t.id, 6, 'Dose', { ort: 'hwr' });
 		await zeile(t.id, 1, 'Dose', { ort: 'kueche', mindestmenge: 2 });
@@ -265,7 +265,7 @@ describe('Station', () => {
 		expect(await db.select().from(einkaufsposten)).toHaveLength(0);
 	});
 
-	it('derselbe Scan zweimal gesendet zählt einmal (#73)', async () => {
+	it('derselbe Scan zweimal gesendet zählt einmal (styr-intern #73)', async () => {
 		const t = await ding('Tomaten');
 		const v = await zeile(t.id, 5);
 		await code(GTIN, t.id);
@@ -275,7 +275,7 @@ describe('Station', () => {
 		expect(await menge_von(v.id)).toBe(4);
 	});
 
-	it('nachgesendet bucht mit der Zeit des Scans, Unbekanntes geht in den Eingang (#73)', async () => {
+	it('nachgesendet bucht mit der Zeit des Scans, Unbekanntes geht in den Eingang (styr-intern #73)', async () => {
 		const t = await ding('Tomaten');
 		await zeile(t.id, 5);
 		await code(GTIN, t.id);
@@ -316,7 +316,7 @@ describe('Station', () => {
 });
 
 describe('Unbekannte Codes und Eingang', () => {
-	it('unbekannt: Produkt angelegt, Zuordnen bucht den wartenden Scan (#66)', async () => {
+	it('unbekannt: Produkt angelegt, Zuordnen bucht den wartenden Scan (styr-intern #66)', async () => {
 		const t = await ding('Tomaten');
 		const r = await scan(ANDERE);
 		expect(r.art).toBe('unbekannt');
@@ -337,7 +337,7 @@ describe('Unbekannte Codes und Eingang', () => {
 		expect(l.name).toBe('Kokosmilch');
 	});
 
-	it('Eingang: Zugänge werden gebucht, Entnahmen nur zugeordnet (#71)', async () => {
+	it('Eingang: Zugänge werden gebucht, Entnahmen nur zugeordnet (styr-intern #71)', async () => {
 		const t = await ding('Tomaten');
 		await zeile(t.id, 2);
 		const r = await scan(ANDERE);
@@ -358,7 +358,7 @@ describe('Unbekannte Codes und Eingang', () => {
 	});
 });
 
-describe('Kamera am iPhone (#76)', () => {
+describe('Kamera am iPhone (styr-intern #76)', () => {
 	it('bucht mit Quelle „kamera“, ohne Station, und bevorzugt beim Entnehmen nicht den HWR', async () => {
 		const t = await ding('Tomaten');
 		const kueche = await zeile(t.id, 2, 'Dose', { ort: 'kueche' });

@@ -12,7 +12,7 @@ import { lange_nicht } from '#lib/gedaechtnis';
 
 /**
  * Sieben Tage ab heute, oder der Abschnitt mit dem Tag aus der Adresse
- * (2026-12-13, vorher Montag bis Sonntag). Bei Unsinn ab heute (#24).
+ * (2026-12-13, vorher Montag bis Sonntag). Bei Unsinn ab heute (styr-intern #24).
  */
 function tage_aus(url: URL, heute: string): string[] {
 	const gewuenscht = url.searchParams.get('woche') ?? '';
@@ -55,7 +55,7 @@ export const load: PageServerLoad = async ({ url }) => {
 		lange_nicht: lange_nicht(rezepte, heute),
 		bedarf,
 		fehlt: fehlendes(bedarf).length,
-		/** „Mozzarella läuft vorher ab · bis So“ je Eintrag (#86). */
+		/** „Mozzarella läuft vorher ab · bis So“ je Eintrag (styr-intern #86). */
 		ablauf: await ablauf_hinweise(eintraege)
 	};
 };

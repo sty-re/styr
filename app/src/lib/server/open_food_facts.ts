@@ -1,5 +1,5 @@
 /**
- * Unbekannten Code bei Open Food Facts nachschlagen (2026-12-06, Issue #66).
+ * Unbekannten Code bei Open Food Facts nachschlagen (2026-12-06, styr-intern #66).
  *
  * Beim ersten Scan eines Produkts holt Styr Name, Marke und
  * Packungsgröße. Hinaus gehen nur der Code und die Adresse des Servers

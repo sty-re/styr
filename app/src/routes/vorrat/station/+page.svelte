@@ -1,6 +1,6 @@
 <script lang="ts">
 	/**
-	 * Die Scanstation im HWR (2026-12-06, Issues #57–#73, Konzept vom
+	 * Die Scanstation im HWR (2026-12-06, styr-intern #57–#73, Konzept vom
 	 * 2026-12-05). Ein Präsentationsscanner tippt den Code wie eine
 	 * Tastatur, diese Seite hört mit – ohne Eingabefeld.
 	 *
@@ -11,9 +11,9 @@
 	 * erste Scan zählt dafür.
 	 *
 	 * Ohne Verbindung wartet jeder Scan im Gerät (localStorage) und wird
-	 * nachgesendet; der Server bucht je Schlüssel einmal (Issue #73).
+	 * nachgesendet; der Server bucht je Schlüssel einmal (styr-intern #73).
 	 *
-	 * Alle 30 Sekunden ein Lebenszeichen an Styr (Issue #75,
+	 * Alle 30 Sekunden ein Lebenszeichen an Styr (styr-intern #75,
 	 * lib/lebenszeichen.ts): fürs Monitoring und um nach dem Einspielen
 	 * im Ruhezustand die neue Fassung zu laden.
 	 */
@@ -45,7 +45,7 @@
 	const ANTWORT_MS = 4000;
 	const WARTESCHLANGE = 'styr-station-scans';
 
-	/** `gs1`: der gelesene GS1-Text, wenn der Code Datum, Los oder Seriennummer tragen kann (#81). */
+	/** `gs1`: der gelesene GS1-Text, wenn der Code Datum, Los oder Seriennummer tragen kann (styr-intern #81). */
 	type Scan = { schluessel: string; code: string; zeit: string; richtung: Richtung; faktor: number; gs1?: string };
 
 	type Anzeige =
@@ -89,7 +89,7 @@
 
 	/**
 	 * Je Ausgang ein eigener Klang: hoch steigend, kurz, zweimal gleich,
-	 * tief. `achtung` (#84): zweimal tief, für eine Packung nach dem
+	 * tief. `achtung` (styr-intern #84): zweimal tief, für eine Packung nach dem
 	 * Verbrauchsdatum – gebucht ist sie trotzdem.
 	 */
 	function ton(art: 'ein' | 'aus' | 'unbekannt' | 'fehler' | 'achtung') {
@@ -181,7 +181,7 @@
 		void refreshAll().catch(() => {});
 	}
 
-	/* --- Warteschlange ohne Verbindung (Issue #73) -------------------- */
+	/* --- Warteschlange ohne Verbindung (styr-intern #73) -------------------- */
 	function warten_lesen(): Scan[] {
 		try {
 			return JSON.parse(localStorage.getItem(WARTESCHLANGE) ?? '[]') as Scan[];
@@ -273,7 +273,7 @@
 							: b.richtung === 'aus' && b.jetzt <= 0
 								? 'Jetzt ist keins mehr da.'
 								: null;
-			// Nach dem Verbrauchsdatum entnommen (#84): rot und tief, aber gebucht.
+			// Nach dem Verbrauchsdatum entnommen (styr-intern #84): rot und tief, aber gebucht.
 			const abgelaufen = b.richtung === 'aus' && !e.doppelt && haltbar_meldung(b, String)?.stufe === 'abgelaufen';
 			ton(abgelaufen ? 'achtung' : b.richtung === 'ein' ? 'ein' : 'aus');
 			blitzen(abgelaufen ? 'leer' : b.richtung === 'ein' ? 'gut' : 'akzent');
@@ -475,7 +475,7 @@
 		void gelesen(c);
 	}
 
-	/* --- Lebenszeichen und neue Fassung (Issue #75) -------------------- */
+	/* --- Lebenszeichen und neue Fassung (styr-intern #75) -------------------- */
 	let letzte_handlung = Date.now();
 
 	function beschaeftigt() {
@@ -614,7 +614,7 @@
 
 <div class="station" class:blitz-gut={blitz === 'gut'} class:blitz-akzent={blitz === 'akzent'} class:blitz-knapp={blitz === 'knapp'} class:blitz-leer={blitz === 'leer'}>
 	<header class="leiste">
-		<!-- Ein gekoppeltes Gerät (Issue #74) kommt nicht in die App, also kein Weg dorthin. -->
+		<!-- Ein gekoppeltes Gerät (styr-intern #74) kommt nicht in die App, also kein Weg dorthin. -->
 		{#if !data.gekoppelt}
 			<a class="zurueck" href={pfad('/vorrat')} aria-label="Zurück zum Vorrat">
 				<span class="winkel"><Symbol name="winkel-links" groesse="1.3em" /></span>
@@ -952,7 +952,7 @@
 	.zahl.weg { text-decoration: line-through; color: var(--text-dritt); }
 	.jetzt { font-size: var(--unterzeile); color: var(--text-zweit); }
 	.meldung { font-size: var(--unterzeile); margin: var(--raum-1) 0 var(--raum-2); }
-	/* Haltbarkeit nach dem Scan (#84) */
+	/* Haltbarkeit nach dem Scan (styr-intern #84) */
 	.haltbar-warnung { font-size: var(--unterzeile); font-weight: 600; color: var(--signal-knapp); margin: var(--raum-1) 0 0; }
 	.haltbar-warnung.abgelaufen { font-size: 1.6em; color: var(--signal-leer); }
 	.haltbar-datum { font-size: var(--unterzeile); color: var(--text-zweit); margin: var(--raum-1) 0 var(--raum-2); }

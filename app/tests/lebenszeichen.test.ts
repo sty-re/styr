@@ -1,5 +1,5 @@
 /**
- * Lebenszeichen der Scanstation (2026-12-06, Issue #75): wann die
+ * Lebenszeichen der Scanstation (2026-12-06, styr-intern #75): wann die
  * Station neu lädt, dass der Aufruf „zuletzt gesehen“ nachträgt und was
  * die Metriken daraus machen.
  */

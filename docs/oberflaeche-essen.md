@@ -34,7 +34,7 @@ Ein Essen je Tag ist der Normalfall, mehrere verbietet nichts. Geplant
 wird aus einer Liste der Rezepte oder als freier Text („Reste“, „essen
 gehen“) – wer auswärts isst, soll den Tag nicht leer lassen müssen.
 
-## Läuft vorher ab (2026-12-18, #86)
+## Läuft vorher ab (2026-12-18, styr-intern #86)
 
 Unter einem geplanten Rezept steht in der Farbe von „bald“, wenn eine
 Zutat vor dem Tag abläuft und am Tag nicht mehr genug da ist, das dann

@@ -1,5 +1,5 @@
 /**
- * Scanstationen koppeln (2026-12-06, Issue #74): Codes, Geräteschlüssel,
+ * Scanstationen koppeln (2026-12-06, styr-intern #74): Codes, Geräteschlüssel,
  * was das Cookie öffnet (hooks.server.ts) und dass Buchungen den Namen
  * der Station tragen.
  */

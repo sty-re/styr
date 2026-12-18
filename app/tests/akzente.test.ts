@@ -86,7 +86,7 @@ function farben(block: string): Record<string, string> {
 	return Object.fromEntries([...block.matchAll(/(--[a-z-]+):\s*(#[0-9a-f]{6})\b/gi)].map((m) => [m[1], m[2].toLowerCase()]));
 }
 
-describe('Feste Farbpaare aus app.css (#44)', () => {
+describe('Feste Farbpaare aus app.css (styr-intern #44)', () => {
 	const css = readFileSync(new URL('../src/app.css', import.meta.url), 'utf8');
 	const hell = farben(css.slice(css.indexOf(':root {'), css.indexOf('@media (prefers-color-scheme: dark)')));
 	const dunkel = {

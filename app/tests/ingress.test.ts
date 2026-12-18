@@ -222,7 +222,7 @@ describe('Ingress-Anmeldung (Sicherheit)', () => {
 	});
 });
 
-describe('Ingress-Anmeldung entfernter Personen (#94)', () => {
+describe('Ingress-Anmeldung entfernter Personen (styr-intern #94)', () => {
 	it('lässt eine entfernte Person nur mit Einladung wieder herein, auch bei HA_INGRESS_ANMELDUNG=alle', async () => {
 		ingress_konfig_setzen({ aktiv: true, vertraut: ['172.30.32.2'], anmeldung: 'alle' });
 		const kopf = (id: string, name: string) => ({

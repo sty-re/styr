@@ -2,6 +2,13 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2026-12-18: **Issue-Verweise auf styr-intern.** Alle Nummern #1–#95 in
+  Doku, Code-Kommentaren und Testnamen stammen aus dem privaten
+  `sty-re/styr-intern` und heißen jetzt `styr-intern #N`. Nackt hätte GitHub
+  sie im öffentlichen Repo auf falsche Issues verlinkt. Ausgenommen: die
+  SQL-Migrationen (Inhalt bleibt fest) und „Teil von #3“, das schon das neue
+  Repo meint. Regel dazu in `CLAUDE.md` unter Dauerregeln.
+
 - 2026-12-18: **Zurück zu Petrol.** Jan will wieder Linus' Farbe: App-Symbol
   und Standard-Akzent sind wieder Petrol `#0b6274` (dunkel `#6ccfdd`), wie
   in Linus' Symbol vom 2026-12-18. Der Commit „App-Symbol und

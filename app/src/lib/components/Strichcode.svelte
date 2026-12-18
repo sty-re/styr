@@ -1,6 +1,6 @@
 <script lang="ts">
 	/**
-	 * Ein echter Strichcode zum Ausdrucken (2026-12-06, Issue #67). Die
+	 * Ein echter Strichcode zum Ausdrucken (2026-12-06, styr-intern #67). Die
 	 * Balken kommen aus lib/strichcode.ts, Breite in Millimetern je Modul:
 	 * 0,33 mm liest jeder Scanner vom Laserdrucker, schmaler nur, wenn es
 	 * eng wird. Schwarz auf Weiß, auch im dunklen Modus.

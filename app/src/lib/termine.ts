@@ -21,7 +21,7 @@
  *
  * Das Ziel ist als UTC-Mitternacht gespeichert, also zählt sein
  * UTC-Kalendertag; heute ist der örtliche Kalendertag. Bis 2026-12-06
- * (Issue #30) wurde auch das Ziel auf die örtliche Mitternacht
+ * (styr-intern #30) wurde auch das Ziel auf die örtliche Mitternacht
  * geschnitten – westlich von UTC ist das der Vortag, in New York war
  * alles einen Tag zu früh fällig.
  *
@@ -58,7 +58,7 @@ const als_text = (tag: Date) => tag.toISOString().slice(0, 10);
 
 /**
  * Gibt es diesen Tag? "2026-02-30", "2026-13-45" und "9999-99-99" nicht
- * (Issue #24: vorher rechnete Styr daraus eine falsche Woche oder brach
+ * (styr-intern #24: vorher rechnete Styr daraus eine falsche Woche oder brach
  * mit einem Fehler 500 ab). Jahre nur von 1900 bis 2999 – dahinter
  * schreibt `toISOString` sechsstellige Jahre, und so weit plant niemand.
  */

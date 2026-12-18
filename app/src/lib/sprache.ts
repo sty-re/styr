@@ -13,7 +13,7 @@
 export function aufzaehlung_trennen(text: string): string[] {
 	return text
 		// Ein Komma zwischen zwei Ziffern ist ein Dezimalkomma: „1,5 kg Zucker“
-		// bleibt ein Eintrag (Issue #4).
+		// bleibt ein Eintrag (styr-intern #4).
 		.split(/(?<!\d),|,(?!\d)|[;\n]|\s+(?:und|sowie|plus)\s+/i)
 		.map((t) => t.trim().replace(/[.!?]+$/, '').trim())
 		.filter((t) => t.length > 0)

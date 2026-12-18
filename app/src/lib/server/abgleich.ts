@@ -13,7 +13,7 @@
  * Ein selbst hochgeladenes Bild (`benutzer_bild.eigen`) bleibt immer
  * stehen. Nichts hier wirft nach außen: Ein Abgleich, der scheitert,
  * darf keine Seite kaputt machen. Er steht dann im Log und wird
- * frühestens nach einer Stunde wiederholt (Issue #52).
+ * frühestens nach einer Stunde wiederholt (styr-intern #52).
  */
 import * as oidc from 'openid-client';
 import { and, desc, eq, gt, isNotNull, isNull, lt } from 'drizzle-orm';
@@ -24,7 +24,7 @@ import { ansprueche_lesen, hole_konfiguration } from './auth';
 import { anmeldung_konfig } from './anmeldung_konfig';
 
 export const ABGLEICH_ABSTAND_MS = 24 * 60 * 60 * 1000;
-/** Nach einem gescheiterten Abgleich so lange warten (Issue #52). */
+/** Nach einem gescheiterten Abgleich so lange warten (styr-intern #52). */
 export const WIEDERHOLUNG_MS = 60 * 60 * 1000;
 const HOECHSTGROESSE = 5 * 1024 * 1024;
 const ERLAUBTE_TYPEN = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
@@ -35,7 +35,7 @@ const laufend = new Map<string, Promise<unknown>>();
  * Letzter Versuch je Benutzer. Ein gelungener Abgleich setzt
  * `abgeglichen_am`, ein gescheiterter nicht – ohne diese Marke galt er
  * dann sofort wieder als fällig, und Refresh, Userinfo und Bildabruf
- * liefen pausenlos (Issue #52). Im Speicher genügt: Nach einem Neustart
+ * liefen pausenlos (styr-intern #52). Im Speicher genügt: Nach einem Neustart
  * gibt es einen Versuch mehr.
  */
 const versucht = new Map<string, number>();
@@ -139,7 +139,7 @@ function abgelehnt(ursache: unknown): boolean {
  * `nur_bild` (direkt nach der Anmeldung, die Ansprüche sind frisch) wird
  * nur das Bild geholt.
  *
- * Welches Token (Issue #53): das der jüngsten noch gültigen Sitzung.
+ * Welches Token (styr-intern #53): das der jüngsten noch gültigen Sitzung.
  * Vorher nahm Styr irgendeins – bei zwei Geräten verfiel das andere beim
  * Anbieter, und kam später die Zeile mit dem toten Token zuerst,
  * scheiterte der Abgleich jeden Tag. Lehnt der Anbieter ein Token ab, wird
@@ -194,7 +194,7 @@ export async function abgleichen(
 				if (abgelehnt(ursache)) {
 					// Ein totes Token bleibt nicht liegen (auch nicht im Dump).
 					// Die Sitzung selbst gilt weiter, Kurzbefehl-Schlüssel auch
-					// (Issue #54). `invalid_grant`
+					// (styr-intern #54). `invalid_grant`
 					// kommt auch bei einem bloß abgelaufenen Token, und dann soll
 					// niemand rausfliegen.
 					await db.update(sitzung).set({ refreshToken: null }).where(eq(sitzung.id, s.id));
@@ -240,7 +240,7 @@ export function abgleich_wenn_faellig(
 }
 
 /**
- * Abgelaufene Sitzungen löschen (Issue #53). `sitzung_pruefen()` räumt
+ * Abgelaufene Sitzungen löschen (styr-intern #53). `sitzung_pruefen()` räumt
  * nur auf, wenn das Cookie noch einmal kommt – es läuft aber zugleich
  * mit der Zeile ab. Ohne das hier blieben die Zeilen samt Refresh-Token
  * für immer liegen.

@@ -1,6 +1,6 @@
 <script lang="ts">
 	/**
-	 * Nach dem Abmelden (Issue #51). Eine Seite mit einem Knopf statt
+	 * Nach dem Abmelden (styr-intern #51). Eine Seite mit einem Knopf statt
 	 * gleich der Anmeldung: Mit OIDC allein leitet /anmelden direkt zum
 	 * Anbieter, und solange der die Person kennt, wäre sie ohne Rückfrage
 	 * wieder drin.

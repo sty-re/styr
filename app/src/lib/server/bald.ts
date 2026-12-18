@@ -1,5 +1,5 @@
 /**
- * Die Packungen im Vorrat mit und ohne Datum (2026-12-18, Issue #86).
+ * Die Packungen im Vorrat mit und ohne Datum (2026-12-18, styr-intern #86).
  * Was daraus folgt, rechnet lib/bald.ts.
  */
 import { eq, gt } from 'drizzle-orm';

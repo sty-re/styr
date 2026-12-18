@@ -7,7 +7,7 @@
  * da“. Das sagt jetzt die Überschrift, in der Zeile steht, was beim
  * Aussuchen hilft: wann es zuletzt dran war.
  *
- * Seit 2026-12-18 (#86) steht dort zuerst, was das Rezept an bald
+ * Seit 2026-12-18 (styr-intern #86) steht dort zuerst, was das Rezept an bald
  * Ablaufendem verbraucht („verbraucht Lauch · heute“, `bald`), in Orange.
  * Es ersetzt die Zeit; was fehlt, steht dahinter.
  */
@@ -39,7 +39,7 @@ export type Zeile = {
 	id: string;
 	titel: string;
 	hatBild: boolean;
-	/** „verbraucht Lauch · heute“ (#86) oder null. */
+	/** „verbraucht Lauch · heute“ (styr-intern #86) oder null. */
 	bald: string | null;
 	/** Was sonst in der Zeile steht; leer, wenn `bald` allein genügt. */
 	hinweis: string;

@@ -47,7 +47,7 @@
 	 * Schritte abhaken: Entwurf „C“, nur für wer es will. Der Wert
 	 * kommt aus dem Layout (page.data.benutzer), gesichert wird sofort. */
 	let schritte_form: HTMLFormElement | undefined = $state();
-	/* Scheitert das Speichern, springt der Schalter zurück (#37). */
+	/* Scheitert das Speichern, springt der Schalter zurück (styr-intern #37). */
 	let schalter_neu = $state(0);
 	const aktion_schritte = einstellungs_aktion('der Schalter', () => schalter_neu++);
 	function schritte_geschaltet(e: Event) {
@@ -68,7 +68,7 @@
 
 	/**
 	 * Vor dem Abmelden die Mitteilungen dieses Geräts austragen (Issue
-	 * #51): im Browser hier, bei Styr über das Feld `endpunkt`. Ohne
+	 * styr-intern #51): im Browser hier, bei Styr über das Feld `endpunkt`. Ohne
 	 * JavaScript geht das Formular trotzdem ab, nur ohne Endpunkt.
 	 */
 	async function abmelden_absenden(e: SubmitEvent) {

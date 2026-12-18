@@ -5,7 +5,7 @@ import { push_bereit } from '#lib/server/push';
 /**
  * Wer (wieder) angemeldet ist, hat hier nichts verloren.
  *
- * `mitteilungen` (#95): Den Satz über Mitteilungen zeigt die Seite nur,
+ * `mitteilungen` (styr-intern #95): Den Satz über Mitteilungen zeigt die Seite nur,
  * wenn der Server sie überhaupt verschicken kann. Ohne VAPID-Schlüssel
  * kamen nie welche, dann wäre „kommen nicht mehr an“ falsch.
  */

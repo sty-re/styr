@@ -325,7 +325,7 @@ const BRUECHE: Record<string, string> = { '½': '0,5', '¼': '0,25', '¾': '0,75
 export function zutat_vorbereiten(zeile: string): { text: string; frei: boolean } {
 	// Erst alle Brüche in Dezimalzahlen, dann "1 0,5" zu "1,5" zusammen –
 	// in dieser Reihenfolge, sonst blieb "1 1/2 TL" als "1 0,5 TL" stehen
-	// (Issue #17).
+	// (styr-intern #17).
 	let t = zeile
 		.replace(/[½¼¾⅓⅔⅛]/g, (b) => ` ${BRUECHE[b]}`)
 		.replace(/(\d+)\s*\/\s*(\d+)/, (_, z, n) => String(Math.round((Number(z) / Number(n)) * 100) / 100).replace('.', ','))

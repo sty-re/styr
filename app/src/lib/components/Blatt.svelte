@@ -515,7 +515,7 @@
 
 	/* Dunkel liegt die Seite auf Schwarz, und `--flaeche-tief` ist dort
 	   ebenfalls Schwarz: Das Blatt hatte keine Oberkante, am iPad war es
-	   ein schwarzes Rechteck ohne Rand (Issue #40). Es liegt deshalb eine
+	   ein schwarzes Rechteck ohne Rand (styr-intern #40). Es liegt deshalb eine
 	   Stufe höher, die Karten darin noch eine – dieselben Werte wie im
 	   Einstellungsblatt. */
 	@media (prefers-color-scheme: dark) {

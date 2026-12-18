@@ -1,5 +1,5 @@
 /**
- * Lebenszeichen der Scanstation (2026-12-06, Issue #75, lib/lebenszeichen.ts).
+ * Lebenszeichen der Scanstation (2026-12-06, styr-intern #75, lib/lebenszeichen.ts).
  *
  * Die eigentliche Arbeit macht der Hook: Er trägt bei diesem Aufruf
  * „zuletzt gesehen“ an der Station nach. Hier steht nur die Antwort,

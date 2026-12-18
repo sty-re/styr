@@ -1,5 +1,5 @@
 /**
- * Prüfbogen zum Ausdrucken (2026-12-06, Issue #85): Codes, mit denen sich
+ * Prüfbogen zum Ausdrucken (2026-12-06, styr-intern #85): Codes, mit denen sich
  * Scanner, Leser und Doppelsperre testen lassen, bevor es Packungen mit
  * QR-Code im Laden gibt.
  *
@@ -22,7 +22,7 @@ import { mit_pruefziffer } from './strichcode';
 
 /** Tomaten, 1 Dose (Testdaten). */
 export const PRUEF_GTIN = '0' + mit_pruefziffer('952012345678');
-/** Ware mit variablem Maß: Indikator 9. In den Testdaten Hackfleisch von der Theke, in g (#83). */
+/** Ware mit variablem Maß: Indikator 9. In den Testdaten Hackfleisch von der Theke, in g (styr-intern #83). */
 export const PRUEF_GTIN_GEWICHT = mit_pruefziffer('9952012345678');
 
 export type Codeart = 'qr' | 'gs1_datamatrix' | 'gs1_128' | 'ean13' | 'code128';

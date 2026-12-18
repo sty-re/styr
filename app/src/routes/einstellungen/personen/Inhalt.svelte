@@ -14,8 +14,8 @@
 	 * sich zurückziehen.
 	 *
 	 * Ein Tippen auf eine andere Person öffnet ein Aktionsblatt: ein Link
-	 * zum neuen Passwort (#93, nur lokale Konten, 24 Stunden) und „Aus dem
-	 * Haushalt entfernen“ (#94) mit eigener Rückfrage. Entfernte stehen
+	 * zum neuen Passwort (styr-intern #93, nur lokale Konten, 24 Stunden) und „Aus dem
+	 * Haushalt entfernen“ (styr-intern #94) mit eigener Rückfrage. Entfernte stehen
 	 * darunter und lassen sich mit einem Tippen zurückholen.
 	 */
 	let { data, form }: { data: PageData; form: ActionData | null } = $props();

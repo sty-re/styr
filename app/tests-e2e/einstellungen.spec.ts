@@ -83,7 +83,7 @@ test('Angemeldet als Ben, Abmelden sichtbar mit Erklärung', async ({ page }) =>
 	await expect(page.getByText(/Danach ist auf diesem Gerät eine neue Anmeldung nötig/)).toBeVisible();
 });
 
-test('Person entfernen und zurückholen (#94)', async ({ page }) => {
+test('Person entfernen und zurückholen (styr-intern #94)', async ({ page }) => {
 	await oeffnen(page, '/einstellungen/personen');
 	const main = page.getByRole('main');
 	// Die eigene Zeile ist kein Knopf, die von Anna schon.

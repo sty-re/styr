@@ -1,6 +1,6 @@
 /**
  * Was als Bild hereinkommt und wie es wieder hinausgeht (2026-12-06,
- * Issue #23). Vorher galt alles als Bild, was mit `image/` anfing – auch
+ * styr-intern #23). Vorher galt alles als Bild, was mit `image/` anfing – auch
  * ein SVG mit Skript, das beim direkten Öffnen der Bildadresse in der
  * Sitzung lief. Angenommen werden nur noch Pixelformate; ausgeliefert
  * wird mit `nosniff` und einer CSP, die nichts ausführen lässt.
@@ -15,7 +15,7 @@ export function bildtyp(kopf: string | null | undefined): string | null {
 }
 
 /**
- * Kopfzeilen für ein gespeichertes Bild. Was vor #23 als anderer Typ
+ * Kopfzeilen für ein gespeichertes Bild. Was vor styr-intern #23 als anderer Typ
  * gespeichert wurde, geht als Download hinaus, nicht als Seite.
  */
 export function bild_koepfe(typ: string, groesse: number): Record<string, string> {

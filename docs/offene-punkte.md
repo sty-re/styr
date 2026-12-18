@@ -65,8 +65,8 @@ offen. Die Schritte zum Abhaken stehen in
 ## Noch zu bauen
 
 - **Labeldrucker für Eingefrorenes und Selbstgemachtes.** Chargen
-  (#80, #81), ihre Anzeige (#84), das Gewicht aus dem Code (#83) und die
-  Meldungen zu bald Ablaufendem (#86) sind seit 2026-12-18 gebaut. Für
+  (styr-intern #80, #81), ihre Anzeige (styr-intern #84), das Gewicht aus dem Code (styr-intern #83) und die
+  Meldungen zu bald Ablaufendem (styr-intern #86) sind seit 2026-12-18 gebaut. Für
   Eingefrorenes und Selbstgemachtes bekäme jedes Stück ein eigenes
   Etikett aus einem Labeldrucker, den der Server ohne Treiber im LAN
   ansteuert. Dafür bräuchte jede Charge einen eigenen Code, etwa als
@@ -89,7 +89,7 @@ offen. Die Schritte zum Abhaken stehen in
   Rezepten steht das Wasser nur im Text der Zubereitung, die
   Zutatenliste allein umzurechnen reicht nicht.
 - **Native iOS-App:** zunächst nein, siehe [ios-app.md](ios-app.md).
-- **Mitteilungen ohne Inhalt, Sicherungen verschlüsseln** (#56):
+- **Mitteilungen ohne Inhalt, Sicherungen verschlüsseln** (styr-intern #56):
   beides vorerst nein, siehe [architektur.md](architektur.md) ›
   Kryptografie und Quantencomputer.
 

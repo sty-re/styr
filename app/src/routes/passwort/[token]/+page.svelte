@@ -1,6 +1,6 @@
 <script lang="ts">
 	/**
-	 * Neues Passwort über einen Link aus Einstellungen › Personen (#93).
+	 * Neues Passwort über einen Link aus Einstellungen › Personen (styr-intern #93).
 	 * Das versteckte Feld mit dem Benutzernamen ist für Passwortmanager:
 	 * So speichert der Schlüsselbund das neue Passwort beim richtigen Konto.
 	 */

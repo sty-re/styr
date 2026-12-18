@@ -1,7 +1,7 @@
 /**
  * Abrufen vom Server aus, geprüft (2026-12-06 aus lib/server/rezept_import.ts
  * herausgezogen, damit Rezeptimport und Open Food Facts denselben Weg
- * nehmen – Issue #66).
+ * nehmen – styr-intern #66).
  *
  * Abgerufen wird aus dem Container von Styr. Damit das kein Weg ins
  * Heimnetz oder ins Tailnet wird, gehen nur öffentliche Adressen: Jeder

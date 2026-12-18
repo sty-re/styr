@@ -200,7 +200,7 @@ describe('Tastatur', () => {
 		expect(sperre.neu('B', 'ean', 2600)).toBe(true);
 	});
 
-	it('Kamera: zählt neu erst, wenn die Packung eine Weile aus dem Bild war (#76)', () => {
+	it('Kamera: zählt neu erst, wenn die Packung eine Weile aus dem Bild war (styr-intern #76)', () => {
 		const sperre = new DoppelSperre(1500);
 		expect(sperre.neu('A', 'kamera', 0)).toBe(true);
 		// Bleibt im Bild: viele Erkennungen, keine zählt.

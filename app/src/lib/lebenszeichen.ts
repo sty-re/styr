@@ -1,5 +1,5 @@
 /**
- * Lebenszeichen der Scanstation (2026-12-06, Issue #75), Seite des
+ * Lebenszeichen der Scanstation (2026-12-06, styr-intern #75), Seite des
  * Browsers.
  *
  * Die Station an der Wand ruft alle `LEBENSZEICHEN_MS`

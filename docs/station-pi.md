@@ -1,4 +1,4 @@
-# Scanstation auf einem Raspberry Pi (Issue #60)
+# Scanstation auf einem Raspberry Pi (styr-intern #60)
 
 Eine feste Scanstation aus einem Raspberry Pi, einem USB-Scanner und
 später einem Display. Was die Station kann und wie das Koppeln
@@ -29,7 +29,7 @@ Scanner ─USB─▶ Raspberry Pi ─Kabel─▶ Netz ─▶ https://<styr-adres
   Chromium im Vollbild, Startseite `/station/koppeln`. Ein gekoppeltes
   Gerät geht von dort gleich zur Station, ein entferntes landet dort
   wieder.
-- **Anmeldung:** keine. Das Gerät wird gekoppelt (#74) und trägt danach
+- **Anmeldung:** keine. Das Gerät wird gekoppelt (styr-intern #74) und trägt danach
   das Cookie `styr_station`; es kommt nur an die Station.
 - **Netz:** Der Pi muss Styr über HTTPS erreichen. Läuft Styr nur in
   einem Tailscale-Netz, bekommt der Pi einen eigenen Node, am besten
@@ -106,7 +106,7 @@ den Kiosk einmal mit ihr starten.
 - Pi neu starten: Der Kiosk kommt von selbst, die Station ohne neues
   Koppeln.
 - Styr neu einspielen: Die Station lädt nach höchstens anderthalb
-  Minuten Ruhe von selbst die neue Fassung (#75).
+  Minuten Ruhe von selbst die neue Fassung (styr-intern #75).
 - Mit `METRIK_URL`: `styr_station_sekunden_seit_lebenszeichen` liegt
   unter 90 s.
 

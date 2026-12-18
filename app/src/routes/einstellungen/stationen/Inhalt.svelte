@@ -11,7 +11,7 @@
 	import type { ActionData, PageData } from './$types';
 
 	/**
-	 * Scanstationen (2026-12-06, Issue #74). Ein Gerät an der Wand meldet
+	 * Scanstationen (2026-12-06, styr-intern #74). Ein Gerät an der Wand meldet
 	 * sich nicht als Person an, sondern wird einmal gekoppelt: Styr zeigt
 	 * einen Code, der zehn Minuten und einmal gilt. Das Gerät öffnet die
 	 * Adresse mit dem Code, oder der Scanner der Koppelseite liest den

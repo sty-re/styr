@@ -11,7 +11,7 @@
  * Bewusst nicht: Umlaute (Apfel/Äpfel, Nuss/Nüsse). Die Regeln dafür
  * raten zu oft falsch; dort hilft weiter der Vorschlag beim Tippen.
  *
- * Seit 2026-12-06 (Issue #1) gilt jede Regel in **beide** Richtungen
+ * Seit 2026-12-06 (styr-intern #1) gilt jede Regel in **beide** Richtungen
  * gleich: Was "Eis" nicht zu "Ei" macht, macht auch "Ei" nicht zu "Eis".
  * Vorher galt die Sperre für kurze Wörter nur beim Abschneiden.
  * "-er" bildet ohne Umlaut fast nur bei Ei und Licht eine Mehrzahl; als

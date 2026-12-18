@@ -102,11 +102,11 @@ const offen = [
 	'/einrichten',
 	// Einladungslink: Wer ihn öffnet, hat noch kein Konto.
 	'/einladung/',
-	// Link zum neuen Passwort (#93): Wer ihn öffnet, kommt gerade nicht hinein.
+	// Link zum neuen Passwort (styr-intern #93): Wer ihn öffnet, kommt gerade nicht hinein.
 	'/passwort/',
 	'/gesundheit',
 	'/manifest.webmanifest',
-	// Koppeln einer Scanstation (Issue #74): Das Gerät hat noch nichts.
+	// Koppeln einer Scanstation (styr-intern #74): Das Gerät hat noch nichts.
 	'/station/koppeln',
 	// Kalender-Abo: Die Kalender-App hat keine Sitzung, der Token im
 	// Dateinamen schützt (lib/server/kalender_abo.ts).
@@ -220,7 +220,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 	}
 
 	/*
-	 * Gekoppelte Scanstation (2026-12-06, Issue #74): kein Mensch, ein
+	 * Gekoppelte Scanstation (2026-12-06, styr-intern #74): kein Mensch, ein
 	 * eigenes Cookie. Es öffnet nur die Wege aus `station_darf()`, alles
 	 * andere führt zur Station. Ist eine Person angemeldet, gilt die.
 	 * Nur mit STATIONEN=an; sonst ist das Cookie wirkungslos.

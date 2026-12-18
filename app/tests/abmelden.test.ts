@@ -1,5 +1,5 @@
 /**
- * Abmelden (Issue #51): Die Push-Anmeldung dieses Geräts geht mit, das
+ * Abmelden (styr-intern #51): Die Push-Anmeldung dieses Geräts geht mit, das
  * Refresh-Token wird beim Anbieter widerrufen, wenn er einen
  * revocation_endpoint nennt, danach „Abgemeldet“.
  */
@@ -55,7 +55,7 @@ async function abmelden_als(b: { id: string } | null, felder: Record<string, str
 	return { ziel: undefined, geloescht };
 }
 
-describe('Abmelden (#51)', () => {
+describe('Abmelden (styr-intern #51)', () => {
 	it('trägt dieses Gerät aus, widerruft das Token und führt auf „Abgemeldet“', async () => {
 		const ben = await person('ben');
 		const anna = await person('anna');

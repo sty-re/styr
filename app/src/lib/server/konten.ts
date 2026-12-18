@@ -134,7 +134,7 @@ export async function oidc_zulassen(a: Ansprueche, einladung_token: string | nul
 		.limit(1);
 	if (vorhanden && !vorhanden.entfernt) return benutzer_uebernehmen(a);
 	if (vorhanden) {
-		// Aus dem Haushalt entfernt (#94). Auch OIDC_ANMELDUNG=alle lässt sie
+		// Aus dem Haushalt entfernt (styr-intern #94). Auch OIDC_ANMELDUNG=alle lässt sie
 		// nicht wieder herein; nur eine Einladung nimmt sie wieder auf.
 		if (!einladung_token) {
 			throw new AnmeldeFehler('entfernt', `${a.benutzername} wurde aus dem Haushalt entfernt.`);

@@ -1,5 +1,5 @@
 /**
- * Tage zählen (Issue #30). Die übrigen Fälle aus der Prüfung vom
+ * Tage zählen (styr-intern #30). Die übrigen Fälle aus der Prüfung vom
  * 2026-12-05 galten dem Lesen von Terminen in Aufgaben und sind mit den
  * Aufgaben am 2026-12-06 gegangen.
  */
@@ -9,7 +9,7 @@ import { ab_heute, abschnitt_anfang, kurztag, tage_bis, woche_ab } from '#lib/te
 /** Wie die Tage in der Datenbank: UTC-Mitternacht. */
 const tag = (text: string) => new Date(`${text}T00:00:00.000Z`);
 
-describe('Tage zählen in jeder Zeitzone (#30)', () => {
+describe('Tage zählen in jeder Zeitzone (styr-intern #30)', () => {
 	const vorher = process.env.TZ;
 	afterEach(() => {
 		process.env.TZ = vorher;

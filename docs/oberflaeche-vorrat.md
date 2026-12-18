@@ -40,9 +40,9 @@ jeder Haushalt unter **Einstellungen › Lagerorte** (Abschnitt „Vorrat“).
   übergeben). Tests: `tests/lagerorte.test.ts`, Browser in
   `tests-e2e/einstellungen.spec.ts`.
 
-## Haltbarkeit je Packung (2026-12-18, #84)
+## Haltbarkeit je Packung (2026-12-18, styr-intern #84)
 
-Seit den Chargen (#80) hat eine Zeile mehrere Daten. Entwurf mit Bildern:
+Seit den Chargen (styr-intern #80) hat eine Zeile mehrere Daten. Entwurf mit Bildern:
 Der Wortlaut steht einmal in `lib/haltbarkeit.ts`.
 
 - **Zwei Arten, zwei Wortlaute.** Mindestens haltbar (und ein Datum von
@@ -55,7 +55,7 @@ Der Wortlaut steht einmal in `lib/haltbarkeit.ts`.
 - **Eine Angabe je Zeile**, wie bisher erst ab sieben Tagen vorher: die
   früheste Packung mit Datum. Betrifft sie nur einen Teil, steht „2 von 4
   · “ davor. „Braucht Nachschub“ und die Zähler rechnen unverändert mit
-  `vorrat.haltbar_bis` („in zwei Tagen über“), das ist seit #80 das
+  `vorrat.haltbar_bis` („in zwei Tagen über“), das ist seit styr-intern #80 das
   früheste Datum mit Bestand.
 - **Im Blatt „Vorrat ändern“** ist die Zeile „Haltbar bis“ weg. Darunter
   steht der Abschnitt „Haltbarkeit · 4 Dosen“ mit jeder Packung in

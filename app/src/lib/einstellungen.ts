@@ -88,7 +88,7 @@ export const rahmen_holen = () => getContext<Rahmen | undefined>(RAHMEN);
  * Ohne Netz der Hinweis statt einer Fehlerseite (wie `netz_sicher`).
  *
  * `gescheitert` läuft, wenn nichts gespeichert wurde (2026-12-06, Issue
- * #37): Ein Schalter, den man umgelegt hat, springt dann zurück, statt
+ * styr-intern #37): Ein Schalter, den man umgelegt hat, springt dann zurück, statt
  * „an“ zu zeigen, was „aus“ geblieben ist.
  */
 export function einstellungs_aktion(was?: string, gescheitert?: () => void): SubmitFunction {

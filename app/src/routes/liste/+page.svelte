@@ -48,7 +48,7 @@
 	 * die Funktion.
 	 */
 	let loeschformulare: Record<string, HTMLFormElement | undefined> = $state({});
-	// Ein wartender Haken der Zeile geht nicht mehr hinaus (Issue #9).
+	// Ein wartender Haken der Zeile geht nicht mehr hinaus (styr-intern #9).
 	const entfernen = (id: string) => {
 		abhaken.vergessen(id);
 		loeschformulare[id]?.requestSubmit();
@@ -590,7 +590,7 @@
 					bind:this={aufraeum_formular}
 					use:enhance={geloescht_melden(
 						// Gezählt wird, was der Server weggeräumt hat – nicht, was beim
-						// Aufbau des Abschnitts im Wagen lag (Issue #7).
+						// Aufbau des Abschnitts im Wagen lag (styr-intern #7).
 						(n) => (n === 1 ? '1 Sache aus dem Wagen weggeräumt' : `${n} Sachen aus dem Wagen weggeräumt`),
 						'der Wagen'
 					)}

@@ -51,7 +51,7 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 	if (!locals.benutzer) error(401, 'Nicht angemeldet.');
 
 	if (!ist_uuid(params.id)) error(404, 'Dieses Rezept gibt es nicht.');
-	// Nur Pixelformate, kein SVG (#23).
+	// Nur Pixelformate, kein SVG (styr-intern #23).
 	const typ = bildtyp(request.headers.get('content-type'));
 	if (!typ) error(415, 'Das ist kein Bild.');
 

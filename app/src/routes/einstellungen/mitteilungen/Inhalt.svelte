@@ -20,7 +20,7 @@
 	const rahmen = rahmen_holen();
 	const neu_laden = neu_laden_holen();
 	/* Scheitert das Speichern, baut sich der Schalter aus dem Stand des
-	   Servers neu auf (#37). */
+	   Servers neu auf (styr-intern #37). */
 	let schalter_neu = $state(0);
 	const aktion_schalter = einstellungs_aktion('der Schalter', () => schalter_neu++);
 	const aktion_uhrzeit = einstellungs_aktion('die Uhrzeit');

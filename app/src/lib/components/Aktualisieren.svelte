@@ -39,7 +39,7 @@
 	let zug_aktiv = $state(false);
 
 	/* Das Einstellungsblatt ist kein `<dialog>`, sondern ein
-	   `div role="dialog"` – es zählt genauso (Issue #39). */
+	   `div role="dialog"` – es zählt genauso (styr-intern #39). */
 	const beschaeftigt = () =>
 		document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]') !== null ||
 		document.activeElement instanceof HTMLInputElement ||
@@ -48,7 +48,7 @@
 	/**
 	 * Liegt der Finger in einem eigenen Scrollbereich, der nicht oben
 	 * steht (Rezeptspalte ab 1100 px)? Dann scrollt das Ziehen ihn
-	 * zurück, statt die Seite neu zu laden (Issue #39).
+	 * zurück, statt die Seite neu zu laden (styr-intern #39).
 	 */
 	function innen_gescrollt(ziel: EventTarget | null): boolean {
 		for (let el = ziel instanceof Element ? ziel : null; el && el !== document.body; el = el.parentElement) {

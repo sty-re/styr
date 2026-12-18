@@ -23,7 +23,7 @@
 
 	/* Enter im Textfeld (am iPhone „Fertig“) trägt den Text ein. Ohne das
 	   schickt der Browser den ersten Absendeknopf im Formular mit – das ist
-	   der erste Chip „Lange nicht gegessen“, und der gewinnt (#11). */
+	   der erste Chip „Lange nicht gegessen“, und der gewinnt (styr-intern #11). */
 	function enter_traegt_ein(e: KeyboardEvent & { currentTarget: HTMLInputElement }) {
 		if (e.key !== 'Enter' || e.isComposing) return;
 		e.preventDefault();
@@ -479,7 +479,7 @@
 		min-width: 0;
 	}
 
-	/* Titel und darunter der Hinweis aus #86 („Mozzarella läuft vorher ab · bis So“). */
+	/* Titel und darunter der Hinweis aus styr-intern #86 („Mozzarella läuft vorher ab · bis So“). */
 	.titel-text {
 		display: flex;
 		flex-direction: column;

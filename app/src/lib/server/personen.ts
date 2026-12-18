@@ -1,7 +1,7 @@
 /**
  * Personen im Haushalt verwalten (Einstellungen › Personen): entfernen
- * und zurückholen (#94), und ein Link zum Neusetzen des Passworts eines
- * lokalen Kontos (#93).
+ * und zurückholen (styr-intern #94), und ein Link zum Neusetzen des Passworts eines
+ * lokalen Kontos (styr-intern #93).
  *
  * Wie beim Einladen darf das jede angemeldete Person, für jede andere:
  * Styr gehört dem Haushalt, nicht einer Verwaltung.
@@ -40,7 +40,7 @@ async function person(id: string): Promise<Benutzer> {
 }
 
 /* ------------------------------------------------------------------ */
-/* Entfernen und zurückholen (#94)                                     */
+/* Entfernen und zurückholen (styr-intern #94)                                     */
 /* ------------------------------------------------------------------ */
 
 /**
@@ -77,7 +77,7 @@ export async function person_zurueckholen(id: string): Promise<Benutzer> {
 }
 
 /* ------------------------------------------------------------------ */
-/* Link zum neuen Passwort (#93)                                       */
+/* Link zum neuen Passwort (styr-intern #93)                                       */
 /* ------------------------------------------------------------------ */
 
 export const PASSWORT_LINK_STUNDEN = 24;

@@ -99,7 +99,7 @@ export function zustand_bestimmen(
 
 /**
  * Was Aufmerksamkeit braucht: knapp, alle oder in zwei Tagen über. Eine
- * Sache zählt einmal, auch wenn beides zutrifft (Issue #19). Seit
+ * Sache zählt einmal, auch wenn beides zutrifft (styr-intern #19). Seit
  * 2026-12-13 an einer Stelle, damit „Braucht Nachschub“ im Vorrat, die
  * Zeile darüber, die Seitenleiste und Heute dieselbe Zahl zeigen.
  * Süßigkeiten zählen nie (`ohne_nachschub()`).
@@ -108,4 +108,4 @@ export const braucht_nachschub = (zustand: Zustand, tage: number | null, kategor
 	!ohne_nachschub(kategorie) &&
 	(zustand === 'knapp' || zustand === 'leer' || (tage !== null && tage <= 2));
 
-/* Der Wortlaut zur Haltbarkeit steht seit #84 in lib/haltbarkeit.ts. */
+/* Der Wortlaut zur Haltbarkeit steht seit styr-intern #84 in lib/haltbarkeit.ts. */

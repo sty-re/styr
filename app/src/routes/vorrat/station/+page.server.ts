@@ -1,8 +1,8 @@
 /**
- * Die Scanstation im HWR (2026-12-06, Issue #65). Die Seite schickt jeden
+ * Die Scanstation im HWR (2026-12-06, styr-intern #65). Die Seite schickt jeden
  * Scan als Aktion `scan`; was dann passiert, steht in lib/server/station.ts.
  *
- * Die Kamera auf der Vorratsseite (Issue #76) nutzt dieselben Aktionen
+ * Die Kamera auf der Vorratsseite (styr-intern #76) nutzt dieselben Aktionen
  * mit dem Feld `geraet=kamera` – kein zweiter Weg im Server.
  */
 import { fail, redirect } from '@sveltejs/kit';
@@ -33,7 +33,7 @@ import { ist_hauscode } from '#lib/scan';
 import { ist_uuid } from '#lib/uuid';
 import { stationen_an } from '#lib/server/station_geraet';
 
-/** Name und Ort der gekoppelten Station (Issue #74); bei einer Person die Vorgabe. */
+/** Name und Ort der gekoppelten Station (styr-intern #74); bei einer Person die Vorgabe. */
 const station_von = (locals: App.Locals) => (locals.station ? { name: locals.station.name, ort: locals.station.ort } : undefined);
 
 export const load: PageServerLoad = async ({ locals }) => {
@@ -75,7 +75,7 @@ const faktor_lesen = (w: FormDataEntryValue | null) => {
 };
 
 /**
- * Datum, Los und Seriennummer (#81), Gewicht und Stückzahl (#83): Das
+ * Datum, Los und Seriennummer (styr-intern #81), Gewicht und Stückzahl (styr-intern #83): Das
  * Gerät schickt den gelesenen GS1-Text mit (`gs1`), der Server liest ihn
  * selbst. Gehört er nicht zu dieser GTIN, zählt er nicht.
  */
@@ -206,7 +206,7 @@ export const actions: Actions = {
 	},
 
 	/**
-	 * „Falsches Produkt?“ (Issue #68): nimmt die Buchung zurück und öffnet
+	 * „Falsches Produkt?“ (styr-intern #68): nimmt die Buchung zurück und öffnet
 	 * das Zuordnen für diesen Code neu.
 	 */
 	falsch: async ({ request }) => {

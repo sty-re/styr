@@ -43,7 +43,7 @@ stehen in `app/src/env.ts`.
 Mitteilungen gehen über Web Push und nur bei **zwei** Anlässen, für wen
 das einschaltet: morgens, was es heute zu essen gibt und was dafür
 fehlt, dazu seit dem 2026-12-18 was heute oder morgen abläuft, auch ohne
-Essen, aber in derselben einen Mitteilung (`lib/server/morgen.ts`, #86), und seit dem 2026-12-14, wenn beim
+Essen, aber in derselben einen Mitteilung (`lib/server/morgen.ts`, styr-intern #86), und seit dem 2026-12-14, wenn beim
 Kochen ein Timer um ist (`lib/server/kochen.ts`). Eine Zahl am
 App-Symbol gibt es nicht mehr. Eingeschaltet wird je Gerät unter
 Einstellungen → Mitteilungen, auf dem iPhone nur in der Fassung vom
@@ -69,7 +69,7 @@ Knopfdruck auf die Liste (`app/src/lib/server/essensplan.ts`).
 **Styr bucht dabei nichts von selbst vom Vorrat ab** und **rechnet keine
 Einheiten um** – beides bewusst, siehe
 [docs/architektur.md](docs/architektur.md). Einzige Ausnahme seit
-2026-12-18 (#83): Das Gewicht aus einem GS1-Code (immer kg) wird beim
+2026-12-18 (styr-intern #83): Das Gewicht aus einem GS1-Code (immer kg) wird beim
 Scan mit `in_einheit()` in g umgerechnet; `gleiche_einheit('g', 'kg')`
 bleibt falsch. Abgebucht wird nur von
 Hand, nach dem Kochen über das Blatt „Verbraucht“ (seit 2026-12-14,
@@ -82,10 +82,10 @@ dieselben Aktionen der Station nutzt ([docs/scanstation.md](docs/scanstation.md)
 Doppelbuchungen. Danach `vorrat_geaendert()` aufrufen, das meldet es
 an offene Vorratsseiten und die Station. Kein `update vorrat set menge`
 in einer Seite. **`buchen()` bucht auf Chargen**
-(`lib/server/chargen.ts`, #80, #81): `vorrat.menge` und
+(`lib/server/chargen.ts`, styr-intern #80, #81): `vorrat.menge` und
 `vorrat.haltbar_bis` sind Summe und frühestes Datum der Chargen und
 werden nur dort geschrieben. Eine Packung im Blatt „Vorrat ändern“
-ändert seit #84 `merkmale_setzen()` (Datum, Art) und `buchen({ chargeId })`
+ändert seit styr-intern #84 `merkmale_setzen()` (Datum, Art) und `buchen({ chargeId })`
 (Menge, Löschen); wie ein Datum klingt („in 2 Tagen verbrauchen“,
 „MHD seit 3 Tagen über“), steht einmal in `lib/haltbarkeit.ts`. Der Zugriff auf Lebensmittel steht einmal in
 `app/src/lib/server/lebensmittel.ts` – **nicht noch einmal in einer
@@ -174,14 +174,14 @@ Schlüssel aus Einstellungen › Kurzbefehle. Der Schlüssel gilt nur dort
 (`hooks.server.ts`). Was unter `/api/` neu dazukommt, ist damit ohne
 Sitzung erreichbar – nur Einkaufsliste-artige Dinge dorthin legen.
 
-**Das Cookie `styr_station` ist der dritte Weg** (#74, nur mit
+**Das Cookie `styr_station` ist der dritte Weg** (styr-intern #74, nur mit
 `STATIONEN=an`): Ein gekoppeltes
 Gerät ohne Person darf, was `station_darf()` in
 `lib/server/station_geraet.ts` erlaubt – die Stationsseite mit
 Unterseiten und `/live`. Was dort neu dazukommt, ist für jeden am
 Stationsgerät offen. Die Station meldet sich alle 30 s über
 `/vorrat/station/lebenszeichen` und lädt im Ruhezustand von selbst
-neu, wenn eine neue Fassung eingespielt ist (#75, `lib/lebenszeichen.ts`).
+neu, wenn eine neue Fassung eingespielt ist (styr-intern #75, `lib/lebenszeichen.ts`).
 
 **Die Umgebungsprüfung in `src/env.ts` läuft schon beim Bauen.** Im
 Dockerfile stehen deshalb Platzhalter für den Bau-Schritt; die echten
@@ -200,6 +200,9 @@ Werte liest der Server beim Start. Lokal bauen mit
   [docs/aenderungsverlauf.md](docs/aenderungsverlauf.md) anfügen.
 - Keine Datei über etwa 60 kB wachsen lassen; neue Themen bekommen eine
   eigene Datei in `docs/` und eine Zeile im Wegweiser.
+- Issue-Verweise: `#12` meint ein Issue in `sty-re/styr`. Issues aus der Zeit
+  vor dem 2026-12-18 liegen im privaten `sty-re/styr-intern` und heißen
+  `styr-intern #12`, nie nackt `#12`.
 - Nichts, was nur eine Instanz betrifft (Hosts, Adressen, Personen), in
   Code oder Doku dieses Repos. Das gehört zu der jeweiligen Instanz,
   nicht hierher.
@@ -219,7 +222,7 @@ Werte liest der Server beim Start. Lokal bauen mit
 | [docs/oberflaeche-rezepte.md](docs/oberflaeche-rezepte.md) | Rezeptübersicht ab 2026-12-13 („Alles da“, „Fast alles da“), Rezeptseite und Kochmodus ab 2026-12-06: Zutaten/Zeit/Hitze im Schritt, Schrittfotos, Timer, Abhaken |
 | [docs/oberflaechentests.md](docs/oberflaechentests.md) | Playwright-Tests: Ausführen, Geräte, Regeln für neue Tests, bekannte Befunde, Grenzen |
 | [docs/pruefliste-iphone.md](docs/pruefliste-iphone.md) | Was nur am Gerät zu prüfen ist, zum Abhaken |
-| [docs/scanstation.md](docs/scanstation.md) | Scanstation: Entscheidungen (#57–#87), Open Food Facts, Scanner einstellen, Offenes |
+| [docs/scanstation.md](docs/scanstation.md) | Scanstation: Entscheidungen (styr-intern #57–#87), Open Food Facts, Scanner einstellen, Offenes |
 | [docs/station-pi.md](docs/station-pi.md) | Scanstation auf einem Raspberry Pi als Kiosk |
 | [docs/testdaten.md](docs/testdaten.md) | Testdaten für die Entwicklung, Quellen und Lizenzen der Fotos |
 | [docs/ios-app.md](docs/ios-app.md) | Native iOS-App statt PWA: Abwägung, Verteilwege, Entscheidung |

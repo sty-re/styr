@@ -8,7 +8,7 @@ declare global {
 			apiBereich?: import('#lib/server/api_schluessel').ApiBereich;
 			/** System-/Integrationsschlüssel ohne zugeordnete Person (z. B. Home Assistant App). */
 			apiSystem?: { id: string; name: string };
-			/** Gekoppelte Scanstation ohne Person (Issue #74, lib/server/station_geraet.ts). */
+			/** Gekoppelte Scanstation ohne Person (styr-intern #74, lib/server/station_geraet.ts). */
 			station?: Station;
 			/** Laufzeit-Basis-Pfad aus `X-Ingress-Path` (nur bei HA_INGRESS=an vom vertrauten Proxy). */
 			ingressPfad?: string;

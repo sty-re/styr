@@ -136,7 +136,7 @@ for (const [name, menge, einheit, mindest, haltbar, ort] of VORRAT) {
 const PRODUKTE: [string, string, string, number, string][] = [
 	['09520123456788', 'Tomaten', 'Tomaten gehackt', 1, 'Dose'],
 	['09520123456801', 'Spaghetti', 'Spaghetti n.5', 500, 'g'],
-	// Ware mit variablem Maß (#83): Jeder Scan bucht das Gewicht aus dem Code.
+	// Ware mit variablem Maß (styr-intern #83): Jeder Scan bucht das Gewicht aus dem Code.
 	['99520123456781', 'Hackfleisch', 'Hackfleisch von der Theke', 500, 'g']
 ];
 for (const [code, name, bezeichnung, menge, einheit] of PRODUKTE) {

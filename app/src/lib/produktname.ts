@@ -1,6 +1,6 @@
 /**
  * Aus dem Namen von Open Food Facts einen Vorschlag für Styr machen
- * (2026-12-06, Issue #66). Reine Funktionen, getestet in
+ * (2026-12-06, styr-intern #66). Reine Funktionen, getestet in
  * tests/station.test.ts.
  *
  * „Bio Tomaten gehackt 400 g“ von der Marke „Gut & Günstig“ soll zu

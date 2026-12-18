@@ -58,11 +58,11 @@
 	const abschnitt_name = (s: string) => abschnitt_name_in(abschnitte, s);
 	const abschnitt_rang = (s: string) => abschnitt_rang_in(abschnitte, s);
 
-	/* Live-Abgleich (2026-12-06, Issue #72): Scans an der Station und
+	/* Live-Abgleich (2026-12-06, styr-intern #72): Scans an der Station und
 	   Änderungen am anderen iPhone erscheinen ohne Ziehen. */
 	onMount(() => live_verbinden('vorrat'));
 
-	/* --- Eingang der Scanstation (Issue #71) -------------------------
+	/* --- Eingang der Scanstation (styr-intern #71) -------------------------
 	   „Später zuordnen“ an der Station legt den Scan hierher. Ein Tipp
 	   öffnet das Zuordnen als Blatt; Zuordnen bucht nach, was beim
 	   Einräumen gescannt wurde. */
@@ -74,10 +74,10 @@
 	let e_ort = $state(SONSTIGES);
 	let e_fehler = $state<string | null>(null);
 	let e_verwerfen: HTMLFormElement | undefined = $state();
-	/** Kommt das Blatt von der Kamera, bucht Zuordnen gleich den Scan (Issue #76). */
+	/** Kommt das Blatt von der Kamera, bucht Zuordnen gleich den Scan (styr-intern #76). */
 	let e_kamera = $state<KameraScanDaten | null>(null);
 
-	/* --- Kamera (Issue #76) ------------------------------------------
+	/* --- Kamera (styr-intern #76) ------------------------------------------
 	   Scannen am iPhone, für Küche und Tiefkühler. Ein unbekannter Code
 	   öffnet dasselbe Zuordnen-Blatt wie der Eingang; Zuordnen schickt
 	   dann an die Station (`zuordnen`), die den Scan gleich bucht. */
@@ -181,7 +181,7 @@
 	const e_gezeigt = zuletzt(() => e_blatt);
 	const e_zu = () => (e_blatt = null);
 
-	/* --- Codes eines Lebensmittels (Issue #68) ----------------------- */
+	/* --- Codes eines Lebensmittels (styr-intern #68) ----------------------- */
 	let code_offen = $state<string | null>(null);
 	function code_bearbeiten(c: (typeof data.codes)[number]) {
 		code_offen = code_offen === c.id ? null : c.id;
@@ -277,7 +277,7 @@
 	const auf_die_liste = (id: string) => listenformulare[id]?.requestSubmit();
 
 	/**
-	 * Eine Angabe je Zeile (#84): die früheste Packung mit Datum, mit ihrer
+	 * Eine Angabe je Zeile (styr-intern #84): die früheste Packung mit Datum, mit ihrer
 	 * Art. Betrifft das Datum nur einen Teil, steht „2 von 6 · “ davor.
 	 * Die Chargen kommen in Entnahme-Reihenfolge, die mit Datum zuerst.
 	 */
@@ -409,7 +409,7 @@
 	const b_gezeigt = zuletzt(() => blatt);
 	const blatt_zu = () => (blatt = null);
 
-	/* --- Packungen im Blatt (2026-12-18, #84) -------------------------
+	/* --- Packungen im Blatt (2026-12-18, styr-intern #84) -------------------------
 	   Jede Charge der Zeile als Zeile im Blatt. Tippen öffnet ein kleines
 	   Blatt darüber (Art, Datum, nur der Monat, Menge), Wischen löscht mit
 	   Rückgängig. Gelöscht wird über `buchen()` auf genau diese Charge,
@@ -676,7 +676,7 @@
 							<div class="zeile">
 								<!-- Tipp auf den Namen: ändern (Blatt). -->
 								<!-- Ohne aria-label: Der Name kommt aus dem sichtbaren Inhalt,
-								     samt „geht zur Neige“ und Haltbarkeit (Issue #38). -->
+								     samt „geht zur Neige“ und Haltbarkeit (styr-intern #38). -->
 								<button type="button" class="text" onclick={() => aendern(e)}>
 									<span class="titel">
 										<span class="name">{e.name}</span>
@@ -796,7 +796,7 @@
 			use:enhance={netz_sicher(
 				() => `„${b.name}“`,
 				async ({ result, update }) => {
-					// Ein Fehler gehört ins Blatt, nicht unter das Feld oben (Issue #21).
+					// Ein Fehler gehört ins Blatt, nicht unter das Feld oben (styr-intern #21).
 					if (result.type === 'failure') {
 						b_fehler = String((result.data as { fehler?: string } | undefined)?.fehler ?? 'Das hat nicht geklappt.');
 						return;
@@ -854,7 +854,7 @@
 			{/if}
 		</form>
 
-		<!-- Haltbarkeit je Packung (#84), in Entnahme-Reihenfolge. Die Liste
+		<!-- Haltbarkeit je Packung (styr-intern #84), in Entnahme-Reihenfolge. Die Liste
 		     kommt frisch aus den Daten, nicht aus dem Stand beim Öffnen. -->
 		{@const packungen = data.bestand.find((x) => x.id === b.id)?.chargen ?? []}
 		{#if packungen.length > 0}
@@ -949,7 +949,7 @@
 	{/if}
 </Blatt>
 
-<!-- --- Blatt: eine Packung (2026-12-18, #84) --- -->
+<!-- --- Blatt: eine Packung (2026-12-18, styr-intern #84) --- -->
 <Blatt
 	offen={packung !== null}
 	titel={p_gezeigt.wert ? menge_zeigen(p_gezeigt.wert.c.menge, p_gezeigt.wert.zeile.einheit) : ''}
@@ -1037,7 +1037,7 @@
 	{#each data.bekannte as n (n)}<option value={n}></option>{/each}
 </datalist>
 
-<!-- --- Blatt: Scannen mit der Kamera (2026-12-06, Issue #76) --- -->
+<!-- --- Blatt: Scannen mit der Kamera (2026-12-06, styr-intern #76) --- -->
 <Blatt offen={kamera_offen} titel="Scannen" onschliessen={() => (kamera_offen = false)}>
 	{#snippet rechts()}
 		<button type="button" class="kopfknopf fett" onclick={() => (kamera_offen = false)}>Fertig</button>
@@ -1375,7 +1375,7 @@
 		background: var(--akzent-leise);
 		font-weight: 600;
 	}
-	/* Packungen im Blatt (#84) */
+	/* Packungen im Blatt (styr-intern #84) */
 	.packung {
 		gap: var(--raum-2);
 		text-align: left;
@@ -1840,7 +1840,7 @@
 	}
 
 	/* Ein <span>: ohne display: block wirken Breite und Höhe nicht, der
-	   Balken blieb immer leer (Issue #20). */
+	   Balken blieb immer leer (styr-intern #20). */
 	.fuellung {
 		display: block;
 		height: 100%;

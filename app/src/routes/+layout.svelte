@@ -279,7 +279,7 @@
 		bis 1099 px eine schmale Leiste links (iPad hochkant), darüber die
 		Seitenleiste, die sich zur schmalen Leiste einklappen lässt.
 	-->
-	<!-- Abgemeldet (Issue #51): keine Bereiche, die nur zur Anmeldung führen. -->
+	<!-- Abgemeldet (styr-intern #51): keine Bereiche, die nur zur Anmeldung führen. -->
 	{#if page.data.benutzer && !station}
 		<nav
 			class="navigation glas"

@@ -18,8 +18,8 @@ import { passwort_link_anlegen, person_entfernen, person_zurueckholen, PersonFeh
  * Personen im Haushalt und Einladungen (lib/server/einladung.ts). Jede
  * angemeldete Person darf einladen und offene Einladungen zurückziehen,
  * wie bei den Scanstationen: Styr gehört dem Haushalt. Ebenso darf sie
- * andere entfernen und zurückholen (#94) und für ein lokales Konto einen
- * Link zum neuen Passwort erzeugen (#93), lib/server/personen.ts.
+ * andere entfernen und zurückholen (styr-intern #94) und für ein lokales Konto einen
+ * Link zum neuen Passwort erzeugen (styr-intern #93), lib/server/personen.ts.
  */
 export const load: PageServerLoad = async ({ locals }) => {
 	const k = anmeldung_konfig();

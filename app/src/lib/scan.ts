@@ -1,5 +1,5 @@
 /**
- * Scans lesen (2026-12-06, Issues #64, #78, #82). Reine Funktionen, ohne
+ * Scans lesen (2026-12-06, styr-intern #64, #78, #82). Reine Funktionen, ohne
  * Gerät testbar (tests/scan.test.ts).
  *
  * Ein Scanner im Tastaturmodus „tippt“ den Code und schließt mit Enter.
@@ -28,7 +28,7 @@ export const SCHNELL_MS = 70;
 export const MIN_LAENGE = 6;
 /** Derselbe Code innerhalb dieser Zeit ist eine Doppellesung (Präsentationsscanner liest nach). */
 export const DOPPEL_MS = 700;
-/** EAN und QR-Code derselben Packung kommen kurz nacheinander: einmal zählen (Issue #82). */
+/** EAN und QR-Code derselben Packung kommen kurz nacheinander: einmal zählen (styr-intern #82). */
 export const ZWEI_CODES_MS = 2000;
 
 /* ------------------------------------------------------------------ */
@@ -36,7 +36,7 @@ export const ZWEI_CODES_MS = 2000;
 /* ------------------------------------------------------------------ */
 
 /**
- * Befehlscodes von der Befehlskarte (Issue #67). Der Vorsatz `STR` kann
+ * Befehlscodes von der Befehlskarte (styr-intern #67). Der Vorsatz `STR` kann
  * kein Produktcode sein; nur Großbuchstaben ohne Y und Z, damit sie auch
  * dann ankommen, wenn ein Scanner doch deutsch tippt.
  */
@@ -86,8 +86,8 @@ export type Gelesen =
 /**
  * Ladeninterne Nummern (EAN-13 mit 2 vorn, UPC-A mit 2 vorn) tragen Preis
  * oder Gewicht und sind jedes Mal anders. GTIN-14 mit 9 vorn ist Ware mit
- * variablem Maß. Beides bucht Styr nicht (Issue #64) – außer der Code
- * trägt neben der GTIN mit 9 auch Gewicht, Volumen oder Stückzahl (#83,
+ * variablem Maß. Beides bucht Styr nicht (styr-intern #64) – außer der Code
+ * trägt neben der GTIN mit 9 auch Gewicht, Volumen oder Stückzahl (styr-intern #83,
  * `code_lesen()`): Dann ist es ein Produkt, und gebucht wird die Menge aus
  * dem Code.
  */
@@ -124,7 +124,7 @@ export function code_lesen(eingabe: string): Gelesen {
 	const gs1 = gs1_lesen(text);
 	if (gs1?.art === 'gs1') {
 		const { gtin, art, felder } = gs1.gs1;
-		// Variables Maß mit Menge im Code (#83): bucht wie jedes Produkt.
+		// Variables Maß mit Menge im Code (styr-intern #83): bucht wie jedes Produkt.
 		const mit_menge = gtin.startsWith('9') && menge_aus_code(felder) !== null;
 		return ist_waage(gtin) && !mit_menge ? { art: 'waage' } : { art: 'produkt', gtin, quelle: art };
 	}
@@ -238,7 +238,7 @@ export class ScanLeser {
 
 /**
  * Schlüssel für die Doppelsperre: die GTIN, damit EAN und QR derselben
- * Packung einmal zählen. Bei Ware mit variablem Maß (#83) der ganze Text –
+ * Packung einmal zählen. Bei Ware mit variablem Maß (styr-intern #83) der ganze Text –
  * zwei Stücke Käse von der Theke haben dieselbe GTIN, aber jedes sein
  * eigenes Gewicht.
  */
@@ -247,7 +247,7 @@ export function sperr_schluessel(g: Extract<Gelesen, { art: 'produkt' }>, text: 
 }
 
 /**
- * Doppellesung (Issue #64, #82): Derselbe Code kurz hintereinander zählt
+ * Doppellesung (styr-intern #64, #82): Derselbe Code kurz hintereinander zählt
  * einmal. Verglichen wird die GTIN, nicht die gelesene Zeichenkette –
  * EAN und QR-Code derselben Packung sind zwei Texte, aber eine Ware.
  */
@@ -256,7 +256,7 @@ export class DoppelSperre {
 
 	/**
 	 * `mindestens`: kürzeste Lücke für einen neuen Scan desselben Codes. Die
-	 * Kamera (Issue #76) sieht eine Packung, solange sie im Bild ist, viele
+	 * Kamera (styr-intern #76) sieht eine Packung, solange sie im Bild ist, viele
 	 * Male in der Sekunde – erst wenn sie so lange weg war, zählt sie neu.
 	 */
 	constructor(private readonly mindestens = 0) {}

@@ -101,7 +101,7 @@ export const benutzer = pgTable(
 		 */
 		schritteAbhaken: boolean('schritte_abhaken').notNull().default(false),
 		/**
-		 * Aus dem Haushalt entfernt (#94, lib/server/personen.ts). Die Zeile
+		 * Aus dem Haushalt entfernt (styr-intern #94, lib/server/personen.ts). Die Zeile
 		 * bleibt, damit Einkäufe, Buchungen und Rezepte ihren Namen behalten;
 		 * anmelden kann sich die Person nicht mehr, Sitzungen, Schlüssel und
 		 * Mitteilungen sind weg. Leer = gehört dazu.
@@ -137,7 +137,7 @@ export const einladung = pgTable('einladung', {
 export type Einladung = typeof einladung.$inferSelect;
 
 /**
- * Link zum Neusetzen des Passworts eines lokalen Kontos (#93,
+ * Link zum Neusetzen des Passworts eines lokalen Kontos (styr-intern #93,
  * lib/server/personen.ts). Erzeugt ihn eine andere Person im Haushalt
  * unter Einstellungen › Personen; er gilt einmal und 24 Stunden,
  * gespeichert ist nur der SHA-256 des Tokens. Je Person gilt nur der
@@ -259,7 +259,7 @@ export const vorrat = pgTable(
 		/** Unterschreitet `menge` diesen Wert, schlaegt Styr die Liste vor. */
 		mindestmenge: doublePrecision('mindestmenge'),
 		/**
-		 * Seit 2026-12-18 (#80) wie `menge` aus den Chargen abgeleitet: das
+		 * Seit 2026-12-18 (styr-intern #80) wie `menge` aus den Chargen abgeleitet: das
 		 * früheste Datum einer Charge mit Bestand. Nur `lib/server/chargen.ts`
 		 * schreibt es.
 		 */
@@ -279,7 +279,7 @@ export const vorrat = pgTable(
 );
 
 /**
- * Chargen (2026-12-18, Issues #80 und #81, lib/server/chargen.ts): Eine
+ * Chargen (2026-12-18, styr-intern #80 und #81, lib/server/chargen.ts): Eine
  * Vorratszeile hält Packungen mit verschiedenem Datum, sechs Dosen, zwei
  * bis März und vier bis November. `vorrat.menge` ist die Summe der
  * Chargen, `vorrat.haltbar_bis` das früheste Datum mit Bestand; beides
@@ -314,7 +314,7 @@ export const vorratCharge = pgTable(
 );
 
 /* ------------------------------------------------------------------ */
-/* Scanstation (2026-12-06, Issues #62, #63, #71)                      */
+/* Scanstation (2026-12-06, styr-intern #62, #63, #71)                      */
 /* ------------------------------------------------------------------ */
 
 /**
@@ -444,7 +444,7 @@ export const vorratBuchung = pgTable(
 );
 
 /**
- * Scans, deren Code noch keinem Lebensmittel zugeordnet ist (Issue #71).
+ * Scans, deren Code noch keinem Lebensmittel zugeordnet ist (styr-intern #71).
  * „Später zuordnen“ an der Station legt sie hier ab, am iPhone werden
  * sie auf der Vorratsseite abgearbeitet. Zuordnen bucht nach, was beim
  * Einräumen gescannt wurde; Entnahmen werden nur zugeordnet.
@@ -532,7 +532,7 @@ export const kauf = pgTable(
 		gekauftVon: uuid('gekauft_von').references(() => benutzer.id, { onDelete: 'set null' }),
 		/**
 		 * Wann dieser Kauf im Vorrat angekommen ist (2026-12-06, Scanstation,
-		 * Issue #58): gesetzt von „Einräumen“ auf der Liste für alles, was
+		 * styr-intern #58): gesetzt von „Einräumen“ auf der Liste für alles, was
 		 * es gebucht hat, und von der Station beim Scan. Leer heißt: gekauft,
 		 * aber noch nicht eingeräumt. Daran erkennt die Station einen
 		 * frischen Einkauf, auch nachdem „Aufräumen“ die Posten gelöscht hat.
@@ -564,7 +564,7 @@ export const rezept = pgTable('rezept', {
 	angelegtAm: timestamp('angelegt_am', { withTimezone: true }).notNull().defaultNow(),
 	/**
 	 * Letzte Änderung, für LAST-MODIFIED im Kalender-Abo (2026-12-06,
-	 * Issue #36). Drizzle setzt sie bei jedem `update()` selbst.
+	 * styr-intern #36). Drizzle setzt sie bei jedem `update()` selbst.
 	 */
 	geaendertAm: timestamp('geaendert_am', { withTimezone: true })
 		.notNull()
@@ -675,7 +675,7 @@ export const essensplan = pgTable(
 		angelegtAm: timestamp('angelegt_am', { withTimezone: true }).notNull().defaultNow(),
 		/**
 		 * Letzte Änderung, für LAST-MODIFIED im Kalender-Abo (2026-12-06,
-		 * Issue #36). Drizzle setzt sie bei jedem `update()` selbst.
+		 * styr-intern #36). Drizzle setzt sie bei jedem `update()` selbst.
 		 */
 		geaendertAm: timestamp('geaendert_am', { withTimezone: true })
 			.notNull()
@@ -763,7 +763,7 @@ export const apiSchluessel = pgTable(
 );
 
 /**
- * Gekoppelte Scanstationen (2026-12-06, Issue #74, lib/server/station_geraet.ts).
+ * Gekoppelte Scanstationen (2026-12-06, styr-intern #74, lib/server/station_geraet.ts).
  * Ein Gerät an der Wand ist keine Person: Es meldet sich nicht als
  * Person an, sondern trägt ein eigenes Cookie, das nur die Stationsseite
  * öffnet. Gespeichert wird nur der SHA-256 des Schlüssels und des

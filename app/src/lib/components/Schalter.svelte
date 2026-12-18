@@ -64,7 +64,7 @@
 	}
 
 	/* Gesperrt sichtbar abgeblendet, wie in den iOS-Einstellungen
-	   (Issue #47). Vorher sah er aus wie ein bedienbarer, der aus ist. */
+	   (styr-intern #47). Vorher sah er aus wie ein bedienbarer, der aus ist. */
 	label.gesperrt {
 		cursor: default;
 		color: var(--text-zweit);

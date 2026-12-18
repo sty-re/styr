@@ -1,5 +1,5 @@
 /**
- * GS1 Digital Link und GS1-Elementfolgen lesen (2026-12-06, Issue #79).
+ * GS1 Digital Link und GS1-Elementfolgen lesen (2026-12-06, styr-intern #79).
  *
  * Derselbe Inhalt kommt in zwei Schreibweisen:
  *
@@ -8,11 +8,11 @@
  *
  * Im Code steht die Elementfolge ohne Klammern; Felder variabler Länge
  * enden mit dem Steuerzeichen GS (ASCII 29), das ein Scanner im
- * Tastaturmodus je nach Einstellung als Ersatzzeichen schickt (Issue #78).
+ * Tastaturmodus je nach Einstellung als Ersatzzeichen schickt (styr-intern #78).
  *
- * Gebucht wird auf die **GTIN**. Seit 2026-12-18 (#80, #81) zählen auch
+ * Gebucht wird auf die **GTIN**. Seit 2026-12-18 (styr-intern #80, #81) zählen auch
  * Datum, Los und Seriennummer: `charge_lesen()` macht daraus die Merkmale
- * einer Charge im Vorrat. Seit 2026-12-18 (#83) auch Gewicht, Volumen und
+ * einer Charge im Vorrat. Seit 2026-12-18 (styr-intern #83) auch Gewicht, Volumen und
  * Stückzahl: `menge_aus_code()`. Der Preis (392n) wird zerlegt und
  * überlesen.
  *
@@ -21,7 +21,7 @@
  * einzelne Packung. Gelesen wird nur der Text.
  *
  * Geprüft gegen GS1 Digital Link URI Syntax 1.7.0 und das GS1 Barcode
- * Syntax Dictionary (Stand 2026-12-06, aus Issue #79).
+ * Syntax Dictionary (Stand 2026-12-06, aus styr-intern #79).
  */
 
 /** Ersatzzeichen für GS, die Styr annimmt (Scanner-Einstellung, siehe docs/scanstation.md). */
@@ -245,7 +245,7 @@ export function gs1_lesen(eingabe: string): Gs1Ergebnis {
 }
 
 /* ------------------------------------------------------------------ */
-/* Charge (2026-12-18, #80, #81)                                       */
+/* Charge (2026-12-18, styr-intern #80, #81)                                       */
 /* ------------------------------------------------------------------ */
 
 /** Was eine Packung über sich sagt. Datum als Tag `JJJJ-MM-TT`. */
@@ -311,7 +311,7 @@ export function charge_lesen(felder: Record<string, string>, heute = new Date())
 }
 
 /* ------------------------------------------------------------------ */
-/* Gewicht, Volumen, Stückzahl (2026-12-18, #83)                       */
+/* Gewicht, Volumen, Stückzahl (2026-12-18, styr-intern #83)                       */
 /* ------------------------------------------------------------------ */
 
 /** Was ein Code über die Menge seiner Packung sagt. */

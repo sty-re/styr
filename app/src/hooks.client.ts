@@ -1,7 +1,7 @@
 import type { HandleClientError } from '@sveltejs/kit/hooks';
 
 /**
- * Netzfehler kennzeichnen (2026-12-06, Issue #6).
+ * Netzfehler kennzeichnen (2026-12-06, styr-intern #6).
  *
  * SvelteKit 3 reicht einen gescheiterten `fetch` aus `use:enhance` nicht
  * mehr als `TypeError` weiter, sondern als `{ status: 500, message:

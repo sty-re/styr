@@ -1,5 +1,5 @@
 /**
- * Frischware mit Gewicht aus dem Code (2026-12-18, Issue #83): Lesen
+ * Frischware mit Gewicht aus dem Code (2026-12-18, styr-intern #83): Lesen
  * (lib/gs1.ts, lib/scan.ts), Umrechnen (lib/menge.ts) und Buchen an der
  * Station (lib/server/station.ts).
  */

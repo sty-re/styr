@@ -4,7 +4,7 @@ import { sitzung_anlegen, sitzungs_cookie_setzen } from '#lib/server/auth';
 import { LINK_TEXTE, passwort_link_lesen, passwort_neu_setzen, PersonFehler } from '#lib/server/personen';
 
 /**
- * Link zum neuen Passwort (#93), erzeugt von einer anderen Person unter
+ * Link zum neuen Passwort (styr-intern #93), erzeugt von einer anderen Person unter
  * Einstellungen › Personen. Ohne Anmeldung erreichbar (hooks.server.ts):
  * Wer ihn öffnet, kommt ja gerade nicht hinein. Nach dem Setzen enden
  * alle Sitzungen der Person, und sie ist auf diesem Gerät angemeldet.

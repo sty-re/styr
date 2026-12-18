@@ -50,12 +50,12 @@ Wörter ohne eigene Mehrzahl (Bund, Becher, Beutel) und fremde Einheiten
 bleiben stehen, wie sie sind. Anlass: „1 Kisten“ auf der Liste, gefunden
 beim Durchsehen aller Bereiche in drei Formaten.
 
-**Seit 2026-12-06 (Issue #12) wird die Einzahl gespeichert**
+**Seit 2026-12-06 (styr-intern #12) wird die Einzahl gespeichert**
 (`einheit_grundform()`, Migration 0011), nicht mehr die getippte Form:
 „2 Dosen“ und „1 Dose“ waren sonst zwei Vorratszeilen, und der
 Essensplan meldete „andere Einheit“. Verglichen wird überall mit
 `gleiche_einheit()`. **Ohne Zahl zeigt `menge_zeigen()` nichts** (Issue
-#10): Ein Posten „Hefe“ erbt zwar die Standardeinheit „Stück“, allein
+styr-intern #10): Ein Posten „Hefe“ erbt zwar die Standardeinheit „Stück“, allein
 sagte die aber nichts.
 
 ### Nachtrag 2026-12-04: Menge und Stepper im Vorrat
@@ -107,7 +107,7 @@ Vorrat, der zur Neige geht, bekommt deshalb Farbe **und** Füllstand
 **Weiße Schrift steht nie auf den Signalflächen.** Das helle Rot der
 Füllstände im Dunkeln (`#FF6B6B`) trägt Weiß nur mit 2,8:1. „Löschen“
 beim Wischen hat deshalb eine eigene Fläche, `--zerstoerend`, die in
-beiden Fassungen gleich bleibt (Issue #44). `tests/akzente.test.ts`
+beiden Fassungen gleich bleibt (styr-intern #44). `tests/akzente.test.ts`
 liest die Werte aus `app.css` und rechnet die Paare nach.
 
 **Fokus.** Der Ring (3 px Akzent, 2 px Abstand) liegt in Karten und
@@ -115,7 +115,7 @@ Wischzeilen **innen**, weil deren `overflow: hidden` ihn außen
 abschneidet (`.zeilen`, `.karte`, `.blatt-karte`, `.kochbar`,
 `.huelle` in `app.css`). Eingabefelder in einer Kapsel (`.eingabe`,
 `.suche`) zeigen den Fokus als 2-px-Rand an der Kapsel, das Feld selbst
-trägt keinen (Issue #49).
+trägt keinen (styr-intern #49).
 
 ## Eigene Akzentfarbe (seit 2026-11-22)
 
@@ -470,7 +470,7 @@ Im Laden ist der Empfang oft schlecht. SvelteKit hätte sonst die ganze
 Seite neu geladen, und Safari hätte seine Fehlerseite gezeigt statt der
 Einkaufsliste. Jetzt steht unten zum Beispiel „Keine Verbindung –
 „Milch“ ist unverändert.“, und der Haken springt nicht um.
-Seit 2026-12-06 (Issues #5, #6) gilt das für **jedes** Formular, auch
+Seit 2026-12-06 (styr-intern #5, #6) gilt das für **jedes** Formular, auch
 Eintragen und Sichern (`netz_sicher(was, nachher, NEU)`): Der getippte
 Text bleibt im Feld, unten steht „… ist noch nicht eingetragen.“ Und es
 greift auch, wenn das Gerät Empfang hat, Styr aber nicht erreicht:

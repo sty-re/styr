@@ -1,6 +1,6 @@
 /**
  * Schließen wie bei allen modalen Dialogen in Styr (2026-12-06, Issues
- * #45 und #48), als Svelte-Action auf dem `<dialog>`:
+ * styr-intern #45 und #48), als Svelte-Action auf dem `<dialog>`:
  *
  * - **Escape** fängt die Seite schon beim Drücken der Taste ab. Allein
  *   über `cancel` schloss Chromium den Dialog nach ein paar Escapes ohne
@@ -12,7 +12,7 @@
  *   Wer im Blatt Text markiert und draußen loslässt, erzeugt einen Klick
  *   auf das `<dialog>` – und verlor damit vorher die Eingabe. Dasselbe
  *   gilt für das Loslassen nach einem langen Druck, der das Kontextmenü
- *   erst geöffnet hat (#46).
+ *   erst geöffnet hat (styr-intern #46).
  *
  * Ob beim Schließen nachgefragt wird, entscheidet weiter die Komponente.
  */

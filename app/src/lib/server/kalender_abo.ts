@@ -46,7 +46,7 @@ async function token_setzen(token: string | null) {
 }
 
 /**
- * "Abo einrichten": Gibt es schon eine Adresse, bleibt sie (Issue #35).
+ * "Abo einrichten": Gibt es schon eine Adresse, bleibt sie (styr-intern #35).
  * Vorher schrieb jeder Tipp einen neuen Token – aus einem alten Fenster
  * oder von der zweiten Person zerstörte das die gerade abonnierte
  * Adresse. In einer Anweisung, damit zwei gleichzeitige Tipps nicht
@@ -97,7 +97,7 @@ export type AboTermin = {
 	sequenz: number;
 };
 
-/** Seit 2026-12-06 (Issue #36) aus `geaendert_am`, vorher stand dort immer das Anlegen. */
+/** Seit 2026-12-06 (styr-intern #36) aus `geaendert_am`, vorher stand dort immer das Anlegen. */
 const sequenz = (angelegt: Date, geaendert: Date) =>
 	Math.max(0, Math.floor((geaendert.getTime() - angelegt.getTime()) / 1000));
 const spaeter = (a: Date, b: Date | null) => (b && b > a ? b : a);

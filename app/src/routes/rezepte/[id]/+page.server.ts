@@ -14,7 +14,7 @@ import { ist_uuid } from '#lib/uuid';
 /**
  * Gibt es das Rezept (noch)? Wer es in einem anderen Fenster gelöscht
  * hat, bekommt sonst beim Sichern einen Fehler 500 statt eines Satzes
- * (Issue #22).
+ * (styr-intern #22).
  */
 async function gibt_es(id: string) {
 	if (!ist_uuid(id)) return false;

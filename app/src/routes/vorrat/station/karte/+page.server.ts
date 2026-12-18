@@ -1,5 +1,5 @@
 /**
- * Prüfbogen (Issue #85): QR und GS1 DataMatrix entstehen hier auf dem
+ * Prüfbogen (styr-intern #85): QR und GS1 DataMatrix entstehen hier auf dem
  * Server, damit die Bibliothek nicht im Browser landet. Schlüssel ist
  * `art|inhalt`, die Seite holt sich damit das passende SVG.
  */

@@ -144,7 +144,7 @@ export async function abmelden(): Promise<Zustand> {
 }
 
 /**
- * Beim Abmelden von Styr (Issue #51): die Anmeldung im Browser beenden
+ * Beim Abmelden von Styr (styr-intern #51): die Anmeldung im Browser beenden
  * und den Endpunkt zurückgeben, damit der Server seine Zeile löscht.
  * Hält das Abmelden nie auf: Nach zwei Sekunden geht es ohne weiter.
  */

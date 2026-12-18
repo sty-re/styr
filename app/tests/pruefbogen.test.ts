@@ -1,5 +1,5 @@
 /**
- * Prüfbogen (Issue #85): Jeder Code auf dem Bogen muss an der Station das
+ * Prüfbogen (styr-intern #85): Jeder Code auf dem Bogen muss an der Station das
  * auslösen, was neben ihm steht. Geprüft wird der Text, den ein Scanner
  * abliefert, gegen `code_lesen()`; dazu, dass sich jeder Code zeichnen
  * lässt (bwip-js prüft dabei die GS1-Elementfolge nach dem Standard).

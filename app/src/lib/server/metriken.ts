@@ -88,7 +88,7 @@ export async function sammeln(jetzt = new Date()): Promise<Reihe[]> {
 	const [eingang] = await db.select({ n: anzahl() }).from(scanEingang);
 
 	/*
-	 * Scanstationen (Issue #75): je gekoppeltem Gerät die Sekunden seit
+	 * Scanstationen (styr-intern #75): je gekoppeltem Gerät die Sekunden seit
 	 * dem letzten Lebenszeichen, nur mit STATIONEN=an (sonst meldet sich
 	 * keine und würde nur scheinbar schweigen). Der Name der Station ist ein
 	 * Gerätename, kein Inhalt der Familien-App, und darf ins Label.

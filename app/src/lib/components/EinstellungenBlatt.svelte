@@ -178,13 +178,13 @@
 		return () => {
 			document.documentElement.classList.remove('einstellungen-offen');
 			// Der Fokus kehrt zum Avatar zurück, wie bei den Blättern aus
-			// Blatt.svelte – nicht auf `body` (Issue #42).
+			// Blatt.svelte – nicht auf `body` (styr-intern #42).
 			document.querySelector<HTMLElement>('[data-avatar]')?.focus({ preventScroll: true });
 		};
 	});
 
 	/**
-	 * Tab bleibt im Blatt (Issue #42). Das Blatt ist kein `<dialog>`
+	 * Tab bleibt im Blatt (styr-intern #42). Das Blatt ist kein `<dialog>`
 	 * (es fährt aus dem Avatar heraus und hat eigene Seiten), deshalb
 	 * hält es den Fokus selbst: vom letzten Element zum ersten und
 	 * umgekehrt, und aus dem Hintergrund zurück ins Blatt.

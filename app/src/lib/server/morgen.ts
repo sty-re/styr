@@ -15,7 +15,7 @@
  *   was es gibt und was dafür noch fehlt – dieselbe Rechnung wie die
  *   Kachel unter Heute (`bedarf_fuer`).
  * - Ist nichts geplant, kommt nichts. Ein leerer Tag ist kein Anlass.
- * - **Außer etwas läuft heute oder morgen ab** (#86, entschieden am
+ * - **Außer etwas läuft heute oder morgen ab** (styr-intern #86, entschieden am
  *   2026-12-18): Das ist ein eigener Anlass, aber keine zweite
  *   Mitteilung. Mit Essen steht es als Zeile „Bald verbrauchen: Lauch
  *   (heute), Quark (morgen)“ darunter, ohne Essen ist es der Titel. Es
@@ -71,7 +71,7 @@ export async function essen_am(tag: string): Promise<string[]> {
 /** Was für das Essen von heute fehlt, und ob es schon auf der Liste steht. */
 export type Fehlt = { name: string; aufDerListe: boolean };
 
-/** Was heute und morgen abläuft (#86), Namen. */
+/** Was heute und morgen abläuft (styr-intern #86), Namen. */
 export type Bald = { heute: string[]; morgen: string[] };
 
 /** „Lauch (heute), Quark (morgen)“, höchstens drei Namen. */
@@ -83,7 +83,7 @@ function bald_zeile(b: Bald): string {
 /**
  * "Heute: Linsen-Dal" / "Es fehlt noch: Kokosmilch". `bekannt` sagt, ob
  * das Essen Zutaten hat, die Styr kennt – nur dann darf es "Alles da"
- * heißen. Ohne Essen nur, wenn heute oder morgen etwas abläuft (#86):
+ * heißen. Ohne Essen nur, wenn heute oder morgen etwas abläuft (styr-intern #86):
  * "Heute verbrauchen: Lauch" / "Morgen: Quark".
  */
 export function mitteilung_bauen(essen: string[], fehlt: Fehlt[], bekannt: boolean, bald: Bald = { heute: [], morgen: [] }): Mitteilung | null {

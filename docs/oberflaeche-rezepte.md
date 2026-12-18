@@ -31,7 +31,7 @@ Abschnitt mit zwei Gruppen und am iPad flachere Fotokacheln.
   „da“, „fast“ oder beides, damit der Server die Seite gleich richtig
   ausliefert. Das alte „1“ gilt als beide zu.
 - Regeln und Texte in `lib/rezept_uebersicht.ts`.
-- **Bald Ablaufendes zuerst** (#86, seit 2026-12-18):
+- **Bald Ablaufendes zuerst** (styr-intern #86, seit 2026-12-18):
   Verbraucht ein Rezept etwas, das heute bis in drei Tagen abläuft (jedes
   Datum, egal welcher Art; schon Abgelaufenes nicht), rückt es in seinem
   Abschnitt nach vorn, das früheste zuerst (`sortieren()` in

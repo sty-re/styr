@@ -56,7 +56,7 @@ type Nachher = Extract<Awaited<ReturnType<SubmitFunction>>, (...a: never[]) => u
  * wie sie ist, und unten steht, was unverändert blieb. Ohne das ersetzt
  * SvelteKit die Seite durch die Fehlerseite.
  *
- * Seit 2026-12-06 (Issue #5) mit eigenem Rückruf `nachher` für Formulare,
+ * Seit 2026-12-06 (styr-intern #5) mit eigenem Rückruf `nachher` für Formulare,
  * die danach mehr tun (Feld leeren, Blatt schließen). Der läuft nur,
  * wenn die Anfrage durchkam – ohne Netz bleibt der getippte Text im Feld.
  * `was` darf eine Funktion sein: `use:enhance` liest seinen Wert nur

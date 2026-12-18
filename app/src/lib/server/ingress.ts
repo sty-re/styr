@@ -263,7 +263,7 @@ export async function ha_benutzer_zulassen(
 		.where(eq(benutzer.haBenutzerId, ha.id))
 		.limit(1);
 	if (vorhanden?.entferntAm) {
-		// Aus dem Haushalt entfernt (#94): wie bei OIDC nimmt nur eine
+		// Aus dem Haushalt entfernt (styr-intern #94): wie bei OIDC nimmt nur eine
 		// Einladung sie wieder auf, auch HA_INGRESS_ANMELDUNG=alle nicht.
 		if (!einladungToken) return null;
 		return db

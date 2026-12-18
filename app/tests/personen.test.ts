@@ -1,6 +1,6 @@
 /**
- * Personen entfernen und zurückholen (#94) und der Link zum neuen
- * Passwort (#93), lib/server/personen.ts.
+ * Personen entfernen und zurückholen (styr-intern #94) und der Link zum neuen
+ * Passwort (styr-intern #93), lib/server/personen.ts.
  */
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
@@ -82,7 +82,7 @@ async function aktion(
 	}
 }
 
-describe('Person entfernen (#94)', () => {
+describe('Person entfernen (styr-intern #94)', () => {
 	it('sperrt Sitzungen, Schlüssel und Mitteilungen und behält die Einträge', async () => {
 		const jan = await lokale_person('jan');
 		const anna = await lokale_person('anna');
@@ -153,7 +153,7 @@ describe('Person entfernen (#94)', () => {
 	});
 });
 
-describe('Link zum neuen Passwort (#93)', () => {
+describe('Link zum neuen Passwort (styr-intern #93)', () => {
 	it('gilt einmal, setzt das Passwort, beendet alle Sitzungen und meldet hier an', async () => {
 		const jan = await lokale_person('jan');
 		const anna = await lokale_person('anna');

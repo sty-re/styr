@@ -1,13 +1,13 @@
 /**
- * Wie Styr ein Haltbarkeitsdatum ausspricht (2026-12-18, Issue #84).
+ * Wie Styr ein Haltbarkeitsdatum ausspricht (2026-12-18, styr-intern #84).
  *
- * Seit den Chargen (#80) hat ein Datum eine Art:
+ * Seit den Chargen (styr-intern #80) hat ein Datum eine Art:
  *
  * - `mhd`: mindestens haltbar bis (GS1 15). Danach ist die Ware oft noch
  *   gut, deshalb heißt es dann „MHD seit 3 Tagen über“, in Orange.
  * - `verbrauch`: zu verbrauchen bis (GS1 17). Danach nicht mehr: „seit 3
  *   Tagen abgelaufen“, in Rot.
- * - ohne Art: von Hand eingetragen. Gilt wie ein MHD, so wie es vor #84
+ * - ohne Art: von Hand eingetragen. Gilt wie ein MHD, so wie es vor styr-intern #84
  *   für jedes Datum galt.
  *
  * Steht im Code Tag 00, ist nur der Monat bekannt (`nurMonat`), das
@@ -65,7 +65,7 @@ export function stufe(h: Haltbar | null, jetzt = new Date()): Stufe {
 
 /**
  * Die kurze Angabe an der Zeile im Vorrat. Erst ab sieben Tagen vorher,
- * davor `null`, wie vor #84. `teil` und `von`: „2 von 6 · “, wenn das
+ * davor `null`, wie vor styr-intern #84. `teil` und `von`: „2 von 6 · “, wenn das
  * Datum nur einen Teil der Zeile betrifft.
  */
 export function haltbarkeit_text(h: Haltbar | null, jetzt = new Date()): string | null {
@@ -100,7 +100,7 @@ export function anteil_text(teil: number, ganz: number, zeigen: (n: number) => s
 	return teil < ganz ? `${zeigen(teil)} von ${zeigen(ganz)} · ` : '';
 }
 
-/** Was Station und Kamera nach einer Buchung zum Datum sagen (#84). */
+/** Was Station und Kamera nach einer Buchung zum Datum sagen (styr-intern #84). */
 export type HaltbarMeldung = {
 	stufe: Stufe;
 	/** „Seit 2 Tagen abgelaufen“, „MHD seit 3 Tagen über“: nur wenn das Datum vorbei ist. */

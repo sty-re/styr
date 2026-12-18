@@ -240,7 +240,7 @@ export async function sitzung_pruefen(
 	if (treffer.length === 0) return null;
 
 	const eintrag = treffer[0];
-	// Aus dem Haushalt entfernt (#94): lib/server/personen.ts löscht die
+	// Aus dem Haushalt entfernt (styr-intern #94): lib/server/personen.ts löscht die
 	// Sitzungen ohnehin, das hier sperrt auch eine, die dabei durchrutscht.
 	if (eintrag.sitzung.laeuftAbAm.getTime() < Date.now() || eintrag.benutzer.entferntAm) {
 		await db.delete(sitzung).where(eq(sitzung.id, sitzungs_id));
@@ -262,7 +262,7 @@ export async function sitzung_loeschen(sitzungs_id: string) {
 }
 
 /**
- * Abmelden (Issue #51): Sitzung löschen und ihr Refresh-Token beim
+ * Abmelden (styr-intern #51): Sitzung löschen und ihr Refresh-Token beim
  * Anbieter widerrufen, wenn er dafür einen Endpunkt nennt. Der Widerruf
  * ist ein Versuch – ist der Anbieter nicht erreichbar, ist die Sitzung
  * trotzdem weg.

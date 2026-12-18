@@ -220,7 +220,7 @@ describe('Täglicher Abgleich', () => {
 	});
 });
 
-describe('Welches Refresh-Token (#53)', () => {
+describe('Welches Refresh-Token (styr-intern #53)', () => {
 	const TAG = 24 * 60 * 60 * 1000;
 	async function sitzungen(b: { id: string }, zeilen: Array<[string, number, string | null]>) {
 		for (const [id, in_ms, refreshToken] of zeilen) {
@@ -253,7 +253,7 @@ describe('Welches Refresh-Token (#53)', () => {
 		expect(anbieter.getauscht).toEqual(['rt-a', 'rt-b']);
 		expect(await token_von('a')).toBeNull();
 		expect(await token_von('b')).toBe('rt-b-neu');
-		// Die Sitzung selbst bleibt (Issue #54).
+		// Die Sitzung selbst bleibt (styr-intern #54).
 		expect(await db.select().from(sitzung)).toHaveLength(2);
 	});
 
@@ -279,7 +279,7 @@ describe('Welches Refresh-Token (#53)', () => {
 	});
 });
 
-describe('Nach einem Fehlschlag (#52)', () => {
+describe('Nach einem Fehlschlag (styr-intern #52)', () => {
 	afterEach(() => {
 		vi.useRealTimers();
 	});

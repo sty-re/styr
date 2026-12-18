@@ -8,7 +8,7 @@
  * - Liste: was noch zu kaufen ist,
  * - Vorrat: was knapp, alle oder in zwei Tagen über ist (dieselbe Regel
  *   wie die Unterzeile der Vorratsseite, `braucht_nachschub()`), dazu jeder Code, der im
- *   Eingang der Scanstation auf das Zuordnen wartet (2026-12-06, #71),
+ *   Eingang der Scanstation auf das Zuordnen wartet (2026-12-06, styr-intern #71),
  *
  * Null wird nicht gezeigt. Die Tab-Leiste am iPhone zeigt keine Zahlen:
  * Dort wären es rote Plaketten, und die stehen für Mitteilungen.

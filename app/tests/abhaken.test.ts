@@ -1,6 +1,6 @@
 /**
  * Abhaken mit Verzögerung (lib/abhaken.svelte.ts): Was geht wann hinaus?
- * Die Fälle aus der Prüfung vom 2026-12-05 (Issues #8, #9).
+ * Die Fälle aus der Prüfung vom 2026-12-05 (styr-intern #8, #9).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Abhaken, HALTEN_MS } from '#lib/abhaken.svelte';
@@ -41,7 +41,7 @@ describe('Abhaken', () => {
 		expect(a.ist('x', false)).toBe(false);
 	});
 
-	it('nimmt einen Haken zurück, der noch unterwegs ist (#8)', async () => {
+	it('nimmt einen Haken zurück, der noch unterwegs ist (styr-intern #8)', async () => {
 		const s = langsamer_server(3000);
 		const a = new Abhaken(s.senden);
 		a.tippen('x', false);
@@ -58,7 +58,7 @@ describe('Abhaken', () => {
 		expect(a.ist('x', false)).toBe(false);
 	});
 
-	it('vergisst den wartenden Haken einer gelöschten Zeile (#9)', async () => {
+	it('vergisst den wartenden Haken einer gelöschten Zeile (styr-intern #9)', async () => {
 		const s = langsamer_server(100);
 		const a = new Abhaken(s.senden);
 		a.tippen('x', false);

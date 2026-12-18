@@ -1,5 +1,5 @@
 /**
- * Scanstationen koppeln (2026-12-06, Issue #74).
+ * Scanstationen koppeln (2026-12-06, styr-intern #74).
  *
  * Das Gerät im HWR soll ohne persönliche Anmeldung laufen und nur die
  * Station dürfen. Wer an der Wand mit dem eigenen Konto

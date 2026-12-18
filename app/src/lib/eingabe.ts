@@ -36,7 +36,7 @@ const zahlwoerter: Record<string, number> = {
 /**
  * Einheiten und Gebinde. Der Schluessel ist kleingeschrieben, der Wert
  * die Schreibweise, in der Styr speichert – seit 2026-12-06 immer die
- * Einzahl (Issue #12). Die Anzeige passt sie der Zahl an (`#lib/menge`).
+ * Einzahl (styr-intern #12). Die Anzeige passt sie der Zahl an (`#lib/menge`).
  */
 const einheiten: Record<string, string> = {
 	// Gewicht und Volumen
@@ -133,7 +133,7 @@ const BRUCHZEICHEN: Record<string, number> = { '½': 0.5, '¼': 0.25, '¾': 0.75
 const auf_hundertstel = (x: number) => Math.round(x * 100) / 100;
 
 /**
- * "ein", "1", "1,5" – oder nichts. Seit 2026-12-06 (Issue #2) auch
+ * "ein", "1", "1,5" – oder nichts. Seit 2026-12-06 (styr-intern #2) auch
  * "1.000" (Tausenderpunkt, also tausend), "1/2", "½" und "1½".
  */
 export function menge_lesen(wort: string): number | null {

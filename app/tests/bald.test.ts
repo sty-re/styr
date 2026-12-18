@@ -1,5 +1,5 @@
 /**
- * Was bald abläuft (2026-12-18, Issue #86): Rechnung (lib/bald.ts),
+ * Was bald abläuft (2026-12-18, styr-intern #86): Rechnung (lib/bald.ts),
  * Kochvorschläge (kochbar.ts, rezept_uebersicht.ts), Essensplan
  * (`ablauf_hinweise()`) und Morgenmitteilung (morgen.ts).
  */

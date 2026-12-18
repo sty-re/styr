@@ -1,6 +1,6 @@
 /**
  * Rezepte, Essensplan und Vorrat – die Fälle aus der Prüfung vom
- * 2026-12-05 (Issues #16, #19, #21–#24).
+ * 2026-12-05 (styr-intern #16, #19, #21–#24).
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { db } from '#lib/server/db';
@@ -30,7 +30,7 @@ async function status_von(aufruf: () => Promise<Response>): Promise<number> {
 	}
 }
 
-describe('Zahl mit Punkt am Anfang eines Schritts (#16)', () => {
+describe('Zahl mit Punkt am Anfang eines Schritts (styr-intern #16)', () => {
 	it('bleibt in der Anzeige stehen', () => {
 		expect(kochschritte('1.5 l Milch erwärmen.')[0].text).toBe('1.5 l Milch erwärmen.');
 		expect(kochschritte('1. Milch erwärmen.\n\n2. Rühren.').map((s) => s.text)).toEqual([
@@ -55,7 +55,7 @@ describe('Zahl mit Punkt am Anfang eines Schritts (#16)', () => {
 	});
 });
 
-describe('Aufmerksamkeit zählt jede Sache einmal (#19)', () => {
+describe('Aufmerksamkeit zählt jede Sache einmal (styr-intern #19)', () => {
 	it('auch wenn sie knapp ist und bald abläuft', async () => {
 		await aktion(vorrat_aktionen, 'hinzufuegen', { eingabe: '1 l Milch', ort: 'kuehlschrank' });
 		const morgen = new Date();
@@ -65,7 +65,7 @@ describe('Aufmerksamkeit zählt jede Sache einmal (#19)', () => {
 	});
 });
 
-describe('Vorrat bearbeiten prüft, was ankommt (#21)', () => {
+describe('Vorrat bearbeiten prüft, was ankommt (styr-intern #21)', () => {
 	async function milch() {
 		await aktion(vorrat_aktionen, 'hinzufuegen', { eingabe: '1 l Milch', ort: 'kuehlschrank' });
 		const [v] = await db.select().from(vorrat);
@@ -101,7 +101,7 @@ describe('Vorrat bearbeiten prüft, was ankommt (#21)', () => {
 	});
 });
 
-describe('Gelöschtes Rezept (#22)', () => {
+describe('Gelöschtes Rezept (styr-intern #22)', () => {
 	it('nimmt keine Zutat und keine Änderung mehr an, statt mit 500 abzubrechen', async () => {
 		const [r] = await db.insert(rezept).values({ titel: 'Dal' }).returning();
 		await db.delete(rezept);
@@ -113,7 +113,7 @@ describe('Gelöschtes Rezept (#22)', () => {
 	});
 });
 
-describe('Rezeptbild (#23)', () => {
+describe('Rezeptbild (styr-intern #23)', () => {
 	it('nimmt nur Pixelformate an', () => {
 		expect(bildtyp('image/jpeg')).toBe('image/jpeg');
 		expect(bildtyp('image/PNG; charset=binary')).toBe('image/png');
@@ -155,7 +155,7 @@ describe('Rezeptbild (#23)', () => {
 	});
 });
 
-describe('Woche aus der Adresse (#24)', () => {
+describe('Woche aus der Adresse (styr-intern #24)', () => {
 	it('kennt nur Tage, die es gibt', () => {
 		expect(tag_gueltig('2026-12-07')).toBe(true);
 		expect(tag_gueltig('2028-02-29')).toBe(true);

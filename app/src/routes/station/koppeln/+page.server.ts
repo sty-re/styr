@@ -1,5 +1,5 @@
 /**
- * Eine Scanstation koppeln (2026-12-06, Issue #74). Offen ohne Anmeldung
+ * Eine Scanstation koppeln (2026-12-06, styr-intern #74). Offen ohne Anmeldung
  * (hooks.server.ts): Das Gerät hat hier noch nichts außer dem Code.
  *
  * - `?code=…` in der Adresse: so öffnet der Kiosk die Seite einmal, der

@@ -10,7 +10,7 @@
  * Einheiten ohne eigene Mehrzahl (g, Stück, Bund, Becher) und fremde
  * Einheiten bleiben, wie sie sind.
  *
- * Gespeichert wird seit 2026-12-06 (Issue #12, Migration 0011) immer die
+ * Gespeichert wird seit 2026-12-06 (styr-intern #12, Migration 0011) immer die
  * Einzahl, die `einheit_grundform()` liefert: Vorher stand getippt
  * "Dosen" neben "Dose", und Vorrat, Essensplan und Rezept hielten das für
  * zwei Einheiten.
@@ -68,7 +68,7 @@ export function zahl_zeigen(menge: number): string {
 /**
  * "500 g", "1 Kiste", "3" – ohne Menge leer. Ein Posten ohne Zahl erbt
  * die Standardeinheit seines Lebensmittels (`einheit_waehlen`), allein
- * sagt die aber nichts: "Hefe · Stück" (Issue #10).
+ * sagt die aber nichts: "Hefe · Stück" (styr-intern #10).
  */
 export function menge_zeigen(menge: number | null, einheit: string | null): string {
 	if (menge === null) return '';
@@ -80,7 +80,7 @@ export function menge_zeigen(menge: number | null, einheit: string | null): stri
 const TAUSENDSTEL: Record<string, string> = { kg: 'g', l: 'ml' };
 
 /**
- * Eine Menge aus einem Code in die Einheit des Produkts (2026-12-18, #83).
+ * Eine Menge aus einem Code in die Einheit des Produkts (2026-12-18, styr-intern #83).
  * Gewicht steht im Code immer in kg, Volumen in l; geführt wird oft in g
  * oder ml. **Die einzige Stelle, an der Styr umrechnet** (entschieden
  * am 2026-12-18): Vorrat, Essensplan und Rezepte halten g und kg weiter

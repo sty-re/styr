@@ -86,7 +86,7 @@ Wer ein Konto bekommt ([konten.ts](../app/src/lib/server/konten.ts)):
   `eingeladen`. Wer schon ein Konto mit diesem `sub` hat, darf immer,
   außer die Person wurde aus dem Haushalt entfernt.
 
-**Personen entfernen** (#94, [personen.ts](../app/src/lib/server/personen.ts)):
+**Personen entfernen** (styr-intern #94, [personen.ts](../app/src/lib/server/personen.ts)):
 Jede Person darf jede andere unter Einstellungen › Personen entfernen,
 nur sich selbst nicht. Entfernt heißt `benutzer.entfernt_am` gesetzt,
 nicht gelöscht: Einkäufe, Buchungen, Rezepte und Essensplan behalten
@@ -99,7 +99,7 @@ mit `OIDC_ANMELDUNG=alle` nicht (Fehlerseite „Nicht mehr im Haushalt“).
 Zurück kommt sie mit „Zurückholen“ oder, bei OIDC, mit einer Einladung.
 Scanstationen und das Kalender-Abo gehören dem Haushalt und bleiben.
 
-**Passwort vergessen** (#93): Für ein lokales Konto einer anderen
+**Passwort vergessen** (styr-intern #93): Für ein lokales Konto einer anderen
 Person erzeugt Einstellungen › Personen einen Link `/passwort/<token>`
 (Tabelle `passwort_link`, 24 Stunden, einmal, nur SHA-256 gespeichert,
 je Person gilt nur der jüngste). Wer ihn öffnet, setzt ein neues
@@ -129,13 +129,13 @@ verlängert bei Benutzung. `secure` nur, wenn die Anfrage über HTTPS
 kam, damit ein erster Start unter `http://<adresse>:3000` geht. Wer
 sein Passwort ändert, beendet alle anderen Sitzungen.
 
-**Abmelden** (Issue #51) löscht die Sitzung, widerruft ihr
+**Abmelden** (styr-intern #51) löscht die Sitzung, widerruft ihr
 Refresh-Token, wenn die Discovery einen `revocation_endpoint` nennt,
 und trägt die Mitteilungen dieses Geräts aus. Danach steht
 `/abgemeldet` mit einem Knopf „Anmelden“ da, statt gleich wieder zum
 Anbieter zu leiten: Dort lebt die Sitzung meist noch, und man wäre
 ohne Rückfrage wieder drin. Abgelaufene Sitzungen löscht Styr stündlich
-(Issue #53).
+(styr-intern #53).
 
 Neben Personen kommen zwei Dinge ohne Anmeldung hinein: Kurzbefehle mit
 `Authorization: Bearer styr_…` (nur `/api/`) und gekoppelte
@@ -228,7 +228,7 @@ Eine Umrechnungstabelle (Packung → Gramm) wäre denkbar, braucht aber
 Angaben je Lebensmittel; erst wenn sich im Alltag zeigt, dass es stört.
 
 **Eine Ausnahme: das Gewicht aus dem Code** (entschieden am
-2026-12-18, #83). Ein GS1-Code nennt das Gewicht immer in kg (310n) und
+2026-12-18, styr-intern #83). Ein GS1-Code nennt das Gewicht immer in kg (310n) und
 das Volumen in l (315n). Wird das Produkt in g oder ml geführt, rechnet
 `in_einheit()` in [menge.ts](../app/src/lib/menge.ts) es beim Scan um –
 es verschiebt sich nur das Komma. Nur dort; `gleiche_einheit('g', 'kg')`
@@ -305,15 +305,15 @@ Torterei ([abgleich.ts](../app/src/lib/server/abgleich.ts)):
   Anbieter wieder.
 - Ohne Token (alte Sitzungen) holt Styr nur das Bild neu. Scheitert
   der Abgleich, bleibt alles stehen und er wird frühestens nach einer
-  Stunde wiederholt (Issue #52; vorher galt er sofort wieder als fällig
+  Stunde wiederholt (styr-intern #52; vorher galt er sofort wieder als fällig
   und lief bei jeder Anfrage). Scheitert die Userinfo, gilt der
   Abgleich als gescheitert, auch wenn das Bild kam. Nichts davon darf
   eine Seite kaputt machen.
-- Welches Token (Issue #53): das der jüngsten noch gültigen Sitzung.
+- Welches Token (styr-intern #53): das der jüngsten noch gültigen Sitzung.
   Lehnt der Anbieter es ab (`invalid_grant`: abgelaufen, widerrufen,
   Konto gesperrt), löscht Styr es aus der Sitzung und versucht das
   nächste. Die Sitzung selbst bleibt, ebenso die Kurzbefehl-Schlüssel
-  (Entscheidung vom 2026-12-06, Issue #54): `invalid_grant` kommt
+  (Entscheidung vom 2026-12-06, styr-intern #54): `invalid_grant` kommt
   auch, wenn ein Token nur abgelaufen ist oder beim Rotieren eine
   Antwort verloren ging, und dann soll niemand rausfliegen. Wer ein
   Gerät verliert oder ein Konto sperrt, beendet die Sitzungen in Styr
@@ -321,7 +321,7 @@ Torterei ([abgleich.ts](../app/src/lib/server/abgleich.ts)):
 
 ## Kryptografie und Quantencomputer (Stand 2026-12-06)
 
-Gemessen an einer laufenden Instanz für Issue #56. Entscheidend ist „heute
+Gemessen an einer laufenden Instanz für styr-intern #56. Entscheidend ist „heute
 mitschneiden, später entschlüsseln“, also der Schlüsseltausch für
 Daten, die den Haushalt verlassen.
 
@@ -342,7 +342,7 @@ klassisch signiert, das ist kein Mitschnitt-Problem.
 Die Push-Nutzlast (über den Push-Dienst des Herstellers, etwa „Heute:
 Linsen-Dal“) bleibt mit Inhalt; eine Mitteilung ohne Inhalt wird nicht
 gebaut. Die Dumps bleiben unverschlüsselt und sind nur für root lesbar
-(#50). Wer das neu bewertet: symmetrisch verschlüsseln (`age` mit
+(styr-intern #50). Wer das neu bewertet: symmetrisch verschlüsseln (`age` mit
 Passphrase oder die Schlüsseldatei des Sicherungssystems), nie mit
 klassischem öffentlichem Schlüssel.
 
@@ -397,7 +397,7 @@ kommt die Meldung beim nächsten Blick bis Mitternacht nach.
 Inhalt: das Essen von heute (`essen_am`) und was dafür fehlt
 (`bedarf_fuer([heute])`, dieselbe Rechnung wie die Kachel unter Heute).
 Ohne Essen keine Mitteilung – **außer etwas läuft heute oder morgen ab**
-(#86, entschieden am 2026-12-18). Das ist ein eigener Anlass, aber
+(styr-intern #86, entschieden am 2026-12-18). Das ist ein eigener Anlass, aber
 keine zweite Mitteilung: Mit Essen steht darunter „Bald verbrauchen: Lauch
 (heute), Quark (morgen)“, ohne Essen heißt der Titel „Heute verbrauchen:
 Lauch“, und der Tipp führt zum Vorrat. Es zählen Verbrauchsdaten und von
@@ -429,7 +429,7 @@ derselbe. Ist Styr nur in einem privaten Netz erreichbar, kommt iCloud
 nicht heran; abonniert wird dann „Auf meinem iPhone“. Jeder Abruf steht mit 200/404 und User-Agent im Log,
 ohne Token.
 
-Seit 2026-12-06 (Issues #35, #36): „Abo einrichten“ behält eine schon
+Seit 2026-12-06 (styr-intern #35, #36): „Abo einrichten“ behält eine schon
 geltende Adresse, nur „Neue Adresse erstellen“ ersetzt sie.
 `LAST-MODIFIED` kommt aus `geaendert_am` (an `essensplan` und
 `rezept`, von Drizzle per `$onUpdate` gepflegt – wer an Drizzle
@@ -509,12 +509,12 @@ Grundsätzlich daran:
 - **Mengen werden weiter nicht umgerechnet.** Ein Code bucht in seiner
   Einheit; passt keine Zeile, entsteht eine daneben.
 
-## Chargen im Vorrat (2026-12-18, #80, #81)
+## Chargen im Vorrat (2026-12-18, styr-intern #80, #81)
 
 Eine Vorratszeile hält Packungen mit verschiedenem Datum. Seit dem
 2026-12-18 führt `vorrat_charge` sie getrennt
-([chargen.ts](../app/src/lib/server/chargen.ts)); gewählt wurde „#80
-mit den Buchungsregeln aus #81“. Die Oberfläche dazu (#84) kam am selben
+([chargen.ts](../app/src/lib/server/chargen.ts)); gewählt wurde „styr-intern #80
+mit den Buchungsregeln aus styr-intern #81“. Die Oberfläche dazu (styr-intern #84) kam am selben
 Tag ([oberflaeche-vorrat.md](oberflaeche-vorrat.md) › Haltbarkeit je
 Packung).
 
@@ -541,7 +541,7 @@ Packung).
   vor der nächsten Buchung an. Ein Trigger in der
   Datenbank wäre strenger, hätte aber jede Testzeile und jede alte Seite
   mit einem Fehler beantwortet.
-- **Packungen von Hand** (#84) gehen denselben Weg: Menge und Löschen
+- **Packungen von Hand** (styr-intern #84) gehen denselben Weg: Menge und Löschen
   über `buchen()` mit `chargeId`, also mit Journal und Rückgängig; Datum
   und Art über `merkmale_setzen()`, das keine Menge bewegt und deshalb
   nicht ins Journal schreibt. Trifft das neue Datum eine gleiche Charge,
@@ -719,7 +719,7 @@ einen zweiten Weg hinein ([api/liste/+server.ts](../app/src/routes/api/liste/+se
   steht, kommt nicht noch einmal dazu, denn beim Diktieren weiß man
   das nicht. Melden (`liste_geaendert()`) bleibt beim Aufrufer.
 
-**Dritter Weg seit 2026-12-06: die gekoppelte Scanstation** (Issue #74,
+**Dritter Weg seit 2026-12-06: die gekoppelte Scanstation** (styr-intern #74,
 [scanstation.md](scanstation.md#gerät-koppeln-issue-74-2026-12-06)).
 Ein Gerät ohne Person trägt das Cookie `styr_station` und kommt nur an
 die Wege aus `station_darf()` in

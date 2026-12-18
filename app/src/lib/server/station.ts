@@ -1,5 +1,5 @@
 /**
- * Die Scanstation im HWR, Seite des Servers (2026-12-06, Issues #57–#73).
+ * Die Scanstation im HWR, Seite des Servers (2026-12-06, styr-intern #57–#73).
  * Die Entscheidungen dahinter stehen in docs/scanstation.md.
  *
  * Ein Scan kommt mit Code, Schlüssel vom Gerät, Uhrzeit des Scans,
@@ -14,13 +14,13 @@
  *   Station beginnt eine Einräum-Runde. Hat „Einräumen“ auf der Liste ihn
  *   schon gebucht, bucht die Station nichts und sagt es („Schon über die
  *   Liste eingeräumt“) – sie kann nicht wissen, ob jemand gerade einräumt
- *   oder schon wieder entnimmt (Issue #58). Sonst wird entnommen.
- * - **Entnehmen heißt verbraucht** (Entscheidung, Issue #57): Der
+ *   oder schon wieder entnimmt (styr-intern #58). Sonst wird entnommen.
+ * - **Entnehmen heißt verbraucht** (Entscheidung, styr-intern #57): Der
  *   Vorrat zählt, was ungeöffnet da ist.
  *
  * Gebucht wird über `buchen()` (lib/server/vorrat.ts) mit Quelle „station“.
  *
- * **Menge aus dem Code** (#83, seit 2026-12-18): Trägt ein GS1-Code ein
+ * **Menge aus dem Code** (styr-intern #83, seit 2026-12-18): Trägt ein GS1-Code ein
  * Gewicht (310n) oder Volumen (315n) und wird das Produkt in einer
  * passenden Einheit geführt (g, kg, ml, l), bucht der Scan diese Menge
  * statt der „Menge je Scan“ – umgerechnet mit `in_einheit()`, der
@@ -29,7 +29,7 @@
  * leer). Trägt der Code eine Stückzahl (30), zählt der Scan so viele.
  * Den Preis (392n) überliest Styr.
  *
- * **Kamera** (Issue #76): Die iPhone-Kamera auf der Vorratsseite schickt
+ * **Kamera** (styr-intern #76): Die iPhone-Kamera auf der Vorratsseite schickt
  * ihre Scans an dieselben Aktionen, mit `geraet: 'kamera'`. Dann ist die
  * Quelle „kamera“, die Buchung trägt keinen Stationsnamen, und beim
  * Entnehmen wird keine Zeile im HWR bevorzugt – wer in der Küche scannt,
@@ -78,7 +78,7 @@ import { ereignis_melden } from './live';
  * Vorgabe, wenn eine Person die Stationsseite benutzt: als Ort der erste
  * Lagerort, an dem man beim Einräumen vorbeikommt (Einstellungen ›
  * Lagerorte, lib/server/lagerorte.ts). Eine gekoppelte Station (Issue
- * #74, Tabelle `station`) bringt Name und Ort selbst mit.
+ * styr-intern #74, Tabelle `station`) bringt Name und Ort selbst mit.
  */
 export const STATION_NAME = 'Station';
 export type StationsAngabe = { name: string; ort: string };
@@ -115,9 +115,9 @@ export type ScanEingabe = {
 	geraet?: Geraet;
 	/** Name und Ort der gekoppelten Station; ohne: `station_vorgabe()`. */
 	station?: StationsAngabe;
-	/** Datum, Los, Seriennummer aus einem GS1-Code (#81, `charge_lesen()` in lib/gs1.ts). */
+	/** Datum, Los, Seriennummer aus einem GS1-Code (styr-intern #81, `charge_lesen()` in lib/gs1.ts). */
 	charge?: ChargeAusCode | null;
-	/** Gewicht, Volumen, Stückzahl aus einem GS1-Code (#83, `menge_aus_code()` in lib/gs1.ts). */
+	/** Gewicht, Volumen, Stückzahl aus einem GS1-Code (styr-intern #83, `menge_aus_code()` in lib/gs1.ts). */
 	mengeAusCode?: MengeAusCode | null;
 };
 
@@ -139,11 +139,11 @@ export type BuchungAnzeige = {
 	zurueckgenommen: boolean;
 	/** Foto des gescannten Produkts (lib/server/produktbild.ts). */
 	foto: ProduktFoto | null;
-	/** Datum der bewegten Packung, wenn sie eins hat (#84). */
+	/** Datum der bewegten Packung, wenn sie eins hat (styr-intern #84). */
 	haltbar: Haltbar | null;
 	/**
 	 * Beim Entnehmen: Im Vorrat liegt noch eine Packung mit früherem Datum
-	 * als die gescannte (#84). Bei einer EAN kommt das nicht vor, die nimmt
+	 * als die gescannte (styr-intern #84). Bei einer EAN kommt das nicht vor, die nimmt
 	 * die älteste.
 	 */
 	aelter: (Haltbar & { menge: number }) | null;
@@ -165,7 +165,7 @@ export type ProduktAnzeige = {
 	lebensmittelId: string | null;
 	foto: ProduktFoto | null;
 	/**
-	 * Der Code trägt ein Gewicht oder Volumen (#83), schon in der Einheit des
+	 * Der Code trägt ein Gewicht oder Volumen (styr-intern #83), schon in der Einheit des
 	 * Vorschlags („195 g“). Der Dialog sagt dann, dass jeder Scan sein
 	 * eigenes bucht.
 	 */
@@ -186,7 +186,7 @@ export type ScanErgebnis =
 	  }
 	| { art: 'leer'; name: string; produktId: string }
 	| { art: 'schon_eingeraeumt'; name: string; produktId: string }
-	/** Diese Packung (Seriennummer im Code) liegt schon im Vorrat (#81). */
+	/** Diese Packung (Seriennummer im Code) liegt schon im Vorrat (styr-intern #81). */
 	| { art: 'schon_da'; name: string; produktId: string }
 	| { art: 'unbekannt'; produkt: ProduktAnzeige }
 	| { art: 'eingang'; code: string };
@@ -223,7 +223,7 @@ const als_haltbar = (t: Pick<ChargenTeil, 'haltbarBis' | 'datumArt' | 'nurMonat'
 	t.haltbarBis ? { bis: t.haltbarBis, art: t.datumArt, nurMonat: t.nurMonat } : null;
 
 /**
- * Das Datum zur Buchung (#84): die bewegte Packung, bei einer Entnahme
+ * Das Datum zur Buchung (styr-intern #84): die bewegte Packung, bei einer Entnahme
  * über zwei Packungen die erste. Und ob eine ältere da ist, über alle
  * Zeilen dieses Lebensmittels in derselben Einheit, wie `jetzt`.
  */
@@ -270,7 +270,7 @@ function standard_menge(p: Produkt, standardEinheit: string | null): { menge: nu
 
 /**
  * Gewicht oder Volumen aus dem Code in der Einheit, die der Dialog
- * vorschlagen soll (#83): die Standardeinheit des Lebensmittels, wenn sie
+ * vorschlagen soll (styr-intern #83): die Standardeinheit des Lebensmittels, wenn sie
  * passt, sonst g oder ml.
  */
 function inhalt_vorschlagen(aus_code: MengeAusCode | null | undefined, standardEinheit: string | null) {
@@ -333,7 +333,7 @@ type Buchen = {
 	zeit: Date;
 	schluessel: string | null;
 	benutzerId: string | null;
-	/** Aus dem Eingang: Nur Zugänge buchen, eine Entnahme bleibt ungebucht (Issue #71). */
+	/** Aus dem Eingang: Nur Zugänge buchen, eine Entnahme bleibt ungebucht (styr-intern #71). */
 	nurZugang?: boolean;
 	geraet: Geraet;
 	station?: StationsAngabe;
@@ -342,7 +342,7 @@ type Buchen = {
 };
 
 /**
- * Was ein Scan bucht (#83): das Gewicht aus dem Code, wenn das Produkt in
+ * Was ein Scan bucht (styr-intern #83): das Gewicht aus dem Code, wenn das Produkt in
  * einer passenden Einheit geführt wird, sonst die Menge je Scan, bei einer
  * Stückzahl im Code so oft. Siehe Kopf der Datei.
  */
@@ -399,7 +399,7 @@ async function produkt_buchen(p: Produkt & { lebensmittelId: string }, e: Buchen
 		const zeile = await zeile_waehlen(p.lebensmittelId, p.einheit, richtung, station ? st.ort : null, tx, e.charge);
 		if (richtung === 'aus' && !zeile) return { g: { art: 'leer' }, liste: false };
 
-		// Einräumen eines frischen Kaufs: Der Posten geht aus dem Wagen (Issue #69).
+		// Einräumen eines frischen Kaufs: Der Posten geht aus dem Wagen (styr-intern #69).
 		let postenZurueck: unknown = null;
 		if (k?.postenId) {
 			const [weg] = await tx
@@ -552,7 +552,7 @@ export function je_scan_lesen(w: FormDataEntryValue | null): { menge: number; ei
 	return { menge: menge ?? NaN, einheit: einheit_grundform(einheit?.trim() || 'Packung') };
 }
 
-/** Merkt sich, was ein Code bei uns ist (Issue #66, #68). Alte Buchungen bleiben, wie sie sind. */
+/** Merkt sich, was ein Code bei uns ist (styr-intern #66, #68). Alte Buchungen bleiben, wie sie sind. */
 export async function produkt_zuordnen(z: Zuordnung): Promise<Produkt> {
 	if (!(z.menge > 0) || z.menge > 100000) throw new ZuordnungsFehler('Bitte eine Menge über null.');
 	const einheit = z.einheit.trim();
@@ -581,7 +581,7 @@ export async function produkt_zuordnen(z: Zuordnung): Promise<Produkt> {
 }
 
 /**
- * Eingang abarbeiten (Issue #71): Das Produkt zuordnen und nachbuchen,
+ * Eingang abarbeiten (styr-intern #71): Das Produkt zuordnen und nachbuchen,
  * was beim Einräumen gescannt wurde. Entnahmen werden nur zugeordnet –
  * sie stammen aus der Zeit vor der Station, und −1 träfe vielleicht
  * eine Zeile, die es nicht gibt. Gibt zurück, wie viele Scans gebucht

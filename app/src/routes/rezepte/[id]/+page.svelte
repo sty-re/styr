@@ -214,7 +214,7 @@
 	   Rezept (geteilte Ansicht) beginnt immer im Lesen. */
 	let ziel: URL | null = null;
 	/* Nach dem Löschen gibt es nichts mehr zu sichern: Die Weiterleitung
-	   zur Rezeptliste darf nicht an der Rückfrage hängen bleiben (#22). */
+	   zur Rezeptliste darf nicht an der Rückfrage hängen bleiben (styr-intern #22). */
 	let geloescht = false;
 	beforeNavigate((nav) => {
 		if (geaendert && !geloescht && nav.type !== 'leave' && !nav.willUnload) {

@@ -1,5 +1,5 @@
 /**
- * Was bald abläuft (2026-12-18, Issue #86). Rein, ohne Server; die
+ * Was bald abläuft (2026-12-18, styr-intern #86). Rein, ohne Server; die
  * Packungen liest `packungen_mit_datum()` in lib/server/bald.ts.
  *
  * Drei Stellen nutzen es:

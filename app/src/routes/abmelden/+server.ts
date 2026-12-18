@@ -6,7 +6,7 @@ import { db } from '#lib/server/db';
 import { pushAnmeldung } from '#lib/server/db/schema';
 
 /**
- * Abmelden (Issue #51). Vorher ging nur die Sitzung weg: Das Gerät bekam
+ * Abmelden (styr-intern #51). Vorher ging nur die Sitzung weg: Das Gerät bekam
  * weiter die Mitteilungen der abgemeldeten Person, und `/anmelden`
  * meldete sie sofort wieder an, solange der Anbieter sie kannte.
  *

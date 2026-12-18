@@ -15,7 +15,7 @@
  * Menschen. Zutaten ohne Lebensmittel (Freitext) zaehlen nicht mit –
  * Styr kann sie nicht gegen den Vorrat halten.
  *
- * **Bald ablaufend** (#86, 2026-12-18): Rezepte, die etwas verbrauchen,
+ * **Bald ablaufend** (styr-intern #86, 2026-12-18): Rezepte, die etwas verbrauchen,
  * das heute bis in drei Tagen abläuft, rücken in ihrem Abschnitt nach
  * vorn, das früheste zuerst (`bald`, lib/bald.ts).
  */
@@ -45,7 +45,7 @@ export type Kochbar = {
 	/** `fehlt` und `knapp`. */
 	fehlt: ZutatStand[];
 	unklar: ZutatStand[];
-	/** Zutaten im Vorrat, die bald ablaufen (#86), früheste zuerst. */
+	/** Zutaten im Vorrat, die bald ablaufen (styr-intern #86), früheste zuerst. */
 	bald: Packung[];
 };
 
@@ -120,7 +120,7 @@ export function bewerten(
 /** Wann das Früheste abläuft, das ein Rezept verbraucht; ohne: ganz hinten. */
 const bald_rang = (k: Kochbar) => (k.bald[0] ? new Date(k.bald[0].bis).getTime() : Infinity);
 
-/** Machbare zuerst, darin was bald Ablaufendes verbraucht (#86), dann die mit den wenigsten Luecken. */
+/** Machbare zuerst, darin was bald Ablaufendes verbraucht (styr-intern #86), dann die mit den wenigsten Luecken. */
 export function sortieren(liste: Kochbar[]): Kochbar[] {
 	return [...liste].sort(
 		(a, b) =>

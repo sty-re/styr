@@ -86,7 +86,7 @@ const endungen: Array<{ endung: string; kategorie: string; ausser: string[] }> =
  * bestimmt der hintere Teil, was es ist: "Orangensaft" ist ein Saft,
  * "Butterkekse" sind Kekse. Es gewinnt deshalb der Treffer, der am
  * weitesten hinten endet, und erst bei gleichem Ende der längere
- * (seit 2026-12-06, Issue #3; vorher nur der längere).
+ * (seit 2026-12-06, styr-intern #3; vorher nur der längere).
  */
 const woerter: Record<string, string[]> = {
 	'obst-gemuese': [

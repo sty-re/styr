@@ -1,6 +1,6 @@
 /**
  * Was beim Eintragen aus dem Getippten wird – die Fälle aus der Prüfung
- * vom 2026-12-05 (Issues #1–#4, #10, #12, #13, #17, #18).
+ * vom 2026-12-05 (styr-intern #1–#4, #10, #12, #13, #17, #18).
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
@@ -19,7 +19,7 @@ import { actions as zutat_aktionen } from '../src/routes/rezepte/[id]/+page.serv
 
 beforeEach(leeren);
 
-describe('Mehrzahl ohne falsche Freunde (#1)', () => {
+describe('Mehrzahl ohne falsche Freunde (styr-intern #1)', () => {
 	it('macht aus einem längeren Wort kein anderes Lebensmittel', async () => {
 		const paare: [string, string][] = [
 			['Toast', 'Toaster'],
@@ -50,7 +50,7 @@ describe('Mehrzahl ohne falsche Freunde (#1)', () => {
 	});
 });
 
-describe('Mengen in üblichen Schreibweisen (#2)', () => {
+describe('Mengen in üblichen Schreibweisen (styr-intern #2)', () => {
 	it.each([
 		['2 Köpfe Salat', 2, 'Kopf', 'Salat'],
 		['2 Netze Orangen', 2, 'Netz', 'Orangen'],
@@ -69,7 +69,7 @@ describe('Mengen in üblichen Schreibweisen (#2)', () => {
 	});
 });
 
-describe('Kategorie zusammengesetzter Namen (#3)', () => {
+describe('Kategorie zusammengesetzter Namen (styr-intern #3)', () => {
 	it.each([
 		['Orangensaft', 'getraenke'],
 		['Apfelsaft', 'getraenke'],
@@ -98,14 +98,14 @@ describe('Kategorie zusammengesetzter Namen (#3)', () => {
 	});
 });
 
-describe('Aufzählung und Dezimalkomma (#4)', () => {
+describe('Aufzählung und Dezimalkomma (styr-intern #4)', () => {
 	it('trennt nicht zwischen zwei Ziffern', () => {
 		expect(aufzaehlung_trennen('Hefe, 1,5 kg Zucker und Sahne')).toEqual(['Hefe', '1,5 kg Zucker', 'Sahne']);
 		expect(aufzaehlung_trennen('Milch,Butter')).toEqual(['Milch', 'Butter']);
 	});
 });
 
-describe('Einheit in der Einzahl (#12)', () => {
+describe('Einheit in der Einzahl (styr-intern #12)', () => {
 	it('legt „1 Dose“ zu „2 Dosen“ in dieselbe Zeile', async () => {
 		await aktion(vorrat_aktionen, 'hinzufuegen', { eingabe: '2 Dosen Tomaten', ort: 'hwr' });
 		await aktion(vorrat_aktionen, 'hinzufuegen', { eingabe: '1 Dose Tomaten', ort: 'hwr' });
@@ -123,7 +123,7 @@ describe('Einheit in der Einzahl (#12)', () => {
 	});
 });
 
-describe('Aufgebrauchter Vorrat fehlt (#13)', () => {
+describe('Aufgebrauchter Vorrat fehlt (styr-intern #13)', () => {
 	it('gleich in welcher Einheit', async () => {
 		await aktion(vorrat_aktionen, 'hinzufuegen', { eingabe: '1 kg Kartoffeln', ort: 'keller' });
 		await db.update(vorrat).set({ menge: 0 });
@@ -134,7 +134,7 @@ describe('Aufgebrauchter Vorrat fehlt (#13)', () => {
 	});
 });
 
-describe('Zutatenzeilen aus dem Netz (#17)', () => {
+describe('Zutatenzeilen aus dem Netz (styr-intern #17)', () => {
 	it.each([
 		['1 1/2 TL Salz', 1.5, 'TL', 'Salz'],
 		['2 1/4 l Wasser', 2.25, 'l', 'Wasser'],
@@ -149,7 +149,7 @@ describe('Zutatenzeilen aus dem Netz (#17)', () => {
 	});
 });
 
-describe('Vorrat ohne Zahl (#18)', () => {
+describe('Vorrat ohne Zahl (styr-intern #18)', () => {
 	it('fragt bei Gramm und Liter nach, statt „1 g“ zu buchen', async () => {
 		await aktion(vorrat_aktionen, 'hinzufuegen', { eingabe: '500 g Mehl', ort: 'hwr' });
 		const antwort = await aktion(vorrat_aktionen, 'hinzufuegen', { eingabe: 'Mehl', ort: 'hwr' });

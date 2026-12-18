@@ -1,5 +1,5 @@
 /**
- * Buchen auf den Vorrat – an einer Stelle (2026-12-06, Issue #63).
+ * Buchen auf den Vorrat – an einer Stelle (2026-12-06, styr-intern #63).
  *
  * Bis dahin rechneten Plus und Minus der Vorratsseite, „Eintragen“ und
  * „Einräumen“ von der Liste je für sich: Bestand lesen, neuen Bestand
@@ -24,7 +24,7 @@
  * Wer bucht, meldet die Änderung mit `vorrat_geaendert()` – einmal, auch
  * wenn er mehrere Buchungen macht.
  *
- * Seit 2026-12-18 (#80, #81) bucht `buchen()` auf **Chargen**
+ * Seit 2026-12-18 (styr-intern #80, #81) bucht `buchen()` auf **Chargen**
  * (lib/server/chargen.ts): Einräumen mit den Merkmalen aus dem Code,
  * Entnehmen die älteste zuerst. `vorrat.menge` und `vorrat.haltbar_bis`
  * werden aus den Chargen nachgeführt, das Journal trägt die bewegten
@@ -63,7 +63,7 @@ import {
 /** `db` oder die laufende Transaktion – bei einer einzigen Verbindung (PGlite) wichtig. */
 export type Abfrage = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
 
-/** `kamera`: Scan mit der iPhone-Kamera auf der Vorratsseite (Issue #76); `kochen`: verbrauch.ts. */
+/** `kamera`: Scan mit der iPhone-Kamera auf der Vorratsseite (styr-intern #76); `kochen`: verbrauch.ts. */
 export type Quelle = 'station' | 'hand' | 'liste' | 'kamera' | 'kochen';
 
 const runden = (x: number) => Math.round(x * 1000) / 1000;
@@ -91,9 +91,9 @@ export type BuchenEingabe = {
 	postenZurueck?: unknown;
 	gekochtId?: string | null;
 	zeitpunkt?: Date;
-	/** Datum, Art, Los, Seriennummer aus dem Code (#81). Ohne: Charge ohne Datum, Entnahme die älteste zuerst. */
+	/** Datum, Art, Los, Seriennummer aus dem Code (styr-intern #81). Ohne: Charge ohne Datum, Entnahme die älteste zuerst. */
 	charge?: Merkmale | null;
-	/** Genau diese Charge der Zeile (#84, Blatt „Vorrat ändern“). Geht vor `charge`. */
+	/** Genau diese Charge der Zeile (styr-intern #84, Blatt „Vorrat ändern“). Geht vor `charge`. */
 	chargeId?: string | null;
 };
 
@@ -109,7 +109,7 @@ export type Gebucht =
 	  }
 	/** Nichts zu entnehmen: Laut Styr ist nichts mehr da. Es wurde nichts gebucht. */
 	| { art: 'leer'; vorher: number }
-	/** Eine Packung mit dieser Seriennummer liegt schon an der Zeile (#81). Nichts gebucht. */
+	/** Eine Packung mit dieser Seriennummer liegt schon an der Zeile (styr-intern #81). Nichts gebucht. */
 	| { art: 'schon_da'; vorher: number };
 
 export class BuchungsFehler extends Error {}
@@ -320,7 +320,7 @@ export async function zuruecknehmen(buchungId: string, q?: Abfrage): Promise<Zur
 				.for('update');
 			if (z) {
 				await angleichen(tx, z);
-				// Mit Chargen im Journal genau diese zurück, sonst (Buchung von vor #80) die Menge.
+				// Mit Chargen im Journal genau diese zurück, sonst (Buchung von vor styr-intern #80) die Menge.
 				const teile = chargen_lesen(b.chargen);
 				if (teile) await zurueck(tx, z.id, teile);
 				else await bewegen(tx, z.id, -b.menge);
@@ -412,7 +412,7 @@ export async function anzahl_aendern(
 				rest = runden(rest - n);
 			}
 			const zurueckbewegt = await zurueck(tx, z.id, rueck);
-			// Buchung von vor #80 ohne Teile: die Menge wie bisher.
+			// Buchung von vor styr-intern #80 ohne Teile: die Menge wie bisher.
 			const sonst = rest > 0 ? await bewegen(tx, z.id, Math.sign(diff) * rest) : [];
 			neue_teile = zusammenlegen([...teile, ...zurueckbewegt, ...sonst]);
 		}
@@ -429,7 +429,7 @@ export async function anzahl_aendern(
 
 /**
  * Bestand eines Lebensmittels über alle Zeilen derselben Einheit (Issue
- * #59, Punkt 4): Nudeln im HWR 6, in der Küche 1 mit Mindestmenge 2 –
+ * styr-intern #59, Punkt 4): Nudeln im HWR 6, in der Küche 1 mit Mindestmenge 2 –
  * das ist nicht knapp. Die Mindestmenge ist die Summe der Mindestmengen,
  * die an diesen Zeilen stehen; steht an keiner eine, gibt es keine.
  */
@@ -516,7 +516,7 @@ export async function nachkaufen(
 }
 
 /**
- * Station beim Entnehmen (Issue #70): Fällt der Bestand – über alle
+ * Station beim Entnehmen (styr-intern #70): Fällt der Bestand – über alle
  * Zeilen derselben Einheit – durch diese Buchung unter die Mindestmenge,
  * kommt das Lebensmittel auf die Liste. Nur beim Unterschreiten, sonst
  * trüge jeder weitere Scan neu ein, auch wenn jemand den Posten bewusst
@@ -553,7 +553,7 @@ export async function nachkauf_pruefen(
 }
 
 /**
- * Welche Zeile ein Scan trifft (Issue #59, Entscheidung vom 2026-12-06):
+ * Welche Zeile ein Scan trifft (styr-intern #59, Entscheidung vom 2026-12-06):
  *
  * - Zugang: die zuletzt geänderte Zeile **derselben Einheit**, sonst keine
  *   (dann legt der Aufrufer eine neue an – auch neben einer Zeile in
@@ -568,7 +568,7 @@ export async function zeile_waehlen(
 	/** Beim Entnehmen bevorzugt; null (Kamera): die zuletzt geänderte Zeile mit Bestand. */
 	ort_station: string | null,
 	q: Abfrage = db,
-	/** Beim Entnehmen (#81): eine Zeile, die genau diese Charge hat, geht vor. */
+	/** Beim Entnehmen (styr-intern #81): eine Zeile, die genau diese Charge hat, geht vor. */
 	charge?: Merkmale | null
 ): Promise<string | null> {
 	const zeilen = await q

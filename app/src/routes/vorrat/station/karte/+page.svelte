@@ -1,6 +1,6 @@
 <script lang="ts">
 	/**
-	 * Befehlskarte (Issue #67) und Prüfbogen (Issue #85) zum Ausdrucken
+	 * Befehlskarte (styr-intern #67) und Prüfbogen (styr-intern #85) zum Ausdrucken
 	 * (2026-12-06). Die Befehlskarte hängt laminiert neben dem Scanner;
 	 * damit geht alles, ohne das Display anzufassen. Der Prüfbogen hat
 	 * Codes, mit denen sich Scanner und Leser testen lassen – Belegung,

@@ -68,7 +68,7 @@ const VERGESSEN_MS = 24 * 60 * 60 * 1000;
 
 const zaehler = new Map<string, Zaehler>();
 
-/** Nach einem neu gesetzten Passwort (#93) gilt keine Sperre mehr für den Namen. */
+/** Nach einem neu gesetzten Passwort (styr-intern #93) gilt keine Sperre mehr für den Namen. */
 export function bremse_freigeben(name: string) {
 	zaehler.delete(`name:${name.trim().toLowerCase()}`);
 }
@@ -145,7 +145,7 @@ export async function lokal_anmelden(
 						and(
 							sql`lower(${benutzer.benutzername}) = ${n}`,
 							isNotNull(benutzer.passwortHash),
-							// Aus dem Haushalt entfernt (#94): wie ein unbekannter Name.
+							// Aus dem Haushalt entfernt (styr-intern #94): wie ein unbekannter Name.
 							isNull(benutzer.entferntAm)
 						)
 					)

@@ -1,6 +1,6 @@
 # Scanstation
 
-Stand 2026-12-06. Übersicht in den Issues #77 (Station) und #87
+Stand 2026-12-06. Übersicht in den styr-intern #77 (Station) und styr-intern #87
 (GS1 Digital Link).
 
 Neben dem Vorratsregal, etwa im Hauswirtschaftsraum oder Keller, hängt ein Handscanner an einem Display
@@ -41,7 +41,7 @@ Name und Lagerort mit; wer die Stationsseite als Person öffnet, bucht als
 | Produktfotos | `app/src/lib/server/produktbild.ts`, `app/src/routes/produktbild/[id]/+server.ts`, `app/src/lib/components/ProduktFoto.svelte` |
 | Stationsseite (Vollbild, ohne Navigation) | `app/src/routes/vorrat/station/` |
 | Befehlskarte und Prüfbogen zum Drucken | `app/src/routes/vorrat/station/karte/`, Inhalt des Bogens in `app/src/lib/pruefbogen.ts`, 1D-Codes aus `app/src/lib/strichcode.ts`, QR und Data Matrix aus `app/src/lib/server/pruefbogen.ts` (bwip-js) |
-| Scannen mit der iPhone-Kamera (#76) | `app/src/lib/components/KameraScan.svelte`, Erkennung `app/src/lib/kamera.ts`, Blatt auf der Vorratsseite |
+| Scannen mit der iPhone-Kamera (styr-intern #76) | `app/src/lib/components/KameraScan.svelte`, Erkennung `app/src/lib/kamera.ts`, Blatt auf der Vorratsseite |
 | Eingang und Codes am iPhone | Vorratsseite: Abschnitt „Eingang · gescannt, noch nicht zugeordnet“, im Blatt „Codes zum Scannen“ |
 | Tests | `app/tests/scan.test.ts`, `app/tests/station.test.ts`, `app/tests/pruefbogen.test.ts`, `app/tests/scan-durchlauf.test.ts` (60 Artikel vom Tastendruck bis zur Buchung) |
 
@@ -59,24 +59,24 @@ Dazu `kauf.eingeraeumt_am` und `kauf.eingeraeumt_durch`
 
 ## Entscheidungen
 
-**Entnehmen heißt verbraucht** (#57). Der Vorrat zählt, was
+**Entnehmen heißt verbraucht** (styr-intern #57). Der Vorrat zählt, was
 ungeöffnet im Regal steht. Wer die Dose öffnet, scannt sie.
 
-**Die Richtung wählt die Station selbst** (#58). Im Ruhezustand wird
+**Die Richtung wählt die Station selbst** (styr-intern #58). Im Ruhezustand wird
 entnommen. Kommt ein Code, von dem es einen **frischen Kauf** gibt
 (abgehakt vor höchstens 4 Stunden, `FRISCH_MS`, noch nicht eingeräumt),
 dann räumt die Station ihn ein und beginnt eine Einräum-Runde. Die
 Runde endet mit „Fertig“ oder nach 2 Minuten Ruhe. „↓ Einräumen“ oben
 und der Befehl STREIN schalten von Hand um.
 
-- Der eingeräumte Posten geht aus dem Wagen der Liste (#69). Ein
+- Der eingeräumte Posten geht aus dem Wagen der Liste (styr-intern #69). Ein
   Rückgängig legt ihn zurück.
 - Hat „Einräumen“ auf der Liste denselben Kauf schon gebucht, bucht
   die Station **nichts**. Sie zeigt „Schon über die Liste eingeräumt“
   und bietet „Trotzdem entnehmen“ an. Sie kann nicht wissen, ob gerade
   jemand einräumt oder schon wieder etwas nimmt.
 
-**Welche Zeile ein Scan trifft** (#59, Entscheidung vom 2026-12-06):
+**Welche Zeile ein Scan trifft** (styr-intern #59, Entscheidung vom 2026-12-06):
 
 - Gezählt wird nur in der Einheit des Codes. Styr rechnet nicht um.
 - Entnehmen trifft eine Zeile derselben Einheit mit Bestand, die im HWR
@@ -92,7 +92,7 @@ Die Station darf Vorratszeilen anlegen. Wer einen Code zuordnet, will
 das Ding im Vorrat führen. Nimmt man die Buchung zurück, die die Zeile
 angelegt hat, verschwindet die Zeile wieder.
 
-**Die Station füllt die Liste selbst** (#70). Fällt der Bestand durch
+**Die Station füllt die Liste selbst** (styr-intern #70). Fällt der Bestand durch
 einen Scan unter die Mindestmenge, kommt das Lebensmittel auf die
 Liste, mit derselben Menge wie bei „Auf die Liste“.
 
@@ -103,7 +103,7 @@ Liste, mit derselben Menge wie bei „Auf die Liste“.
 - Der Posten hat keine Person. Rückgängig nimmt ihn wieder weg,
   solange er offen ist.
 
-**Unbekannte Codes** (#61, #66):
+**Unbekannte Codes** (styr-intern #61, #66):
 
 - Mit `OPEN_FOOD_FACTS=an` fragt Styr Open Food Facts einmal nach Name,
   Marke und Packung. Ohne (Standard) heißt es nur „Unbekannter Code“,
@@ -114,7 +114,7 @@ Liste, mit derselben Menge wie bei „Auf die Liste“.
 - Ohne passenden Vorschlag geht der Code mit „Später zuordnen“ in den
   Eingang. Dort wird er am iPhone mit Tastatur zugeordnet.
 
-**Eingang** (#71):
+**Eingang** (styr-intern #71):
 
 - Beim Zuordnen werden die gewarteten Zugänge nachgebucht. Entnahmen
   werden nur zugeordnet, nicht gebucht. Sie stammen aus einer Zeit, in
@@ -122,7 +122,7 @@ Liste, mit derselben Menge wie bei „Auf die Liste“.
   die es gar nicht gibt.
 - Wartende Codes zählen in der Seitenleiste beim Vorrat mit.
 
-**Ohne Verbindung** (#73):
+**Ohne Verbindung** (styr-intern #73):
 
 - Die Station merkt sich Scans im Gerät (`localStorage`,
   `styr-station-scans`). Sie sendet sie alle 15 Sekunden und beim
@@ -134,7 +134,7 @@ Liste, mit derselben Menge wie bei „Auf die Liste“.
   einmal.
 - Unbekannte Codes aus dem Nachsenden gehen gleich in den Eingang.
 
-**Befehlskarte** (#67): Einräumen, Fertig, Rückgängig, ×2, ×3, ×6 als
+**Befehlskarte** (styr-intern #67): Einräumen, Fertig, Rückgängig, ×2, ×3, ×6 als
 Code 128 (`STREIN`, `STRFERTIG`, `STRRUECK`, `STRMAL2/3/6`).
 
 - ×N gilt für den nächsten Scan und verfällt nach 15 Sekunden.
@@ -144,12 +144,12 @@ Code 128 (`STREIN`, `STRFERTIG`, `STRRUECK`, `STRMAL2/3/6`).
   10 Minuten alt (`RUECKGAENGIG_MS`). Zweimal gescannt nimmt es auch die
   davor zurück.
 
-**Falsches Produkt?** (#68): Das nimmt die Buchung zurück und öffnet
+**Falsches Produkt?** (styr-intern #68): Das nimmt die Buchung zurück und öffnet
 das Zuordnen neu. Alte Buchungen bleiben, wie sie sind. Am iPhone lässt
 sich ein Code im Vorratsblatt ändern oder löschen (mit Rückgängig).
 Danach gilt er an der Station wieder als unbekannt.
 
-**Lesen über `event.code`** (#78): Scanner melden sich als Tastatur mit
+**Lesen über `event.code`** (styr-intern #78): Scanner melden sich als Tastatur mit
 US-Belegung. Ein deutsch eingestelltes Gerät machte aus `/` ein `-` und
 vertauschte y und z. Deshalb übersetzt `ScanLeser` die Tastenposition,
 nicht das gemeldete Zeichen.
@@ -159,7 +159,7 @@ nicht das gemeldete Zeichen.
 - Das GS-Zeichen kommt als Ctrl+] oder als `~` an (am Scanner als
   Ersatz einstellen).
 
-**Doppelt gelesen** (#82):
+**Doppelt gelesen** (styr-intern #82):
 
 - Derselbe Code aus derselben Quelle innerhalb von 700 ms zählt
   einmal.
@@ -169,12 +169,12 @@ nicht das gemeldete Zeichen.
 **Waage-Etiketten** werden nicht gebucht: EAN-13 mit 2 vorne (20–29),
 UPC mit 2 vorne und GTIN-14 mit der Kennziffer 9 (variable Menge). In
 ihnen steckt Preis oder Gewicht, nicht das Produkt. Die Station zeigt
-„Frischware“. **Ausnahme seit 2026-12-18 (#83):** Ein GS1-Code (Digital
+„Frischware“. **Ausnahme seit 2026-12-18 (styr-intern #83):** Ein GS1-Code (Digital
 Link, DataBar, Elementfolge) mit GTIN 9… und Gewicht, Volumen oder
 Stückzahl darin ist ein Produkt wie jedes andere, siehe unten
 „Gewicht aus dem Code“.
 
-**Datum, Los und Seriennummer zählen seit dem 2026-12-18** (#80, #81).
+**Datum, Los und Seriennummer zählen seit dem 2026-12-18** (styr-intern #80, #81).
 Bis dahin galt die Entscheidung vom 2026-12-06, Haltbarkeit spiele
 noch keine Rolle. Jetzt bucht ein GS1-Code (Digital Link, Elementfolge) auf eine
 **Charge** der Vorratszeile ([architektur.md](architektur.md) › Chargen
@@ -193,7 +193,7 @@ im Vorrat):
 - Eine EAN trägt nichts davon: Einräumen ohne Datum, Entnehmen die
   älteste zuerst.
 
-**Gewicht aus dem Code** (#83, seit 2026-12-18). Fleisch, Fisch und
+**Gewicht aus dem Code** (styr-intern #83, seit 2026-12-18). Fleisch, Fisch und
 Käse von der Theke tragen auf neueren Etiketten die GTIN, das Nettogewicht
 und meist das Verbrauchsdatum:
 `https://example.com/01/09520123456788?3103=000195&3922=0299&17=201225`
@@ -213,7 +213,7 @@ sind 0,195 kg zu 2,99, zu verbrauchen bis 25.12.2020.
   kein Stepper (die Buchung hat kein `jeScan`).
 - **Stückzahl (30):** Der Scan zählt so viele, mal dem Faktor.
 - **Entnehmen** nimmt die Charge mit dem Datum aus dem Code und genau das
-  Gewicht aus dem Code (#81).
+  Gewicht aus dem Code (styr-intern #81).
 - **Doppelsperre:** Bei Ware mit 9 vorn zählt der ganze Text, nicht die
   GTIN (`sperr_schluessel()` in [scan.ts](../app/src/lib/scan.ts)). Zwei
   Stücke Käse derselben Sorte haben dieselbe GTIN.
@@ -225,14 +225,14 @@ sind 0,195 kg zu 2,99, zu verbrauchen bis 25.12.2020.
   merkt sich das Gewicht nicht und bucht beim Zuordnen die Menge je Scan.
 - In den Testdaten ist `99520123456781` „Hackfleisch von der Theke“ in g.
 
-**Nach dem Scan zeigen Station und Kamera das Datum** (#84, seit
+**Nach dem Scan zeigen Station und Kamera das Datum** (styr-intern #84, seit
 2026-12-18). `buchung_anzeigen()` liefert dafür `haltbar` (die bewegte
 Packung) und `aelter`; den Wortlaut baut `haltbar_meldung()` in
 `lib/haltbarkeit.ts` für beide gleich:
 
 - Unter der Zahl grau „haltbar bis 14.03.2027“ oder „zu verbrauchen bis
   22.12.2026“. Ohne Datum steht dort nichts. **Gefragt wird nicht**
-  (entschieden am 2026-12-18): An der Station kann man nicht tippen (#61),
+  (entschieden am 2026-12-18): An der Station kann man nicht tippen (styr-intern #61),
   nachgetragen wird im Blatt am iPhone.
 - **Entnommen nach dem Verbrauchsdatum:** groß und rot „Seit 2 Tagen
   abgelaufen“, roter Rand, rotes Aufblitzen und der Ton `achtung` (zweimal
@@ -278,7 +278,7 @@ Am iPhone, auf der Vorratsseite:
 - Oben rechts der Knopf **Scannen** (Kamera, siehe unten). Unten im
   Kamera-Blatt die Wege zur Station und zum Prüfbogen.
 
-## Kamera am iPhone (Issue #76, 2026-12-06)
+## Kamera am iPhone (styr-intern #76, 2026-12-06)
 
 Für Küche und Tiefkühler, wo keine Station steht. Der Knopf oben rechts
 auf der Vorratsseite öffnet ein Blatt mit dem Kamerabild.
@@ -415,7 +415,7 @@ das Erwartete auslösen:
 - Kommt der Digital Link mit `-` statt `/` an, stimmt die Belegung
   nicht.
 
-Der Prüfbogen (#85) hat zwei Teile:
+Der Prüfbogen (styr-intern #85) hat zwei Teile:
 
 - **Strichcodes:** EAN-13 bekannt und unbekannt, Waage-Etikett,
   Digital Link als Code 128 (Test der Belegung).
@@ -428,7 +428,7 @@ Der Prüfbogen (#85) hat zwei Teile:
   `/01/`, Werbe-Adresse als Gegenprobe.
 - Zwischen zwei Codes derselben Zeile mehr als 2 s warten. Sonst zählt
   die Doppelsperre sie als eine Packung. Das ist zugleich der Test für
-  #82.
+  styr-intern #82.
 
 `tests/pruefbogen.test.ts` schickt den Text jedes Codes, wie ein
 Scanner ihn tippt, durch `code_lesen()` und prüft die Erwartung. QR und
@@ -439,7 +439,7 @@ Am 2026-12-06 ist der ganze Bogen als PDF gedruckt (Chrome headless)
 und mit Apples Vision-Erkennung gegengelesen. Alle 32 Codes lesen sich
 zurück wie erzeugt, auch GS in GS1 DataMatrix und GS1-128.
 
-## Gerät koppeln (Issue #74, 2026-12-06)
+## Gerät koppeln (styr-intern #74, 2026-12-06)
 
 Das Gerät an der Wand meldet sich nicht mit einem Konto an. Wer dort mit dem
 eigenen Konto angemeldet bliebe, gäbe jedem im HWR die ganze App unter
@@ -482,7 +482,7 @@ den Namen.
 Ohne gekoppeltes Gerät bleibt alles wie vorher: Angemeldet gilt
 `STATION` aus `lib/server/station.ts` (Name „Station“, erster Lagerort).
 
-## Lebenszeichen und neue Fassung (Issue #75, 2026-12-06)
+## Lebenszeichen und neue Fassung (styr-intern #75, 2026-12-06)
 
 Die Stationsseite ruft alle 30 Sekunden `/vorrat/station/lebenszeichen`
 auf (`lib/lebenszeichen.ts`, Endpunkt daneben in `routes/`).
@@ -510,15 +510,15 @@ auf (`lib/lebenszeichen.ts`, Endpunkt daneben in `routes/`).
 
 ## Offen
 
-- **#75** Rest am Gerät: Neustart des Servers, Einspielen und
+- **styr-intern #75** Rest am Gerät: Neustart des Servers, Einspielen und
   Stromausfall am Pi ohne Handgriff überstehen ([station-pi.md](station-pi.md),
   „Probe“).
-- **Kamera am echten iPhone ausprobieren** (#76): Live-Bild,
+- **Kamera am echten iPhone ausprobieren** (styr-intern #76): Live-Bild,
   Erlaubnis, auch als App auf dem Home-Bildschirm.
-- **#60** (Hardware und Montage): Raspberry Pi mit Kabel, Aufbau in
+- **styr-intern #60** (Hardware und Montage): Raspberry Pi mit Kabel, Aufbau in
   [station-pi.md](station-pi.md).
-- **Labeldrucker:** Chargen (#80, #81), ihre Anzeige (#84), das Gewicht
-  aus dem Code (#83) und die Meldungen zu bald Ablaufendem (#86,
+- **Labeldrucker:** Chargen (styr-intern #80, #81), ihre Anzeige (styr-intern #84), das Gewicht
+  aus dem Code (styr-intern #83) und die Meldungen zu bald Ablaufendem (styr-intern #86,
   Morgenmitteilung, Kochvorschläge, Essensplan) sind seit 2026-12-18
   gebaut. Seit 2026-12-07 mit einem Labeldrucker gedacht,
   der je Stück ein Etikett druckt; Einzelheiten in

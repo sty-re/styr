@@ -1,7 +1,7 @@
 <script lang="ts">
 	/**
 	 * Einen bekannten Code bearbeiten: Foto, „Ein Scan zählt“, „Gehört zu“
-	 * und „Code löschen“ mit Rückgängig (Issue #68, als Komponente seit
+	 * und „Code löschen“ mit Rückgängig (styr-intern #68, als Komponente seit
 	 * 2026-12-06). Steht im Blatt „Vorrat ändern“ und im Blatt der Seite
 	 * /vorrat/codes; beide Seiten haben die Aktionen aus
 	 * lib/server/codes.ts, deshalb geht das Formular an `?/code_aendern`.

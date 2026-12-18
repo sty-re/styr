@@ -33,7 +33,7 @@ const MASSEINHEITEN = new Set(['g', 'kg', 'ml', 'l']);
  */
 const ZU_COOKIE = 'styr_vorrat_zu';
 
-/** Eine Charge für das Blatt (#84). Zeiten als ISO-Text, JSON kennt kein Datum. */
+/** Eine Charge für das Blatt (styr-intern #84). Zeiten als ISO-Text, JSON kennt kein Datum. */
 function charge_zeigen(c: typeof vorratCharge.$inferSelect) {
 	return {
 		id: c.id,
@@ -74,7 +74,7 @@ export const load: PageServerLoad = async ({ cookies }) => {
 
 	const listenIds = new Set(aufDerListe.map((p) => p.lebensmittelId).filter(Boolean));
 
-	// Codes je Lebensmittel für das Blatt „Vorrat ändern“ (Issue #68).
+	// Codes je Lebensmittel für das Blatt „Vorrat ändern“ (styr-intern #68).
 	const codes = await db
 		.select({
 			id: produkt.id,
@@ -91,7 +91,7 @@ export const load: PageServerLoad = async ({ cookies }) => {
 				: sql`false`
 		);
 
-	// Die Packungen je Zeile (#84), in Entnahme-Reihenfolge: Das Blatt
+	// Die Packungen je Zeile (styr-intern #84), in Entnahme-Reihenfolge: Das Blatt
 	// zeigt sie so, die Zeile nimmt die erste für ihre Angabe.
 	const chargen = new Map<string, ReturnType<typeof charge_zeigen>[]>();
 	if (bestand.length > 0) {
@@ -145,7 +145,7 @@ export const actions: Actions = {
 			einheit_waehlen(zerlegt.menge, zerlegt.einheit, eintrag.standardEinheit) ?? 'Stück'
 		);
 
-		// "Butter" allein hieße "1 g Butter" (Issue #18). Gezählt wird ohne
+		// "Butter" allein hieße "1 g Butter" (styr-intern #18). Gezählt wird ohne
 		// Zahl nur, was man zählen kann; das Einräumen von der Liste lehnt
 		// denselben Fall ab.
 		if (zerlegt.menge === null && MASSEINHEITEN.has(einheit)) {
@@ -222,7 +222,7 @@ export const actions: Actions = {
 		const id = String(daten.get('id') ?? '');
 		if (!ist_uuid(id)) return fail(400);
 
-		// Geprüft seit 2026-12-06 (Issue #21): "2 l" wurde als NaN
+		// Geprüft seit 2026-12-06 (styr-intern #21): "2 l" wurde als NaN
 		// gespeichert, ein falsches Datum endete mit 500 oder rollte still
 		// weiter (31.2. → 3.3.).
 		const mindest_roh = String(daten.get('mindestmenge') ?? '').trim();
@@ -230,7 +230,7 @@ export const actions: Actions = {
 		if (mindest_roh !== '' && (mindest === null || !Number.isFinite(mindest))) {
 			return fail(400, { fehler: 'Bitte eine Zahl eintragen.' });
 		}
-		// Seit #84 hat das Blatt kein Datumsfeld mehr, die Packungen haben
+		// Seit styr-intern #84 hat das Blatt kein Datumsfeld mehr, die Packungen haben
 		// eigene Aktionen. Nur eine Seite von vorher schickt es noch.
 		const mit_datum = daten.has('haltbar_bis');
 		const haltbar = String(daten.get('haltbar_bis') ?? '');
@@ -251,7 +251,7 @@ export const actions: Actions = {
 				})
 				.where(eq(vorrat.id, id))
 				.returning({ lebensmittelId: vorrat.lebensmittelId, haltbarBis: vorrat.haltbarBis });
-			// Das Datum gehört seit #80 den Chargen: Das Feld zeigt das früheste
+			// Das Datum gehört seit styr-intern #80 den Chargen: Das Feld zeigt das früheste
 			// und setzt es an der Charge, die als nächste drankommt
 			// (lib/server/chargen.ts). Unverändert bleibt alles, wie es ist.
 			const datum = haltbar === '' ? null : new Date(haltbar);
@@ -276,7 +276,7 @@ export const actions: Actions = {
 	},
 
 	/**
-	 * Eine Packung im Blatt ändern (#84): Datum, Art, „nur der Monat“ und
+	 * Eine Packung im Blatt ändern (styr-intern #84): Datum, Art, „nur der Monat“ und
 	 * Menge. Die Menge geht über `buchen()` auf genau diese Charge, also
 	 * mit Journal; das Datum ist keine Mengenänderung und steht nur an der
 	 * Charge.
@@ -318,7 +318,7 @@ export const actions: Actions = {
 		return { erfolg: true };
 	},
 
-	/** Eine Packung löschen (#84): eine Entnahme genau dieser Charge, mit Rückgängig über das Journal. */
+	/** Eine Packung löschen (styr-intern #84): eine Entnahme genau dieser Charge, mit Rückgängig über das Journal. */
 	charge_loeschen: async ({ request, locals }) => {
 		const daten = await request.formData();
 		const id = String(daten.get('id') ?? '');
@@ -415,7 +415,7 @@ export const actions: Actions = {
 		return { erfolg: true, eingetragen };
 	},
 
-	/* --- Eingang der Scanstation (Issue #71) --------------------------- */
+	/* --- Eingang der Scanstation (styr-intern #71) --------------------------- */
 
 	/** Die Angaben zum Zuordnen eines Codes aus dem Eingang (Blatt). */
 	eingang_oeffnen: async ({ request }) => {
@@ -495,7 +495,7 @@ export const actions: Actions = {
 		}
 	},
 
-	/* --- Codes eines Lebensmittels (Issue #68) ------------------------- */
+	/* --- Codes eines Lebensmittels (styr-intern #68) ------------------------- */
 
 	/** Menge je Scan, Einheit, Ort oder Lebensmittel eines Codes ändern. Alte Buchungen bleiben. */
 	...code_aktionen

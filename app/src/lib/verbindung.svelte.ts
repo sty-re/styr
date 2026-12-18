@@ -44,7 +44,7 @@ export function verbindung_beobachten(): () => void {
 	const weg = () => (verbindung.offline = true);
 	/* Zurück im Vordergrund: Das Gerät fragen, nicht annehmen. Vorher galt
 	   jede Rückkehr als „wieder da“, das Schild verschwand, obwohl das
-	   Netz fehlte (Issue #43). Ein verpasstes „offline“ holt das nach. */
+	   Netz fehlte (styr-intern #43). Ein verpasstes „offline“ holt das nach. */
 	const sichtbar = () => {
 		if (document.visibilityState !== 'visible') return;
 		if (navigator.onLine === false) weg();

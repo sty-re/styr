@@ -164,7 +164,7 @@ describe('Kalender-Abo', () => {
 		expect(await antwort.text()).toContain('BEGIN:VCALENDAR');
 
 		// Ein zweites „Einrichten“ (altes Fenster, zweite Person) behält die
-		// Adresse (#35); nur „Neue Adresse“ ersetzt sie.
+		// Adresse (styr-intern #35); nur „Neue Adresse“ ersetzt sie.
 		expect(await abo_einrichten()).toBe(token);
 		expect(await abo_datei_gilt(`${token}.ics`)).toBe(true);
 		const neu = await abo_erneuern();
@@ -176,7 +176,7 @@ describe('Kalender-Abo', () => {
 		expect((await abruf(`${neu}.ics`)).status).toBe(404);
 	});
 
-	it('LAST-MODIFIED und SEQUENCE folgen der letzten Änderung (#36)', async () => {
+	it('LAST-MODIFIED und SEQUENCE folgen der letzten Änderung (styr-intern #36)', async () => {
 		const vor_einer_stunde = new Date(Date.now() - 3_600_000);
 		const [r] = await db.insert(rezept).values({ titel: 'Dal', angelegtAm: vor_einer_stunde, geaendertAm: vor_einer_stunde }).returning();
 		const [p] = await db

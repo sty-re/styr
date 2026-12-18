@@ -21,7 +21,7 @@ describe('Mengenanzeige', () => {
 	it('rundet und zeigt Komma', () => {
 		expect(menge_zeigen(0.1 + 0.2, 'kg')).toBe('0,3 kg');
 		expect(menge_zeigen(3, null)).toBe('3');
-		// Ohne Zahl sagt die Einheit allein nichts ("Hefe · Stück", Issue #10).
+		// Ohne Zahl sagt die Einheit allein nichts ("Hefe · Stück", styr-intern #10).
 		expect(menge_zeigen(null, 'Dose')).toBe('');
 		expect(menge_zeigen(null, 'Stück')).toBe('');
 		expect(menge_zeigen(null, null)).toBe('');
@@ -36,7 +36,7 @@ describe('Mengenanzeige', () => {
 		expect(menge_zerlegen('½')).toEqual({ menge: 0.5, einheit: null });
 	});
 
-	it('vergleicht Einzahl und Mehrzahl als dieselbe Einheit (Issue #12)', () => {
+	it('vergleicht Einzahl und Mehrzahl als dieselbe Einheit (styr-intern #12)', () => {
 		expect(einheit_grundform('Dosen')).toBe('Dose');
 		expect(einheit_grundform('Köpfe')).toBe('Kopf');
 		expect(einheit_grundform('g')).toBe('g');

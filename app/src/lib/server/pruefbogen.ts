@@ -1,5 +1,5 @@
 /**
- * QR und GS1 DataMatrix für den Prüfbogen zeichnen (2026-12-06, Issue #85).
+ * QR und GS1 DataMatrix für den Prüfbogen zeichnen (2026-12-06, styr-intern #85).
  *
  * Erzeuger ist bwip-js (MIT): Es kann beide, prüft die GS1-Elementfolge
  * nach dem Standard und schreibt SVG. Es läuft nur hier auf dem Server –

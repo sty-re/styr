@@ -163,7 +163,7 @@ async function gegen_vorrat(zutaten: Zutat[]): Promise<Bedarf[]> {
 		b.stehtAufDerListe = listenIds.has(b.lebensmittelId);
 
 		// Nur, was wirklich da ist: Eine Zeile mit 0 ist aufgebraucht und
-		// zählt nicht als "da, aber in anderer Einheit" (Issue #13). So
+		// zählt nicht als "da, aber in anderer Einheit" (styr-intern #13). So
 		// rechnet auch die Rezeptliste (kochbar.ts).
 		const zeilen = bestand.filter((v) => v.lebensmittelId === b.lebensmittelId && Number(v.menge) > 0);
 		const gleich = zeilen.filter((v) => gleiche_einheit(v.einheit, b.einheit));
@@ -241,7 +241,7 @@ export async function auf_die_liste(bedarf: Bedarf[], benutzer_id?: string): Pro
 }
 
 /**
- * Hinweise im Essensplan (#86, 2026-12-18): je Eintrag mit Rezept, ob
+ * Hinweise im Essensplan (styr-intern #86, 2026-12-18): je Eintrag mit Rezept, ob
  * eine Zutat vor dem geplanten Tag abläuft und am Tag nicht mehr genug
  * Gültiges da ist (`ablauf_vor()` in lib/bald.ts). Schlüssel ist die Id
  * des Eintrags; Einträge ohne Hinweis fehlen.

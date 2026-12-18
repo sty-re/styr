@@ -1,5 +1,5 @@
 /**
- * Haltbarkeit zeigen und pflegen (2026-12-18, Issue #84): Wortlaut je Art,
+ * Haltbarkeit zeigen und pflegen (2026-12-18, styr-intern #84): Wortlaut je Art,
  * Packungen im Blatt „Vorrat ändern“ und was Station und Kamera nach dem
  * Scan zum Datum sagen.
  */

@@ -1,7 +1,7 @@
 /**
- * Chargen im Vorrat (2026-12-18, Issues #80 und #81): Datum je Packung
+ * Chargen im Vorrat (2026-12-18, styr-intern #80 und #81): Datum je Packung
  * statt je Zeile, Entnahme die älteste zuerst, Rückgängig über Chargen.
- * Die Testfälle aus #81 stehen in „Buchen“.
+ * Die Testfälle aus styr-intern #81 stehen in „Buchen“.
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -63,7 +63,7 @@ async function chargen(vorratId: string) {
 	return cs.map((c) => [c.menge, c.haltbarBis ? c.haltbarBis.toISOString().slice(0, 10) : null]);
 }
 
-/** Die Regel aus #80: Menge ist die Summe, Datum das früheste mit Bestand. */
+/** Die Regel aus styr-intern #80: Menge ist die Summe, Datum das früheste mit Bestand. */
 async function stimmt(vorratId: string) {
 	const [z] = await db.select().from(vorrat).where(eq(vorrat.id, vorratId));
 	const cs = await db.select().from(vorratCharge).where(eq(vorratCharge.vorratId, vorratId));

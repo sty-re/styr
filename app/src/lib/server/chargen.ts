@@ -1,5 +1,5 @@
 /**
- * Chargen im Vorrat (2026-12-18, Issues #80 und #81).
+ * Chargen im Vorrat (2026-12-18, styr-intern #80 und #81).
  *
  * Eine Vorratszeile hält Packungen mit verschiedenem Datum: sechs Dosen,
  * zwei bis März und vier bis November. Jede solche Gruppe ist eine
@@ -10,8 +10,8 @@
  *
  * Aufgerufen wird das hier nur aus `buchen()`, `zuruecknehmen()` und
  * `anzahl_aendern()` in lib/server/vorrat.ts und aus dem Blatt „Vorrat
- * ändern“ (`merkmale_setzen()`, seit #84; `datum_setzen()` nur noch für
- * Seiten, die vor #84 geladen wurden). Keine Seite schreibt Chargen selbst.
+ * ändern“ (`merkmale_setzen()`, seit styr-intern #84; `datum_setzen()` nur noch für
+ * Seiten, die vor styr-intern #84 geladen wurden). Keine Seite schreibt Chargen selbst.
  *
  * **Einräumen:** Gleiches Datum, gleiche Art und gleiches Los an derselben
  * Zeile sind dieselbe Charge, die Menge wird addiert. Eine Packung mit
@@ -106,7 +106,7 @@ const hat_merkmal = (m: Merkmale | null | undefined) => Boolean(m && (m.haltbarB
 
 const gleicher_tag = (a: Date | null, b: Date | null) => (a?.getTime() ?? null) === (b?.getTime() ?? null);
 
-/** Dieselbe Charge im Sinne von #80: Datum, Art, Monatsmerker und Los gleich, keine Seriennummer. */
+/** Dieselbe Charge im Sinne von styr-intern #80: Datum, Art, Monatsmerker und Los gleich, keine Seriennummer. */
 const gleiche_charge = (c: VorratCharge, m: Merkmale) =>
 	!c.serie &&
 	!m.serie &&
@@ -133,7 +133,7 @@ function teil(c: VorratCharge, menge: number): ChargenTeil {
 	};
 }
 
-/** Liest `vorrat_buchung.chargen` zurück; null bei Buchungen von vor #80 oder Unlesbarem. */
+/** Liest `vorrat_buchung.chargen` zurück; null bei Buchungen von vor styr-intern #80 oder Unlesbarem. */
 export function chargen_lesen(roh: unknown): ChargenTeil[] | null {
 	if (!Array.isArray(roh)) return null;
 	const teile: ChargenTeil[] = [];
@@ -237,7 +237,7 @@ export async function entnahme(q: Abfrage, vorratId: string, menge: number, m?: 
 }
 
 /**
- * Bucht auf genau eine Charge (#84: Menge im Blatt, Packung löschen).
+ * Bucht auf genau eine Charge (styr-intern #84: Menge im Blatt, Packung löschen).
  * Gibt es sie an dieser Zeile nicht, wird nichts bewegt.
  */
 export async function auf_charge(q: Abfrage, vorratId: string, chargeId: string, delta: number): Promise<ChargenTeil[]> {
@@ -355,7 +355,7 @@ export async function angleichen(
 }
 
 /**
- * Blatt „Vorrat ändern“, bis die Chargenliste kommt (#84): Das eine
+ * Blatt „Vorrat ändern“, bis die Chargenliste kommt (styr-intern #84): Das eine
  * Datumsfeld zeigt das früheste Datum und setzt es an der Charge, die
  * als nächste drankommt. Ein von Hand gesetztes Datum hat keine Art.
  * Trifft es danach eine gleiche Charge, werden beide eine. Ohne Bestand
@@ -390,7 +390,7 @@ export async function datum_setzen(q: Abfrage, vorratId: string, datum: Date | n
 }
 
 /**
- * Blatt „Vorrat ändern“ seit #84: Datum, Art und „nur der Monat“ einer
+ * Blatt „Vorrat ändern“ seit styr-intern #84: Datum, Art und „nur der Monat“ einer
  * Packung. Los und Seriennummer bleiben. Trifft es danach eine gleiche
  * Charge, werden beide eine (wie beim Einräumen). Ist nur der Monat
  * bekannt, gilt sein letzter Tag. Gibt false zurück, wenn es die Charge

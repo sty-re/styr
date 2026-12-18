@@ -15,7 +15,7 @@
  * Hat jemand anders dieselbe Sache inzwischen abgehakt, schaltet ein zweites
  * Abhaken sie nicht wieder zurück.
  *
- * Seit 2026-12-06 (Issue #8) wartet ein Haken auf den vorigen derselben
+ * Seit 2026-12-06 (styr-intern #8) wartet ein Haken auf den vorigen derselben
  * Zeile, solange der noch unterwegs ist, und vergleicht mit dem, was
  * gesendet wurde – nicht mit dem Stand des Servers, der da noch nicht
  * neu geladen ist. Vorher galt ein schnelles Zurücknehmen als „nichts zu
@@ -108,7 +108,7 @@ export class Abhaken {
 
 	/**
 	 * Einen wartenden Haken verwerfen, etwa weil die Zeile gleich
-	 * gelöscht wird (Issue #9): Sonst ginge er 1,4 s später noch an eine
+	 * gelöscht wird (styr-intern #9): Sonst ginge er 1,4 s später noch an eine
 	 * Zeile, die es nicht mehr gibt, und sein „Das hat nicht geklappt.“
 	 * verdrängte den Hinweis mit „Rückgängig“.
 	 */

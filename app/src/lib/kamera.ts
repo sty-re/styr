@@ -1,5 +1,5 @@
 /**
- * Codes mit der iPhone-Kamera lesen (2026-12-06, Issue #76).
+ * Codes mit der iPhone-Kamera lesen (2026-12-06, styr-intern #76).
  *
  * Die Erkennung kommt aus dem Browser, wenn er sie hat
  * (`BarcodeDetector` mit allen nötigen Formaten), sonst aus der
@@ -12,7 +12,7 @@
  * fremden Dienst. Styr liefert die Datei deshalb selbst aus (Vite legt
  * sie als Asset ab) und biegt den Abruf mit `locateFile` dorthin um.
  *
- * Formate wie an der Station (Issue #87): EAN/UPC, Code 128 und GS1-128,
+ * Formate wie an der Station (styr-intern #87): EAN/UPC, Code 128 und GS1-128,
  * ITF-14 vom Umkarton, QR und Data Matrix für den Digital Link, DataBar
  * Expanded für Frischware. Was gelesen wurde, entscheidet wie an der
  * Station `code_lesen()` aus lib/scan.ts.

@@ -15,7 +15,7 @@ import { absenden, am_netz, keine_verbindung } from './netz';
  * ("„Milch“" ist unverändert).
  */
 export function geloescht_melden(
-	/** Fester Text oder aus der Zahl der gelöschten Zeilen gebaut (Issue #7). */
+	/** Fester Text oder aus der Zahl der gelöschten Zeilen gebaut (styr-intern #7). */
 	text: string | ((anzahl: number) => string),
 	was: string,
 	aktion = 'wiederherstellen',

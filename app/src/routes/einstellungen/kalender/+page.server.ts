@@ -12,7 +12,7 @@ export const load: PageServerLoad = async ({ url }) => {
 };
 
 /**
- * "Einrichten" behält eine schon geltende Adresse (Issue #35), nur
+ * "Einrichten" behält eine schon geltende Adresse (styr-intern #35), nur
  * "Neue Adresse" (nach Rückfrage) ersetzt sie.
  */
 export const actions: Actions = {

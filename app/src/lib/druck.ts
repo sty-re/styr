@@ -21,7 +21,7 @@ export function langer_druck(node: HTMLElement, tun: (rechteck: DOMRect) => void
 		// Ein neuer Druck: Der Klick nach dem letzten langen Druck ist
 		// vorbei, auch wenn er nie hier ankam – das Menü lag darüber und
 		// fing ihn ab. Vorher schluckte die Zeile dann den nächsten echten
-		// Tipp (Issue #46).
+		// Tipp (styr-intern #46).
 		schlucken = false;
 		if (e.pointerType === 'mouse') return;
 		start = { x: e.clientX, y: e.clientY };

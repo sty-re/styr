@@ -90,7 +90,7 @@ export async function einraeumen_planen(
  *
  * Seit 2026-12-06 über `buchen()` (lib/server/vorrat.ts) mit Quelle
  * „liste“, und jeder gebuchte Kauf gilt als eingeräumt
- * (`kauf.eingeraeumt_am`, Issue #58): Scannt danach jemand dieselben
+ * (`kauf.eingeraeumt_am`, styr-intern #58): Scannt danach jemand dieselben
  * Sachen an der Station, bucht sie nicht noch einmal ab, sondern sagt
  * „Schon über die Liste eingeräumt“.
  */

@@ -1,6 +1,6 @@
 <script lang="ts">
 	/**
-	 * Koppelseite einer Scanstation (Issue #74). Gebaut für ein Display
+	 * Koppelseite einer Scanstation (styr-intern #74). Gebaut für ein Display
 	 * auf Armlänge ohne Tastatur: Das Feld hat den Fokus, der Scanner
 	 * tippt den Strichcode aus Styr hinein und schickt ihn mit Enter ab.
 	 */

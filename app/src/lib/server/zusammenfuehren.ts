@@ -87,7 +87,7 @@ export async function lebensmittel_zusammenfuehren(quelleId: string, zielId: str
 				await tx.update(vorrat).set({ lebensmittelId: zielId }).where(eq(vorrat.id, q.id));
 				continue;
 			}
-			// Je Charge eine Buchung mit ihren Merkmalen (#80): Gleiche Chargen
+			// Je Charge eine Buchung mit ihren Merkmalen (styr-intern #80): Gleiche Chargen
 			// werden eine, das früheste Datum führt `buchen()` an der Zeile nach.
 			await angleichen(tx, q);
 			for (const c of await chargen_laden(tx, q.id)) {
