@@ -530,14 +530,12 @@ td:first-child code {
 	margin: 0;
 }
 
+/* Die Fotos stecken schon im iPhone-Rahmen (werkzeuge/iphone-rahmen.mjs), 846 × 1764 px */
 .foto img {
 	display: block;
 	width: 100%;
-	aspect-ratio: 393 / 852;
-	object-fit: cover;
-	border-radius: 12px;
-	border: 1px solid var(--linie);
-	background: var(--grund-zweit);
+	height: auto;
+	aspect-ratio: 846 / 1764;
 }
 
 .foto figcaption {

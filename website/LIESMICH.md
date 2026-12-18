@@ -45,9 +45,12 @@ cd ..
 node website/werkzeuge/bildschirmfotos.mjs http://127.0.0.1:5176
 ```
 
-Das schreibt `website/bilder/<name>-hell.png` und `-dunkel.png` für `heute`, `liste`, `vorrat`, `essen`, `rezept`, `kochen` und `personen`, in 393 × 852 bei doppelter Dichte.
+Das schreibt `website/bilder/<name>-hell.png` und `-dunkel.png` für `heute`, `liste`, `vorrat`, `essen`, `rezept`, `kochen` und `personen`, jedes in einem iPhone-Rahmen mit Dynamic Island und Statusleiste (9:41, Empfang, WLAN, Akku). Aufgenommen wird in 393 × 793 bei doppelter Dichte, also ohne die 59 pt der Statusleiste, die `werkzeuge/iphone-rahmen.mjs` dazusetzt. Das fertige Bild ist 846 × 1764 px mit durchsichtigem Hintergrund. `--ohne-rahmen` nimmt nur den Bildschirm in 393 × 852 auf.
 
-- `einrichten` gibt es nur bei leerer Datenbank, `anmelden` nur ohne `SCHEIN_BENUTZER`. Für diese beiden eine zweite Instanz ohne Testdaten und ohne `SCHEIN_BENUTZER` starten und `--nur einrichten,anmelden` angeben. Mit einem lokalen Konto statt Schein-Anmeldung meldet sich das Skript über `STYR_BENUTZER` und `STYR_PASSWORT` an.
+- Die Statusleiste bekommt die Farbe der obersten Zeile des Fotos. Ein Foto aus einer anderen Quelle (786 × 1586 px) rahmt `node website/werkzeuge/iphone-rahmen.mjs <foto.png> <ziel.png> [--dunkel]`.
+- Dieselben Bilder nutzen das README dieses Repos und das Profil der Organisation (`sty-re/.github`, Ordner `profile/grafik/`). Dorthin nach dem Erneuern kopieren.
+
+- `einrichten` gibt es nur bei leerer Datenbank, `anmelden` nur ohne `SCHEIN_BENUTZER`. Für diese beiden eine zweite Instanz ohne Testdaten und ohne `SCHEIN_BENUTZER` starten und `--nur einrichten,anmelden` angeben. Damit beide das Formular für lokale Konten zeigen und nicht den SSO-Knopf, dabei `OIDC_ISSUER=` und `OIDC_CLIENT_ID=` leer und `LOKALE_KONTEN=an` setzen. Mit einem lokalen Konto statt Schein-Anmeldung meldet sich das Skript über `STYR_BENUTZER` und `STYR_PASSWORT` an.
 - `--rezept <id>` wählt das Rezept für `rezept` und `kochen`, sonst nimmt es das erste.
 - Playwright sucht das Skript in `app/node_modules` (nach `npm ci` in `app/`). Liegt es woanders, `STYR_PLAYWRIGHT` auf diesen Ordner setzen.
 

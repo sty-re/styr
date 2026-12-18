@@ -98,7 +98,7 @@ function bild_html(alt, ziel, titel, ctx) {
 		ctx.bilder.add(`${name}-dunkel.png`);
 		const img =
 			`<picture><source srcset="/bilder/${name}-dunkel.png" media="(prefers-color-scheme: dark)">` +
-			`<img src="/bilder/${name}-hell.png" alt="${esc(alt)}" width="393" height="852" loading="lazy" decoding="async"></picture>`;
+			`<img src="/bilder/${name}-hell.png" alt="${esc(alt)}" width="423" height="882" loading="lazy" decoding="async"></picture>`;
 		return titel ? `<figure class="foto">${img}<figcaption>${inline(titel, ctx)}</figcaption></figure>` : `<figure class="foto">${img}</figure>`;
 	}
 	// Eigene Bilder aus website/bilder/: Maße aus der Datei, Bildunterschrift aus dem Titel.

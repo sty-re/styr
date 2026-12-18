@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 // Bildschirmfotos für sty.re und docs.sty.re aus einer laufenden Styr-Instanz,
-// in iPhone-Größe (393 × 852, doppelte Dichte), hell und dunkel.
+// in iPhone-Größe (393 × 852, doppelte Dichte), hell und dunkel, jedes in
+// einem iPhone-Rahmen mit Statusleiste (iphone-rahmen.mjs).
 //
 //   node website/werkzeuge/bildschirmfotos.mjs <basis-url> [optionen]
 //
 //   --nur heute,liste      nur diese Fotos
 //   --rezept <id>          dieses Rezept für „rezept“ und „kochen“ (sonst das erste)
 //   --ziel <ordner>        statt website/bilder/
+//   --ohne-rahmen          nur das Foto, 393 × 852, ohne Rahmen und Statusleiste
 //
 // Anmeldung: Läuft die Instanz mit `npm run dev` und SCHEIN_BENUTZER, ist
 // man ohne Weiteres angemeldet. Sonst Benutzername und Passwort eines
@@ -16,9 +18,10 @@
 // ohne Schein-Anmeldung. Was nicht geht, wird übersprungen und gemeldet.
 // Die Instanz sollte neutrale Testdaten haben (`npm run db:testdaten`).
 
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { playwright, warte, WEBSITE } from './playwright.mjs';
+import { FOTO, rahmen } from './iphone-rahmen.mjs';
 
 const args = process.argv.slice(2);
 const wert = (name) => {
@@ -33,6 +36,7 @@ if (!basis) {
 const ziel = resolve(wert('--ziel') ?? join(WEBSITE, 'bilder'));
 const nur = wert('--nur')?.split(',').map((s) => s.trim());
 const rezept_id = wert('--rezept');
+const mit_rahmen = !args.includes('--ohne-rahmen');
 const BENUTZER = process.env.STYR_BENUTZER;
 const PASSWORT = process.env.STYR_PASSWORT;
 mkdirSync(ziel, { recursive: true });
@@ -53,7 +57,8 @@ const FOTOS = [
 const { chromium } = await playwright();
 const browser = await chromium.launch();
 const kontext_optionen = (dunkel) => ({
-	viewport: { width: 393, height: 852 },
+	// Mit Rahmen fehlt oben die Statusleiste (59 pt), die der Rahmen dazusetzt.
+	viewport: mit_rahmen ? { width: FOTO.breite, height: FOTO.hoehe } : { width: 393, height: 852 },
 	deviceScaleFactor: 2,
 	isMobile: true,
 	hasTouch: true,
@@ -125,7 +130,8 @@ for (const foto of FOTOS) {
 				await s.locator('dialog.kochmodus').waitFor({ state: 'visible' });
 				await warte(600);
 			}
-			await s.screenshot({ path: datei });
+			const foto_png = await s.screenshot();
+			writeFileSync(datei, mit_rahmen ? await rahmen(browser, foto_png, { dunkel }) : foto_png);
 			geschrieben.push(datei);
 		} catch (f) {
 			uebersprungen.push(`${foto.name}: ${f.message.split('\n')[0]}`);
