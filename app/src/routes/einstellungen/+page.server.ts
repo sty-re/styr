@@ -7,6 +7,7 @@ import { ist_akzent } from '#lib/akzente';
 import { abo_token } from '#lib/server/kalender_abo';
 import { schluessel_von, system_schluessel_liste } from '#lib/server/api_schluessel';
 import { stationen_an, stationen_lesen } from '#lib/server/station_geraet';
+import { waagen_lesen } from '#lib/server/waage_geraet';
 import { lagerorte_lesen } from '#lib/server/lagerorte';
 import { anmeldung_konfig } from '#lib/server/anmeldung_konfig';
 import { push_bereit } from '#lib/server/push';
@@ -29,6 +30,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 		schluessel: eigeneSchluessel + systemSchluessel,
 		// null: Scanstationen sind ausgeschaltet (STATIONEN), die Zeile fehlt.
 		stationen: stationen_an() ? (await stationen_lesen()).length : null,
+		waagen: (await waagen_lesen()).length,
 		lagerorte: (await lagerorte_lesen()).length,
 		personen: (await db.select({ n: count() }).from(benutzer).where(isNull(benutzer.entferntAm)))[0].n,
 		anmeldung: b?.passwortHash

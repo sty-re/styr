@@ -22,7 +22,7 @@
 import { neu_laden } from './netz';
 import { pfad } from './pfad';
 
-type Bereich = 'liste' | 'vorrat' | 'kochen';
+type Bereich = 'liste' | 'vorrat' | 'kochen' | 'waage';
 
 /** Mehrere Ereignisse kurz hintereinander („Aufräumen“, „Auf die Liste“) = ein Nachladen. */
 const BUENDELN_MS = 300;
@@ -35,8 +35,12 @@ function beschaeftigt() {
 	return finger_unten > 0 || document.querySelector('dialog[open]') !== null;
 }
 
-/** Öffnet den Kanal für `bereich`. Gibt die Abmeldung zurück (für onMount). */
-export function live_verbinden(bereich: Bereich): () => void {
+/**
+ * Öffnet den Kanal für `bereich`. Gibt die Abmeldung zurück (für onMount).
+ * `nebenbei`: weitere Ereignisse, die nicht die Seite nachladen, sondern
+ * etwas Eigenes tun (seit 2026-12-18 `waage`, lib/waage.svelte.ts).
+ */
+export function live_verbinden(bereich: Bereich, nebenbei: Partial<Record<Bereich, () => void>> = {}): () => void {
 	if (typeof EventSource === 'undefined') return () => {};
 
 	let quelle: EventSource | null = null;
@@ -64,6 +68,7 @@ export function live_verbinden(bereich: Bereich): () => void {
 			if (verbindungen > 1) nachladen();
 		});
 		quelle.addEventListener(bereich, nachladen);
+		for (const [b, fn] of Object.entries(nebenbei)) quelle.addEventListener(b, fn);
 	};
 
 	const schliessen = () => {

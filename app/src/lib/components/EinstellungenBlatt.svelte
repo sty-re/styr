@@ -23,6 +23,7 @@
 	import Lagerorte from '../../routes/einstellungen/lagerorte/Inhalt.svelte';
 	import Personen from '../../routes/einstellungen/personen/Inhalt.svelte';
 	import Profil from '../../routes/einstellungen/profil/Inhalt.svelte';
+	import Waagen from '../../routes/einstellungen/waagen/Inhalt.svelte';
 
 	/**
 	 * Die Einstellungen als Blatt, das vom Avatar aus herunterfährt
@@ -77,7 +78,8 @@
 					stationen: r.data.stationen,
 					lagerorte: r.data.lagerorte,
 					personen: r.data.personen,
-					anmeldung: r.data.anmeldung
+					anmeldung: r.data.anmeldung,
+					waagen: r.data.waagen
 				};
 			}
 		} else {
@@ -398,6 +400,9 @@
 						{:else if unter === '/einstellungen/profil'}
 							<!-- eslint-disable-next-line @typescript-eslint/no-explicit-any -->
 							<Profil data={unter_daten[unter]} form={form as any} />
+						{:else if unter === '/einstellungen/waagen'}
+							<!-- eslint-disable-next-line @typescript-eslint/no-explicit-any -->
+							<Waagen data={unter_daten[unter]} form={form as any} />
 						{:else}
 							<!-- eslint-disable-next-line @typescript-eslint/no-explicit-any -->
 							<Kurzbefehle data={unter_daten[unter]} form={form as any} />

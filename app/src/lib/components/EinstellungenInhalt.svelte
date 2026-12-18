@@ -39,6 +39,9 @@
 	const lagerorte_text = $derived(`${daten.lagerorte} Orte`);
 	const personen_text = $derived(daten.personen === 1 ? '1 Person' : `${daten.personen} Personen`);
 	const profil_text = $derived(daten.anmeldung === 'Passwort' ? 'Bild und Passwort' : 'Bild');
+	const waagen_text = $derived(
+		daten.waagen === 0 ? 'Keine' : daten.waagen === 1 ? '1 Waage' : `${daten.waagen} Waagen`
+	);
 	const schluessel_text = $derived(
 		daten.schluessel === 0 ? 'Keine' : daten.schluessel === 1 ? '1 Schlüssel' : `${daten.schluessel} Schlüssel`
 	);
@@ -205,6 +208,7 @@
 				{@render verweis('/einstellungen/kurzbefehle', 'Siri und Kurzbefehle', schluessel_text)}
 				{@render verweis('/einstellungen/lagerorte', 'Lagerorte', lagerorte_text)}
 				{#if daten.stationen !== null}{@render verweis('/einstellungen/stationen', 'Scanstationen', stationen_text)}{/if}
+				{@render verweis('/einstellungen/waagen', 'Waagen', waagen_text)}
 				{@render verweis('/einstellungen/personen', 'Personen', personen_text)}
 			</div>
 		</section>
@@ -234,9 +238,10 @@
 			<div class="karte">
 				{@render verweis('/einstellungen/lagerorte', 'Lagerorte', lagerorte_text)}
 				{#if daten.stationen !== null}{@render verweis('/einstellungen/stationen', 'Scanstationen', stationen_text)}{/if}
+				{@render verweis('/einstellungen/waagen', 'Waagen', waagen_text)}
 			</div>
 			<p class="fussnote">
-				Wo Vorräte liegen.{#if daten.stationen !== null} Ein festes Gerät mit Scanner am Vorrat, ohne eigene Anmeldung koppeln.{/if}
+				Wo Vorräte liegen.{#if daten.stationen !== null} Ein festes Gerät mit Scanner am Vorrat, ohne eigene Anmeldung koppeln.{/if} Die Küchenwaage ebenfalls ohne eigene Anmeldung koppeln.
 			</p>
 		</section>
 

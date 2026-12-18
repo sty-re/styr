@@ -73,7 +73,16 @@ export const stationen_an = () => eingeschaltet;
 /** Für Tests: ein- oder ausschalten, unabhängig von der Umgebung. */
 export const stationen_setzen = (an: boolean) => void (eingeschaltet = an);
 
-const hash = (klartext: string) => createHash('sha256').update(klartext).digest('hex');
+/** SHA-256 in Hex. Auch für die Waagen (lib/server/waage_geraet.ts): Dort liegen Schlüssel und Code genauso nur als Hash. */
+export const koppel_hash = (klartext: string) => createHash('sha256').update(klartext).digest('hex');
+const hash = koppel_hash;
+
+/** Ein neuer Koppelcode aus `KOPPEL_ZEICHEN`, ohne Gruppenstrich. Auch für die Waagen. */
+export function koppelcode_neu(): string {
+	let code = '';
+	for (let i = 0; i < KOPPEL_LAENGE; i++) code += KOPPEL_ZEICHEN[randomInt(KOPPEL_ZEICHEN.length)];
+	return code;
+}
 
 /** Groß, ohne Leerzeichen und Bindestriche: "abcd-efgh 23" → "ABCDEFGH23". */
 export function koppelcode_lesen(eingabe: string): string | null {
@@ -117,8 +126,7 @@ export async function stationen_lesen() {
  * gekoppelten Geräts bleibt, bis jemand den Code benutzt.
  */
 export async function koppelcode_erzeugen(stationId: string, jetzt = new Date()) {
-	let code = '';
-	for (let i = 0; i < KOPPEL_LAENGE; i++) code += KOPPEL_ZEICHEN[randomInt(KOPPEL_ZEICHEN.length)];
+	const code = koppelcode_neu();
 	const bis = new Date(jetzt.getTime() + KOPPEL_MS);
 	const [s] = await db
 		.update(station)

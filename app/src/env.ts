@@ -133,6 +133,13 @@ export const variables = defineEnvVars({
 		description: 'Langlebiges Zugriffstoken für Home Assistant. Leer = keine Spiegelung.',
 		schema: freiwillig
 	},
+	/* Wurzelzertifikat der CA des Waagen-Tors als PEM (docs/waage.md).
+	   Styr liefert es unter /waage/v1/ca aus und zeigt den Fingerabdruck
+	   beim Koppeln. Leer = ohne eigene CA, der Weg sagt 404. */
+	WAAGE_CA_DATEI: {
+		description: 'z. B. /run/waage-ca/root.crt, schreibgeschützt aus dem Datenordner von Caddy',
+		schema: freiwillig
+	},
 	HA_LISTE: {
 		description: 'Entity der gespiegelten Liste in Home Assistant. Standard: todo.einkaufsliste',
 		schema: (wert) => wert || 'todo.einkaufsliste'

@@ -49,6 +49,8 @@ export function mitkochen(o: {
 	/** Jemand hat für alle beendet. */
 	beendet: (name: string) => void;
 	verbunden: (ja: boolean) => void;
+	/** Die Küchenwaage hat ein neues Gewicht (lib/waage.svelte.ts). Auch beim Öffnen des Kanals. */
+	waage?: () => void;
 }) {
 	const geraet = crypto.randomUUID();
 	const adresse = pfad(`/rezepte/${o.rezeptId}/kochen`);
@@ -124,8 +126,12 @@ export function mitkochen(o: {
 		if (quelle || zu || typeof EventSource === 'undefined') return;
 		quelle = new EventSource(pfad('/live'));
 		// Auch beim ersten Mal: Was vor dem Kanal geschah, kam nicht an.
-		quelle.addEventListener('open', () => einreihen(null));
+		quelle.addEventListener('open', () => {
+			einreihen(null);
+			o.waage?.();
+		});
 		quelle.addEventListener('kochen', () => einreihen(null));
+		if (o.waage) quelle.addEventListener('waage', o.waage);
 	};
 	// iOS kappt den Kanal im Hintergrund ohnehin, wie in lib/live.ts.
 	const sichtbarkeit = () => {
