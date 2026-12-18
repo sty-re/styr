@@ -27,6 +27,9 @@ const REPO = resolve(HIER, '..');
 const DIST = join(HIER, 'dist');
 const INHALT = join(HIER, 'inhalt');
 const BILDER = join(HIER, 'bilder');
+/** Web-Demo der Styr-Waage (gebaut in sty-re/styr-waage), ausgeliefert unter sty.re/waage/demo/. */
+const WAAGE_DEMO = join(HIER, 'waage-demo');
+const WAAGE_DEMO_WEG = 'waage/demo';
 
 export const START = 'https://sty.re';
 export const DOCS = 'https://docs.sty.re';
@@ -474,6 +477,22 @@ for (const k of document.querySelectorAll('.code .kopieren')) {
 		setTimeout(() => (k.textContent = 'Kopieren'), 2000);
 	});
 }
+// Waage-Demo: ohne eigenen Titel und so hoch wie ihr Inhalt.
+for (const f of document.querySelectorAll('.demo iframe')) {
+	const anpassen = () => {
+		const d = f.contentDocument;
+		if (!d?.body || d.URL === 'about:blank' || d.getElementById('demo-eingebettet')) return;
+		const stil = d.createElement('style');
+		stil.id = 'demo-eingebettet';
+		stil.textContent = '.kopf h1 { display: none; } .kopf { justify-content: flex-end; }';
+		d.head.append(stil);
+		const hoehe = () => (f.style.height = Math.ceil(d.body.getBoundingClientRect().height) + 'px');
+		new ResizeObserver(hoehe).observe(d.body);
+		hoehe();
+	};
+	f.addEventListener('load', anpassen);
+	if (f.contentDocument?.readyState === 'complete') anpassen();
+}
 </script>`;
 
 /* ------------------------------------------------------------------ */
@@ -712,6 +731,11 @@ ${SKRIPT}
 		schreiben(join(ziel, 'llms-full.txt'), llms_voll.join(''));
 	}
 
+	/* --- Waage-Demo ------------------------------------------------- */
+	if (!existsSync(join(WAAGE_DEMO, 'index.html'))) abbrechen('website/waage-demo/index.html fehlt.');
+	mkdirSync(join(ZIEL_START, WAAGE_DEMO_WEG), { recursive: true });
+	for (const d of readdirSync(WAAGE_DEMO)) copyFileSync(join(WAAGE_DEMO, d), join(ZIEL_START, WAAGE_DEMO_WEG, d));
+
 	/* --- Bilder ----------------------------------------------------- */
 	for (const [bild, wo] of benutzte_bilder) {
 		const q = join(BILDER, bild);
@@ -781,6 +805,8 @@ function linkpruefer(seiten, erwartete_bilder) {
 	const tot = [];
 	for (const [basis, ordner] of Object.entries(seiten)) {
 		for (const datei of alle_dateien(ordner).filter((f) => f.endsWith('.html'))) {
+			// Die Waage-Demo kommt fertig aus styr-waage und verweist relativ auf ihre Dateien.
+			if (relative(ordner, datei).replace(/\\/g, '/').startsWith(`${WAAGE_DEMO_WEG}/`)) continue;
 			const html = readFileSync(datei, 'utf8');
 			for (const m of html.matchAll(/\s(?:href|src|srcset)="([^"]+)"/g)) {
 				let ziel = m[1].replace(/&amp;/g, '&');

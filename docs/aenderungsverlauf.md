@@ -2,6 +2,15 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2026-12-18: **Waage-Seiten mit neuem Gehäuse und Demo.** sty.re/waage
+  und docs.sty.re/waage zeigen die neuen Renderings (Neustart-Loch hinten,
+  Lautsprecherschlitze unten) und die neuen Anzeigen der Firmware, dazu
+  Entdecken, Beenden an der Waage, Ton, Kürzel und Gesten, Einheiten,
+  Zuwiegen, Küchentimer, Stückzählen, Bäckerprozente und Laden nur
+  zwischen etwa 3 und 43 °C. Die Web-Demo der Firmware liegt in
+  `website/waage-demo/`, `bauen.mjs` liefert sie unter `/waage/demo/` aus,
+  die Waage-Seite bettet sie als iframe ein.
+
 - 2026-12-18: **Issue-Verweise auf styr-intern.** Alle Nummern #1–#95 in
   Doku, Code-Kommentaren und Testnamen stammen aus dem privaten
   `sty-re/styr-intern` und heißen jetzt `styr-intern #N`. Nackt hätte GitHub

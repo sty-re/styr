@@ -1,0 +1,264 @@
+/* Farben wie auf dem Gerät (oberflaeche/stil.h). Die Seite ist immer
+ * dunkel, wie das Display. */
+:root {
+	--grund: #0b0b0c;
+	--flaeche: #181818;
+	--linie: #292929;
+	--gedrueckt: #393939;
+	--text: #f5f5f7;
+	--zweit: #c2c2c9;
+	--dritt: #8e8e93;
+	--akzent: #6ccfdd;
+	--auf-akzent: #101416;
+	--rand: 32px;
+	color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+	margin: 0;
+	background: var(--grund);
+	color: var(--text);
+	font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+	-webkit-text-size-adjust: 100%;
+}
+
+main {
+	max-width: 1440px;
+	margin: 0 auto;
+	padding: 24px var(--rand) 40px;
+}
+
+.kopf {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+	margin-bottom: 24px;
+}
+
+h1 {
+	margin: 0;
+	font-size: 20px;
+	font-weight: 600;
+}
+
+.kopf-rechts {
+	display: flex;
+	align-items: center;
+	gap: 16px;
+}
+
+/* --- Gerät: Display und Knopf ---------------------------------------- */
+
+.geraet {
+	display: flex;
+	align-items: center;
+	gap: 40px;
+}
+
+.anzeige {
+	flex: 0 1 auto;
+	min-width: 0;
+}
+
+#anzeige {
+	display: block;
+	width: 100%;
+	height: auto;
+	max-width: 100%;
+	background: #000;
+	outline: 1px solid var(--linie);
+	touch-action: none;
+	user-select: none;
+	-webkit-user-select: none;
+	-webkit-touch-callout: none;
+	transition: opacity 120ms linear;
+}
+
+#anzeige.scharf { image-rendering: pixelated; }
+
+.knopf-feld {
+	flex: 0 0 auto;
+	display: flex;
+	justify-content: center;
+}
+
+.knopf {
+	position: relative;
+	width: 160px;
+	height: 160px;
+	border-radius: 50%;
+	background: var(--flaeche);
+	border: 1px solid var(--linie);
+	touch-action: none;
+	user-select: none;
+	-webkit-user-select: none;
+	cursor: grab;
+	outline: none;
+}
+
+.knopf:focus-visible { border-color: var(--akzent); }
+.knopf.dreht { cursor: grabbing; }
+
+.knopf-marke {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+}
+
+.knopf-marke::before {
+	content: "";
+	position: absolute;
+	left: 50%;
+	top: 10px;
+	width: 4px;
+	height: 18px;
+	margin-left: -2px;
+	border-radius: 2px;
+	background: var(--zweit);
+}
+
+.knopf-kappe {
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	width: 88px;
+	height: 88px;
+	margin: -44px 0 0 -44px;
+	border-radius: 50%;
+	background: #202020;
+	border: 1px solid var(--linie);
+	cursor: pointer;
+}
+
+.knopf.unten .knopf-kappe { background: var(--gedrueckt); }
+
+/* --- Bedienung darunter ---------------------------------------------- */
+
+.bedienung { margin-top: 32px; }
+
+.zeile {
+	display: grid;
+	grid-template-columns: 112px 1fr;
+	gap: 16px;
+	align-items: start;
+	padding: 16px 0;
+	border-top: 1px solid var(--linie);
+}
+
+h2 {
+	margin: 0;
+	padding-top: 10px;
+	font-size: 16px;
+	font-weight: 600;
+	color: var(--zweit);
+}
+
+.inhalt {
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+	min-width: 0;
+}
+
+.regler {
+	display: flex;
+	align-items: center;
+	gap: 16px;
+}
+
+input[type="range"] {
+	flex: 1 1 auto;
+	min-width: 0;
+	height: 44px;
+	margin: 0;
+	accent-color: var(--akzent);
+}
+
+output {
+	flex: 0 0 auto;
+	min-width: 76px;
+	text-align: right;
+	font-variant-numeric: tabular-nums;
+	color: var(--zweit);
+}
+
+.knoepfe {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 12px;
+}
+
+.inhalt.knoepfe { flex-direction: row; }
+
+button {
+	height: 44px;
+	padding: 0 16px;
+	border: 1px solid var(--linie);
+	border-radius: 10px;
+	background: var(--flaeche);
+	color: var(--text);
+	font: inherit;
+	cursor: pointer;
+}
+
+button:hover { background: #202020; }
+button:active { background: var(--gedrueckt); }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--akzent); outline-offset: 2px; }
+
+.schalter {
+	display: inline-flex;
+	align-items: center;
+	gap: 10px;
+	min-height: 44px;
+	cursor: pointer;
+	color: var(--text);
+}
+
+.schalter input {
+	appearance: none;
+	-webkit-appearance: none;
+	position: relative;
+	width: 44px;
+	height: 26px;
+	margin: 0;
+	border-radius: 13px;
+	background: var(--linie);
+	cursor: pointer;
+	transition: background 120ms linear;
+}
+
+.schalter input::after {
+	content: "";
+	position: absolute;
+	top: 3px;
+	left: 3px;
+	width: 20px;
+	height: 20px;
+	border-radius: 50%;
+	background: var(--zweit);
+	transition: transform 120ms linear;
+}
+
+.schalter input:checked { background: var(--akzent); }
+.schalter input:checked::after { transform: translateX(18px); background: var(--auf-akzent); }
+
+.fehler {
+	margin: 16px 0 0;
+	color: #ffab4d;
+}
+
+/* --- Schmal: alles untereinander --------------------------------------- */
+
+@media (max-width: 760px) {
+	:root { --rand: 16px; }
+	main { padding-top: 16px; }
+	.kopf { margin-bottom: 16px; }
+	.geraet { flex-direction: column; gap: 24px; }
+	.anzeige { width: 100%; }
+	.zeile { grid-template-columns: 1fr; gap: 8px; }
+	h2 { padding-top: 0; }
+}

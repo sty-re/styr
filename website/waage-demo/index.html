@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Styr-Waage</title>
+<meta name="description" content="Die Oberfläche der Styr-Waage im Browser: derselbe Code wie auf dem Gerät, als WebAssembly.">
+<meta property="og:title" content="Styr-Waage">
+<meta property="og:description" content="Die Oberfläche der Styr-Waage im Browser: derselbe Code wie auf dem Gerät, als WebAssembly.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#0b0b0c">
+<link rel="stylesheet" href="waage.css">
+</head>
+<body>
+<main>
+	<header class="kopf">
+		<h1>Styr-Waage</h1>
+		<div class="kopf-rechts">
+			<label class="schalter"><input type="checkbox" id="ton" checked><span>Ton</span></label>
+			<button type="button" id="zuruecksetzen">Zurücksetzen</button>
+		</div>
+	</header>
+
+	<div class="geraet">
+		<div class="anzeige" id="anzeige-feld">
+			<canvas id="anzeige" width="800" height="480" aria-label="Display der Waage, 800 × 480"></canvas>
+		</div>
+		<div class="knopf-feld">
+			<div class="knopf" id="knopf" tabindex="0" role="button"
+				aria-label="Drehknopf: drehen mit Mausrad, Ziehen oder Pfeiltasten, drücken mit Klick, Enter oder Leertaste"
+				title="Drehen: Mausrad, Ziehen am Rand, Pfeiltasten. Drücken: Mitte, Enter oder Leertaste. 0,8 s lang, 3 s aus.">
+				<div class="knopf-marke" id="knopf-marke"></div>
+				<div class="knopf-kappe" id="knopf-kappe"></div>
+			</div>
+		</div>
+	</div>
+
+	<section class="bedienung" aria-label="Bedienung">
+		<div class="zeile">
+			<h2><label for="last">Gewicht</label></h2>
+			<div class="inhalt">
+				<div class="regler">
+					<input type="range" id="last" min="0" max="5500" step="1" value="0">
+					<output id="last-wert" for="last">0 g</output>
+				</div>
+				<div class="knoepfe">
+					<button type="button" id="schuessel">Schüssel 312 g</button>
+					<button type="button" data-mehl="25">Mehl +25 g</button>
+					<button type="button" data-mehl="100">Mehl +100 g</button>
+					<button type="button" id="abnehmen">Alles herunternehmen</button>
+				</div>
+			</div>
+		</div>
+		<div class="zeile">
+			<h2>Styr</h2>
+			<div class="inhalt knoepfe">
+				<label class="schalter"><input type="checkbox" id="erreichbar" checked><span>Erreichbar</span></label>
+				<label class="schalter"><input type="checkbox" id="gekoppelt" checked><span>Gekoppelt</span></label>
+				<button type="button" id="vorrat">Vorratsauftrag</button>
+			</div>
+		</div>
+	</section>
+	<p class="fehler" id="fehler" hidden></p>
+</main>
+<script src="styr-waage.js"></script>
+<script src="waage.js"></script>
+</body>
+</html>

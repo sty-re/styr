@@ -96,6 +96,18 @@ Die Datenbank von Open Food Facts steht unter ODbL, die Fotos unter
 CC BY-SA 3.0. Styr zeigt unter solchen Fotos „Foto: Open Food Facts“.
 Das betrifft die Daten jeder Instanz, nicht den Quelltext.
 
+## Webseiten: Styr-Waage
+
+`website/bilder/waage/` und `website/waage-demo/` kommen aus
+[sty-re/styr-waage](https://github.com/sty-re/styr-waage). Die
+Renderings zeigen das Gehäuse unter **CERN-OHL-S-2.0**, gerendert mit
+CC0-Texturen und HDRIs von Poly Haven. Die Anzeigen und die Web-Demo
+sind die Firmware unter **AGPL-3.0-or-later**, mit LVGL (**MIT**), der
+Schrift Nunito und Symbolen aus Font Awesome 5 (beide **SIL OFL 1.1**).
+Die drei Rezeptfotos in der Demo und in den Entdecken-Anzeigen bringt
+styr-waage ohne eigene Quellenangabe mit; ihre Herkunft ist dort zu
+klären.
+
 ## Namensnennungen
 
 - Framework7 Icons, © 2016 Vladimir Kharlampidi, MIT: Hinweis im Kopf von

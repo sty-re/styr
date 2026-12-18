@@ -62,7 +62,7 @@ node website/werkzeuge/og-bild.mjs
 
 ## Styr-Waage
 
-Die Seiten `sty.re/waage/` und `docs.sty.re/waage/` zeigen die Küchenwaage aus dem Repo `rathlinus/styr-waage`. Die Bilder in `bilder/waage/` tragen dieselben Namen wie dort, eine neue Fassung ersetzt man durch Kopieren:
+Die Seiten `sty.re/waage/` und `docs.sty.re/waage/` zeigen die Küchenwaage aus dem Repo `sty-re/styr-waage`. Die Bilder in `bilder/waage/` tragen dieselben Namen wie dort, eine neue Fassung ersetzt man durch Kopieren:
 
 - Anzeigen der Firmware aus `firmware/bilder/` (800 × 480, PNG) unverändert kopieren.
 - Renderings aus `renderings/bilder/` (2400 px breit) als JPEG:
@@ -76,6 +76,8 @@ Die Seiten `sty.re/waage/` und `docs.sty.re/waage/` zeigen die Küchenwaage aus 
   ```sh
   magick studio-dreiviertel-graphit.png -resize 1040x693 -virtual-pixel Edge -define distort:viewport=1200x630-80+40 -distort SRT 0 +repage -strip -sampling-factor 4:2:0 -interlace JPEG -quality 82 website/bilder/waage/og.jpg
   ```
+
+Die Web-Demo unter `sty.re/waage/demo/` ist die Firmware der Waage als WebAssembly. Gebaut wird sie in styr-waage mit `sh firmware/werkzeuge/web-bauen.sh` (braucht nur Docker). Von dort `index.html`, `waage.css`, `waage.js`, `styr-waage.js` und `styr-waage.wasm` aus `firmware/web-demo/` unverändert nach `website/waage-demo/` kopieren, die Einzeldatei `styr-waage-demo.html` nicht. Der Bau legt den Ordner nach `dist/sty.re/waage/demo/` und lässt ihn beim Linkprüfen aus, weil die Demo relativ verweist. Die Waage-Seite bettet sie als iframe ein. Das Skript der Seite blendet darin den Titel aus und passt die Höhe an. Der Webserver sollte `.wasm` als `application/wasm` ausliefern, sonst lädt die Demo langsamer über einen Umweg. Bekommt sty.re eine CSP, braucht `script-src` dafür `'wasm-unsafe-eval'`.
 
 Der Link auf die Bauunterlagen der Waage (sty-re/styr-waage) steht nur in `WAAGE_BAUDATEN_URL` oben in `bauen.mjs`. `{{waage-baudaten}}` macht daraus auf beiden Seiten einen Absatz mit dem Link. Ist die Konstante leer, erscheint nichts.
 
