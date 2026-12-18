@@ -420,22 +420,6 @@ function marke(klasse, hoehe, beschriftung = '') {
 	return `<svg class="${klasse}" ${a11y} viewBox="23 15 54 71" width="${breite}" height="${hoehe}"><mask id="${id}"><rect x="23" y="15" width="54" height="71" fill="#fff"/><polyline points="36,59 46,69 64,49" fill="none" stroke="#000" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></mask><g fill="currentColor" mask="url(#${id})"><rect x="31" y="15" width="38" height="12" rx="4"/><rect x="23" y="31" width="54" height="55" rx="14"/></g></svg>`;
 }
 
-/**
- * Das Zeichen der Styr-Waage ohne App-Kachel: Wiegeplatte über dem
- * Gehäuse, Display und Drehknopf ausgespart, in currentColor. Gleiche
- * Formen wie das Waagen-Symbol im Profil-README der Org
- * (sty-re/.github, profile/bilder/symbol-waage.svg).
- */
-function waage_zeichen(klasse, beschriftung) {
-	const id = 'aussparung-waage';
-	return `<svg class="${klasse}" role="img" aria-label="${esc(beschriftung)}" viewBox="17 27 66 53" width="79" height="63"><mask id="${id}"><rect x="17" y="27" width="66" height="53" fill="#fff"/><rect x="31" y="53" width="22" height="17" rx="4" fill="#000"/><circle cx="65" cy="61.5" r="7" fill="#000"/></mask><g fill="currentColor" mask="url(#${id})"><rect x="17" y="27" width="66" height="11" rx="4"/><rect x="21" y="43" width="58" height="37" rx="13"/></g></svg>`;
-}
-
-/** Zeichen, die eine Unterseite mit `zeichen:` im Kopf neben ihren Auftakt stellen kann. */
-const ZEICHEN = {
-	waage: () => waage_zeichen('symbol zeichen-waage', 'Zeichen der Styr-Waage')
-};
-
 function kopf_html({ titel, beschreibung, url, bild, bild_alt = 'Styr' }) {
 	return `<!doctype html>
 <html lang="de">
@@ -619,7 +603,7 @@ ${SKRIPT}
 		.filter((d) => d.endsWith('.md') && d !== 'start.md')
 		.map((d) => {
 			const { kopf, rumpf } = vorspann(readFileSync(join(INHALT, d), 'utf8'), `inhalt/${d}`);
-			return { pfad: `/${d.replace(/\.md$/, '')}/`, titel: kopf.titel, beschreibung: kopf.beschreibung, og: kopf.og, og_alt: kopf.og_alt, zeichen: kopf.zeichen, datei: d, rumpf: platzhalter(rumpf) };
+			return { pfad: `/${d.replace(/\.md$/, '')}/`, titel: kopf.titel, beschreibung: kopf.beschreibung, og: kopf.og, og_alt: kopf.og_alt, rumpf: platzhalter(rumpf) };
 		});
 
 	const llms_kurz = (wo) => `# Styr
@@ -698,21 +682,8 @@ ${fuss}
 		);
 		for (const u of unterseiten) {
 			const ctx = { bilder: new Set(), ueberschriften: [] };
-			let html;
-			if (u.zeichen) {
-				// Mit Zeichen: Der Teil vor <!-- auftakt --> steht daneben, wie auf der Startseite.
-				const zeichen = ZEICHEN[u.zeichen];
-				if (!zeichen) abbrechen(`inhalt/${u.datei}: Unbekanntes Zeichen „${u.zeichen}“, bekannt sind ${Object.keys(ZEICHEN).join(', ')}.`);
-				const [oben, ...rest] = u.rumpf.split(/^<!-- auftakt -->\r?$/m);
-				if (!rest.length) abbrechen(`inhalt/${u.datei}: Mit zeichen: braucht es die Zeile <!-- auftakt -->.`);
-				const html_oben = markdown(oben, ctx);
-				// Das erste Bild steht oben und lädt gleich.
-				const html_rest = markdown(rest.join('\n'), ctx).replace(' loading="lazy"', '');
-				html = `<section class="auftakt">\n${zeichen()}\n<div>\n${html_oben}\n</div>\n</section>\n${html_rest}`;
-			} else {
-				// Das erste Bild steht oben und lädt gleich.
-				html = markdown(u.rumpf, ctx).replace(' loading="lazy"', '');
-			}
+			// Das erste Bild steht oben und lädt gleich.
+			const html = markdown(u.rumpf, ctx).replace(' loading="lazy"', '');
 			if (u.og) ctx.bilder.add(u.og);
 			merken(ctx, `sty.re${u.pfad}`);
 			schreiben(

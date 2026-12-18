@@ -2,6 +2,10 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2026-12-18: **Waagen-Zeichen auf sty.re/waage zurückgenommen.** Jan
+  gefiel es nicht. Die Seite beginnt wieder nur mit Titel und Vorspann,
+  `zeichen:` und `ZEICHEN` in `bauen.mjs` sind wieder entfernt.
+
 - 2026-12-18: **Waagen-Zeichen auf sty.re/waage.** Die Seite beginnt wie
   die Startseite mit einem Zeichen neben Titel und Vorspann: Wiegeplatte
   über dem Gehäuse, Display und Drehknopf ausgespart, ohne Kachel in der

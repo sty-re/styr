@@ -3,14 +3,11 @@ titel: Styr-Waage: Küchenwaage für Styr
 beschreibung: Eine Küchenwaage, die über WLAN mit dem eigenen Styr-Server spricht. Sie zeigt beim Kochen, was abzuwiegen ist, und wiegt den Vorrat nach. Ein Entwurf, noch nicht gebaut.
 og: waage/og.jpg
 og_alt: Rendering der Styr-Waage in Graphit mit Display und Drehknopf
-zeichen: waage
 ---
 
 # Styr-Waage
 
 <p class="vorspann">Eine Küchenwaage, die mit deinem Styr spricht. Beim Kochen zeigt sie, was abzuwiegen ist. Im Vorrat wiegt sie nach, wie viel Mehl noch da ist.</p>
-
-<!-- auftakt -->
 
 Die Waage ist ein Entwurf. Gebaut ist noch keine, bestellt ist nichts, gemessen auch nichts. Die Bilder sind Renderings, keine Fotos. Auch der Teil von Styr, der mit der Waage spricht, ist noch nicht in Styr enthalten.
 
