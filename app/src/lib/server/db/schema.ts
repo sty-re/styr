@@ -405,7 +405,7 @@ export const vorratBuchung = pgTable(
 		einheit: text('einheit').notNull(),
 		ort: text('ort'),
 		produktId: uuid('produkt_id').references(() => produkt.id, { onDelete: 'set null' }),
-		/** `station`, `kamera`, `hand`, `liste` oder `kochen`. */
+		/** `station`, `kamera`, `hand`, `liste`, `kochen` oder `waage`. */
 		quelle: text('quelle').notNull(),
 		benutzerId: uuid('benutzer_id').references(() => benutzer.id, { onDelete: 'set null' }),
 		/** Name der Station („HWR“), wenn sie gebucht hat. */
@@ -790,6 +790,64 @@ export const station = pgTable(
 	(t) => [uniqueIndex('station_schluessel_idx').on(t.schluesselHash), uniqueIndex('station_koppel_idx').on(t.koppelHash)]
 );
 export type Station = typeof station.$inferSelect;
+
+/**
+ * Küchenwaagen (2026-12-18, docs/waage.md): gekoppelt wie die Station,
+ * aber mit einem Schlüssel im Kopf `Authorization` statt eines Cookies
+ * (lib/server/waage_geraet.ts). Fassung, Akku und Empfang meldet die
+ * Waage selbst, nur für die Anzeige unter Einstellungen › Waagen.
+ */
+export const waage = pgTable(
+	'waage',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		name: text('name').notNull(),
+		/** Hash des Geräteschlüssels `styrw_…`; leer = (noch) nicht gekoppelt. */
+		schluesselHash: text('schluessel_hash'),
+		/** Hash des Koppelcodes, gilt einmal und bis `koppelBis`. */
+		koppelHash: text('koppel_hash'),
+		koppelBis: timestamp('koppel_bis', { withTimezone: true }),
+		angelegtVon: uuid('angelegt_von').references(() => benutzer.id, { onDelete: 'set null' }),
+		angelegtAm: timestamp('angelegt_am', { withTimezone: true }).notNull().defaultNow(),
+		gekoppeltAm: timestamp('gekoppelt_am', { withTimezone: true }),
+		zuletztGesehen: timestamp('zuletzt_gesehen', { withTimezone: true }),
+		/** MAC des Moduls in Hex, nur zur Anzeige. */
+		geraet: text('geraet'),
+		/** Firmware, die die Waage zuletzt gemeldet hat. */
+		fassung: text('fassung'),
+		/** Kennzeichen der Platine („testboard“, „platine-a“), wie die Waage es meldet. */
+		platine: text('platine'),
+		/** 0 bis 100. */
+		akku: integer('akku'),
+		laedt: boolean('laedt'),
+		rssi: integer('rssi')
+	},
+	(t) => [uniqueIndex('waage_schluessel_idx').on(t.schluesselHash), uniqueIndex('waage_koppel_idx').on(t.koppelHash)]
+);
+export type Waage = typeof waage.$inferSelect;
+
+/**
+ * Die Firmware, die Styr für die Waagen bereithält: je Platine genau
+ * eine Fassung, wie die Rezeptbilder in der Datenbank, damit sie im
+ * täglichen Dump steckt. Platine und Fassung stehen im Abbild selbst
+ * (esp_app_desc_t) und werden beim Hochladen daraus gelesen.
+ */
+export const waageFirmware = pgTable(
+	'waage_firmware',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		/** Kennzeichen der Platine, z. B. „testboard“. */
+		platine: text('platine').notNull(),
+		fassung: text('fassung').notNull(),
+		daten: bytea('daten').notNull(),
+		groesse: integer('groesse').notNull(),
+		/** SHA-256 des Abbilds in Hex, berechnet beim Hochladen. */
+		sha256: text('sha256').notNull(),
+		hochgeladenVon: uuid('hochgeladen_von').references(() => benutzer.id, { onDelete: 'set null' }),
+		hochgeladenAm: timestamp('hochgeladen_am', { withTimezone: true }).notNull().defaultNow()
+	},
+	(t) => [uniqueIndex('waage_firmware_platine_idx').on(t.platine)]
+);
 
 /**
  * Was dem ganzen Haushalt gehört, nicht einer Person: genau eine Zeile

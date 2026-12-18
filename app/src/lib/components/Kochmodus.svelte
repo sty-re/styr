@@ -43,11 +43,12 @@
 	import { MediaQuery } from 'svelte/reactivity';
 	import { einheit_fuer, zahl_zeigen } from '#lib/menge';
 	import { hinweis_zeigen } from '#lib/hinweis.svelte';
-	import { handlungen as handlungen_aus } from '#lib/kochschritte';
+	import { kochseiten, seite_inhalt, zu_wiegen } from '#lib/kochseiten';
+	import { Waagenblick, gramm_zeigen } from '#lib/waage.svelte';
 	import { farbton_von, type Farbton } from '#lib/bildfarbe';
 	import { mitkochen, type Handlung, type Koch, type Kochstand, type KochTimer } from '#lib/mitkochen';
 	import { uhr } from '#lib/uhr';
-	import { schritt_details, zutat_teile } from '#lib/schritt_details';
+	import { zutat_teile } from '#lib/schritt_details';
 	import Plakette from './Plakette.svelte';
 	import Symbol from './Symbol.svelte';
 
@@ -83,10 +84,11 @@
 
 	const mit_zutaten = $derived(zutaten.length > 0);
 
-	const handlungen = $derived(handlungen_aus(anleitung));
-	/** Seite 0 sind die Zutaten (falls es welche gibt), danach die Handlungen. */
-	const versatz = $derived(mit_zutaten ? 1 : 0);
-	const seiten = $derived(versatz + Math.max(handlungen.length, 1));
+	/** Seite 0 sind die Zutaten (falls es welche gibt), danach die Handlungen. Gleich gezählt wie an der Waage (lib/kochseiten.ts). */
+	const k = $derived(kochseiten(anleitung, zutaten));
+	const handlungen = $derived(k.handlungen);
+	const versatz = $derived(k.versatz);
+	const seiten = $derived(k.seiten);
 
 	let seite = $state(0);
 	let haken = $state<string[]>([]);
@@ -95,7 +97,21 @@
 	const ist_zutatenseite = $derived(mit_zutaten && seite === 0);
 	const schritt = $derived(handlungen[seite - versatz]);
 	const letzte = $derived(seite === seiten - 1);
-	const details = $derived(schritt ? schritt_details(schritt.text, zutaten) : null);
+	const inhalt_seite = $derived(seite_inhalt(k, seite, zutaten));
+	const details = $derived(inhalt_seite.art === 'schritt' ? inhalt_seite.details : null);
+
+	/* --- Küchenwaage (2026-12-18, docs/waage.md) ----------------------
+	   Hat die Seite etwas in g oder kg und zeigt die Waage dieses Rezept,
+	   steht ihr Gewicht groß unter den Mengen. Geholt wird nach dem
+	   Signal `waage` auf dem Kanal des Mitkochens. */
+	const blick = new Waagenblick();
+	const wiegen_hier = $derived(zu_wiegen(inhalt_seite).length > 0);
+	const waage_gewicht = $derived(
+		wiegen_hier && blick.sicht?.kochen?.rezeptId === rezeptId ? (blick.sicht.gewicht ?? null) : null
+	);
+	$effect(() => {
+		if (offen && wiegen_hier) void blick.holen();
+	});
 	/** Das Foto gehört zum ganzen Schritt und steht bei seinem ersten Satz. */
 	const foto = $derived(schritt?.teil === 0 ? schrittbilder.find((b) => b.nr === schritt.nr) : undefined);
 
@@ -303,7 +319,7 @@
 		timer.filter((t) => ist_zutatenseite || !schritt || t.nr !== schritt.nr || t.teil !== schritt.teil)
 	);
 	const angaben = $derived(
-		details ? details.zutaten.filter((z) => z.menge !== null).length + details.hitze.length : 0
+		details ? inhalt_seite.zutaten.length + details.hitze.length : 0
 	);
 	const hat_angaben = $derived(angaben > 0);
 	const hat_uhr = $derived(!!details && details.zeiten.length > 0);
@@ -533,7 +549,10 @@
 					if (!bild) hinweis_zeigen({ text: `${name} hat das Kochen beendet.` });
 					fertig(true);
 				},
-				verbunden: (ja) => (verbunden = ja)
+				verbunden: (ja) => (verbunden = ja),
+				waage: () => {
+					if (wiegen_hier) void blick.holen();
+				}
 			});
 		});
 		verbindung = v;
@@ -621,6 +640,10 @@
 			</ul>
 		{/if}
 
+		{#snippet waage_zahl(g: { g: number; stabil: boolean; ueberlast: boolean })}
+			<p class="waage" class:unruhig={!g.stabil} role="status">{g.ueberlast ? 'Zu schwer' : gramm_zeigen(g.g)}</p>
+		{/snippet}
+
 		{#snippet schrittfoto(f: { id: string }, nr: number)}
 			<img class="foto" src={pfad(`/rezepte/${rezeptId}/schrittbild/${f.id}`)} alt="Foto zu Schritt {nr + 1}" />
 		{/snippet}
@@ -637,6 +660,7 @@
 				{#if ist_zutatenseite}
 					<div class="zutatenseite" class:zweispaltig>
 						<p class="schrittzahl">Zuerst bereitstellen</p>
+						{#if waage_gewicht}{@render waage_zahl(waage_gewicht)}{/if}
 						<ul class="zutaten" style:--zeilen={zeilen}>
 							{#each zutaten as z, i (z.id)}
 								{@const da = haken.includes(z.id)}
@@ -705,7 +729,7 @@
 
 							{#if details && hat_angaben}
 								<ul class="angaben" aria-label="Für diesen Schritt">
-									{#each details.zutaten.filter((z) => z.menge !== null) as z (z.id)}
+									{#each inhalt_seite.zutaten as z (z.id)}
 										{@const teile = zutat_teile(z)}
 										<li>
 											<span class="menge">
@@ -730,6 +754,7 @@
 									{/each}
 								</ul>
 							{/if}
+							{#if waage_gewicht}{@render waage_zahl(waage_gewicht)}{/if}
 						</div>
 
 						{#if foto && foto_daneben}
@@ -1299,6 +1324,24 @@
 		object-fit: cover;
 		border-radius: var(--radius-gross);
 		background: var(--ruhend);
+	}
+
+	/* Das Gewicht auf der Waage: die eine große Zahl der Seite, in der
+	   Akzentfarbe, damit sie sich von den Mengen darüber abhebt. Blass,
+	   solange die Waage sich noch bewegt. */
+	.waage {
+		margin: var(--raum-4) 0 0;
+		text-align: center;
+		font-family: var(--schrift-menge);
+		font-size: calc(var(--k-zahl) * 1.5);
+		font-weight: 700;
+		line-height: 1;
+		font-variant-numeric: tabular-nums;
+		color: var(--akzent);
+		transition: opacity 0.2s;
+	}
+	.waage.unruhig {
+		opacity: 0.55;
 	}
 
 	/* Was man für den Satz greift und einstellt: je Zeile eine Zahl. */

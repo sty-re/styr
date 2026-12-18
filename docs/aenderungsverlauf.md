@@ -2,6 +2,18 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2026-12-18: **Küchenwaage: Serverseite.** Linus' Arbeit aus
+  `styr-intern` (dort #91), übertragen auf den heutigen Stand. Neue Wege
+  unter `/waage/v1/` (Koppeln, Kanal, Meldungen, Firmware je Platine mit
+  `Range`, CA des Tors, Rezepte und Fotos für „Entdecken“), der
+  Geräteschlüssel als vierter Weg hinein, Einstellungen › Waagen unter
+  „Vorrat“, „Mit der Waage wiegen“ im Vorratsblatt, das Gewicht im
+  Kochmodus, Kochen an der Waage beginnen und beenden. Tabellen `waage`
+  und `waage_firmware` in einer Migration `0028_waage` (im Entwurf waren
+  es 0020 und 0021, die es hier schon gibt). Das Ereignis `waage` geht an
+  `/live`, nicht an `/api/v1/ereignisse`. Werkzeug
+  `app/werkzeuge/waage-spielen.mjs`, Einzelheiten in [waage.md](waage.md).
+
 - 2026-12-18: **Waage-Seiten mit neuem Gehäuse und Demo.** sty.re/waage
   und docs.sty.re/waage zeigen die neuen Renderings (Neustart-Loch hinten,
   Lautsprecherschlitze unten) und die neuen Anzeigen der Firmware, dazu

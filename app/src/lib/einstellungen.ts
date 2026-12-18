@@ -23,6 +23,8 @@ export type EinstellungenDaten = {
 	schluessel: number;
 	/** Gekoppelte Scanstationen; `null`, wenn sie ausgeschaltet sind (STATIONEN). */
 	stationen: number | null;
+	/** Angelegte Küchenwaagen. */
+	waagen: number;
 	/** Wie viele Lagerorte es gibt, „Sonstiges“ mitgezählt. */
 	lagerorte: number;
 	personen: number;
@@ -39,6 +41,7 @@ export function ist_einstellungen_daten(d: unknown): d is EinstellungenDaten {
 		typeof x.abo === 'boolean' &&
 		typeof x.schluessel === 'number' &&
 		(typeof x.stationen === 'number' || x.stationen === null) &&
+		typeof x.waagen === 'number' &&
 		typeof x.lagerorte === 'number' &&
 		typeof x.personen === 'number'
 	);
@@ -75,6 +78,7 @@ export const UNTERMENUES: Record<string, string> = {
 	'/einstellungen/kurzbefehle': 'Kurzbefehle',
 	'/einstellungen/lagerorte': 'Lagerorte',
 	'/einstellungen/stationen': 'Scanstationen',
+	'/einstellungen/waagen': 'Waagen',
 	'/einstellungen/personen': 'Personen',
 	'/einstellungen/profil': 'Profil'
 };

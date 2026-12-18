@@ -36,6 +36,8 @@ export const GET: RequestHandler = ({ request, locals }) => {
 			schreiben('retry: 3000\n: verbunden\n\n');
 
 			const abmelden = zuhoeren_ereignisse((ereignis) => {
+				// Die Küchenwaage meldet jedes Gewicht; das gehört nicht in die Schnittstelle v1.
+				if (ereignis.art === 'waage') return;
 				schreiben(`event: ${ereignis.art}\ndata: ${JSON.stringify(ereignis.daten)}\n\n`);
 			});
 			const herz = setInterval(() => schreiben(': herzschlag\n\n'), HERZSCHLAG_MS);

@@ -31,5 +31,6 @@ export const HA_INGRESS_VERTRAUT: string[] = ['172.30.32.2'];
 export const HA_INGRESS_ANMELDUNG: 'eingeladen' | 'alle' | undefined = 'eingeladen';
 /** Die Tests der Stationsseiten brauchen sie; aus prüft tests/station_geraet.test.ts eigens. */
 export const STATIONEN: 'an' | 'aus' | undefined = 'an';
+export const WAAGE_CA_DATEI: string | undefined = undefined;
 /** Aus `$app/env/public`; dasselbe Modul dient beiden Aliasen. */
 export const VAPID_PUBLIC_KEY: string | undefined = undefined;
