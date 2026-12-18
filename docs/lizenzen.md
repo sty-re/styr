@@ -104,9 +104,10 @@ Renderings zeigen das Gehäuse unter **CERN-OHL-S-2.0**, gerendert mit
 CC0-Texturen und HDRIs von Poly Haven. Die Anzeigen und die Web-Demo
 sind die Firmware unter **AGPL-3.0-or-later**, mit LVGL (**MIT**), der
 Schrift Nunito und Symbolen aus Font Awesome 5 (beide **SIL OFL 1.1**).
-Die drei Rezeptfotos in der Demo und in den Entdecken-Anzeigen bringt
-styr-waage ohne eigene Quellenangabe mit; ihre Herkunft ist dort zu
-klären.
+Die drei Rezeptfotos in der Demo und in den Entdecken-Anzeigen sind
+mit einem Bildgenerator erzeugt und stehen unter **CC0**; die Angabe
+steht in styr-waage unter
+`firmware/oberflaeche/simulator/beispiele/LIESMICH.md`.
 
 ## Namensnennungen
 
