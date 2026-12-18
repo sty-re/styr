@@ -2,6 +2,13 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2026-12-18: **Waagen-Zeichen auf sty.re/waage.** Die Seite beginnt wie
+  die Startseite mit einem Zeichen neben Titel und Vorspann: Wiegeplatte
+  über dem Gehäuse, Display und Drehknopf ausgespart, ohne Kachel in der
+  Akzentfarbe. Gleiche Formen wie das Waagen-Symbol im Profil-README der
+  Org. Unterseiten bekommen das über `zeichen:` im Kopf und die Zeile
+  `<!-- auftakt -->` (`website/LIESMICH.md`).
+
 - 2026-12-18: **README mit rundem Symbol.** Der Kopf zeigt
   `docs/bilder/symbol-rund.svg`, das Styr-Symbol mit runden Ecken wie ein
   App-Symbol. `app/static/symbol.svg` bleibt eckig, die Rundung legt dort

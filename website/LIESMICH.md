@@ -20,6 +20,7 @@ Das Ergebnis liegt in `website/dist/sty.re/` und `website/dist/docs.sty.re/`, je
 - Das Styr-Symbol kommt unverändert aus `app/static/`.
 - Eigene Bilder bindet man als `![Beschreibung](/bilder/waage/wiegen.png "**Titel** Satz darunter")` ein. Breite und Höhe liest der Bau aus der Datei (PNG oder JPEG). Ein Bild allein steht breit, mehrere Zeilen hintereinander werden eine Reihe.
 - `og: waage/og.jpg` und `og_alt:` im Kopf einer Seite setzen ein eigenes Vorschaubild (1200 × 630) statt `bilder/og.png`.
+- `zeichen: waage` im Kopf einer Seite auf sty.re stellt ein Zeichen neben den Anfang der Seite, wie das Glas auf der Startseite. Der Teil vor der Zeile `<!-- auftakt -->` steht daneben. Die Zeichen stehen in `ZEICHEN` in `bauen.mjs`, bisher nur `waage`.
 
 ## Vorführen
 
