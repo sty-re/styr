@@ -2,6 +2,14 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2026-12-18: **Webseiten per Workflow einspielen (Teil von #3).** Neuer
+  Workflow `webseiten.yml`: Jeder Push auf `main` baut mit
+  `bauen.mjs --beta` und lädt per rsync nach `beta.sty.re` und
+  `beta-docs.sty.re`. Ein Tag `v*` oder der Start von Hand spielt
+  `sty.re` und `docs.sty.re` ein. `--beta` ersetzt die Adressen und
+  sperrt `robots.txt`. Je Ziel ein Schlüssel, auf dem Server per
+  `rrsync` festgelegt. `website/LIESMICH.md` beschreibt jetzt nur noch
+  diesen Weg.
 - 2026-12-18: **Erste öffentliche Fassung.** Styr ist seit November 2026
   als private Haushalts-App entstanden. Dieses Repo beginnt mit dem Stand
   vom 2026-12-18 ohne die bisherige Historie, weil die Notizen zum

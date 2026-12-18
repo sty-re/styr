@@ -1,0 +1,76 @@
+name: Webseiten
+
+# Baut website/ und spielt es auf den Webserver (wnt) ein.
+#
+#   Push auf main    → beta.sty.re und beta-docs.sty.re (node website/bauen.mjs --beta)
+#   Tag v*           → sty.re und docs.sty.re
+#   Von Hand         → wahlweise beta oder live
+#
+# Auf dem Server schreibt der Benutzer styr-deploy. Jeder der beiden
+# Schlüssel ist dort per rrsync auf sein Verzeichnis festgelegt
+# (/var/www/sty-re/beta bzw. /live) und kann sonst nichts.
+# Secrets: WEB_DEPLOY_KEY_BETA, WEB_DEPLOY_KEY_LIVE.
+# Variablen: WEB_HOST (IPv4 des Servers), WEB_KNOWN_HOSTS (Hostschlüssel).
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      ziel:
+        description: Wohin
+        type: choice
+        options: [beta, live]
+        default: beta
+
+permissions:
+  contents: read
+
+jobs:
+  einspielen:
+    runs-on: ubuntu-24.04
+    env:
+      ZIEL: ${{ github.event_name == 'workflow_dispatch' && inputs.ziel || (startsWith(github.ref, 'refs/tags/') && 'live' || 'beta') }}
+    concurrency:
+      group: webseiten-${{ github.event_name == 'workflow_dispatch' && inputs.ziel || (startsWith(github.ref, 'refs/tags/') && 'live' || 'beta') }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+
+      - name: Bauen
+        run: |
+          if [ "$ZIEL" = beta ]; then node website/bauen.mjs --beta; else node website/bauen.mjs; fi
+
+      - name: SSH vorbereiten
+        env:
+          SCHLUESSEL: ${{ env.ZIEL == 'live' && secrets.WEB_DEPLOY_KEY_LIVE || secrets.WEB_DEPLOY_KEY_BETA }}
+          KNOWN_HOSTS: ${{ vars.WEB_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SCHLUESSEL" > ~/.ssh/deploy
+          chmod 600 ~/.ssh/deploy
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Hochladen
+        env:
+          WEB_HOST: ${{ vars.WEB_HOST }}
+        # Ziel ist die Wurzel des rrsync-Verzeichnisses, darin sty.re/ und docs.sty.re/
+        run: |
+          rsync -rlt --delete --delay-updates --chmod=D755,F644 \
+            -e 'ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes' \
+            website/dist/ "styr-deploy@${WEB_HOST}:"
+
+      - name: Prüfen
+        run: |
+          if [ "$ZIEL" = beta ]; then namen='beta.sty.re beta-docs.sty.re'; else namen='sty.re docs.sty.re'; fi
+          for n in $namen; do
+            curl -4 -fsSL -o /dev/null -w "$n %{http_code}\n" "http://$n/"
+          done
+
+      - name: Aufräumen
+        if: always()
+        run: rm -f ~/.ssh/deploy

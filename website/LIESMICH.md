@@ -78,45 +78,14 @@ Der Link auf die Bauunterlagen der Waage (sty-re/styr-waage) steht nur in `WAAGE
 
 ## Veröffentlichen
 
-Beide Seiten sind reine Dateien. Hochgeladen wird der Inhalt von `website/dist/sty.re/` und `website/dist/docs.sty.re/`. Zwei Wege bieten sich an.
+Das macht der Workflow [`.github/workflows/webseiten.yml`](../.github/workflows/webseiten.yml):
 
-### Eigener Webserver mit nginx
-
-DNS beim Registrar der Domain:
-
-| Name | Typ | Wert |
+| Auslöser | Bau | Ziel |
 |---|---|---|
-| `sty.re` | A | IPv4 des Webservers |
-| `sty.re` | AAAA | IPv6 des Webservers |
-| `docs.sty.re` | A / AAAA | dieselben Adressen, oder CNAME auf den Namen des Webservers |
+| Push auf `main` | `node website/bauen.mjs --beta` | `beta.sty.re`, `beta-docs.sty.re` |
+| Tag `v*` | `node website/bauen.mjs` | `sty.re`, `docs.sty.re` |
+| Von Hand (Actions › Webseiten › Run workflow) | je nach Wahl | `beta` oder `live` |
 
-Zertifikate für beide Namen mit certbot (Let's Encrypt), dann je Seite ein Serverblock:
+`--beta` baut dieselben Seiten, ersetzt danach aber die beiden Adressen durch die beta-Namen und sperrt alles in `robots.txt`. Die Doku hat in beta einen eigenen Namen statt `/docs/`, weil alle Verweise wurzelrelativ sind.
 
-```nginx
-server {
-    listen 443 ssl;
-    listen [::]:443 ssl;
-    server_name docs.sty.re;
-    root /var/www/docs.sty.re;
-    ssl_certificate     /etc/letsencrypt/live/docs.sty.re/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/docs.sty.re/privkey.pem;
-    location / { try_files $uri $uri/ =404; }
-    error_page 404 /404.html;
-}
-```
-
-Dazu eine Weiterleitung von Port 80 auf HTTPS. Hochladen zum Beispiel mit `rsync -a --delete website/dist/docs.sty.re/ server:/var/www/docs.sty.re/`.
-
-### GitHub Pages
-
-Pages hat je Repo eine eigene Domain. Für zwei Seiten braucht es also zwei Pages-Seiten, etwa dieses Repo für eine und ein zweites Repo für die andere. Gebaut wird in einem Workflow mit `node website/bauen.mjs`, hochgeladen mit `actions/upload-pages-artifact` und `actions/deploy-pages`.
-
-DNS:
-
-| Name | Typ | Wert |
-|---|---|---|
-| `sty.re` | A | `185.199.108.153`, `185.199.109.153`, `185.199.110.153`, `185.199.111.153` |
-| `sty.re` | AAAA | `2606:50c0:8000::153`, `2606:50c0:8001::153`, `2606:50c0:8002::153`, `2606:50c0:8003::153` |
-| `docs.sty.re` | CNAME | `subnet-zero.github.io` |
-
-In den Pages-Einstellungen jedes Repos die eigene Domain eintragen und nach der Prüfung **Enforce HTTPS** einschalten. Das Zertifikat holt GitHub selbst. Die Domain vorher in den Einstellungen der Organisation unter Pages bestätigen, damit niemand anderes sie für seine Pages-Seite beanspruchen kann.
+Der Workflow lädt `website/dist/` per rsync auf den Webserver, mit `--delete`. Auf dem Server gehört jedem Ziel ein eigener SSH-Schlüssel, der dort mit `rrsync` auf sein Verzeichnis festgelegt ist. Der beta-Schlüssel kann also nichts an `sty.re` ändern. Dazu gehören die Secrets `WEB_DEPLOY_KEY_BETA` und `WEB_DEPLOY_KEY_LIVE` und die Variablen `WEB_HOST` und `WEB_KNOWN_HOSTS`. Ein neuer Schlüssel ändert nur das Secret und die Zeile in `authorized_keys` auf dem Server.

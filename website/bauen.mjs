@@ -6,6 +6,11 @@
 //   website/dist/sty.re/        Startseite (inhalt/start.md)
 //   website/dist/docs.sty.re/   Doku (inhalt/docs/*.md)
 //
+//   node website/bauen.mjs --beta
+//
+// baut dasselbe für die Vorschau: Verweise zeigen auf beta.sty.re und
+// beta-docs.sty.re, robots.txt sperrt alles. Die Ordner heißen gleich.
+//
 // Ohne Abhängigkeiten, Node 22 oder neuer. Die Seite „Umgebungsvariablen“
 // entsteht aus app/src/env.ts. Am Ende prüft ein Linkprüfer jeden
 // internen Verweis; ein toter Link bricht den Bau ab, ein fehlendes Bild
@@ -730,6 +735,26 @@ ${SKRIPT}
 	console.log(`docs.sty.re: ${anzahl(ZIEL_DOCS)} Seiten  → ${relative(process.cwd(), ZIEL_DOCS)}`);
 	console.log(`Umgebungsvariablen aus app/src/env.ts: ${variablen.length}`);
 	for (const w of warnungen) console.warn(`Warnung: ${w}`);
+	if (process.argv.includes('--beta')) beta(ZIEL_START, ZIEL_DOCS);
+}
+
+/**
+ * Vorschau: dieselben Dateien, nur mit den beta-Adressen. Geprüft wird
+ * vorher mit den echten Adressen, hier wird nur noch ersetzt. Die Doku
+ * kommt auf einen eigenen Namen statt unter /docs/, weil alle Verweise
+ * wurzelrelativ sind.
+ */
+const BETA = { [DOCS]: 'https://beta-docs.sty.re', [START]: 'https://beta.sty.re' };
+function beta(ZIEL_START, ZIEL_DOCS) {
+	for (const ordner of [ZIEL_START, ZIEL_DOCS]) {
+		for (const datei of alle_dateien(ordner).filter((f) => /\.(html|xml|txt)$/.test(f))) {
+			let text = readFileSync(datei, 'utf8');
+			for (const [echt, vorschau] of Object.entries(BETA)) text = text.replaceAll(echt, vorschau);
+			writeFileSync(datei, text);
+		}
+		writeFileSync(join(ordner, 'robots.txt'), 'User-agent: *\nDisallow: /\n');
+	}
+	console.log('Fassung für beta.sty.re und beta-docs.sty.re');
 }
 
 function alle_dateien(ordner) {
