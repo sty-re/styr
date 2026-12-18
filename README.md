@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="app/static/symbol.svg" width="88" alt="Styr-Symbol">
+  <img src="docs/bilder/symbol-rund.svg" width="88" alt="Styr-Symbol">
 </p>
 
 <h1 align="center">Styr</h1>
