@@ -1,0 +1,110 @@
+# Styr im eigenen Tailnet, mit HTTPS über einen Tailscale-Sidecar.
+# Anleitung: LIESMICH.md in diesem Ordner.
+#
+# Die App hängt am Netz-Namensraum des Sidecars und ist nur im Tailnet
+# erreichbar, unter https://<TS_HOSTNAME>.<tailnet>.ts.net. Tailscale
+# holt das Zertifikat selbst. Kein Port nach außen.
+#
+# Werte in .env neben dieser Datei (Vorlage: env.example). Datenbank-
+# Passwort und VAPID-Schlüssel entstehen beim ersten Start in ./geheim.
+
+name: styr
+
+services:
+  styr-ts:
+    image: tailscale/tailscale:${TS_VERSION:-latest}
+    container_name: styr-ts
+    hostname: styr-ts
+    restart: unless-stopped
+    environment:
+      # Name im Tailnet. Ohne ihn startet containerboot `tailscale up`
+      # ohne --hostname, und nach einer Anmeldung mit Namen bricht das ab
+      # mit "requires mentioning all non-default flags".
+      TS_HOSTNAME: ${TS_HOSTNAME:-styr}
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_SERVE_CONFIG: /config/serve.json
+      TS_ACCEPT_DNS: 'false'
+      # Statt der Anmeldung über den Init-Container (LIESMICH) geht auch
+      # ein Auth-Key. Er steht dann im Klartext in .env.
+      TS_AUTHKEY: ${TS_AUTHKEY:-}
+    volumes:
+      - ./ts-state:/var/lib/tailscale
+      - ./serve.json:/config/serve.json:ro
+      - /dev/net/tun:/dev/net/tun
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    logging:
+      options: { max-size: '20m', max-file: '3' }
+
+  styr:
+    image: ${STYR_IMAGE:-ghcr.io/sty-re/styr:latest}
+    # Selbst bauen statt das fertige Abbild zu ziehen: die Quellen nach
+    # ./app legen und die Zeile darunter einschalten.
+    # build: ./app
+    container_name: styr
+    restart: unless-stopped
+    # Startet der Sidecar neu, bleibt die App im alten, verwaisten
+    # Namensraum hängen und ist von außen tot, obwohl beide "Up" melden.
+    # Dagegen hilft sidecar_waechter.sh, von Hand `docker compose restart styr`.
+    network_mode: service:styr-ts
+    depends_on:
+      styr-ts:
+        condition: service_started
+      styr-db:
+        condition: service_healthy
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      ORIGIN: ${ORIGIN:?ORIGIN in .env setzen, z. B. https://styr.tailnet-name.ts.net}
+      TZ: ${TZ:-Europe/Berlin}
+      PORT: 3000
+      BODY_SIZE_LIMIT: 10M
+      STYR_DB_HOST: styr-db
+    volumes:
+      - ./geheim:/geheim
+    logging:
+      options: { max-size: '20m', max-file: '3' }
+
+  styr-db:
+    image: postgres:18-alpine
+    container_name: styr-db
+    restart: unless-stopped
+    # Legt beim ersten Start ein Passwort nach ./geheim und startet dann
+    # Postgres wie gewohnt. Wie in docker/docker-compose.yml.
+    entrypoint:
+      - sh
+      - -c
+      - |
+        set -e
+        if [ ! -s /geheim/db_passwort ]; then
+          echo "Styr: Erzeuge Datenbank-Passwort in /geheim/db_passwort."
+          tr -dc A-Za-z0-9 < /dev/urandom | head -c 40 > /geheim/db_passwort
+        fi
+        chown 1001:70 /geheim
+        chmod 750 /geheim
+        chown 70:1001 /geheim/db_passwort
+        chmod 440 /geheim/db_passwort
+        exec docker-entrypoint.sh "$$@"
+      - sh
+    command: [postgres]
+    environment:
+      POSTGRES_DB: styr
+      POSTGRES_USER: styr
+      POSTGRES_PASSWORD_FILE: /geheim/db_passwort
+      TZ: ${TZ:-Europe/Berlin}
+    volumes:
+      # Ab Postgres 18 auf /var/lib/postgresql, nicht auf .../data.
+      # ./postgres gehört danach uid 70: kein `chown -R` über den Ordner.
+      - ./postgres:/var/lib/postgresql
+      - ./geheim:/geheim
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U styr -d styr']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+      start_interval: 2s
+    logging:
+      options: { max-size: '20m', max-file: '3' }

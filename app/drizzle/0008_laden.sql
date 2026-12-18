@@ -1,0 +1,1 @@
+ALTER TABLE "lebensmittel" ADD COLUMN "laden" text;

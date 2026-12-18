@@ -1,0 +1,155 @@
+/**
+ * Bekannte Codes bearbeiten – einmal für Vorratsseite und `/vorrat/codes`
+ * (2026-12-06). Bis dahin standen die Aktionen nur in der Vorratsseite
+ * und waren nur für Lebensmittel mit Vorratszeile erreichbar.
+ *
+ * Die Seiten nehmen die Aktionen mit `...code_aktionen` in ihre
+ * `actions` auf. Die Formulare schicken an `?/code_aendern` usw.
+ */
+import { fail, type Action } from '@sveltejs/kit';
+import { asc, desc, eq, like, sql } from 'drizzle-orm';
+import { db } from './db';
+import { lebensmittel, produkt, vorrat } from './db/schema';
+import { name_aufraeumen } from '#lib/eingabe';
+import { gtin_anzeigen, hauscode, ist_hauscode } from '#lib/scan';
+import { ist_uuid } from '#lib/uuid';
+import { lebensmittel_finden } from './lebensmittel';
+import { fotos_von } from './produktbild';
+import { zeilen_lesen, zeilen_zuruecklegen } from './rueckgaengig';
+import { je_scan_lesen } from './station';
+import { vorrat_geaendert } from './vorrat';
+import { waise_entfernen } from './zusammenfuehren';
+
+/** Menge je Scan und „Gehört zu“ ändern. Bleibt das alte Lebensmittel ohne Bezug zurück, geht es weg. */
+const code_aendern: Action = async ({ request }) => {
+	const d = await request.formData();
+	const id = String(d.get('id') ?? '');
+	if (!ist_uuid(id)) return fail(400);
+	const { menge, einheit } = je_scan_lesen(d.get('je_scan'));
+	if (!(menge > 0) || !einheit || einheit.length > 30) {
+		return fail(400, { fehler: 'Bitte Menge und Einheit angeben, etwa „1 Dose“ oder „500 g“.' });
+	}
+	const [vorher] = await db.select({ lebensmittelId: produkt.lebensmittelId }).from(produkt).where(eq(produkt.id, id));
+	if (!vorher) return fail(404, { fehler: 'Diesen Code gibt es nicht mehr.' });
+	const name = String(d.get('name') ?? '').trim();
+	const set: Partial<typeof produkt.$inferInsert> = { menge, einheit };
+	if (name) {
+		if (name.length > 80) return fail(400, { fehler: 'Der Name ist zu lang.' });
+		set.lebensmittelId = (await lebensmittel_finden(name_aufraeumen(name), einheit)).id;
+	}
+	await db.update(produkt).set(set).where(eq(produkt.id, id));
+	if (set.lebensmittelId && set.lebensmittelId !== vorher.lebensmittelId) await waise_entfernen(vorher.lebensmittelId);
+	vorrat_geaendert();
+	return { erfolg: true };
+};
+
+/**
+ * Code löschen: Danach gilt er an der Station wieder als unbekannt. Das
+ * Lebensmittel bleibt, auch als Waise – sonst ginge „Rückgängig“ nicht.
+ */
+const code_loeschen: Action = async ({ request }) => {
+	const id = String((await request.formData()).get('id') ?? '');
+	if (!ist_uuid(id)) return fail(400);
+	const geloescht = await db.delete(produkt).where(eq(produkt.id, id)).returning();
+	vorrat_geaendert();
+	return { erfolg: true, geloescht };
+};
+
+const code_wiederherstellen: Action = async ({ request }) => {
+	const daten = await request.formData();
+	// Nur die Zeilen der Tabelle, kein Eingang hinterher.
+	if (zeilen_lesen(produkt, daten).length === 0) return fail(400);
+	const n = await zeilen_zuruecklegen(produkt, daten);
+	if (n > 0) vorrat_geaendert();
+	return n === 0 ? fail(400) : { erfolg: true };
+};
+
+/**
+ * Neuer Hauscode für ein Lebensmittel (2026-12-07): die nächste freie
+ * Nummer nach dem höchsten `STRH…`. Kommen zwei gleichzeitig, sichert der
+ * eindeutige Index auf `produkt.code`; dann die nächste Nummer.
+ * Open Food Facts wird nie gefragt (`nachschlag: 'unbekannt'`, kein Foto).
+ */
+export async function hauscode_anlegen(z: {
+	lebensmittelId: string;
+	menge: number;
+	einheit: string;
+	ort?: string | null;
+}): Promise<typeof produkt.$inferSelect> {
+	const [l] = await db.select({ name: lebensmittel.name }).from(lebensmittel).where(eq(lebensmittel.id, z.lebensmittelId));
+	if (!l) throw new Error('Lebensmittel fehlt');
+	for (let versuch = 0; versuch < 5; versuch++) {
+		const [hoechster] = await db
+			.select({ code: produkt.code })
+			.from(produkt)
+			.where(like(produkt.code, 'STRH%'))
+			.orderBy(desc(produkt.code))
+			.limit(1);
+		const nummer = (hoechster && ist_hauscode(hoechster.code) ? Number(hoechster.code.slice(4)) : 0) + 1 + versuch;
+		if (nummer > 9999) throw new Error('Keine Hauscodes mehr frei');
+		const [neu] = await db
+			.insert(produkt)
+			.values({
+				code: hauscode(nummer),
+				lebensmittelId: z.lebensmittelId,
+				bezeichnung: l.name,
+				menge: z.menge,
+				einheit: z.einheit,
+				ort: z.ort ?? null,
+				nachschlag: 'unbekannt',
+				bildNachschlag: 'keins'
+			})
+			.onConflictDoNothing()
+			.returning();
+		if (neu) return neu;
+	}
+	throw new Error('Kein Hauscode frei');
+}
+
+/** Formular „Hauscode anlegen“: `lebensmittel` (id), `je_scan` („1 Brot“), `ort`. */
+const hauscode_neu: Action = async ({ request }) => {
+	const d = await request.formData();
+	const lebensmittelId = String(d.get('lebensmittel') ?? '');
+	if (!ist_uuid(lebensmittelId)) return fail(400, { fehler: 'Unbekanntes Lebensmittel.' });
+	const { menge, einheit } = je_scan_lesen(d.get('je_scan'));
+	if (!(menge > 0) || menge > 100000 || !einheit || einheit.length > 30) {
+		return fail(400, { fehler: 'Bitte Menge und Einheit angeben, etwa „1 Brot“ oder „6 Stück“.' });
+	}
+	const ort = String(d.get('ort') ?? '') || null;
+	try {
+		const p = await hauscode_anlegen({ lebensmittelId, menge, einheit, ort });
+		vorrat_geaendert();
+		return { erfolg: true, hauscode: p.code };
+	} catch {
+		return fail(400, { fehler: 'Das Lebensmittel gibt es nicht mehr.' });
+	}
+};
+
+export const code_aktionen = { code_aendern, code_loeschen, code_wiederherstellen, hauscode_neu };
+
+/** Alle zugeordneten Codes mit Lebensmittel, Foto und ob etwas davon im Vorrat ist. */
+export async function codes_lesen() {
+	const zeilen = await db
+		.select({
+			id: produkt.id,
+			code: produkt.code,
+			lebensmittelId: produkt.lebensmittelId,
+			name: lebensmittel.name,
+			bezeichnung: produkt.bezeichnung,
+			marke: produkt.marke,
+			menge: produkt.menge,
+			einheit: produkt.einheit,
+			imVorrat: sql<boolean>`exists (select 1 from ${vorrat} where ${vorrat.lebensmittelId} = ${produkt.lebensmittelId} and ${vorrat.menge} > 0)`
+		})
+		.from(produkt)
+		.innerJoin(lebensmittel, eq(produkt.lebensmittelId, lebensmittel.id))
+		.orderBy(asc(lebensmittel.name), asc(produkt.code));
+	const fotos = await fotos_von(zeilen.map((z) => z.id));
+	return zeilen.map((z) => ({
+		...z,
+		imVorrat: Boolean(z.imVorrat),
+		haus: ist_hauscode(z.code),
+		code: gtin_anzeigen(z.code),
+		foto: fotos.get(z.id) ?? null
+	}));
+}

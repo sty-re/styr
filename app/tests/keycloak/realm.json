@@ -1,0 +1,38 @@
+{
+  "realm": "styr",
+  "enabled": true,
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "revokeRefreshToken": true,
+  "refreshTokenMaxReuse": 0,
+  "clients": [
+    {
+      "clientId": "styr",
+      "name": "Styr",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "styr-test-geheim",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": ["http://127.0.0.1:5199/anmelden/rueckruf"],
+      "webOrigins": ["http://127.0.0.1:5199"],
+      "attributes": { "pkce.code.challenge.method": "S256" },
+      "defaultClientScopes": ["profile", "email", "roles", "web-origins", "basic"],
+      "optionalClientScopes": ["offline_access"]
+    }
+  ],
+  "users": [
+    {
+      "username": "anna",
+      "enabled": true,
+      "email": "anna@example.org",
+      "emailVerified": true,
+      "firstName": "Anna",
+      "lastName": "Test",
+      "credentials": [{ "type": "password", "value": "anna-passwort-123", "temporary": false }],
+      "realmRoles": ["default-roles-styr"]
+    }
+  ]
+}

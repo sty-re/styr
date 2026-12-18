@@ -1,0 +1,2496 @@
+{
+  "id": "b1b77abf-728b-4632-b07d-15fddf60bb12",
+  "prevId": "1c68764c-b276-487e-9429-c19694608c7e",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.api_schluessel": {
+      "name": "api_schluessel",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "benutzer_id": {
+          "name": "benutzer_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "hash": {
+          "name": "hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "anfang": {
+          "name": "anfang",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "angelegt_am": {
+          "name": "angelegt_am",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "zuletzt_benutzt_am": {
+          "name": "zuletzt_benutzt_am",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "api_schluessel_hash_idx": {
+          "name": "api_schluessel_hash_idx",
+          "columns": [
+            {
+              "expression": "hash",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "api_schluessel_benutzer_id_benutzer_id_fk": {
+          "name": "api_schluessel_benutzer_id_benutzer_id_fk",
+          "tableFrom": "api_schluessel",
+          "tableTo": "benutzer",
+          "columnsFrom": [
+            "benutzer_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.benutzer": {
+      "name": "benutzer",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "oidc_sub": {
+          "name": "oidc_sub",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "passwort_hash": {
+          "name": "passwort_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "benutzername": {
+          "name": "benutzername",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "anzeigename": {
+          "name": "anzeigename",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "bild_url": {
+          "name": "bild_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "farbe": {
+          "name": "farbe",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'#1b3fa8'"
+        },
+        "akzent": {
+          "name": "akzent",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'petrol'"
+        },
+        "angelegt_am": {
+          "name": "angelegt_am",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "zuletzt_gesehen_am": {
+          "name": "zuletzt_gesehen_am",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "abgeglichen_am": {
+          "name": "abgeglichen_am",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "melden_morgens": {
+          "name": "melden_morgens",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "morgens_um": {
+          "name": "morgens_um",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'07:00'"
+        },
+        "morgens_gesendet_fuer": {
+          "name": "morgens_gesendet_fuer",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "melden_timer": {
+          "name": "melden_timer",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "schritte_abhaken": {
+          "name": "schritte_abhaken",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        }
+      },
+      "indexes": {
+        "benutzer_oidc_sub_idx": {
+          "name": "benutzer_oidc_sub_idx",
+          "columns": [
+            {
+              "expression": "oidc_sub",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "benutzer_lokal_name_idx": {
+          "name": "benutzer_lokal_name_idx",
+          "columns": [
+            {
+              "expression": "lower(\"benutzername\")",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"benutzer\".\"passwort_hash\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.benutzer_bild": {
+      "name": "benutzer_bild",
+      "schema": "",
+      "columns": {
+        "benutzer_id": {
+          "name": "benutzer_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "mime": {
+          "name": "mime",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "daten": {
+          "name": "daten",
+          "type": "bytea",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "etag": {
+          "name": "etag",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "geholt_am": {
+          "name": "geholt_am",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "eigen": {
+          "name": "eigen",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "benutzer_bild_benutzer_id_benutzer_id_fk": {
+          "name": "benutzer_bild_benutzer_id_benutzer_id_fk",
+          "tableFrom": "benutzer_bild",
+          "tableTo": "benutzer",
+          "columnsFrom": [
+            "benutzer_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.einkaufsposten": {
+      "name": "einkaufsposten",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "lebensmittel_id": {
+          "name": "lebensmittel_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "freitext": {
+          "name": "freitext",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "menge": {
+          "name": "menge",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "einheit": {
+          "name": "einheit",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "notiz": {
+          "name": "notiz",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "erledigt": {
+          "name": "erledigt",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "erledigt_am": {
+          "name": "erledigt_am",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "erledigt_von": {
+          "name": "erledigt_von",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "hinzugefuegt_von": {
+          "name": "hinzugefuegt_von",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "hinzugefuegt_am": {
+          "name": "hinzugefuegt_am",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "ha_uid": {
+          "name": "ha_uid",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "einkaufsposten_erledigt_idx": {
+          "name": "einkaufsposten_erledigt_idx",
+          "columns": [
+            {
+              "expression": "erledigt",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "einkaufsposten_lebensmittel_id_lebensmittel_id_fk": {
+          "name": "einkaufsposten_lebensmittel_id_lebensmittel_id_fk",
+          "tableFrom": "einkaufsposten",
+          "tableTo": "lebensmittel",
+          "columnsFrom": [
+            "lebensmittel_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "einkaufsposten_erledigt_von_benutzer_id_fk": {
+          "name": "einkaufsposten_erledigt_von_benutzer_id_fk",
+          "tableFrom": "einkaufsposten",
+          "tableTo": "benutzer",
+          "columnsFrom": [
+            "erledigt_von"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "einkaufsposten_hinzugefuegt_von_benutzer_id_fk": {
+          "name": "einkaufsposten_hinzugefuegt_von_benutzer_id_fk",
+          "tableFrom": "einkaufsposten",
+          "tableTo": "benutzer",
+          "columnsFrom": [
+            "hinzugefuegt_von"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.einladung": {
+      "name": "einladung",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "token_hash": {
+          "name": "token_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "angelegt_von": {
+          "name": "angelegt_von",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "angelegt_am": {
+          "name": "angelegt_am",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "laeuft_ab_am": {
+          "name": "laeuft_ab_am",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "eingeloest_von": {
+          "name": "eingeloest_von",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "eingeloest_am": {
+          "name": "eingeloest_am",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "einladung_angelegt_von_benutzer_id_fk": {
+          "name": "einladung_angelegt_von_benutzer_id_fk",
+          "tableFrom": "einladung",
+          "tableTo": "benutzer",
+          "columnsFrom": [
+            "angelegt_von"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "einladung_eingeloest_von_benutzer_id_fk": {
+          "name": "einladung_eingeloest_von_benutzer_id_fk",
+          "tableFrom": "einladung",
+          "tableTo": "benutzer",
+          "columnsFrom": [
+            "eingeloest_von"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "einladung_token_hash_unique": {
+          "name": "einladung_token_hash_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "token_hash"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.essensplan": {
+      "name": "essensplan",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "datum": {
+          "name": "datum",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "rezept_id": {
+          "name": "rezept_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "freitext": {
+          "name": "freitext",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "angelegt_von": {
+          "name": "angelegt_von",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "angelegt_am": {
+          "name": "angelegt_am",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "geaendert_am": {
+          "name": "geaendert_am",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "essensplan_datum_idx": {
+          "name": "essensplan_datum_idx",
+          "columns": [
+            {
+              "expression": "datum",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "essensplan_rezept_id_rezept_id_fk": {
+          "name": "essensplan_rezept_id_rezept_id_fk",
+          "tableFrom": "essensplan",
+          "tableTo": "rezept",
+          "columnsFrom": [
+            "rezept_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "essensplan_angelegt_von_benutzer_id_fk": {
+          "name": "essensplan_angelegt_von_benutzer_id_fk",
+          "tableFrom": "essensplan",
+          "tableTo": "benutzer",
+          "columnsFrom": [
+            "angelegt_von"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.gekocht": {
+      "name": "gekocht",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "rezept_id": {
+          "name": "rezept_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "gekocht_am": {
+          "name": "gekocht_am",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "gekocht_von": {
+          "name": "gekocht_von",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "erledigt_am": {
+          "name": "erledigt_am",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "erledigt_von": {
+          "name": "erledigt_von",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "gekocht_rezept_idx": {
+          "name": "gekocht_rezept_idx",
+          "columns": [
+            {
+              "expression": "rezept_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "gekocht_am",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "gekocht_rezept_id_rezept_id_fk": {
+          "name": "gekocht_rezept_id_rezept_id_fk",
+          "tableFrom": "gekocht",
+          "tableTo": "rezept",
+          "columnsFrom": [
+            "rezept_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "gekocht_gekocht_von_benutzer_id_fk": {
+          "name": "gekocht_gekocht_von_benutzer_id_fk",
+          "tableFrom": "gekocht",
+          "tableTo": "benutzer",
+          "columnsFrom": [
+            "gekocht_von"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "gekocht_erledigt_von_benutzer_id_fk": {
+          "name": "gekocht_erledigt_von_benutzer_id_fk",
+          "tableFrom": "gekocht",
+          "tableTo": "benutzer",
+          "columnsFrom": [
+            "erledigt_von"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.haushalt": {
+      "name": "haushalt",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "default": 1
+        },
+        "kalender_token": {
+          "name": "kalender_token",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.kauf": {
+      "name": "kauf",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "lebensmittel_id": {
+          "name": "lebensmittel_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "posten_id": {
+          "name": "posten_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "menge": {
+          "name": "menge",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "einheit": {
+          "name": "einheit",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "gekauft_am": {
+          "name": "gekauft_am",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "gekauft_von": {
+          "name": "gekauft_von",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "eingeraeumt_am": {
+          "name": "eingeraeumt_am",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "eingeraeumt_durch": {
+          "name": "eingeraeumt_durch",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "kauf_lebensmittel_idx": {
+          "name": "kauf_lebensmittel_idx",
+          "columns": [
+            {
+              "expression": "lebensmittel_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "gekauft_am",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "kauf_posten_idx": {
+          "name": "kauf_posten_idx",
+          "columns": [
+            {
+              "expression": "posten_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "kauf_lebensmittel_id_lebensmittel_id_fk": {
+          "name": "kauf_lebensmittel_id_lebensmittel_id_fk",
+          "tableFrom": "kauf",
+          "tableTo": "lebensmittel",
+          "columnsFrom": [
+            "lebensmittel_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "kauf_gekauft_von_benutzer_id_fk": {
+          "name": "kauf_gekauft_von_benutzer_id_fk",
+          "tableFrom": "kauf",
+          "tableTo": "benutzer",
+          "columnsFrom": [
+            "gekauft_von"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.lebensmittel": {
+      "name": "lebensmittel",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kategorie": {
+          "name": "kategorie",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'sonstiges'"
+        },
+        "standard_einheit": {
+          "name": "standard_einheit",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'Stück'"
+        },
+        "laden": {
+          "name": "laden",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "vorschlag_pause_bis": {
+          "name": "vorschlag_pause_bis",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "angelegt_am": {
+          "name": "angelegt_am",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "lebensmittel_name_idx": {
+          "name": "lebensmittel_name_idx",
+          "columns": [
+            {
+              "expression": "name",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.produkt": {
+      "name": "produkt",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "code": {
+          "name": "code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "lebensmittel_id": {
+          "name": "lebensmittel_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "bezeichnung": {
+          "name": "bezeichnung",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "marke": {
+          "name": "marke",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "packung": {
+          "name": "packung",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "menge": {
+          "name": "menge",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "einheit": {
+          "name": "einheit",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'Packung'"
+        },
+        "ort": {
+          "name": "ort",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "nachschlag": {
+          "name": "nachschlag",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "nachgeschlagen_am": {
+          "name": "nachgeschlagen_am",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "bild_nachschlag": {
+          "name": "bild_nachschlag",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "angelegt_am": {
+          "name": "angelegt_am",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "produkt_code_idx": {
+          "name": "produkt_code_idx",
+          "columns": [
+            {
+              "expression": "code",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "produkt_lebensmittel_idx": {
+          "name": "produkt_lebensmittel_idx",
+          "columns": [
+            {
+              "expression": "lebensmittel_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "produkt_lebensmittel_id_lebensmittel_id_fk": {
+          "name": "produkt_lebensmittel_id_lebensmittel_id_fk",
+          "tableFrom": "produkt",
+          "tableTo": "lebensmittel",
+          "columnsFrom": [
+            "lebensmittel_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.produkt_bild": {
+      "name": "produkt_bild",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "produkt_id": {
+          "name": "produkt_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "daten": {
+          "name": "daten",
+          "type": "bytea",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "typ": {
+          "name": "typ",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'image/jpeg'"
+        },
+        "groesse": {
+          "name": "groesse",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "quelle": {
+          "name": "quelle",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "angelegt_am": {
+          "name": "angelegt_am",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "produkt_bild_produkt_id_produkt_id_fk": {
+          "name": "produkt_bild_produkt_id_produkt_id_fk",
+          "tableFrom": "produkt_bild",
+          "tableTo": "produkt",
+          "columnsFrom": [
+            "produkt_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "produkt_bild_produkt_id_unique": {
+          "name": "produkt_bild_produkt_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "produkt_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.push_anmeldung": {
+      "name": "push_anmeldung",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "benutzer_id": {
+          "name": "benutzer_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "endpunkt": {
+          "name": "endpunkt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "p256dh": {
+          "name": "p256dh",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "auth": {
+          "name": "auth",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "geraetename": {
+          "name": "geraetename",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "angelegt_am": {
+          "name": "angelegt_am",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "zuletzt_benutzt_am": {
+          "name": "zuletzt_benutzt_am",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "push_endpunkt_idx": {
+          "name": "push_endpunkt_idx",
+          "columns": [
+            {
+              "expression": "endpunkt",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "push_anmeldung_benutzer_id_benutzer_id_fk": {
+          "name": "push_anmeldung_benutzer_id_benutzer_id_fk",
+          "tableFrom": "push_anmeldung",
+          "tableTo": "benutzer",
+          "columnsFrom": [
+            "benutzer_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.rezept": {
+      "name": "rezept",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "titel": {
+          "name": "titel",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "beschreibung": {
+          "name": "beschreibung",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "portionen": {
+          "name": "portionen",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 4
+        },
+        "dauer_minuten": {
+          "name": "dauer_minuten",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "anleitung": {
+          "name": "anleitung",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "quelle": {
+          "name": "quelle",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "angelegt_von": {
+          "name": "angelegt_von",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "angelegt_am": {
+          "name": "angelegt_am",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "geaendert_am": {
+          "name": "geaendert_am",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "rezept_angelegt_von_benutzer_id_fk": {
+          "name": "rezept_angelegt_von_benutzer_id_fk",
+          "tableFrom": "rezept",
+          "tableTo": "benutzer",
+          "columnsFrom": [
+            "angelegt_von"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.rezept_bild": {
+      "name": "rezept_bild",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "rezept_id": {
+          "name": "rezept_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "daten": {
+          "name": "daten",
+          "type": "bytea",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "typ": {
+          "name": "typ",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'image/jpeg'"
+        },
+        "groesse": {
+          "name": "groesse",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "angelegt_am": {
+          "name": "angelegt_am",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "rezept_bild_rezept_id_rezept_id_fk": {
+          "name": "rezept_bild_rezept_id_rezept_id_fk",
+          "tableFrom": "rezept_bild",
+          "tableTo": "rezept",
+          "columnsFrom": [
+            "rezept_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "rezept_bild_rezept_id_unique": {
+          "name": "rezept_bild_rezept_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "rezept_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.rezept_schritt_bild": {
+      "name": "rezept_schritt_bild",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "rezept_id": {
+          "name": "rezept_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "nr": {
+          "name": "nr",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "schritt_text": {
+          "name": "schritt_text",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "daten": {
+          "name": "daten",
+          "type": "bytea",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "typ": {
+          "name": "typ",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'image/jpeg'"
+        },
+        "groesse": {
+          "name": "groesse",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "angelegt_am": {
+          "name": "angelegt_am",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "rezept_schritt_bild_rezept_idx": {
+          "name": "rezept_schritt_bild_rezept_idx",
+          "columns": [
+            {
+              "expression": "rezept_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "rezept_schritt_bild_rezept_id_rezept_id_fk": {
+          "name": "rezept_schritt_bild_rezept_id_rezept_id_fk",
+          "tableFrom": "rezept_schritt_bild",
+          "tableTo": "rezept",
+          "columnsFrom": [
+            "rezept_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.rezept_zutat": {
+      "name": "rezept_zutat",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "rezept_id": {
+          "name": "rezept_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "lebensmittel_id": {
+          "name": "lebensmittel_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "freitext": {
+          "name": "freitext",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "menge": {
+          "name": "menge",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "einheit": {
+          "name": "einheit",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        }
+      },
+      "indexes": {
+        "rezept_zutat_rezept_idx": {
+          "name": "rezept_zutat_rezept_idx",
+          "columns": [
+            {
+              "expression": "rezept_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "rezept_zutat_rezept_id_rezept_id_fk": {
+          "name": "rezept_zutat_rezept_id_rezept_id_fk",
+          "tableFrom": "rezept_zutat",
+          "tableTo": "rezept",
+          "columnsFrom": [
+            "rezept_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "rezept_zutat_lebensmittel_id_lebensmittel_id_fk": {
+          "name": "rezept_zutat_lebensmittel_id_lebensmittel_id_fk",
+          "tableFrom": "rezept_zutat",
+          "tableTo": "lebensmittel",
+          "columnsFrom": [
+            "lebensmittel_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.scan_eingang": {
+      "name": "scan_eingang",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "produkt_id": {
+          "name": "produkt_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "richtung": {
+          "name": "richtung",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "anzahl": {
+          "name": "anzahl",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "schluessel": {
+          "name": "schluessel",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "station": {
+          "name": "station",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "gescannt_am": {
+          "name": "gescannt_am",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "scan_eingang_schluessel_idx": {
+          "name": "scan_eingang_schluessel_idx",
+          "columns": [
+            {
+              "expression": "schluessel",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "scan_eingang_produkt_idx": {
+          "name": "scan_eingang_produkt_idx",
+          "columns": [
+            {
+              "expression": "produkt_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "scan_eingang_produkt_id_produkt_id_fk": {
+          "name": "scan_eingang_produkt_id_produkt_id_fk",
+          "tableFrom": "scan_eingang",
+          "tableTo": "produkt",
+          "columnsFrom": [
+            "produkt_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.sitzung": {
+      "name": "sitzung",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "benutzer_id": {
+          "name": "benutzer_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "laeuft_ab_am": {
+          "name": "laeuft_ab_am",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "refresh_token": {
+          "name": "refresh_token",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "angelegt_am": {
+          "name": "angelegt_am",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "sitzung_benutzer_idx": {
+          "name": "sitzung_benutzer_idx",
+          "columns": [
+            {
+              "expression": "benutzer_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "sitzung_benutzer_id_benutzer_id_fk": {
+          "name": "sitzung_benutzer_id_benutzer_id_fk",
+          "tableFrom": "sitzung",
+          "tableTo": "benutzer",
+          "columnsFrom": [
+            "benutzer_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.station": {
+      "name": "station",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ort": {
+          "name": "ort",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'hwr'"
+        },
+        "schluessel_hash": {
+          "name": "schluessel_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "koppel_hash": {
+          "name": "koppel_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "koppel_bis": {
+          "name": "koppel_bis",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "angelegt_von": {
+          "name": "angelegt_von",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "angelegt_am": {
+          "name": "angelegt_am",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "gekoppelt_am": {
+          "name": "gekoppelt_am",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "zuletzt_gesehen": {
+          "name": "zuletzt_gesehen",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "station_schluessel_idx": {
+          "name": "station_schluessel_idx",
+          "columns": [
+            {
+              "expression": "schluessel_hash",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "station_koppel_idx": {
+          "name": "station_koppel_idx",
+          "columns": [
+            {
+              "expression": "koppel_hash",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "station_angelegt_von_benutzer_id_fk": {
+          "name": "station_angelegt_von_benutzer_id_fk",
+          "tableFrom": "station",
+          "tableTo": "benutzer",
+          "columnsFrom": [
+            "angelegt_von"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.vorrat": {
+      "name": "vorrat",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "lebensmittel_id": {
+          "name": "lebensmittel_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "menge": {
+          "name": "menge",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "einheit": {
+          "name": "einheit",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "mindestmenge": {
+          "name": "mindestmenge",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "haltbar_bis": {
+          "name": "haltbar_bis",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ort": {
+          "name": "ort",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "notiz": {
+          "name": "notiz",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "geaendert_am": {
+          "name": "geaendert_am",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "geaendert_von": {
+          "name": "geaendert_von",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "vorrat_lebensmittel_idx": {
+          "name": "vorrat_lebensmittel_idx",
+          "columns": [
+            {
+              "expression": "lebensmittel_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "vorrat_haltbar_idx": {
+          "name": "vorrat_haltbar_idx",
+          "columns": [
+            {
+              "expression": "haltbar_bis",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "vorrat_lebensmittel_id_lebensmittel_id_fk": {
+          "name": "vorrat_lebensmittel_id_lebensmittel_id_fk",
+          "tableFrom": "vorrat",
+          "tableTo": "lebensmittel",
+          "columnsFrom": [
+            "lebensmittel_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "vorrat_geaendert_von_benutzer_id_fk": {
+          "name": "vorrat_geaendert_von_benutzer_id_fk",
+          "tableFrom": "vorrat",
+          "tableTo": "benutzer",
+          "columnsFrom": [
+            "geaendert_von"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.vorrat_buchung": {
+      "name": "vorrat_buchung",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "vorrat_id": {
+          "name": "vorrat_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "lebensmittel_id": {
+          "name": "lebensmittel_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "menge": {
+          "name": "menge",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "einheit": {
+          "name": "einheit",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ort": {
+          "name": "ort",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "produkt_id": {
+          "name": "produkt_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "quelle": {
+          "name": "quelle",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "benutzer_id": {
+          "name": "benutzer_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "station": {
+          "name": "station",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "schluessel": {
+          "name": "schluessel",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "anzahl": {
+          "name": "anzahl",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "je_scan": {
+          "name": "je_scan",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "zeitpunkt": {
+          "name": "zeitpunkt",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "zurueckgenommen_am": {
+          "name": "zurueckgenommen_am",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "zeile_angelegt": {
+          "name": "zeile_angelegt",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "kauf_id": {
+          "name": "kauf_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "posten_zurueck": {
+          "name": "posten_zurueck",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "posten_angelegt": {
+          "name": "posten_angelegt",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "gekocht_id": {
+          "name": "gekocht_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "chargen": {
+          "name": "chargen",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "vorrat_buchung_schluessel_idx": {
+          "name": "vorrat_buchung_schluessel_idx",
+          "columns": [
+            {
+              "expression": "schluessel",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "vorrat_buchung_zeit_idx": {
+          "name": "vorrat_buchung_zeit_idx",
+          "columns": [
+            {
+              "expression": "zeitpunkt",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "vorrat_buchung_vorrat_idx": {
+          "name": "vorrat_buchung_vorrat_idx",
+          "columns": [
+            {
+              "expression": "vorrat_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "vorrat_buchung_gekocht_idx": {
+          "name": "vorrat_buchung_gekocht_idx",
+          "columns": [
+            {
+              "expression": "gekocht_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "vorrat_buchung_vorrat_id_vorrat_id_fk": {
+          "name": "vorrat_buchung_vorrat_id_vorrat_id_fk",
+          "tableFrom": "vorrat_buchung",
+          "tableTo": "vorrat",
+          "columnsFrom": [
+            "vorrat_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "vorrat_buchung_lebensmittel_id_lebensmittel_id_fk": {
+          "name": "vorrat_buchung_lebensmittel_id_lebensmittel_id_fk",
+          "tableFrom": "vorrat_buchung",
+          "tableTo": "lebensmittel",
+          "columnsFrom": [
+            "lebensmittel_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "vorrat_buchung_produkt_id_produkt_id_fk": {
+          "name": "vorrat_buchung_produkt_id_produkt_id_fk",
+          "tableFrom": "vorrat_buchung",
+          "tableTo": "produkt",
+          "columnsFrom": [
+            "produkt_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "vorrat_buchung_benutzer_id_benutzer_id_fk": {
+          "name": "vorrat_buchung_benutzer_id_benutzer_id_fk",
+          "tableFrom": "vorrat_buchung",
+          "tableTo": "benutzer",
+          "columnsFrom": [
+            "benutzer_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "vorrat_buchung_gekocht_id_gekocht_id_fk": {
+          "name": "vorrat_buchung_gekocht_id_gekocht_id_fk",
+          "tableFrom": "vorrat_buchung",
+          "tableTo": "gekocht",
+          "columnsFrom": [
+            "gekocht_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.vorrat_charge": {
+      "name": "vorrat_charge",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "vorrat_id": {
+          "name": "vorrat_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "menge": {
+          "name": "menge",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "haltbar_bis": {
+          "name": "haltbar_bis",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "datum_art": {
+          "name": "datum_art",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "nur_monat": {
+          "name": "nur_monat",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "los": {
+          "name": "los",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "serie": {
+          "name": "serie",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "eingeraeumt_am": {
+          "name": "eingeraeumt_am",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "vorrat_charge_vorrat_idx": {
+          "name": "vorrat_charge_vorrat_idx",
+          "columns": [
+            {
+              "expression": "vorrat_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "haltbar_bis",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "vorrat_charge_vorrat_id_vorrat_id_fk": {
+          "name": "vorrat_charge_vorrat_id_vorrat_id_fk",
+          "tableFrom": "vorrat_charge",
+          "tableTo": "vorrat",
+          "columnsFrom": [
+            "vorrat_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

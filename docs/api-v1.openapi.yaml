@@ -1,0 +1,1441 @@
+openapi: 3.1.0
+info:
+  title: Styr Schnittstelle v1
+  version: 0.1.0
+  description: >
+    Versionierte JSON- und SSE-Schnittstelle von Styr für die
+    Home-Assistant-Integration und eigene Clients. Alle Endpunkte unter
+    `/api/v1/` erfordern entweder eine Browser-Sitzung oder einen
+    API-Schlüssel (`Authorization: Bearer styr_…`) mit dem Bereich
+    `haushalt`. Schlüssel mit dem Bereich `liste` werden auf `/api/v1/`
+    mit HTTP 403 abgewiesen.
+  license:
+    name: AGPL-3.0-or-later
+servers:
+  - url: http://localhost:3000
+    description: Lokale oder selbst gehostete Styr-Instanz
+security:
+  - bearerAuth: []
+tags:
+  - name: Info
+    description: Instanz-Metadaten und Tagesüberblick
+  - name: Einkaufsliste
+    description: Einkaufsliste lesen, ergänzen, bearbeiten, abhaken und aufräumen
+  - name: Vorrat
+    description: Vorratsbestand lesen, über das Journal buchen und Buchungen zurücknehmen
+  - name: Essensplan
+    description: Mahlzeiten planen, entfernen und fehlende Zutaten auf die Liste setzen
+  - name: Rezepte
+    description: Rezepte, Zutaten und Rezeptfotos abrufen
+  - name: Ereignisse
+    description: Server-Sent Events für Push-Aktualisierungen ohne Polling
+paths:
+  /api/v1/info:
+    get:
+      tags: [Info]
+      operationId: infoLesen
+      summary: Instanz-Informationen abrufen
+      description: Liefert Version, stabile Instanz-ID (UUID), optionalen Haushaltsnamen und den Zustand freiwilliger Dienste.
+      responses:
+        '200':
+          description: Instanz-Informationen
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InfoAntwort'
+        '401':
+          $ref: '#/components/responses/NichtAngemeldet'
+        '403':
+          $ref: '#/components/responses/BereichFehlt'
+
+  /api/v1/heute:
+    get:
+      tags: [Info]
+      operationId: heuteLesen
+      summary: Tagesüberblick abrufen
+      description: Entspricht der Heute-Seite (heutiges Essen, fehlende Zutaten, Listen- und Nachschubzahlen, bald ablaufende Lebensmittel, Vorschau und aktives Kochen). Mit optionalem `?tage=` lässt sich das Fenster für `ablaufend` und `ablaufend_anzahl` steuern.
+      parameters:
+        - name: tage
+          in: query
+          required: false
+          description: Fenster in Tagen (0–365) für `ablaufend` und `ablaufend_anzahl`. Ohne Angabe: 7 Tage für `ablaufend`, ≤ 2 Tage für `ablaufend_anzahl`.
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 365
+      responses:
+        '200':
+          description: Tagesüberblick
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HeuteAntwort'
+        '400':
+          $ref: '#/components/responses/UngueltigeAnfrage'
+        '401':
+          $ref: '#/components/responses/NichtAngemeldet'
+        '403':
+          $ref: '#/components/responses/BereichFehlt'
+
+  /api/v1/liste:
+    get:
+      tags: [Einkaufsliste]
+      operationId: listeLesen
+      summary: Offene und abgehakte Posten der Einkaufsliste lesen
+      parameters:
+        - name: laden
+          in: query
+          required: false
+          description: Filtert offene Posten für einen bestimmten Laden (`edeka`, `aldi`). Posten ohne Laden-Zuordnung bleiben enthalten.
+          schema:
+            type: string
+            enum: [edeka, aldi]
+      responses:
+        '200':
+          description: Offene (in Ladenreihenfolge) und kürzlich abgehakte Posten
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListeAntwort'
+        '400':
+          $ref: '#/components/responses/UngueltigeAnfrage'
+        '401':
+          $ref: '#/components/responses/NichtAngemeldet'
+        '403':
+          $ref: '#/components/responses/BereichFehlt'
+    post:
+      tags: [Einkaufsliste]
+      operationId: listeHinzufuegen
+      summary: Posten auf die Einkaufsliste setzen
+      description: Nutzt `posten_eintragen()` und meldet `liste_geaendert()`. Entweder `eingabe` (z. B. `"2 l Milch von ALDI"`) oder strukturiert `name` mit optionaler `menge`/`einheit`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ListeHinzufuegenAnfrage'
+      responses:
+        '201':
+          description: Neuer Posten angelegt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListeHinzufuegenAntwort'
+        '200':
+          description: Mit `doppelt: false` stand das Lebensmittel bereits offen auf der Liste
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListeHinzufuegenAntwort'
+        '400':
+          $ref: '#/components/responses/UngueltigeAnfrage'
+        '401':
+          $ref: '#/components/responses/NichtAngemeldet'
+        '403':
+          $ref: '#/components/responses/BereichFehlt'
+
+  /api/v1/liste/{id}:
+    patch:
+      tags: [Einkaufsliste]
+      operationId: listePostenAendern
+      summary: Posten umbenennen, Menge/Notiz ändern oder abhaken
+      description: Änderungen an `erledigt` laufen über `posten_umschalten()` und schreiben bzw. löschen die zugehörige `kauf`-Zeile.
+      parameters:
+        - $ref: '#/components/parameters/UuidId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ListeAendernAnfrage'
+      responses:
+        '200':
+          description: Aktualisierter Posten
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [posten]
+                properties:
+                  posten:
+                    $ref: '#/components/schemas/ListenPosten'
+        '400':
+          $ref: '#/components/responses/UngueltigeAnfrage'
+        '401':
+          $ref: '#/components/responses/NichtAngemeldet'
+        '403':
+          $ref: '#/components/responses/BereichFehlt'
+        '404':
+          $ref: '#/components/responses/NichtGefunden'
+    delete:
+      tags: [Einkaufsliste]
+      operationId: listePostenLoeschen
+      summary: Posten von der Einkaufsliste löschen
+      parameters:
+        - $ref: '#/components/parameters/UuidId'
+      responses:
+        '200':
+          description: Posten gelöscht
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GeloeschtAntwort'
+        '400':
+          $ref: '#/components/responses/UngueltigeAnfrage'
+        '401':
+          $ref: '#/components/responses/NichtAngemeldet'
+        '403':
+          $ref: '#/components/responses/BereichFehlt'
+        '404':
+          $ref: '#/components/responses/NichtGefunden'
+
+  /api/v1/liste/{id}/umschalten:
+    post:
+      tags: [Einkaufsliste]
+      operationId: listePostenUmschalten
+      summary: Posten abhaken oder Haken zurücknehmen
+      description: Geht über `posten_umschalten()` (schreibt beim Abhaken eine `kauf`-Zeile, löscht sie beim Zurücknehmen und meldet `liste_geaendert()`). Ohne `erledigt` im Body wird der Zustand umgeschaltet.
+      parameters:
+        - $ref: '#/components/parameters/UuidId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                erledigt:
+                  type: boolean
+      responses:
+        '200':
+          description: Aktualisierter Posten
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [posten]
+                properties:
+                  posten:
+                    $ref: '#/components/schemas/ListenPosten'
+        '400':
+          $ref: '#/components/responses/UngueltigeAnfrage'
+        '401':
+          $ref: '#/components/responses/NichtAngemeldet'
+        '403':
+          $ref: '#/components/responses/BereichFehlt'
+        '404':
+          $ref: '#/components/responses/NichtGefunden'
+
+  /api/v1/liste/aufraeumen:
+    post:
+      tags: [Einkaufsliste]
+      operationId: listeAufraeumen
+      summary: Alle abgehakten Posten entfernen
+      description: Löscht alle Zeilen mit `erledigt = true` aus der Einkaufsliste (die Kaufgeschichte in `kauf` bleibt erhalten).
+      responses:
+        '200':
+          description: Anzahl entfernter Posten
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [geloescht]
+                properties:
+                  geloescht:
+                    type: integer
+                    minimum: 0
+        '401':
+          $ref: '#/components/responses/NichtAngemeldet'
+        '403':
+          $ref: '#/components/responses/BereichFehlt'
+
+  /api/v1/vorrat:
+    get:
+      tags: [Vorrat]
+      operationId: vorratLesen
+      summary: Vorratsbestand auflisten
+      parameters:
+        - name: nachschub
+          in: query
+          required: false
+          description: Bei `1` oder `true` werden nur Zeilen mit `braucht_nachschub: true` geliefert.
+          schema:
+            type: string
+            enum: ['1', 'true']
+      responses:
+        '200':
+          description: Vorratsliste
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VorratAntwort'
+        '401':
+          $ref: '#/components/responses/NichtAngemeldet'
+        '403':
+          $ref: '#/components/responses/BereichFehlt'
+
+  /api/v1/vorrat/buchen:
+    post:
+      tags: [Vorrat]
+      operationId: vorratBuchen
+      summary: Vorrat einräumen oder entnehmen
+      description: >
+        Bucht über `buchen()` auf Chargen und schreibt das Journal `vorrat_buchung`,
+        anschließend `vorrat_geaendert()`. Fällt der Bestand unter die Mindestmenge,
+        sendet `/api/v1/ereignisse` zusätzlich `bestand_unter_minimum`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VorratBuchenAnfrage'
+      responses:
+        '200':
+          description: Buchung ausgeführt (oder idempotent wiedererkannt bei `doppelt: true`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VorratBuchenAntwort'
+        '400':
+          $ref: '#/components/responses/UngueltigeAnfrage'
+        '401':
+          $ref: '#/components/responses/NichtAngemeldet'
+        '403':
+          $ref: '#/components/responses/BereichFehlt'
+        '404':
+          $ref: '#/components/responses/NichtGefunden'
+        '409':
+          description: Nichts zu entnehmen (`ergebnis: "leer"`) oder Packung schon vorhanden (`ergebnis: "schon_da"`)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ergebnis, fehler]
+                properties:
+                  ergebnis:
+                    type: string
+                    enum: [leer, schon_da]
+                  vorher:
+                    type: number
+                  fehler:
+                    type: string
+
+  /api/v1/vorrat/rueckgaengig:
+    post:
+      tags: [Vorrat]
+      operationId: vorratRueckgaengig
+      summary: Letzte oder benannte Vorratsbuchung zurücknehmen
+      description: Nimmt `buchung_id` über `zuruecknehmen()` zurück. Ohne `buchung_id` wird die jüngste noch offene Buchung innerhalb der letzten 10 Minuten zurückgenommen.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                buchung_id:
+                  type: string
+                  format: uuid
+      responses:
+        '200':
+          description: Buchung zurückgenommen
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VorratRueckgaengigAntwort'
+        '400':
+          $ref: '#/components/responses/UngueltigeAnfrage'
+        '401':
+          $ref: '#/components/responses/NichtAngemeldet'
+        '403':
+          $ref: '#/components/responses/BereichFehlt'
+        '404':
+          $ref: '#/components/responses/NichtGefunden'
+        '409':
+          description: Buchung wurde bereits zurückgenommen
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Fehler'
+
+  /api/v1/essensplan:
+    get:
+      tags: [Essensplan]
+      operationId: essensplanLesen
+      summary: Essensplan für einen Zeitraum lesen
+      parameters:
+        - name: von
+          in: query
+          required: false
+          description: Starttag (`JJJJ-MM-TT`). Standard: heute.
+          schema:
+            type: string
+            format: date
+        - name: bis
+          in: query
+          required: false
+          description: Endtag (`JJJJ-MM-TT`), höchstens 90 Tage ab `von`. Standard: `von + 6 Tage`.
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Geplante Essen und Zutatenbedarf gegen den Vorrat
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EssensplanAntwort'
+        '400':
+          $ref: '#/components/responses/UngueltigeAnfrage'
+        '401':
+          $ref: '#/components/responses/NichtAngemeldet'
+        '403':
+          $ref: '#/components/responses/BereichFehlt'
+    post:
+      tags: [Essensplan]
+      operationId: essensplanHinzufuegen
+      summary: Essen für einen Tag planen
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EssensplanHinzufuegenAnfrage'
+      responses:
+        '201':
+          description: Geplantes Essen angelegt
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [eintrag]
+                properties:
+                  eintrag:
+                    $ref: '#/components/schemas/EssensplanEintrag'
+        '400':
+          $ref: '#/components/responses/UngueltigeAnfrage'
+        '401':
+          $ref: '#/components/responses/NichtAngemeldet'
+        '403':
+          $ref: '#/components/responses/BereichFehlt'
+        '404':
+          $ref: '#/components/responses/NichtGefunden'
+
+  /api/v1/essensplan/{id}:
+    patch:
+      tags: [Essensplan]
+      operationId: essensplanAendern
+      summary: Geplantes Essen verschieben oder ändern
+      description: Verschiebt einen Eintrag auf ein anderes Datum und/oder wechselt zwischen Rezept (`rezept_id`) und Freitext (`freitext`).
+      parameters:
+        - $ref: '#/components/parameters/UuidId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EssensplanAendernAnfrage'
+      responses:
+        '200':
+          description: Aktualisierter Eintrag
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [eintrag]
+                properties:
+                  eintrag:
+                    $ref: '#/components/schemas/EssensplanEintrag'
+        '400':
+          $ref: '#/components/responses/UngueltigeAnfrage'
+        '401':
+          $ref: '#/components/responses/NichtAngemeldet'
+        '403':
+          $ref: '#/components/responses/BereichFehlt'
+        '404':
+          $ref: '#/components/responses/NichtGefunden'
+    delete:
+      tags: [Essensplan]
+      operationId: essensplanEntfernen
+      summary: Geplantes Essen entfernen
+      parameters:
+        - $ref: '#/components/parameters/UuidId'
+      responses:
+        '200':
+          description: Eintrag gelöscht
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GeloeschtAntwort'
+        '400':
+          $ref: '#/components/responses/UngueltigeAnfrage'
+        '401':
+          $ref: '#/components/responses/NichtAngemeldet'
+        '403':
+          $ref: '#/components/responses/BereichFehlt'
+        '404':
+          $ref: '#/components/responses/NichtGefunden'
+
+  /api/v1/essensplan/auf-die-liste:
+    post:
+      tags: [Essensplan]
+      operationId: essensplanAufDieListe
+      summary: Fehlende Zutaten auf die Einkaufsliste setzen
+      description: Nutzt `auf_die_liste()` aus `lib/server/essensplan.ts` für den Zeitraum `von`..`bis` (Standard heute bis +6 Tage) oder für ein einzelnes `rezept_id`.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                von:
+                  type: string
+                  format: date
+                bis:
+                  type: string
+                  format: date
+                rezept_id:
+                  type: string
+                  format: uuid
+      responses:
+        '200':
+          description: Anzahl neu eingetragener Einkaufsposten
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [eingetragen]
+                properties:
+                  eingetragen:
+                    type: integer
+                    minimum: 0
+        '400':
+          $ref: '#/components/responses/UngueltigeAnfrage'
+        '401':
+          $ref: '#/components/responses/NichtAngemeldet'
+        '403':
+          $ref: '#/components/responses/BereichFehlt'
+        '404':
+          $ref: '#/components/responses/NichtGefunden'
+
+  /api/v1/rezepte:
+    get:
+      tags: [Rezepte]
+      operationId: rezepteLesen
+      summary: Alle Rezepte auflisten
+      responses:
+        '200':
+          description: Rezeptliste mit Bild-URLs und Kochbarkeitsstand
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [rezepte]
+                properties:
+                  rezepte:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/RezeptKurz'
+        '401':
+          $ref: '#/components/responses/NichtAngemeldet'
+        '403':
+          $ref: '#/components/responses/BereichFehlt'
+
+  /api/v1/rezepte/{id}:
+    get:
+      tags: [Rezepte]
+      operationId: rezeptDetailLesen
+      summary: Einzelnes Rezept mit Zutaten und Anleitung lesen
+      parameters:
+        - $ref: '#/components/parameters/UuidId'
+      responses:
+        '200':
+          description: Rezeptdetail
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [rezept]
+                properties:
+                  rezept:
+                    $ref: '#/components/schemas/RezeptDetail'
+        '400':
+          $ref: '#/components/responses/UngueltigeAnfrage'
+        '401':
+          $ref: '#/components/responses/NichtAngemeldet'
+        '403':
+          $ref: '#/components/responses/BereichFehlt'
+        '404':
+          $ref: '#/components/responses/NichtGefunden'
+
+  /api/v1/rezepte/{id}/bild:
+    get:
+      tags: [Rezepte]
+      operationId: rezeptBildLesen
+      summary: Rezeptfoto abrufen
+      description: Liefert die Bildbytes aus der Datenbank mit `ETag` (unterstützt `If-None-Match` → 304). Erreichbar mit Schlüssel (Bereich `haushalt`) oder Sitzung.
+      parameters:
+        - $ref: '#/components/parameters/UuidId'
+        - name: If-None-Match
+          in: header
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Rezeptfoto
+          headers:
+            ETag:
+              schema:
+                type: string
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        '304':
+          description: Unverändert (ETag stimmt überein)
+        '400':
+          $ref: '#/components/responses/UngueltigeAnfrage'
+        '401':
+          $ref: '#/components/responses/NichtAngemeldet'
+        '403':
+          $ref: '#/components/responses/BereichFehlt'
+        '404':
+          $ref: '#/components/responses/NichtGefunden'
+
+  /api/v1/ereignisse:
+    get:
+      tags: [Ereignisse]
+      operationId: ereignisseAbonnieren
+      summary: Ereignisstrom (Server-Sent Events) öffnen
+      description: >
+        Hält die HTTP-Verbindung offen und sendet Ereignisse über den gemeinsamen
+        Live-Bus (`lib/server/live.ts`). Alle 25 Sekunden folgt ein Kommentar
+        `: herzschlag`.
+        Ereignisnamen (`event:`):
+        - `liste`, `vorrat`, `essensplan`, `rezepte`, `kochen` → `data: {}`
+        - `bestand_unter_minimum` → `EreignisBestandUnterMinimum`
+        - `kochtimer_abgelaufen` → `EreignisKochtimerAbgelaufen`
+        - `station_scan` → `EreignisStationScan`
+      responses:
+        '200':
+          description: SSE-Datenstrom (`text/event-stream`)
+          content:
+            text/event-stream:
+              schema:
+                type: string
+                example: |
+                  retry: 3000
+                  : verbunden
+
+                  event: liste
+                  data: {}
+
+                  event: bestand_unter_minimum
+                  data: {"lebensmittel_id":"...","name":"Milch","menge":1,"mindestmenge":2,"einheit":"l"}
+
+                  : herzschlag
+        '401':
+          $ref: '#/components/responses/NichtAngemeldet'
+        '403':
+          $ref: '#/components/responses/BereichFehlt'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: styr_…
+      description: API-Schlüssel aus Einstellungen › Kurzbefehle mit Bereich `haushalt`.
+
+  parameters:
+    UuidId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+  responses:
+    UngueltigeAnfrage:
+      description: Ungültige Eingabe
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Fehler'
+    NichtAngemeldet:
+      description: Fehlender oder ungültiger Schlüssel bzw. fehlende Sitzung
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Fehler'
+    BereichFehlt:
+      description: Schlüssel gilt nur für `/api/liste` (Bereich `liste`), nicht für `/api/v1/`
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Fehler'
+    NichtGefunden:
+      description: Ressource nicht gefunden
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Fehler'
+
+  schemas:
+    Fehler:
+      type: object
+      required: [fehler]
+      properties:
+        fehler:
+          type: string
+
+    GeloeschtAntwort:
+      type: object
+      required: [geloescht, id]
+      properties:
+        geloescht:
+          type: boolean
+          const: true
+        id:
+          type: string
+          format: uuid
+
+    InfoAntwort:
+      type: object
+      required: [version, instanz_id, haushalt_name, funktionen]
+      properties:
+        version:
+          type: string
+          example: 0.1.0
+        instanz_id:
+          type: string
+          format: uuid
+        haushalt_name:
+          type: [string, 'null']
+        funktionen:
+          type: object
+          required: [web_push, ha_spiegelung, metriken, open_food_facts, oidc]
+          properties:
+            web_push:
+              type: boolean
+            ha_spiegelung:
+              type: boolean
+            metriken:
+              type: boolean
+            open_food_facts:
+              type: boolean
+            oidc:
+              type: boolean
+
+    HeuteAntwort:
+      type: object
+      required:
+        - heute
+        - essen_heute
+        - fehlt_fuer_heute
+        - liste_offen_anzahl
+        - liste_offen
+        - vorrat_nachschub_anzahl
+        - vorrat_nachschub
+        - vorrat_eingang_anzahl
+        - ablaufend_anzahl
+        - ablaufend
+        - woche
+        - bald_dran
+        - kochen
+      properties:
+        heute:
+          type: string
+          format: date
+        essen_heute:
+          type: array
+          items:
+            type: object
+            required: [id, name, rezept_id, bild_url]
+            properties:
+              id:
+                type: string
+                format: uuid
+              name:
+                type: string
+              rezept_id:
+                type: [string, 'null']
+                format: uuid
+              bild_url:
+                type: [string, 'null']
+        fehlt_fuer_heute:
+          type: array
+          items:
+            type: object
+            required: [lebensmittel_id, name, menge, einheit, vorhanden, zustand, auf_der_liste]
+            properties:
+              lebensmittel_id:
+                type: string
+                format: uuid
+              name:
+                type: string
+              menge:
+                type: [number, 'null']
+              einheit:
+                type: [string, 'null']
+              vorhanden:
+                type: [number, 'null']
+              zustand:
+                type: string
+                enum: [fehlt, knapp]
+              auf_der_liste:
+                type: boolean
+        liste_offen_anzahl:
+          type: integer
+        liste_offen:
+          type: array
+          items:
+            type: string
+        vorrat_nachschub_anzahl:
+          type: integer
+        vorrat_nachschub:
+          type: array
+          items:
+            type: string
+        vorrat_eingang_anzahl:
+          type: integer
+        ablaufend_anzahl:
+          type: integer
+          description: Vorratsposten innerhalb des Fensters (ohne `?tage=` höchstens 2 Tage, mit `?tage=N` höchstens `N` Tage, inkl. abgelaufener).
+        ablaufend:
+          type: array
+          description: Vorratsposten mit Bestand > 0 und Ablaufdatum innerhalb des Fensters (Standard 7 Tage oder `?tage=N`).
+          items:
+            type: object
+            required: [vorrat_id, lebensmittel_id, name, menge, einheit, ort, ort_name, haltbar_bis, tage_bis]
+            properties:
+              vorrat_id:
+                type: string
+                format: uuid
+              lebensmittel_id:
+                type: string
+                format: uuid
+              name:
+                type: string
+              menge:
+                type: number
+              einheit:
+                type: string
+              ort:
+                type: [string, 'null']
+              ort_name:
+                type: string
+              haltbar_bis:
+                type: string
+                format: date
+              tage_bis:
+                type: integer
+        woche:
+          type: array
+          items:
+            type: object
+            required: [datum, essen]
+            properties:
+              datum:
+                type: string
+                format: date
+              essen:
+                type: array
+                items:
+                  type: string
+        bald_dran:
+          type: array
+          items:
+            type: string
+        kochen:
+          type: array
+          items:
+            type: object
+            required: [rezept_id, titel, namen, schritt, schritte, text, timer]
+            properties:
+              rezept_id:
+                type: string
+                format: uuid
+              titel:
+                type: string
+              namen:
+                type: array
+                items:
+                  type: string
+              schritt:
+                type: integer
+              schritte:
+                type: integer
+              text:
+                type: [string, 'null']
+              timer:
+                type: array
+                items:
+                  type: object
+                  required: [id, rest_ms]
+                  properties:
+                    id:
+                      type: string
+                    rest_ms:
+                      type: number
+
+    ListenPosten:
+      type: object
+      required:
+        - id
+        - lebensmittel_id
+        - name
+        - menge
+        - einheit
+        - menge_text
+        - notiz
+        - kategorie
+        - laden
+        - erledigt
+        - erledigt_am
+        - hinzugefuegt_am
+      properties:
+        id:
+          type: string
+          format: uuid
+        lebensmittel_id:
+          type: [string, 'null']
+          format: uuid
+        name:
+          type: string
+        menge:
+          type: [number, 'null']
+        einheit:
+          type: [string, 'null']
+        menge_text:
+          type: [string, 'null']
+        notiz:
+          type: [string, 'null']
+        kategorie:
+          type: string
+        laden:
+          type: [string, 'null']
+        erledigt:
+          type: boolean
+        erledigt_am:
+          type: [string, 'null']
+          format: date-time
+        hinzugefuegt_am:
+          type: string
+          format: date-time
+
+    ListeAntwort:
+      type: object
+      required: [offen, erledigt]
+      properties:
+        offen:
+          type: array
+          items:
+            $ref: '#/components/schemas/ListenPosten'
+        erledigt:
+          type: array
+          items:
+            $ref: '#/components/schemas/ListenPosten'
+
+    ListeHinzufuegenAnfrage:
+      type: object
+      properties:
+        eingabe:
+          type: string
+          maxLength: 200
+          description: Freitext-Eingabe wie auf der Seite, z. B. `"2 l Milch von ALDI"`.
+        name:
+          type: string
+          maxLength: 120
+          description: Alternative zu `eingabe`.
+        menge:
+          type: number
+        einheit:
+          type: string
+        notiz:
+          type: string
+          maxLength: 200
+        doppelt:
+          type: boolean
+          default: true
+          description: Bei `false` wird kein zweiter Posten angelegt, wenn das Lebensmittel bereits offen auf der Liste steht.
+
+    ListeHinzufuegenAntwort:
+      type: object
+      required: [posten, schon_drauf]
+      properties:
+        posten:
+          $ref: '#/components/schemas/ListenPosten'
+        schon_drauf:
+          type: boolean
+
+    ListeAendernAnfrage:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 120
+        menge:
+          type: [number, 'null']
+          minimum: 0
+        einheit:
+          type: [string, 'null']
+          maxLength: 30
+        menge_text:
+          type: string
+          maxLength: 40
+          description: Alternative zu `menge`/`einheit`, z. B. `"500 g"`.
+        notiz:
+          type: [string, 'null']
+          maxLength: 200
+        erledigt:
+          type: boolean
+
+    VorratPosten:
+      type: object
+      required:
+        - id
+        - lebensmittel_id
+        - name
+        - kategorie
+        - menge
+        - einheit
+        - mindestmenge
+        - ort
+        - ort_name
+        - haltbar_bis
+        - tage_bis
+        - zustand
+        - braucht_nachschub
+        - steht_auf_der_liste
+        - notiz
+        - geaendert_am
+      properties:
+        id:
+          type: string
+          format: uuid
+        lebensmittel_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        kategorie:
+          type: string
+        menge:
+          type: number
+        einheit:
+          type: string
+        mindestmenge:
+          type: [number, 'null']
+        ort:
+          type: [string, 'null']
+        ort_name:
+          type: string
+        haltbar_bis:
+          type: [string, 'null']
+          format: date
+        tage_bis:
+          type: [integer, 'null']
+        zustand:
+          type: string
+          enum: [gut, knapp, leer, unbekannt]
+        braucht_nachschub:
+          type: boolean
+        steht_auf_der_liste:
+          type: boolean
+        notiz:
+          type: [string, 'null']
+        geaendert_am:
+          type: string
+          format: date-time
+
+    VorratAntwort:
+      type: object
+      required: [bestand, nachschub_anzahl]
+      properties:
+        bestand:
+          type: array
+          items:
+            $ref: '#/components/schemas/VorratPosten'
+        nachschub_anzahl:
+          type: integer
+          minimum: 0
+
+    VorratBuchenAnfrage:
+      type: object
+      required: [menge]
+      properties:
+        vorrat_id:
+          type: string
+          format: uuid
+        lebensmittel_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          maxLength: 120
+        menge:
+          type: number
+          description: Positiv für Zugang, negativ für Entnahme (oder positiv zusammen mit `aktion`).
+        aktion:
+          type: string
+          enum: [einraeumen, entnehmen]
+        einheit:
+          type: string
+          maxLength: 30
+        ort:
+          type: string
+          description: Schlüssel eines Lagerorts (Einstellungen › Lagerorte). Ohne Angabe gilt die Vorauswahl.
+        haltbar_bis:
+          type: string
+          format: date
+        schluessel:
+          type: string
+          maxLength: 120
+          description: Idempotenzschlüssel – derselbe Schlüssel bucht genau einmal.
+
+    VorratBuchenAntwort:
+      type: object
+      required:
+        - ergebnis
+        - buchung_id
+        - vorrat_id
+        - lebensmittel_id
+        - menge_gebucht
+        - vorher
+        - nachher
+        - einheit
+        - doppelt
+      properties:
+        ergebnis:
+          type: string
+          const: gebucht
+        buchung_id:
+          type: string
+          format: uuid
+        vorrat_id:
+          type: [string, 'null']
+          format: uuid
+        lebensmittel_id:
+          type: string
+          format: uuid
+        menge_gebucht:
+          type: number
+        vorher:
+          type: number
+        nachher:
+          type: number
+        einheit:
+          type: string
+        doppelt:
+          type: boolean
+
+    VorratRueckgaengigAntwort:
+      type: object
+      required: [zurueckgenommen, buchung_id, vorrat_id, lebensmittel_id, menge, einheit]
+      properties:
+        zurueckgenommen:
+          type: boolean
+          const: true
+        buchung_id:
+          type: string
+          format: uuid
+        vorrat_id:
+          type: [string, 'null']
+          format: uuid
+        lebensmittel_id:
+          type: string
+          format: uuid
+        menge:
+          type: number
+        einheit:
+          type: string
+
+    EssensplanEintrag:
+      type: object
+      required: [id, datum, position, rezept_id, freitext, name, hat_bild, bild_url]
+      properties:
+        id:
+          type: string
+          format: uuid
+        datum:
+          type: string
+          format: date
+        position:
+          type: integer
+        rezept_id:
+          type: [string, 'null']
+          format: uuid
+        freitext:
+          type: [string, 'null']
+        name:
+          type: string
+        hat_bild:
+          type: boolean
+        bild_url:
+          type: [string, 'null']
+
+    BedarfPosten:
+      type: object
+      required: [lebensmittel_id, name, menge, einheit, vorhanden, zustand, steht_auf_der_liste, rezepte]
+      properties:
+        lebensmittel_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        menge:
+          type: [number, 'null']
+        einheit:
+          type: [string, 'null']
+        vorhanden:
+          type: [number, 'null']
+        zustand:
+          type: string
+          enum: [da, knapp, fehlt, unklar]
+        steht_auf_der_liste:
+          type: boolean
+        rezepte:
+          type: array
+          items:
+            type: string
+
+    EssensplanAntwort:
+      type: object
+      required: [von, bis, eintraege, bedarf, fehlt_anzahl]
+      properties:
+        von:
+          type: string
+          format: date
+        bis:
+          type: string
+          format: date
+        eintraege:
+          type: array
+          items:
+            $ref: '#/components/schemas/EssensplanEintrag'
+        bedarf:
+          type: array
+          items:
+            $ref: '#/components/schemas/BedarfPosten'
+        fehlt_anzahl:
+          type: integer
+          minimum: 0
+
+    EssensplanHinzufuegenAnfrage:
+      type: object
+      required: [datum]
+      properties:
+        datum:
+          type: string
+          format: date
+        rezept_id:
+          type: string
+          format: uuid
+        freitext:
+          type: string
+          maxLength: 120
+
+    EssensplanAendernAnfrage:
+      type: object
+      description: Mindestens eins der Felder `datum`, `rezept_id` oder `freitext` muss angegeben sein.
+      properties:
+        datum:
+          type: string
+          format: date
+        rezept_id:
+          type: [string, 'null']
+          format: uuid
+        freitext:
+          type: [string, 'null']
+          maxLength: 120
+
+    RezeptKurz:
+      type: object
+      required:
+        - id
+        - name
+        - beschreibung
+        - portionen
+        - dauer_minuten
+        - quelle
+        - hat_bild
+        - bild_url
+        - zutaten_anzahl
+        - zuletzt_geplant
+        - demnaechst_geplant
+        - kochbar
+        - fehlend_anzahl
+        - geaendert_am
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        beschreibung:
+          type: [string, 'null']
+        portionen:
+          type: integer
+        dauer_minuten:
+          type: [integer, 'null']
+        quelle:
+          type: [string, 'null']
+        hat_bild:
+          type: boolean
+        bild_url:
+          type: [string, 'null']
+        zutaten_anzahl:
+          type: integer
+        zuletzt_geplant:
+          type: [string, 'null']
+          format: date
+        demnaechst_geplant:
+          type: [string, 'null']
+          format: date
+        kochbar:
+          type: string
+          enum: [alles_da, fast, fehlt, unklar]
+        fehlend_anzahl:
+          type: [integer, 'null']
+        geaendert_am:
+          type: string
+          format: date-time
+
+    RezeptDetail:
+      type: object
+      required:
+        - id
+        - name
+        - beschreibung
+        - portionen
+        - dauer_minuten
+        - anleitung
+        - quelle
+        - hat_bild
+        - bild_url
+        - zuletzt_geplant
+        - demnaechst_geplant
+        - einkaufsstand
+        - angelegt_am
+        - geaendert_am
+        - zutaten
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        beschreibung:
+          type: [string, 'null']
+        portionen:
+          type: integer
+        dauer_minuten:
+          type: [integer, 'null']
+        anleitung:
+          type: [string, 'null']
+        quelle:
+          type: [string, 'null']
+        hat_bild:
+          type: boolean
+        bild_url:
+          type: [string, 'null']
+        zuletzt_geplant:
+          type: [string, 'null']
+          format: date
+        demnaechst_geplant:
+          type: [string, 'null']
+          format: date
+        einkaufsstand:
+          type: string
+          enum: [fehlt, da, liste, offen]
+        angelegt_am:
+          type: string
+          format: date-time
+        geaendert_am:
+          type: string
+          format: date-time
+        zutaten:
+          type: array
+          items:
+            type: object
+            required: [id, lebensmittel_id, name, menge, einheit, status]
+            properties:
+              id:
+                type: string
+                format: uuid
+              lebensmittel_id:
+                type: [string, 'null']
+                format: uuid
+              name:
+                type: string
+              menge:
+                type: [number, 'null']
+              einheit:
+                type: [string, 'null']
+              status:
+                type: [string, 'null']
+                enum: [da, knapp, fehlt, liste, unklar, null]
+
+    EreignisBestandUnterMinimum:
+      type: object
+      required: [lebensmittel_id, name, menge, mindestmenge, einheit]
+      properties:
+        lebensmittel_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        menge:
+          type: number
+        mindestmenge:
+          type: number
+        einheit:
+          type: string
+
+    EreignisKochtimerAbgelaufen:
+      type: object
+      required: [rezept_id, rezept_titel, timer_id, schritt, text]
+      properties:
+        rezept_id:
+          type: string
+          format: uuid
+        rezept_titel:
+          type: string
+        timer_id:
+          type: string
+        schritt:
+          type: [integer, 'null']
+        text:
+          type: [string, 'null']
+
+    EreignisStationScan:
+      type: object
+      required: [station, lebensmittel_id, name, aktion, menge, einheit]
+      properties:
+        station:
+          type: [string, 'null']
+        lebensmittel_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        aktion:
+          type: string
+          enum: [einraeumen, entnehmen]
+        menge:
+          type: number
+        einheit:
+          type: string

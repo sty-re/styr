@@ -1,0 +1,35 @@
+#!/bin/sh
+# Server für die Oberflächentests (tests-e2e/, `npm run test:e2e`).
+#
+# Eigene Datenbank im Speicher auf Port 54339 und eigener Dev-Server auf
+# Port 5177 – die Daten von `npm run dev` (Port 5176, .lokal/) bleiben
+# unberührt, beide können gleichzeitig laufen. Bei jedem Start frisch:
+# Migrationen, dann die Testdaten ohne Fotos (kein Netz nötig).
+#
+# Playwright startet das über `webServer` in playwright.config.ts und
+# beendet es danach; pglite-server räumt den Dev-Server mit ab.
+set -e
+cd "$(dirname "$0")/.."
+
+export DATABASE_URL=postgres://postgres:postgres@127.0.0.1:54339/postgres
+export DB_VERBINDUNGEN=1
+export OIDC_ISSUER=https://auth.invalid/
+export OIDC_CLIENT_ID=e2e
+export OIDC_CLIENT_SECRET=e2e
+export SCHEIN_BENUTZER=ben
+export ORIGIN=http://127.0.0.1:5177
+export TESTDATEN_FOTOS=aus
+export STATIONEN=an
+# Nichts nach außen: kein Push, keine Spiegelung nach HA, keine Metriken.
+export VAPID_PUBLIC_KEY= VAPID_PRIVATE_KEY= HA_TOKEN= METRIK_URL=
+
+# Zweiter Aufruf, von pglite-server aus: Der zerlegt --run selbst an
+# Leerzeichen und kennt kein &&, deshalb steht der Ablauf hier.
+if [ "$1" = "innen" ]; then
+	npm run db:migrate
+	npm run db:testdaten
+	exec npx vite dev --port 5177 --strictPort
+fi
+
+exec npx pglite-server --db=memory:// --port=54339 --host=127.0.0.1 \
+	--run="sh werkzeuge/e2e-server.sh innen"

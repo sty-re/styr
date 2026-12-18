@@ -1,0 +1,114 @@
+# Styr mit Datenbank. Start ohne weitere Vorbereitung:
+#
+#   docker compose up -d
+#
+# Danach läuft Styr unter http://localhost:3000. Wer es über die Adresse
+# des Servers öffnet, schreibt diese vorher in eine .env daneben, etwa
+# ORIGIN=http://192.168.1.20:3000. Sonst braucht es keine .env: Das
+# Datenbank-Passwort und die Schlüssel für Web Push werden beim ersten
+# Start erzeugt und im Volume `geheim` abgelegt. Werte lassen sich über
+# die Umgebung oder eine .env neben dieser Datei ändern.
+#
+# Mitteilungen und die App auf dem Home-Bildschirm brauchen HTTPS. Dafür
+# Styr hinter einen Reverse-Proxy stellen und ORIGIN auf die öffentliche
+# Adresse setzen, oder das Beispiel in beispiele/tailscale/ nehmen.
+
+name: styr
+
+services:
+  styr:
+    image: ${STYR_IMAGE:-ghcr.io/sty-re/styr:latest}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - ${STYR_PORT:-3000}:3000
+    environment:
+      # Die Adresse, unter der Styr im Browser aufgerufen wird. SvelteKit
+      # lehnt Formulare von anderen Adressen ab.
+      ORIGIN: ${ORIGIN:-http://localhost:${STYR_PORT:-3000}}
+      TZ: ${TZ:-Europe/Berlin}
+      BODY_SIZE_LIMIT: 10M
+      # DATABASE_URL baut start.sh aus /geheim/db_passwort. Wer eine
+      # eigene Datenbank nimmt, setzt sie hier.
+      # DATABASE_URL: postgres://styr:passwort@host:5432/styr
+      #
+      # Freiwillig:
+      # Anmeldung über einen OIDC-Anbieter (Authentik, Keycloak, …).
+      # OIDC_ISSUER: https://auth.example.org/application/o/styr/
+      # OIDC_CLIENT_ID: styr
+      # OIDC_CLIENT_SECRET: ...
+      #
+      # Kontaktadresse für Web Push. Ohne Angabe die eigene https-Adresse.
+      # VAPID_SUBJECT: mailto:admin@example.org
+      #
+      # Einkaufsliste nach Home Assistant spiegeln (nur in diese Richtung).
+      # HA_BASIS: https://homeassistant.example.org
+      # HA_TOKEN: ...
+      # HA_LISTE: todo.einkaufsliste
+      #
+      # Zahlen im Prometheus-Textformat jede Minute an diese Adresse.
+      # METRIK_URL: http://victoriametrics:8428/api/v1/import/prometheus
+      #
+      # Unbekannte Strichcodes bei Open Food Facts nachschlagen.
+      # OPEN_FOOD_FACTS: an
+      # Kontakt in der Kennung bei Anfragen an Open Food Facts.
+      # OFF_KONTAKT: admin@example.org
+      #
+      # Scanstationen: ein festes Gerät mit Handscanner am Vorrat.
+      # STATIONEN: an
+    volumes:
+      - geheim:/geheim
+    logging:
+      options: { max-size: '20m', max-file: '3' }
+
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    # Legt beim ersten Start ein Passwort in das Volume `geheim` und
+    # startet dann Postgres wie gewohnt. Lesbar nur für Postgres (uid 70)
+    # und Styr (gid 1001); Styr darf in den Ordner schreiben, um seine
+    # VAPID-Schlüssel abzulegen.
+    entrypoint:
+      - sh
+      - -c
+      - |
+        set -e
+        if [ ! -s /geheim/db_passwort ]; then
+          echo "Styr: Erzeuge Datenbank-Passwort in /geheim/db_passwort."
+          tr -dc A-Za-z0-9 < /dev/urandom | head -c 40 > /geheim/db_passwort
+        fi
+        chown 1001:70 /geheim
+        chmod 750 /geheim
+        chown 70:1001 /geheim/db_passwort
+        chmod 440 /geheim/db_passwort
+        exec docker-entrypoint.sh "$$@"
+      - sh
+    command: [postgres]
+    environment:
+      POSTGRES_DB: styr
+      POSTGRES_USER: styr
+      POSTGRES_PASSWORD_FILE: /geheim/db_passwort
+      TZ: ${TZ:-Europe/Berlin}
+    volumes:
+      # Ab Postgres 18 gehört der Mount auf /var/lib/postgresql, nicht auf
+      # .../data: Das Image legt darunter ein Verzeichnis je Hauptversion
+      # an und verweigert sonst den Start.
+      - postgres:/var/lib/postgresql
+      - geheim:/geheim
+    # Kein Port nach außen. Über TCP geprüft, weil Postgres während der
+    # Ersteinrichtung kurz nur auf dem Socket lauscht.
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U styr -d styr']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+      start_interval: 2s
+    logging:
+      options: { max-size: '20m', max-file: '3' }
+
+volumes:
+  postgres:
+  geheim:

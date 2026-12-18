@@ -1,0 +1,84 @@
+# Schnittstelle (API) von Styr
+
+Styr bietet zwei HTTP-Schnittstellen unter `/api/`:
+
+1. **`/api/liste`** – schlanke Sprach- und Kurzbefehl-Schnittstelle für Siri und einfache Automationen (bleibt unverändert).
+2. **`/api/v1/`** – versionierte JSON- und SSE-Schnittstelle für die Home-Assistant-Integration und eigene Clients.
+
+Die maschinenlesbare OpenAPI-3.1-Beschreibung steht in [api-v1.openapi.yaml](api-v1.openapi.yaml).
+
+## Anmeldung und Schlüsselbereiche
+
+API-Schlüssel werden unter **Einstellungen › Kurzbefehle** angelegt (`Authorization: Bearer styr_…`). Styr speichert nur den SHA-256-Hash und zeigt den Schlüssel einmal beim Anlegen.
+
+Jeder Schlüssel hat einen **Geltungsbereich (`bereich`)**:
+
+| Bereich | Erlaubte Wege | Zweck |
+|---|---|---|
+| `liste` (Standard, alle bisherigen Schlüssel) | `/api/liste` | Kurzbefehle, Siri, einfache Listen-Automationen |
+| `haushalt` | `/api/liste` und vollständig `/api/v1/` | Home-Assistant-Integration, Haushalts-Automationen |
+
+- Ein Schlüssel mit Bereich `liste` erhält auf jedem Endpunkt unter `/api/v1/` **HTTP 403** mit einer klaren Fehlermeldung (`{"fehler": "…"}`).
+- Ohne gültigen Schlüssel (und ohne Browser-Sitzung) liefert jeder Endpunkt **HTTP 401**.
+- Ungültige UUIDs in Pfaden oder Nutzlasten liefern überall einheitlich **HTTP 400**.
+- Systemschlüssel (`system = true`, `benutzer_id = null`, z. B. von der Home-Assistant-App angelegt) funktionieren ohne zugeordnete Person und blockieren keine Ersteinrichtung; sie erscheinen unter **Einstellungen › Kurzbefehle** und können dort widerrufen werden.
+- Kein API-Schlüssel öffnet HTML-Seiten außerhalb von `/api/`. Rezeptbilder für Clients liegen deshalb unter `/api/v1/rezepte/{id}/bild`.
+
+## Fehlerformat
+
+Alle Fehlerantworten liefern JSON mit dem Feld `fehler`:
+
+```json
+{ "fehler": "Beschreibung der Ursache." }
+```
+
+## Endpunkte unter `/api/v1/`
+
+### Instanz & Heute
+
+- **`GET /api/v1/info`** – Styr-Version (`version`), stabile Instanz-ID (`instanz_id`, einmalig als UUID in `haushalt` gespeichert), optionaler Haushaltsname (`haushalt_name` aus Datenbank oder `HAUSHALT_NAME`) sowie aktive Dienste (`funktionen`: `web_push`, `ha_spiegelung`, `metriken`, `open_food_facts`, `oidc`).
+- **`GET /api/v1/heute`** (optional `?tage=0..365`) – Tagesüberblick wie auf der Seite **Heute**: heutiges Essen (`essen_heute`), fehlende Zutaten dafür (`fehlt_fuer_heute`), Anzahl und Namen offener Listenposten, Nachschubbedarf im Vorrat, bald ablaufende Lebensmittel (`ablaufend`, Standard 7 Tage Vorschau und `ablaufend_anzahl` ≤ 2 Tage; mit `?tage=N` gelten `N` Tage für Liste und Anzahl), 3-Tage-Vorschau (`woche`), „Bald wieder dran“ und laufendes Kochen (`kochen[*].rezept_id`).
+
+### Einkaufsliste
+
+- **`GET /api/v1/liste`** (optional `?laden=edeka|aldi`) – liefert `offen` (in Ladenreihenfolge) und `erledigt` (zuletzt abgehakte zuerst) mit stabilen UUIDs.
+- **`POST /api/v1/liste`** – trägt über `posten_eintragen()` ein (`{"eingabe": "2 l Milch von ALDI"}` oder `{"name": "Milch", "menge": 2, "einheit": "l", "notiz": "…", "doppelt": false}`) und ruft `liste_geaendert()` auf.
+- **`PATCH /api/v1/liste/{id}`** – ändert `name`, `menge`, `einheit`, `menge_text`, `notiz` und/oder `erledigt`. Änderungen an `erledigt` laufen über `posten_umschalten()`.
+- **`POST /api/v1/liste/{id}/umschalten`** – hakt einen Posten ab oder nimmt den Haken zurück (optional `{"erledigt": true|false}`). Schreibt beim Abhaken eine Zeile in `kauf` und löscht sie beim Zurücknehmen – derselbe Code wie auf der Seite.
+- **`DELETE /api/v1/liste/{id}`** – löscht den Posten.
+- **`POST /api/v1/liste/aufraeumen`** – entfernt alle abgehakten Posten (die Kaufgeschichte in `kauf` bleibt erhalten).
+
+### Vorrat
+
+- **`GET /api/v1/vorrat`** (optional `?nachschub=1`) – liefert `bestand` mit Menge, Einheit, Mindestmenge, Ort, frühestem Haltbarkeitsdatum (`haltbar_bis`), `tage_bis`, `zustand` und `braucht_nachschub`.
+- **`POST /api/v1/vorrat/buchen`** – räumt ein oder entnimmt ausschließlich über `buchen()` (Chargen + Journal `vorrat_buchung`) und meldet `vorrat_geaendert()`. Nimmt `vorrat_id`, `lebensmittel_id` oder `name`, dazu `menge` (mit Vorzeichen oder positiv mit `aktion: "einraeumen" | "entnehmen"`), optional `einheit`, `ort`, `haltbar_bis` und Idempotenz-`schluessel`.
+- **`POST /api/v1/vorrat/rueckgaengig`** – nimmt `buchung_id` über `zuruecknehmen()` zurück; ohne `buchung_id` die jüngste offene Buchung innerhalb von 10 Minuten.
+
+### Essensplan
+
+- **`GET /api/v1/essensplan`** (`?von=JJJJ-MM-TT&bis=JJJJ-MM-TT`, Standard heute bis +6 Tage, höchstens 90 Tage) – liefert geplante Einträge, berechneten Bedarf gegen den Vorrat und `fehlt_anzahl`.
+- **`POST /api/v1/essensplan`** – plant ein Rezept (`rezept_id`) oder Freitext (`freitext`) für `datum`.
+- **`PATCH /api/v1/essensplan/{id}`** – verschiebt ein geplantes Essen auf ein anderes `datum` und/oder wechselt zwischen `rezept_id` und `freitext`.
+- **`DELETE /api/v1/essensplan/{id}`** – entfernt einen Eintrag.
+- **`POST /api/v1/essensplan/auf-die-liste`** – übernimmt fehlende Zutaten für `von`..`bis` (oder ein einzelnes `rezept_id`) über `auf_die_liste()` auf die Einkaufsliste.
+
+### Rezepte
+
+- **`GET /api/v1/rezepte`** – Liste aller Rezepte mit `id`, `name`, `bild_url` (`/api/v1/rezepte/{id}/bild`), `dauer_minuten`, `portionen`, `kochbar` und Planungsdaten.
+- **`GET /api/v1/rezepte/{id}`** – vollständiges Rezept mit Zutaten (inkl. Vorrats-/Listenstatus) und Anleitung.
+- **`GET /api/v1/rezepte/{id}/bild`** – Bildbytes mit `ETag` / `If-None-Match` (304), geschützt durch denselben Schlüsselbereich `haushalt`.
+
+### Ereignisstrom (SSE)
+
+- **`GET /api/v1/ereignisse`** – Server-Sent Events (`text/event-stream`) auf demselben Bus wie `/live` (`lib/server/live.ts`). Alle 25 Sekunden geht `: herzschlag` als Kommentar über die Leitung.
+
+| Ereignis (`event:`) | Nutzlast (`data:`) | Auslöser |
+|---|---|---|
+| `liste` | `{}` | Jede Änderung an der Einkaufsliste |
+| `vorrat` | `{}` | Jede Änderung am Vorrat |
+| `essensplan` | `{}` | Essen geplant, verschoben oder entfernt |
+| `rezepte` | `{}` | Rezept, Zutat, Anleitung oder Foto geändert |
+| `kochen` | `{}` | Änderung in einer laufenden Kochsitzung |
+| `bestand_unter_minimum` | `{lebensmittel_id, name, menge, mindestmenge, einheit}` | Entnahme unterschreitet die Mindestmenge |
+| `kochtimer_abgelaufen` | `{rezept_id, rezept_titel, timer_id, schritt, text}` | Laufender Timer im Kochmodus erreicht 0 |
+| `station_scan` | `{station, lebensmittel_id, name, aktion, menge, einheit}` | Buchung über die Scanstation oder Kamera |

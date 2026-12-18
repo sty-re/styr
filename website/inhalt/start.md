@@ -1,0 +1,52 @@
+---
+titel: Styr: Einkaufsliste, Vorrat, Essensplan und Rezepte
+beschreibung: Styr ist eine selbst gehostete App für den Haushalt mit Einkaufsliste, Vorrat, Essensplan und Rezepten.
+---
+
+# Styr
+
+<p class="spruch">Der Haushalt im Griff.</p>
+
+Einkaufsliste, Vorrat, Essensplan und Rezepte für alle im Haushalt, in Home Assistant oder auf deinem eigenen Server.
+
+<div class="wege"><a class="knopf" href="https://my.home-assistant.io/redirect/supervisor_addon/?addon=caed59fb_styr&amp;repository_url=https%3A%2F%2Fgithub.com%2Fsty-re%2Fstyr-homeassistant">In Home Assistant hinzufügen</a><a href="#installieren">Mit Docker installieren</a><a href="https://docs.sty.re/">Doku</a><a href="https://github.com/sty-re/styr">Quellcode auf GitHub</a></div>
+
+<!-- auftakt -->
+
+![Startseite Heute mit dem Essen des Tages und dem, was dafür fehlt](bild:heute "**Heute** Was es zu essen gibt, was dafür fehlt und was im Vorrat zur Neige geht.")
+![Einkaufsliste nach Abteilungen des Ladens geordnet](bild:liste "**Einkaufsliste** Eine Liste für alle. Wer abhakt, hakt es für alle ab.")
+![Vorrat nach Orten mit Mengen und Mindestmengen](bild:vorrat "**Vorrat** Was zur Neige geht, kommt mit einem Tipp auf die Liste.")
+![Essensplan der Woche mit der Spalte Noch besorgen](bild:essen "**Essensplan** Rechnet die Woche gegen den Vorrat und sagt, was noch fehlt.")
+![Rezeptseite mit Zutaten und Zubereitung](bild:rezept "**Rezepte** Zeigen, was sich mit dem Vorrat kochen lässt. Import von Rezeptseiten im Netz.")
+![Kochmodus mit einem Schritt, seinen Zutaten und einem Timer](bild:kochen "**Kochmodus** Schritt für Schritt, mit Timern, auf mehreren Geräten zugleich.")
+
+## Installieren
+
+Am einfachsten läuft Styr als App in Home Assistant OS. Der Knopf fügt Styr im App-Store hinzu. Die App bringt ihre eigene Datenbank mit, steht in der Seitenleiste, und die Integration richtet sich von selbst ein.
+
+<div class="wege"><a class="knopf" href="https://my.home-assistant.io/redirect/supervisor_addon/?addon=caed59fb_styr&amp;repository_url=https%3A%2F%2Fgithub.com%2Fsty-re%2Fstyr-homeassistant">In Home Assistant hinzufügen</a><a href="https://docs.sty.re/home-assistant/">Mehr zu Home Assistant</a></div>
+
+Ohne Home Assistant kommt Styr als Docker-Abbild mit einer Compose-Datei. Auf einem Server mit Docker reichen zwei Befehle:
+
+```sh
+curl -O https://raw.githubusercontent.com/sty-re/styr/main/docker/docker-compose.yml
+docker compose up -d
+```
+
+Danach läuft Styr auf Port 3000, und die erste Person legt ihr Konto an. Datenbank-Passwort und Schlüssel für Mitteilungen entstehen beim ersten Start von selbst. Für die App auf dem Home-Bildschirm braucht Styr HTTPS. Wie das geht, steht in der [Anleitung zur Installation](https://docs.sty.re/installation/).
+
+## Anmelden
+
+Styr hat eigene Konten mit Passwort. Wer schon einen Anbieter für Single Sign-on betreibt, meldet sich über OpenID Connect an, etwa mit [Authentik, Keycloak oder Pocket ID](https://docs.sty.re/anmeldung-oidc/). Weitere Personen kommen über einen Einladungslink dazu.
+
+## Styr-Waage
+
+![Zwei Styr-Waagen auf einer Arbeitsplatte, links in Graphit, rechts in Weiß mit dem Vorratsauftrag für Mehl auf dem Display](/bilder/waage/kueche-beide-farben.jpg)
+
+Eine Küchenwaage, die mit Styr spricht. Beim Kochen zeigt sie, was abzuwiegen ist, und im Vorrat wiegt sie nach, wie viel noch da ist. Noch ist sie ein Entwurf, die Bilder sind Renderings. [Mehr zur Waage](/waage/)
+
+## Mehr
+
+- [Scanstation](https://docs.sty.re/scanstation/): ein Tablet mit Handscanner am Vorratsregal bucht, was herausgenommen und eingeräumt wird.
+- [Siri und Kurzbefehle](https://docs.sty.re/kurzbefehle-und-api/): „Auf die Liste“ trägt ein, ohne die App zu öffnen.
+- [Home Assistant](https://docs.sty.re/home-assistant/): Einkaufsliste als To-do-Liste, Essensplan als Kalender, Vorrat als Sensoren, Aktionen und Assist.

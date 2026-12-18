@@ -1,0 +1,819 @@
+/**
+ * Datenmodell von Styr.
+ *
+ * Der Kern ist `lebensmittel`: Milch in der Einkaufsliste, Milch im
+ * Vorrat und Milch in einem Rezept sind dasselbe Ding. Nur deshalb
+ * kann Styr spaeter sagen "fuer dieses Rezept fehlen dir zwei Sachen"
+ * oder "die Milch geht zur Neige, auf die Liste damit". Ohne diese
+ * gemeinsame Tabelle waeren es drei Apps nebeneinander.
+ */
+import { sql } from 'drizzle-orm';
+import {
+	boolean,
+	customType,
+	date,
+	doublePrecision,
+	index,
+	integer,
+	jsonb,
+	pgTable,
+	text,
+	timestamp,
+	uniqueIndex,
+	uuid
+} from 'drizzle-orm/pg-core';
+
+/**
+ * `bytea` fuer die Rezeptbilder. Drizzle bringt den Typ nicht mit,
+ * postgres-js liefert und nimmt Bytes.
+ */
+const bytea = customType<{ data: Uint8Array; driverData: Uint8Array }>({
+	dataType: () => 'bytea'
+});
+
+/* ------------------------------------------------------------------ */
+/* Benutzer und Sitzungen                                              */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Personen im Haushalt. Zwei Arten, auch beides zugleich möglich:
+ * - Über OpenID Connect: `oidc_sub` ist der unveränderliche Schlüssel
+ *   aus dem ID-Token; Name, E-Mail und Bild kommen vom Anbieter und
+ *   werden bei der Anmeldung und täglich abgeglichen (lib/server/abgleich.ts).
+ * - Lokal: `passwort_hash` (Argon2id im PHC-Format, lib/server/passwort.ts),
+ *   angemeldet wird mit Benutzername und Passwort.
+ */
+export const benutzer = pgTable(
+	'benutzer',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		oidcSub: text('oidc_sub'),
+		/** Benutzer-ID aus Home Assistant Ingress (`X-Remote-User-Id`), nur bei HA_INGRESS=an. */
+		haBenutzerId: text('ha_benutzer_id'),
+		/** Argon2id im PHC-Format; leer = kein lokales Konto. */
+		passwortHash: text('passwort_hash'),
+		benutzername: text('benutzername').notNull(),
+		anzeigename: text('anzeigename').notNull(),
+		email: text('email'),
+		/**
+		 * Adresse des Bilds beim Anbieter, der `picture`-Anspruch. Leer,
+		 * wenn der Anbieter keins liefert – dann greift die Initialen-Plakette
+		 * oder ein selbst hochgeladenes Bild. Wird bei jeder Anmeldung neu
+		 * geschrieben, damit ein getauschtes Bild durchkommt.
+		 */
+		bildUrl: text('bild_url'),
+		/** Fuer die Initialen-Plakette an Eintraegen. */
+		farbe: text('farbe').notNull().default('#1b3fa8'),
+		/**
+		 * Selbst gewaehlte Akzentfarbe der Oberflaeche, als Schluessel aus
+		 * `#lib/akzente` (nicht als Hex-Wert: jede Farbe hat vier Fassungen
+		 * fuer hell, dunkel und erhoehten Kontrast). Standard ist Petrol.
+		 */
+		akzent: text('akzent').notNull().default('petrol'),
+		angelegtAm: timestamp('angelegt_am', { withTimezone: true }).notNull().defaultNow(),
+		zuletztGesehenAm: timestamp('zuletzt_gesehen_am', { withTimezone: true }),
+		/** Letzter erfolgreicher Abgleich von Name und Bild mit dem Anbieter (lib/server/abgleich.ts). */
+		abgeglichenAm: timestamp('abgeglichen_am', { withTimezone: true }),
+		/*
+		 * Mitteilungen je Person (2026-12-04, Einstellungen › Mitteilungen).
+		 * Gelten für alle Geräte der Person; ob ein Gerät überhaupt
+		 * Mitteilungen bekommt, entscheidet seine Anmeldung in push_anmeldung.
+		 */
+		/**
+		 * Morgens melden, was es heute zu essen gibt und was dafür fehlt
+		 * (seit 2026-12-06; vorher fällige Aufgaben). Aus, bis man es
+		 * einschaltet.
+		 */
+		meldenMorgens: boolean('melden_morgens').notNull().default(false),
+		/** Uhrzeit dafür in Berlin, "07:00", in Viertelstunden. */
+		morgensUm: text('morgens_um').notNull().default('07:00'),
+		/** Für welchen Tag die Morgenmitteilung schon gelaufen ist – nie zwei am Morgen. */
+		morgensGesendetFuer: date('morgens_gesendet_fuer', { mode: 'string' }),
+		/**
+		 * Melden, wenn beim Kochen ein Timer um ist (2026-12-14,
+		 * lib/server/kochen.ts). Aus, bis man es einschaltet.
+		 */
+		meldenTimer: boolean('melden_timer').notNull().default(false),
+		/**
+		 * Zubereitung als Zeitleiste zum Abhaken (2026-12-06, Einstellungen
+		 * › Rezepte). Aus, bis man es einschaltet: nur als
+		 * Angebot, nicht für alle.
+		 */
+		schritteAbhaken: boolean('schritte_abhaken').notNull().default(false),
+		/**
+		 * Aus dem Haushalt entfernt (#94, lib/server/personen.ts). Die Zeile
+		 * bleibt, damit Einkäufe, Buchungen und Rezepte ihren Namen behalten;
+		 * anmelden kann sich die Person nicht mehr, Sitzungen, Schlüssel und
+		 * Mitteilungen sind weg. Leer = gehört dazu.
+		 */
+		entferntAm: timestamp('entfernt_am', { withTimezone: true })
+	},
+	(t) => [
+		uniqueIndex('benutzer_oidc_sub_idx').on(t.oidcSub),
+		uniqueIndex('benutzer_ha_benutzer_id_idx').on(t.haBenutzerId),
+		// Lokale Konten melden sich mit dem Namen an, groß/klein egal.
+		uniqueIndex('benutzer_lokal_name_idx')
+			.on(sql`lower(${t.benutzername})`)
+			.where(sql`${t.passwortHash} is not null`)
+	]
+);
+
+/**
+ * Einladungen (Einstellungen › Personen). Der Link /einladung/<token>
+ * gilt sieben Tage und einmal; gespeichert ist nur der SHA-256 des
+ * Tokens (lib/server/einladung.ts).
+ */
+export const einladung = pgTable('einladung', {
+	id: uuid('id').primaryKey().defaultRandom(),
+	tokenHash: text('token_hash').notNull().unique(),
+	angelegtVon: uuid('angelegt_von')
+		.notNull()
+		.references(() => benutzer.id, { onDelete: 'cascade' }),
+	angelegtAm: timestamp('angelegt_am', { withTimezone: true }).notNull().defaultNow(),
+	laeuftAbAm: timestamp('laeuft_ab_am', { withTimezone: true }).notNull(),
+	eingeloestVon: uuid('eingeloest_von').references(() => benutzer.id, { onDelete: 'set null' }),
+	eingeloestAm: timestamp('eingeloest_am', { withTimezone: true })
+});
+export type Einladung = typeof einladung.$inferSelect;
+
+/**
+ * Link zum Neusetzen des Passworts eines lokalen Kontos (#93,
+ * lib/server/personen.ts). Erzeugt ihn eine andere Person im Haushalt
+ * unter Einstellungen › Personen; er gilt einmal und 24 Stunden,
+ * gespeichert ist nur der SHA-256 des Tokens. Je Person gilt nur der
+ * jüngste.
+ */
+export const passwortLink = pgTable('passwort_link', {
+	id: uuid('id').primaryKey().defaultRandom(),
+	tokenHash: text('token_hash').notNull().unique(),
+	benutzerId: uuid('benutzer_id')
+		.notNull()
+		.references(() => benutzer.id, { onDelete: 'cascade' }),
+	angelegtVon: uuid('angelegt_von').references(() => benutzer.id, { onDelete: 'set null' }),
+	angelegtAm: timestamp('angelegt_am', { withTimezone: true }).notNull().defaultNow(),
+	laeuftAbAm: timestamp('laeuft_ab_am', { withTimezone: true }).notNull(),
+	eingeloestAm: timestamp('eingeloest_am', { withTimezone: true })
+});
+
+/**
+ * Das Benutzerbild als Bytes. Styr liefert es selbst unter
+ * /benutzerbild/[id] aus, statt im Browser auf den Anbieter zu
+ * verweisen: So ist es auch da, wenn der Anbieter gerade nicht
+ * erreichbar ist, und ein neues Bild kommt mit dem täglichen Abgleich
+ * statt erst mit der nächsten Anmeldung. Ein selbst hochgeladenes Bild
+ * (`eigen`) fasst der Abgleich nie an.
+ */
+export const benutzerBild = pgTable('benutzer_bild', {
+	benutzerId: uuid('benutzer_id')
+		.primaryKey()
+		.references(() => benutzer.id, { onDelete: 'cascade' }),
+	mime: text('mime').notNull(),
+	daten: bytea('daten').notNull(),
+	/** ETag der Quelle, für If-None-Match beim nächsten Abgleich. */
+	etag: text('etag'),
+	geholtAm: timestamp('geholt_am', { withTimezone: true }).notNull().defaultNow(),
+	/** Selbst hochgeladen (Einstellungen › Profil), nicht vom Anbieter. */
+	eigen: boolean('eigen').notNull().default(false)
+});
+
+/**
+ * Eigene Sitzungen statt Outpost-Cookies. Begruendung in
+ * docs/architektur.md: die Home-Screen-App braucht lange, selbst
+ * gesteuerte Sitzungen, sonst laeuft man nach jedem Push in den Login.
+ */
+export const sitzung = pgTable(
+	'sitzung',
+	{
+		id: text('id').primaryKey(),
+		benutzerId: uuid('benutzer_id')
+			.notNull()
+			.references(() => benutzer.id, { onDelete: 'cascade' }),
+		laeuftAbAm: timestamp('laeuft_ab_am', { withTimezone: true }).notNull(),
+		/**
+		 * Refresh-Token des Anbieters (Scope `offline_access`), für den
+		 * täglichen Abgleich von Name und Bild. Rotiert der Anbieter es,
+		 * wird das neue hier gespeichert. Leer bei lokaler Anmeldung.
+		 */
+		refreshToken: text('refresh_token'),
+		angelegtAm: timestamp('angelegt_am', { withTimezone: true }).notNull().defaultNow()
+	},
+	(t) => [index('sitzung_benutzer_idx').on(t.benutzerId)]
+);
+
+/* ------------------------------------------------------------------ */
+/* Lebensmittel – die gemeinsame Mitte                                 */
+/* ------------------------------------------------------------------ */
+
+export const lebensmittel = pgTable(
+	'lebensmittel',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		name: text('name').notNull(),
+		/** Ordnet die Einkaufsliste nach dem Weg durch den Laden. */
+		kategorie: text('kategorie').notNull().default('sonstiges'),
+		standardEinheit: text('standard_einheit').notNull().default('Stück'),
+		/**
+		 * Gibt es das nur in einem Laden? Schlüssel aus `#lib/laeden`
+		 * ("edeka", "aldi"), leer = überall (2026-12-04).
+		 */
+		laden: text('laden'),
+		/**
+		 * „Bald wieder dran“ hier nicht vorschlagen bis … – gesetzt mit
+		 * „Diesmal nicht“ (2026-12-04, lib/server/rhythmus.ts).
+		 */
+		vorschlagPauseBis: timestamp('vorschlag_pause_bis', { withTimezone: true }),
+		angelegtAm: timestamp('angelegt_am', { withTimezone: true }).notNull().defaultNow()
+	},
+	(t) => [uniqueIndex('lebensmittel_name_idx').on(t.name)]
+);
+
+/* ------------------------------------------------------------------ */
+/* Vorrat                                                              */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Lagerorte (2026-12-18, vorher fest in lib/orte.ts): je Haushalt
+ * einstellbar, lib/server/lagerorte.ts. `vorrat.ort`, `produkt.ort` und
+ * `station.ort` zeigen per Text auf `schluessel`; der ändert sich beim
+ * Umbenennen nicht. `sonstiges` gibt es immer, es steht zuletzt.
+ */
+export const lagerort = pgTable('lagerort', {
+	schluessel: text('schluessel').primaryKey(),
+	name: text('name').notNull(),
+	/** Reihenfolge der Abschnitte im Vorrat; der erste Ort gilt für die Station ohne Kopplung. */
+	rang: integer('rang').notNull().default(0),
+	/** Vorauswahl beim Eintragen; genau einer. */
+	vorauswahl: boolean('vorauswahl').notNull().default(false)
+});
+export type Lagerort = typeof lagerort.$inferSelect;
+
+export const vorrat = pgTable(
+	'vorrat',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		lebensmittelId: uuid('lebensmittel_id')
+			.notNull()
+			.references(() => lebensmittel.id, { onDelete: 'cascade' }),
+		menge: doublePrecision('menge').notNull().default(0),
+		einheit: text('einheit').notNull(),
+		/** Unterschreitet `menge` diesen Wert, schlaegt Styr die Liste vor. */
+		mindestmenge: doublePrecision('mindestmenge'),
+		/**
+		 * Seit 2026-12-18 (#80) wie `menge` aus den Chargen abgeleitet: das
+		 * früheste Datum einer Charge mit Bestand. Nur `lib/server/chargen.ts`
+		 * schreibt es.
+		 */
+		haltbarBis: timestamp('haltbar_bis', { withTimezone: true }),
+		/** Kühlschrank, Gefriertruhe, Keller, Speisekammer … */
+		ort: text('ort'),
+		notiz: text('notiz'),
+		geaendertAm: timestamp('geaendert_am', { withTimezone: true }).notNull().defaultNow(),
+		geaendertVon: uuid('geaendert_von').references(() => benutzer.id, {
+			onDelete: 'set null'
+		})
+	},
+	(t) => [
+		index('vorrat_lebensmittel_idx').on(t.lebensmittelId),
+		index('vorrat_haltbar_idx').on(t.haltbarBis)
+	]
+);
+
+/**
+ * Chargen (2026-12-18, Issues #80 und #81, lib/server/chargen.ts): Eine
+ * Vorratszeile hält Packungen mit verschiedenem Datum, sechs Dosen, zwei
+ * bis März und vier bis November. `vorrat.menge` ist die Summe der
+ * Chargen, `vorrat.haltbar_bis` das früheste Datum mit Bestand; beides
+ * wird in derselben Transaktion mitgeführt.
+ *
+ * Gleiches Datum, gleiche Art und gleiches Los an derselben Zeile sind
+ * dieselbe Charge. Eine Packung mit Seriennummer ist immer eine eigene.
+ * Eine leere Charge wird gelöscht; was mit ihr geschah, steht im Journal
+ * (`vorrat_buchung.chargen`).
+ */
+export const vorratCharge = pgTable(
+	'vorrat_charge',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		vorratId: uuid('vorrat_id')
+			.notNull()
+			.references(() => vorrat.id, { onDelete: 'cascade' }),
+		menge: doublePrecision('menge').notNull(),
+		/** Leer: Packung ohne Datum (EAN, Hand, Liste). */
+		haltbarBis: timestamp('haltbar_bis', { withTimezone: true }),
+		/** `mhd` (GS1 15, mindestens haltbar bis), `verbrauch` (GS1 17, zu verbrauchen bis), leer: von Hand oder unbekannt. */
+		datumArt: text('datum_art'),
+		/** Im Code stand Tag 00: bekannt ist nur der Monat, `haltbar_bis` ist sein letzter Tag. */
+		nurMonat: boolean('nur_monat').notNull().default(false),
+		/** GS1 10. */
+		los: text('los'),
+		/** GS1 21: diese eine Packung. */
+		serie: text('serie'),
+		eingeraeumtAm: timestamp('eingeraeumt_am', { withTimezone: true }).notNull().defaultNow()
+	},
+	(t) => [index('vorrat_charge_vorrat_idx').on(t.vorratId, t.haltbarBis)]
+);
+
+/* ------------------------------------------------------------------ */
+/* Scanstation (2026-12-06, Issues #62, #63, #71)                      */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Ein Produktcode und was er bei uns ist. Mehrere Codes dürfen auf
+ * dasselbe Lebensmittel zeigen (Marken, Multipack). `code` ist die GTIN
+ * mit 14 Stellen (lib/scan.ts, `gtin_normalisieren`), führende Nullen
+ * eingeschlossen.
+ *
+ * Solange `lebensmittelId` leer ist, ist der Code bekannt, aber noch
+ * nicht zugeordnet („Später zuordnen“); seine Scans warten in
+ * `scan_eingang`.
+ */
+export const produkt = pgTable(
+	'produkt',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		code: text('code').notNull(),
+		lebensmittelId: uuid('lebensmittel_id').references(() => lebensmittel.id, {
+			onDelete: 'set null'
+		}),
+		/** Name von Open Food Facts oder von Hand („Classic Spülmaschinentabs“). */
+		bezeichnung: text('bezeichnung'),
+		marke: text('marke'),
+		/** Packungsgröße, wie Open Food Facts sie nennt („500 g“), nur zur Anzeige. */
+		packung: text('packung'),
+		/** Was ein Scan bucht: 1 Dose, 500 g, 6 Packungen (Multipack). */
+		menge: doublePrecision('menge').notNull().default(1),
+		einheit: text('einheit').notNull().default('Packung'),
+		/** Wohin es kommt, wenn das Lebensmittel noch keine Vorratszeile hat. */
+		ort: text('ort'),
+		/** Open Food Facts: `gefunden`, `unbekannt` oder `fehler` (dann später noch einmal). */
+		nachschlag: text('nachschlag'),
+		nachgeschlagenAm: timestamp('nachgeschlagen_am', { withTimezone: true }),
+		/**
+		 * Foto von Open Food Facts (2026-12-06): `gefunden`, `keins` oder
+		 * `fehler` (dann holt `produktbilder_nachziehen()` es später).
+		 * Leer: noch nicht gefragt.
+		 */
+		bildNachschlag: text('bild_nachschlag'),
+		angelegtAm: timestamp('angelegt_am', { withTimezone: true }).notNull().defaultNow()
+	},
+	(t) => [
+		uniqueIndex('produkt_code_idx').on(t.code),
+		index('produkt_lebensmittel_idx').on(t.lebensmittelId)
+	]
+);
+
+/**
+ * Ein Foto je Produkt (2026-12-06, lib/server/produktbild.ts). Von Open
+ * Food Facts (`quelle` `off`, Vorderseite, 400 px) oder selbst
+ * aufgenommen (`eigen`, im Browser auf 800 px verkleinert). Wie die
+ * Rezeptbilder in der Datenbank, damit sie im täglichen Dump stecken;
+ * ausgeliefert unter /produktbild/[produktId]. Ein eigenes Foto ersetzt
+ * das von Open Food Facts und wird nie von ihm überschrieben.
+ */
+export const produktBild = pgTable('produkt_bild', {
+	id: uuid('id').primaryKey().defaultRandom(),
+	produktId: uuid('produkt_id')
+		.notNull()
+		.unique()
+		.references(() => produkt.id, { onDelete: 'cascade' }),
+	daten: bytea('daten').notNull(),
+	typ: text('typ').notNull().default('image/jpeg'),
+	groesse: integer('groesse').notNull(),
+	quelle: text('quelle').notNull(),
+	angelegtAm: timestamp('angelegt_am', { withTimezone: true }).notNull().defaultNow()
+});
+
+/**
+ * Das Journal: jede Änderung an einer Vorratsmenge, von der Station,
+ * von Hand (Plus, Minus, Eintragen) und vom Einräumen der Liste
+ * (lib/server/vorrat.ts). `menge` ist die **tatsächlich** gebuchte
+ * Differenz: Bei Bestand 3 und Entnahme 5 steht −3 hier, sonst machte
+ * Rückgängig aus 0 eine 5.
+ *
+ * Überlebt das Löschen der Vorratszeile (`set null`) – was gebucht
+ * wurde, bleibt für den Verbrauch später lesbar.
+ */
+export const vorratBuchung = pgTable(
+	'vorrat_buchung',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		vorratId: uuid('vorrat_id').references(() => vorrat.id, { onDelete: 'set null' }),
+		lebensmittelId: uuid('lebensmittel_id')
+			.notNull()
+			.references(() => lebensmittel.id, { onDelete: 'cascade' }),
+		menge: doublePrecision('menge').notNull(),
+		einheit: text('einheit').notNull(),
+		ort: text('ort'),
+		produktId: uuid('produkt_id').references(() => produkt.id, { onDelete: 'set null' }),
+		/** `station`, `kamera`, `hand`, `liste` oder `kochen`. */
+		quelle: text('quelle').notNull(),
+		benutzerId: uuid('benutzer_id').references(() => benutzer.id, { onDelete: 'set null' }),
+		/** Name der Station („HWR“), wenn sie gebucht hat. */
+		station: text('station'),
+		/** Eindeutiger Schlüssel vom Gerät je Scan: zweimal gesendet bucht einmal. */
+		schluessel: text('schluessel'),
+		/** Wie viele Scans und wie viel je Scan – für + und − an der Station. */
+		anzahl: doublePrecision('anzahl'),
+		jeScan: doublePrecision('je_scan'),
+		zeitpunkt: timestamp('zeitpunkt', { withTimezone: true }).notNull().defaultNow(),
+		zurueckgenommenAm: timestamp('zurueckgenommen_am', { withTimezone: true }),
+		/** Die Buchung hat die Vorratszeile angelegt: Rückgängig nimmt sie wieder weg. */
+		zeileAngelegt: boolean('zeile_angelegt').notNull().default(false),
+		/** Station im Einräumen: welcher Kauf damit eingeräumt ist. */
+		kaufId: uuid('kauf_id'),
+		/** Station im Einräumen: der Posten, der dabei aus dem Wagen ging (für Rückgängig). */
+		postenZurueck: jsonb('posten_zurueck'),
+		/** Die Buchung hat das Lebensmittel auf die Liste gesetzt (Mindestmenge). */
+		postenAngelegt: uuid('posten_angelegt'),
+		/** Nach dem Kochen abgebucht: zu welchem Kochen (für ein gemeinsames Rückgängig). */
+		gekochtId: uuid('gekocht_id').references(() => gekocht.id, { onDelete: 'set null' }),
+		/**
+		 * Welche Chargen die Buchung bewegt hat, mit Datum, Art, Los und
+		 * Seriennummer (`ChargenTeil[]`, lib/server/chargen.ts). So kann
+		 * Rückgängig eine geleerte und gelöschte Charge wieder anlegen.
+		 * Leer bei Buchungen vor dem 2026-12-18.
+		 */
+		chargen: jsonb('chargen')
+	},
+	(t) => [
+		uniqueIndex('vorrat_buchung_schluessel_idx').on(t.schluessel),
+		index('vorrat_buchung_zeit_idx').on(t.zeitpunkt),
+		index('vorrat_buchung_vorrat_idx').on(t.vorratId),
+		index('vorrat_buchung_gekocht_idx').on(t.gekochtId)
+	]
+);
+
+/**
+ * Scans, deren Code noch keinem Lebensmittel zugeordnet ist (Issue #71).
+ * „Später zuordnen“ an der Station legt sie hier ab, am iPhone werden
+ * sie auf der Vorratsseite abgearbeitet. Zuordnen bucht nach, was beim
+ * Einräumen gescannt wurde; Entnahmen werden nur zugeordnet.
+ */
+export const scanEingang = pgTable(
+	'scan_eingang',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		produktId: uuid('produkt_id')
+			.notNull()
+			.references(() => produkt.id, { onDelete: 'cascade' }),
+		/** `ein` oder `aus`. */
+		richtung: text('richtung').notNull(),
+		/** Vielfaches der Menge je Scan (×6 von der Befehlskarte). */
+		anzahl: doublePrecision('anzahl').notNull().default(1),
+		schluessel: text('schluessel'),
+		station: text('station'),
+		gescanntAm: timestamp('gescannt_am', { withTimezone: true }).notNull().defaultNow()
+	},
+	(t) => [
+		uniqueIndex('scan_eingang_schluessel_idx').on(t.schluessel),
+		index('scan_eingang_produkt_idx').on(t.produktId)
+	]
+);
+
+/* ------------------------------------------------------------------ */
+/* Einkaufsliste                                                       */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Ein Posten haengt entweder an einem Lebensmittel oder ist Freitext
+ * ("Blumen für Oma"). Genau eins von beiden ist gesetzt.
+ */
+export const einkaufsposten = pgTable(
+	'einkaufsposten',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		lebensmittelId: uuid('lebensmittel_id').references(() => lebensmittel.id, {
+			onDelete: 'cascade'
+		}),
+		freitext: text('freitext'),
+		menge: doublePrecision('menge'),
+		einheit: text('einheit'),
+		notiz: text('notiz'),
+		erledigt: boolean('erledigt').notNull().default(false),
+		erledigtAm: timestamp('erledigt_am', { withTimezone: true }),
+		erledigtVon: uuid('erledigt_von').references(() => benutzer.id, {
+			onDelete: 'set null'
+		}),
+		hinzugefuegtVon: uuid('hinzugefuegt_von').references(() => benutzer.id, {
+			onDelete: 'set null'
+		}),
+		hinzugefuegtAm: timestamp('hinzugefuegt_am', { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+		/**
+		 * Schluessel des gespiegelten Eintrags in `todo.einkaufsliste`.
+		 * Einbahnstrasse: Styr schreibt, HA liest. Siehe
+		 * docs/architektur.md, Abschnitt Einkaufsliste.
+		 */
+		haUid: text('ha_uid')
+	},
+	(t) => [index('einkaufsposten_erledigt_idx').on(t.erledigt)]
+);
+
+/**
+ * Wann was gekauft wurde (2026-12-04) – die Grundlage für „Bald wieder
+ * dran“. Einkaufsposten taugen dafür nicht, „Aufräumen“ und „Einräumen“
+ * löschen sie. Geschrieben beim Abhaken eines Postens, der an einem
+ * Lebensmittel hängt; wird der Haken zurückgenommen, geht die Zeile
+ * wieder weg (über `postenId`, ohne Fremdschlüssel, weil der Posten
+ * später gelöscht wird und der Kauf bleiben soll).
+ */
+export const kauf = pgTable(
+	'kauf',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		lebensmittelId: uuid('lebensmittel_id')
+			.notNull()
+			.references(() => lebensmittel.id, { onDelete: 'cascade' }),
+		postenId: uuid('posten_id'),
+		menge: doublePrecision('menge'),
+		einheit: text('einheit'),
+		gekauftAm: timestamp('gekauft_am', { withTimezone: true }).notNull().defaultNow(),
+		gekauftVon: uuid('gekauft_von').references(() => benutzer.id, { onDelete: 'set null' }),
+		/**
+		 * Wann dieser Kauf im Vorrat angekommen ist (2026-12-06, Scanstation,
+		 * Issue #58): gesetzt von „Einräumen“ auf der Liste für alles, was
+		 * es gebucht hat, und von der Station beim Scan. Leer heißt: gekauft,
+		 * aber noch nicht eingeräumt. Daran erkennt die Station einen
+		 * frischen Einkauf, auch nachdem „Aufräumen“ die Posten gelöscht hat.
+		 */
+		eingeraeumtAm: timestamp('eingeraeumt_am', { withTimezone: true }),
+		/** `liste` oder `station`: Nur was die Liste eingeräumt hat, hält die Station beim Entnehmen auf. */
+		eingeraeumtDurch: text('eingeraeumt_durch')
+	},
+	(t) => [
+		index('kauf_lebensmittel_idx').on(t.lebensmittelId, t.gekauftAm),
+		uniqueIndex('kauf_posten_idx').on(t.postenId)
+	]
+);
+
+/* ------------------------------------------------------------------ */
+/* Rezepte                                                             */
+/* ------------------------------------------------------------------ */
+
+export const rezept = pgTable('rezept', {
+	id: uuid('id').primaryKey().defaultRandom(),
+	titel: text('titel').notNull(),
+	beschreibung: text('beschreibung'),
+	portionen: integer('portionen').notNull().default(4),
+	dauerMinuten: integer('dauer_minuten'),
+	anleitung: text('anleitung'),
+	/** Woher das Rezept stammt: Kochbuch, Link, "von Mama". */
+	quelle: text('quelle'),
+	angelegtVon: uuid('angelegt_von').references(() => benutzer.id, { onDelete: 'set null' }),
+	angelegtAm: timestamp('angelegt_am', { withTimezone: true }).notNull().defaultNow(),
+	/**
+	 * Letzte Änderung, für LAST-MODIFIED im Kalender-Abo (2026-12-06,
+	 * Issue #36). Drizzle setzt sie bei jedem `update()` selbst.
+	 */
+	geaendertAm: timestamp('geaendert_am', { withTimezone: true })
+		.notNull()
+		.defaultNow()
+		.$onUpdate(() => new Date())
+});
+
+/**
+ * Das Bild liegt **in der Datenbank**, nicht als Datei daneben.
+ *
+ * Damit faellt es in denselben taeglichen `pg_dump` wie alles andere
+ * (siehe docker/): Eine Wiederherstellung bringt Rezept und Bild
+ * zusammen zurueck. Ein Verzeichnis im Volume waere nur von einer
+ * Sicherung des ganzen Hosts erfasst – mit Verzug und nur im Ganzen.
+ *
+ * Eigene Tabelle statt einer Spalte an `rezept`, damit die Liste der
+ * Rezepte nicht versehentlich die Bilder mitlaedt.
+ *
+ * Der Browser verkleinert vor dem Hochladen auf hoechstens 1600 px und
+ * JPEG – siehe lib/bild.ts. Ein Rezeptbild wiegt damit ein paar
+ * hundert Kilobyte, nicht ein paar Megabyte.
+ */
+export const rezeptBild = pgTable('rezept_bild', {
+	id: uuid('id').primaryKey().defaultRandom(),
+	rezeptId: uuid('rezept_id')
+		.notNull()
+		.unique()
+		.references(() => rezept.id, { onDelete: 'cascade' }),
+	daten: bytea('daten').notNull(),
+	typ: text('typ').notNull().default('image/jpeg'),
+	groesse: integer('groesse').notNull(),
+	angelegtAm: timestamp('angelegt_am', { withTimezone: true }).notNull().defaultNow()
+});
+
+/**
+ * Fotos zu einzelnen Schritten der Zubereitung (2026-12-06). Wie
+ * `rezept_bild` in der Datenbank, damit sie im täglichen Dump stecken.
+ *
+ * Die Zubereitung ist freier Text; ein Schritt hat keine eigene Id.
+ * Das Foto merkt sich deshalb die Stelle (`nr`, gezählt wie
+ * `kochschritte()`) und den Text des Schritts. Wird die Zubereitung
+ * umgeschrieben, sucht `schrittbilder_nachziehen()` den Schritt über
+ * den Text wieder (lib/server/schrittbilder.ts). Ein Foto je Schritt.
+ */
+export const rezeptSchrittBild = pgTable(
+	'rezept_schritt_bild',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		rezeptId: uuid('rezept_id')
+			.notNull()
+			.references(() => rezept.id, { onDelete: 'cascade' }),
+		nr: integer('nr').notNull(),
+		schrittText: text('schritt_text').notNull(),
+		daten: bytea('daten').notNull(),
+		typ: text('typ').notNull().default('image/jpeg'),
+		groesse: integer('groesse').notNull(),
+		angelegtAm: timestamp('angelegt_am', { withTimezone: true }).notNull().defaultNow()
+	},
+	(t) => [index('rezept_schritt_bild_rezept_idx').on(t.rezeptId)]
+);
+
+export const rezeptZutat = pgTable(
+	'rezept_zutat',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		rezeptId: uuid('rezept_id')
+			.notNull()
+			.references(() => rezept.id, { onDelete: 'cascade' }),
+		lebensmittelId: uuid('lebensmittel_id').references(() => lebensmittel.id, {
+			onDelete: 'set null'
+		}),
+		freitext: text('freitext'),
+		menge: doublePrecision('menge'),
+		einheit: text('einheit'),
+		position: integer('position').notNull().default(0)
+	},
+	(t) => [index('rezept_zutat_rezept_idx').on(t.rezeptId)]
+);
+
+/* ------------------------------------------------------------------ */
+/* Essensplan                                                          */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Was wann gekocht wird. Ein Eintrag je Essen, ein Essen je Tag ist
+ * der Normalfall – mehrere am selben Tag verbietet nichts.
+ *
+ * `datum` ist ein **Kalendertag ohne Uhrzeit** (`date`, als Zeichenkette
+ * gefuehrt). Alles andere waere hier falsch: Ein Essensplan kennt
+ * keine Zeitzonen, und "Dienstag" soll Dienstag bleiben, egal von wo
+ * jemand draufsieht.
+ *
+ * Entweder haengt der Eintrag an einem Rezept, oder er traegt
+ * Freitext ("Reste", "essen gehen"). Wird ein Rezept geloescht,
+ * verschwindet es auch aus dem Plan – ein Plan, der auf ein
+ * geloeschtes Rezept zeigt, waere eine Luege.
+ */
+export const essensplan = pgTable(
+	'essensplan',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		datum: date('datum', { mode: 'string' }).notNull(),
+		rezeptId: uuid('rezept_id').references(() => rezept.id, { onDelete: 'cascade' }),
+		freitext: text('freitext'),
+		/** Fuer mehrere Essen am selben Tag. */
+		position: integer('position').notNull().default(0),
+		angelegtVon: uuid('angelegt_von').references(() => benutzer.id, { onDelete: 'set null' }),
+		angelegtAm: timestamp('angelegt_am', { withTimezone: true }).notNull().defaultNow(),
+		/**
+		 * Letzte Änderung, für LAST-MODIFIED im Kalender-Abo (2026-12-06,
+		 * Issue #36). Drizzle setzt sie bei jedem `update()` selbst.
+		 */
+		geaendertAm: timestamp('geaendert_am', { withTimezone: true })
+			.notNull()
+			.defaultNow()
+			.$onUpdate(() => new Date())
+	},
+	(t) => [index('essensplan_datum_idx').on(t.datum)]
+);
+
+/**
+ * Ein Essen ist fertig gekocht (2026-12-14, lib/server/verbrauch.ts):
+ * „Fertig“ nach dem letzten Schritt legt die Zeile an. Solange
+ * `erledigtAm` leer ist, fragt Heute nach, was verbraucht ist.
+ */
+export const gekocht = pgTable(
+	'gekocht',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		rezeptId: uuid('rezept_id')
+			.notNull()
+			.references(() => rezept.id, { onDelete: 'cascade' }),
+		gekochtAm: timestamp('gekocht_am', { withTimezone: true }).notNull().defaultNow(),
+		gekochtVon: uuid('gekocht_von').references(() => benutzer.id, { onDelete: 'set null' }),
+		/** Abgebucht oder „Nichts abbuchen“. Was gebucht ist, steht im Journal. */
+		erledigtAm: timestamp('erledigt_am', { withTimezone: true }),
+		erledigtVon: uuid('erledigt_von').references(() => benutzer.id, { onDelete: 'set null' })
+	},
+	(t) => [index('gekocht_rezept_idx').on(t.rezeptId, t.gekochtAm)]
+);
+
+/* ------------------------------------------------------------------ */
+/* Push                                                                */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Ein Eintrag je Geraet, nicht je Benutzer: Viele haben iPhone und iPad.
+ * Auf iOS entsteht eine Anmeldung erst, wenn die Seite ueber "Zum
+ * Home-Bildschirm" installiert ist – im Safari-Tab gibt es keine
+ * Erlaubnisabfrage.
+ */
+export const pushAnmeldung = pgTable(
+	'push_anmeldung',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		benutzerId: uuid('benutzer_id')
+			.notNull()
+			.references(() => benutzer.id, { onDelete: 'cascade' }),
+		endpunkt: text('endpunkt').notNull(),
+		p256dh: text('p256dh').notNull(),
+		auth: text('auth').notNull(),
+		geraetename: text('geraetename'),
+		angelegtAm: timestamp('angelegt_am', { withTimezone: true }).notNull().defaultNow(),
+		zuletztBenutztAm: timestamp('zuletzt_benutzt_am', { withTimezone: true })
+	},
+	(t) => [uniqueIndex('push_endpunkt_idx').on(t.endpunkt)]
+);
+
+/**
+ * Schlüssel für Kurzbefehle, Sprachassistenten und Integrationen (2026-12-04,
+ * lib/server/api_schluessel.ts). Persönliche Schlüssel hängen an einer Person,
+ * damit ein per Siri eingetragener Posten weiß, von wem er kommt.
+ * Systemschlüssel (`system = true`, `benutzer_id = null`, z. B. für die
+ * Home-Assistant-App) gehören dem Haushalt und blockieren keine Ersteinrichtung.
+ * Gespeichert wird nur der SHA-256 des Schlüssels; im Klartext sieht man ihn
+ * einmal beim Anlegen.
+ */
+export const apiSchluessel = pgTable(
+	'api_schluessel',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		benutzerId: uuid('benutzer_id').references(() => benutzer.id, { onDelete: 'cascade' }),
+		/** System-/Integrationsschlüssel ohne zugeordnete Person (z. B. Home Assistant App). */
+		system: boolean('system').notNull().default(false),
+		/** Wofür, frei gewählt: "Kurzbefehl iPhone", "Home Assistant (App)". */
+		name: text('name').notNull(),
+		hash: text('hash').notNull(),
+		/** Die ersten Zeichen, um Schlüssel auseinanderzuhalten ("styr_Ab3x…"). */
+		anfang: text('anfang').notNull(),
+		/** Geltungsbereich: `liste` (nur /api/liste) oder `haushalt` (vollständige /api/v1/). */
+		bereich: text('bereich').notNull().default('liste'),
+		angelegtAm: timestamp('angelegt_am', { withTimezone: true }).notNull().defaultNow(),
+		zuletztBenutztAm: timestamp('zuletzt_benutzt_am', { withTimezone: true })
+	},
+	(t) => [uniqueIndex('api_schluessel_hash_idx').on(t.hash)]
+);
+
+/**
+ * Gekoppelte Scanstationen (2026-12-06, Issue #74, lib/server/station_geraet.ts).
+ * Ein Gerät an der Wand ist keine Person: Es meldet sich nicht als
+ * Person an, sondern trägt ein eigenes Cookie, das nur die Stationsseite
+ * öffnet. Gespeichert wird nur der SHA-256 des Schlüssels und des
+ * Koppelcodes, wie bei `api_schluessel`.
+ */
+export const station = pgTable(
+	'station',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		/** Steht im Journal (`vorrat_buchung.station`) und oben an der Station: "HWR". */
+		name: text('name').notNull(),
+		/** Ort neuer Vorratszeilen und der beim Entnehmen bevorzugte (`lagerort`). */
+		ort: text('ort').notNull().default('hwr'),
+		/** Hash des Geräteschlüssels im Cookie; leer = (noch) nicht gekoppelt. */
+		schluesselHash: text('schluessel_hash'),
+		/** Hash des Koppelcodes, gilt einmal und bis `koppelBis`. */
+		koppelHash: text('koppel_hash'),
+		koppelBis: timestamp('koppel_bis', { withTimezone: true }),
+		angelegtVon: uuid('angelegt_von').references(() => benutzer.id, { onDelete: 'set null' }),
+		angelegtAm: timestamp('angelegt_am', { withTimezone: true }).notNull().defaultNow(),
+		gekoppeltAm: timestamp('gekoppelt_am', { withTimezone: true }),
+		zuletztGesehen: timestamp('zuletzt_gesehen', { withTimezone: true })
+	},
+	(t) => [uniqueIndex('station_schluessel_idx').on(t.schluesselHash), uniqueIndex('station_koppel_idx').on(t.koppelHash)]
+);
+export type Station = typeof station.$inferSelect;
+
+/**
+ * Was dem ganzen Haushalt gehört, nicht einer Person: genau eine Zeile
+ * (id = 1). Trägt den Token des Kalender-Abos (lib/server/kalender_abo.ts),
+ * die stabile Instanz-ID für Integrationen (/api/v1/info) und optional
+ * den Namen des Haushalts.
+ */
+export const haushalt = pgTable('haushalt', {
+	id: integer('id').primaryKey().default(1),
+	/** Stabile Kennung dieser Styr-Instanz (einmalig erzeugt, /api/v1/info). */
+	instanzId: uuid('instanz_id').notNull().defaultRandom(),
+	/** Optionaler Name des Haushalts (z. B. für die Anzeige in Home Assistant). */
+	name: text('name'),
+	/** Geheimer Teil der Adresse /kalender/abo/<token>.ics; leer = Abo aus. */
+	kalenderToken: text('kalender_token')
+});
+
+export type Benutzer = typeof benutzer.$inferSelect;
+export type Lebensmittel = typeof lebensmittel.$inferSelect;
+export type Vorrat = typeof vorrat.$inferSelect;
+export type Einkaufsposten = typeof einkaufsposten.$inferSelect;
+export type Rezept = typeof rezept.$inferSelect;
+export type RezeptZutat = typeof rezeptZutat.$inferSelect;
+export type Essensplan = typeof essensplan.$inferSelect;
+export type Produkt = typeof produkt.$inferSelect;
+export type VorratBuchung = typeof vorratBuchung.$inferSelect;
+export type VorratCharge = typeof vorratCharge.$inferSelect;

@@ -1,0 +1,100 @@
+# Offene Punkte – Styr
+
+Was gebaut, aber am Gerät noch nicht geprüft ist, was noch zu bauen ist
+und was zu entscheiden bleibt. Erledigtes fliegt raus, die Geschichte
+steht im [Änderungsverlauf](aenderungsverlauf.md). Fehler und
+Wünsche gehören in die GitHub-Issues.
+
+## Am Gerät noch nicht geprüft
+
+Am Mac im Browser und mit Playwright durchgespielt, am iPhone und iPad
+offen. Die Schritte zum Abhaken stehen in
+[pruefliste-iphone.md](pruefliste-iphone.md).
+
+- **Ohne Netz:** Der Flugmodus-Test der Liste, und ob der Start bei
+  zähem Netz nach vier Sekunden zur gemerkten Liste springt
+  (`start_laden` im Service Worker).
+- **Essen, Vorrat, Rezepte und Heute ab 2026-12-13:** Steht heute oben,
+  auch wenn Styr über Nacht offen war? Passen Überschriften und Knöpfe
+  mit großer Textgröße in eine Zeile? Bleibt „Fast alles da“ nach dem
+  Neustart eingeklappt?
+- **Vorrat: Suche und „Ohne Code“:** Kommt beim Blatt die Tastatur,
+  ohne dass das Blatt unter ihr verschwindet?
+- **Mitkochen auf zwei Geräten:** Klingelt der Timer auf beiden? Kommt
+  die Mitteilung bei Timerende auf dem gesperrten iPhone pünktlich?
+- **Abbuchen nach dem Kochen:** Liegt „Vorrat anpassen“ gut erreichbar,
+  und reichen 9 s? Nach ein paar Wochen nachsehen, wie oft abgebucht
+  wird (`vorrat_buchung.quelle = 'kochen'`).
+- **Live-Abgleich:** Erscheint ein Eintrag von einem anderen Gerät ohne
+  Ziehen, auch nach einer Weile im Hintergrund?
+- **Kochmodus:** Bleibt das Display an (Wake Lock in der App vom
+  Home-Bildschirm erst seit iOS 18.4 zuverlässig)?
+- **Langes Drücken und Ziehen zum Aktualisieren:** Passen 500 ms, und
+  kollidiert das Ziehen mit dem Gummiband von Safari?
+- **Einstellungsblatt:** Fühlt sich das Hochschieben richtig an, und
+  führt die Zurück-Geste im Untermenü eine Ebene zurück?
+- **Akzentfarben hell:** besonders Graphit (wirkt womöglich wie
+  ausgegraut) und Bernstein neben „knapp“ im Vorrat.
+- **Abmelden mit eingeschalteten Mitteilungen:** Danach muss
+  Einstellungen › Mitteilungen „Einschalten“ zeigen.
+- **Scanstation und Hauscodes:** Scanner mit dem Prüfbogen
+  (`/vorrat/station/karte`) einstellen, die Schwellen in `lib/scan.ts`
+  (70 ms je Zeichen, Doppelsperre 700 ms / 2 s) mit einem echten
+  Scanner messen, Hauscodes vom gedruckten Bogen mit der Kamera lesen
+  ([scanstation.md](scanstation.md), [station-pi.md](station-pi.md)).
+
+## Im Alltag beobachten
+
+- **„Bald wieder dran“:** Vorschläge kommen erst, wenn dieselbe Sache
+  an drei Tagen abgehakt wurde. Passen sie? Die Stellschrauben stehen
+  oben in `lib/server/rhythmus.ts`.
+- **„Lange nicht gegessen“:** Ein Planeintrag zählt als gekocht. Wer
+  Geplantes nicht kocht und stehen lässt, verfälscht „zuletzt“. Ob vier
+  Vorschläge und 14 Tage passen: `LANGE_NICHT_AB` in
+  `app/src/lib/gedaechtnis.ts`.
+- **Einräumen:** Ob „nur was der Vorrat führt, nur gleiche Einheit“
+  passt, zeigt der erste große Einkauf. Wird vieles wegen der Einheit
+  nicht gebucht, ist das das Signal für „Einheiten umrechnen“.
+- **Rezeptimport:** Durchgespielt mit Chefkoch. Scheitert eine Seite,
+  steht `[rezeptimport] <host>` im Log. Englische Einheiten (cup, tbsp,
+  oz) versteht `eingabe.ts` nicht, sie landen im Namen.
+- **Mitteilungen einschalten:** Styr fragt nicht ungefragt nach. Findet
+  man den Schalter unter Einstellungen nicht, gehört ein Hinweis an eine
+  Stelle, die man ohnehin sieht, etwa einmalig unter Heute.
+
+## Noch zu bauen
+
+- **Labeldrucker für Eingefrorenes und Selbstgemachtes.** Chargen
+  (#80, #81), ihre Anzeige (#84), das Gewicht aus dem Code (#83) und die
+  Meldungen zu bald Ablaufendem (#86) sind seit 2026-12-18 gebaut. Für
+  Eingefrorenes und Selbstgemachtes bekäme jedes Stück ein eigenes
+  Etikett aus einem Labeldrucker, den der Server ohne Treiber im LAN
+  ansteuert. Dafür bräuchte jede Charge einen eigenen Code, etwa als
+  Seriennummer; dann bucht die Entnahme genau diese.
+- **Einheiten umrechnen.** „1 Packung Mehl“ im Vorrat gegen „500 g“ im
+  Rezept ergibt heute *andere Einheit*. Eine Umrechnung bräuchte
+  Angaben je Lebensmittel. Erst, wenn es im Alltag stört.
+- **Kleinigkeiten an den Rezepten:** Reihenfolge der Zutaten ändern,
+  mehrere Bilder, Dauer.
+- **Mehrzahl mit Umlaut.** „Apfel“ und „Äpfel“ sind weiter zwei
+  Lebensmittel; `lib/mehrzahl.ts` kennt nur Endungen.
+- **Eintragen aus Home Assistant.** HA kann die Schnittstelle schon
+  lesen. Ob Assist mit eigenem Schlüssel direkt in Styr einträgt, ist
+  offen.
+
+## Entschieden, neu zu bewerten
+
+- **Portionen umrechnen** ist am 2026-12-14 verworfen.
+  `rezept.portionen` bleibt eine Angabe. Wer es aufgreift: In vielen
+  Rezepten steht das Wasser nur im Text der Zubereitung, die
+  Zutatenliste allein umzurechnen reicht nicht.
+- **Native iOS-App:** zunächst nein, siehe [ios-app.md](ios-app.md).
+- **Mitteilungen ohne Inhalt, Sicherungen verschlüsseln** (#56):
+  beides vorerst nein, siehe [architektur.md](architektur.md) ›
+  Kryptografie und Quantencomputer.
+
+## Ideen
+
+- „Was kann ich kochen?“ weiter ausbauen: Aus Vorrat und Rezepten
+  ableitbar, das ist der eigentliche Gewinn der gemeinsamen Tabelle
+  `lebensmittel`.

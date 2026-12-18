@@ -1,0 +1,230 @@
+# Styr – Projektgedächtnis (Kern)
+
+**Styr** (dänisch: „Griff“, „Überblick“ – von *styr på tingene*, die Dinge
+im Griff haben) ist eine Web-App für den Haushalt: Einkaufsliste,
+Vorrat, Rezepte und Essensplan, als App auf dem Home-Bildschirm von
+iPhone und iPad. Jeder Haushalt betreibt sie selbst.
+
+Diese Datei ist der schlanke Einstieg und wird in jede Sitzung geladen.
+Sie enthält deshalb nur, was immer gilt. Fachliches gehört in `docs/` und
+wird **bei Bedarf gelesen**.
+
+## Stand
+
+| | |
+|---|---|
+| Stack | SvelteKit 3, PostgreSQL 18, Drizzle ORM, Node-Adapter |
+| Betrieb | Docker-Abbild `ghcr.io/sty-re/styr` (amd64, arm64) mit Postgres, [docker/docker-compose.yml](docker/docker-compose.yml) |
+| Anmeldung | Lokale Konten und/oder OIDC mit jedem Anbieter, direkt in der App, kein Proxy-Outpost |
+| Oberfläche | PWA für den Home-Screen, eigene Komponenten nach Apple HIG |
+| Lizenz | AGPL-3.0-or-later, [docs/lizenzen.md](docs/lizenzen.md) |
+
+Die Begründung jeder dieser Entscheidungen steht in
+[docs/architektur.md](docs/architektur.md). **Vor Architekturfragen dort
+nachsehen, nicht aus dem Gedächtnis arbeiten.**
+
+Gebaut ist alles, was in der Navigation steht: **fünf** Bereiche,
+**Heute** (Kacheln, mit denen Styr öffnet), Einkaufsliste, Vorrat,
+Essen und Rezepte, dazu Anmeldung, Einstellungen und Mitteilungen. Die
+Aufgaben sind seit dem 2026-12-06 ganz entfernt (Migration 0016). Das
+Datenmodell steht in `app/src/lib/server/db/schema.ts`, Mitte ist
+`lebensmittel`.
+
+**Fünf Bereiche sind die Grenze** (`tab-bars.md`); ein sechster ginge
+nur mit einem „Mehr“-Tab. Was dazukommt, gehört in einen der fünf.
+
+**Freiwillige Dienste sind ohne Konfiguration aus**, und die
+Oberfläche zeigt nur, was eingerichtet ist: Web Push (VAPID-Schlüssel),
+Home Assistant (`HA_BASIS` + `HA_TOKEN`), Metriken (`METRIK_URL`),
+Open Food Facts (`OPEN_FOOD_FACTS=an`) und Scanstationen
+(`STATIONEN=an`; die Kamera im Vorrat geht auch ohne). Alle Variablen mit Erklärung
+stehen in `app/src/env.ts`.
+
+Mitteilungen gehen über Web Push und nur bei **zwei** Anlässen, für wen
+das einschaltet: morgens, was es heute zu essen gibt und was dafür
+fehlt, dazu seit dem 2026-12-18 was heute oder morgen abläuft, auch ohne
+Essen, aber in derselben einen Mitteilung (`lib/server/morgen.ts`, #86), und seit dem 2026-12-14, wenn beim
+Kochen ein Timer um ist (`lib/server/kochen.ts`). Eine Zahl am
+App-Symbol gibt es nicht mehr. Eingeschaltet wird je Gerät unter
+Einstellungen → Mitteilungen, auf dem iPhone nur in der Fassung vom
+Home-Bildschirm. Der Service Worker (`src/service-worker.ts`)
+macht Mitteilungen und einen **engen Offline-Weg**: Er hält die Hülle
+der laufenden Fassung und die zuletzt frisch geladene Einkaufsliste
+vor und zeigt sie ohne Netz (oder nach vier Sekunden Warten) mit „Ohne
+Verbindung · Stand HH:MM“. Daten, Formulare und `/live` gehen nie über
+den Zwischenspeicher, Abmelden löscht ihn. Einzelheiten im Kopf der
+Datei und in `docs/oberflaeche.md` › Offline-Mittelweg. SvelteKit
+meldet ihn selbst an, der Weg `/service-worker.js` ist in
+`hooks.server.ts` offen.
+
+Tage rechnet `app/src/lib/termine.ts`, dort sitzt auch der
+gemeinsame Tageszähler `tage_bis()`.
+
+Einkaufsliste, Vorrat **und Rezepte** hängen über die gemeinsame
+Tabelle `lebensmittel` zusammen: Was zur Neige geht, wandert mit einem
+Griff auf die Liste, eine Rezeptzutat ist dasselbe Ding wie der Posten
+im Vorrat, und der Essensplan rechnet beides gegeneinander: Was die
+geplante Woche braucht und der Vorrat nicht hergibt, wandert auf
+Knopfdruck auf die Liste (`app/src/lib/server/essensplan.ts`).
+**Styr bucht dabei nichts von selbst vom Vorrat ab** und **rechnet keine
+Einheiten um** – beides bewusst, siehe
+[docs/architektur.md](docs/architektur.md). Einzige Ausnahme seit
+2026-12-18 (#83): Das Gewicht aus einem GS1-Code (immer kg) wird beim
+Scan mit `in_einheit()` in g umgerechnet; `gleiche_einheit('g', 'kg')`
+bleibt falsch. Abgebucht wird nur von
+Hand, nach dem Kochen über das Blatt „Verbraucht“ (seit 2026-12-14,
+`lib/server/verbrauch.ts`), an der **Scanstation** (`/vorrat/station`) und mit der **iPhone-Kamera** auf der Vorratsseite, die
+dieselben Aktionen der Station nutzt ([docs/scanstation.md](docs/scanstation.md)).
+
+**Jede Mengenänderung im Vorrat geht über `buchen()`** in
+`app/src/lib/server/vorrat.ts`: Das schreibt das Journal
+`vorrat_buchung`, macht Rückgängig möglich und verhindert
+Doppelbuchungen. Danach `vorrat_geaendert()` aufrufen, das meldet es
+an offene Vorratsseiten und die Station. Kein `update vorrat set menge`
+in einer Seite. **`buchen()` bucht auf Chargen**
+(`lib/server/chargen.ts`, #80, #81): `vorrat.menge` und
+`vorrat.haltbar_bis` sind Summe und frühestes Datum der Chargen und
+werden nur dort geschrieben. Eine Packung im Blatt „Vorrat ändern“
+ändert seit #84 `merkmale_setzen()` (Datum, Art) und `buchen({ chargeId })`
+(Menge, Löschen); wie ein Datum klingt („in 2 Tagen verbrauchen“,
+„MHD seit 3 Tagen über“), steht einmal in `lib/haltbarkeit.ts`. Der Zugriff auf Lebensmittel steht einmal in
+`app/src/lib/server/lebensmittel.ts` – **nicht noch einmal in einer
+Seite nachbauen**. Dasselbe gilt für das Eingabefeld mit Vorschlägen:
+`app/src/lib/components/Vorschlagsfeld.svelte`, benutzt von
+Einkaufsliste und Rezeptzutaten.
+
+**Umbenennen und Zusammenführen von Lebensmitteln** steht einmal in
+`app/src/lib/server/zusammenfuehren.ts`, das Bearbeiten bekannter Codes
+in `app/src/lib/server/codes.ts`, dort auch das Anlegen von
+**Hauscodes** (`STRH0001`, eigene Codes für Ware ohne Strichcode,
+[docs/scanstation.md](docs/scanstation.md)). Nicht in einer Seite
+nachbauen: Zusammenführen muss Vorrat, Liste, Käufe, Journal, Codes und
+Rezeptzutaten mitnehmen, sonst bleibt etwas am gelöschten Lebensmittel
+hängen.
+
+Die **Akzentfarbe wählt jeder selbst** (Einstellungen, acht Farben,
+Standard Petrol mit dem Schlüssel `petrol`). Die Palette steht einmal in
+`app/src/lib/akzente.ts` – Hex-Werte nicht in Komponenten schreiben,
+immer `var(--akzent)` und `var(--akzent-leise)`.
+
+Rezeptbilder liegen **in der Datenbank** (`rezept_bild`, `bytea`; die
+Fotos zu einzelnen Schritten in `rezept_schritt_bild`),
+nicht im Dateisystem – damit sie im täglichen Dump stecken. Der
+Browser verkleinert sie vorher auf 1600 px. Begründung in
+[docs/architektur.md](docs/architektur.md).
+
+## Aufbau des Repos
+
+| Pfad | Inhalt |
+|---|---|
+| `app/` | Die Anwendung. `npm run dev`, `npm run build`, `npm run check`, `npm test` (Vitest), `npm run test:e2e` (Playwright) |
+| `app/tests-e2e/` | Oberflächentests auf iPhone, iPad und Mac, eigener Server auf Port 5177 ([docs/oberflaechentests.md](docs/oberflaechentests.md)) |
+| `app/src/lib/server/db/schema.ts` | Datenmodell. Mitte ist `lebensmittel` |
+| `app/src/env.ts` | Alle Umgebungsvariablen mit Prüfung beim Start |
+| `app/src/app.css` | Gestaltungsgrundlage, erklärt in `docs/oberflaeche.md` |
+| `docker/` | Compose-Datei zum Starten, Beispiel mit Tailscale-Sidecar in `docker/beispiele/tailscale/` |
+
+**SvelteKit 3 weicht an fünf Stellen von 2 ab**, alle im Repo gelöst –
+nicht zurückbauen: keine `svelte.config.js` (Konfiguration steht in
+`vite.config.ts`), `#lib` statt `$lib` über das `imports`-Feld in
+`package.json`, `src/env.ts` mit `defineEnvVars` statt
+`$env/dynamic/private`, `Handle` aus `@sveltejs/kit/hooks`, und
+`redirect()` auf eine fremde Adresse braucht eine Allowlist als dritten
+Parameter – sonst 500 statt Weiterleitung.
+
+**Lokal entwickeln** geht ohne Postgres und ohne OIDC-Anbieter:
+`cp .env.lokal.example .env`, dann `npm run dev:db` (PGlite als Server
+auf `127.0.0.1:54329`, Daten in `.lokal/`), `npm run db:migrate`,
+`npm run db:testdaten` und `npm run dev` (Port 5176). Angemeldet ist man
+als `SCHEIN_BENUTZER` (`anna` oder `ben` aus den Testdaten), das greift
+nur in `npm run dev`. PGlite nimmt nur **eine** Verbindung an, deshalb
+`DB_VERBINDUNGEN=1`. Migrate und Testdaten laufen nur, solange der
+Dev-Server die Verbindung nicht hält.
+
+**Muster, nicht nachbauen, sondern benutzen:** `lib/netz.ts`
+(`netz_sicher`, `absenden`) für jedes Formular, das im Laden scheitern
+kann, `lib/rueckgaengig.ts` + `lib/server/rueckgaengig.ts` für Löschen
+mit Rückgängig, `Kontextmenue.svelte` und `Eingabedialog.svelte` für
+Menüs und Eingaben, `Blatt.svelte` und `Aktionsblatt.svelte` für Blätter
+und Rückfragen, `Schalter.svelte` für An/Aus, `ZurueckLeiste.svelte` für
+Unterseiten, `Symbol.svelte` für jedes Symbol (kein eigenes `<svg>` in
+einer Seite, neue über `werkzeuge/symbole.ts`), `lib/server/abgleich.ts`
+für alles, was vom OIDC-Anbieter kommt.
+Zeitpunkte in rohem `` sql`…` `` als ISO-Text mit `::timestamptz`
+übergeben, ein `Date` geht mit postgres.js nicht (in den Tests mit
+PGlite schon).
+
+**Jede Änderung an `einkaufsposten` ruft `liste_geaendert()`** aus
+`lib/server/live.ts`: Das spiegelt nach Home Assistant (wenn
+eingerichtet) und meldet es allen offenen Einkaufslisten über den
+Ereigniskanal `/live`. Nicht `liste_spiegeln()` direkt aufrufen.
+Eingetragen wird über `posten_eintragen()` in `lib/server/liste.ts`,
+aus dem Formular wie aus der Schnittstelle.
+**Abhaken schreibt eine Zeile in `kauf`** (Grundlage für „Bald wieder
+dran“), den Haken zurücknehmen löscht sie. Bisher geschieht das nur in
+der Aktion `umschalten` der Liste; ein weiterer Weg zum Abhaken muss das
+mitmachen. **Wer einen Kauf in den Vorrat bucht, setzt
+`kauf.eingeraeumt_am` und `eingeraeumt_durch`** (`liste` oder
+`station`) – daran erkennt die Station einen frischen Einkauf und bucht
+nicht doppelt.
+
+**`/api/` ist der zweite Weg hinein**: Kurzbefehle und
+Sprachassistenten melden sich mit `Authorization: Bearer styr_…` an,
+Schlüssel aus Einstellungen › Kurzbefehle. Der Schlüssel gilt nur dort
+(`hooks.server.ts`). Was unter `/api/` neu dazukommt, ist damit ohne
+Sitzung erreichbar – nur Einkaufsliste-artige Dinge dorthin legen.
+
+**Das Cookie `styr_station` ist der dritte Weg** (#74, nur mit
+`STATIONEN=an`): Ein gekoppeltes
+Gerät ohne Person darf, was `station_darf()` in
+`lib/server/station_geraet.ts` erlaubt – die Stationsseite mit
+Unterseiten und `/live`. Was dort neu dazukommt, ist für jeden am
+Stationsgerät offen. Die Station meldet sich alle 30 s über
+`/vorrat/station/lebenszeichen` und lädt im Ruhezustand von selbst
+neu, wenn eine neue Fassung eingespielt ist (#75, `lib/lebenszeichen.ts`).
+
+**Die Umgebungsprüfung in `src/env.ts` läuft schon beim Bauen.** Im
+Dockerfile stehen deshalb Platzhalter für den Bau-Schritt; die echten
+Werte liest der Server beim Start. Lokal bauen mit
+`DATABASE_URL=postgres://bau@bau/bau npm run build`.
+
+## Dauerregeln
+
+- Antworten auf Deutsch. Bezeichner im Code ebenfalls auf Deutsch.
+- **Vor einem Commit `npm run check` und `npm run build`** im Ordner
+  `app/`. Beide müssen ohne Fehler durchlaufen.
+- Oberfläche gegen die Apple HIG bauen, nicht nach Gefühl. Der Skill
+  `apple-design` hat die Seiten; Begründungen gehören in
+  [docs/oberflaeche.md](docs/oberflaeche.md).
+- Nach jeder Änderung einen Eintrag **oben** in
+  [docs/aenderungsverlauf.md](docs/aenderungsverlauf.md) anfügen.
+- Keine Datei über etwa 60 kB wachsen lassen; neue Themen bekommen eine
+  eigene Datei in `docs/` und eine Zeile im Wegweiser.
+- Nichts, was nur eine Instanz betrifft (Hosts, Adressen, Personen), in
+  Code oder Doku dieses Repos. Das gehört zu der jeweiligen Instanz,
+  nicht hierher.
+
+## Wegweiser
+
+| Datei | Inhalt |
+|---|---|
+| [docs/architektur.md](docs/architektur.md) | Technikentscheidungen und ihre Begründung |
+| [docs/api.md](docs/api.md) | Schnittstelle `/api/liste` und `/api/v1/` samt [api-v1.openapi.yaml](docs/api-v1.openapi.yaml) |
+| [docs/oberflaeche.md](docs/oberflaeche.md) | Gestaltungsgrundlage, HIG-Belege, Kontrastwerte |
+| [docs/symbole.md](docs/symbole.md) | Symbole aus Framework7 Icons: Werkzeug, Zuordnung, Herkunft |
+| [docs/oberflaeche-glas.md](docs/oberflaeche-glas.md) | Glas und Tab-Kapsel am iPhone (ab 2026-12-10), iPad und Mac ohne Glas mit fester Seitenleiste (ab 2026-12-13), Rezeptspalte, Blätter und Menüs |
+| [docs/oberflaeche-heute.md](docs/oberflaeche-heute.md) | Startseite: Kacheln, Namen unter den Zahlen und Rezeptfoto ab 2026-12-13 |
+| [docs/oberflaeche-essen.md](docs/oberflaeche-essen.md) | Essensplan ab 2026-12-13: heute oben, „Noch besorgen“, Bedarf ab heute, Gedächtnis |
+| [docs/oberflaeche-vorrat.md](docs/oberflaeche-vorrat.md) | Vorratsseite: „Braucht Nachschub“ ab 2026-12-13, Orte zuklappen, Suche und Scannen |
+| [docs/oberflaeche-rezepte.md](docs/oberflaeche-rezepte.md) | Rezeptübersicht ab 2026-12-13 („Alles da“, „Fast alles da“), Rezeptseite und Kochmodus ab 2026-12-06: Zutaten/Zeit/Hitze im Schritt, Schrittfotos, Timer, Abhaken |
+| [docs/oberflaechentests.md](docs/oberflaechentests.md) | Playwright-Tests: Ausführen, Geräte, Regeln für neue Tests, bekannte Befunde, Grenzen |
+| [docs/pruefliste-iphone.md](docs/pruefliste-iphone.md) | Was nur am Gerät zu prüfen ist, zum Abhaken |
+| [docs/scanstation.md](docs/scanstation.md) | Scanstation: Entscheidungen (#57–#87), Open Food Facts, Scanner einstellen, Offenes |
+| [docs/station-pi.md](docs/station-pi.md) | Scanstation auf einem Raspberry Pi als Kiosk |
+| [docs/testdaten.md](docs/testdaten.md) | Testdaten für die Entwicklung, Quellen und Lizenzen der Fotos |
+| [docs/ios-app.md](docs/ios-app.md) | Native iOS-App statt PWA: Abwägung, Verteilwege, Entscheidung |
+| [docs/vorschlaege-20261213.md](docs/vorschlaege-20261213.md) | Durchgang durch die Hauptseiten vom 2026-12-13, alle gebaut |
+| [docs/lizenzen.md](docs/lizenzen.md) | Lizenz von Styr, Lizenzen der Abhängigkeiten, Symbole und Fotos |
+| [docker/beispiele/tailscale/LIESMICH.md](docker/beispiele/tailscale/LIESMICH.md) | Betrieb mit Tailscale-Sidecar, Sicherung und Wächter |
+| [docs/aenderungsverlauf.md](docs/aenderungsverlauf.md) | Änderungsverlauf, neue Einträge oben |
+| [docs/offene-punkte.md](docs/offene-punkte.md) | Am Gerät zu prüfen, noch zu bauen, neu zu bewerten |

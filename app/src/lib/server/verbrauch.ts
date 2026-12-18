@@ -1,0 +1,289 @@
+/**
+ * Nach dem Kochen abbuchen, was verbraucht ist (2026-12-14).
+ *
+ * Styr bucht beim Kochen nichts **von selbst** ab (docs/architektur.md):
+ * „Fertig“ nach dem letzten Schritt merkt nur, dass gekocht wurde. Was
+ * davon verbraucht ist, bestätigt jemand im Blatt „Verbraucht“, gleich
+ * vom Schlussbild aus oder später über die Kachel unter Heute.
+ *
+ * Gebucht wird über `buchen()`, jede Zeile mit `gekocht_id`. Daran hängt
+ * das gemeinsame Rückgängig. Je Kochen geht es genau einmal: Die Zeile in
+ * `gekocht` ist dabei gesperrt, und wer zu spät kommt, erfährt, wer es
+ * schon gemacht hat.
+ */
+import { and, asc, desc, eq, gt, gte, inArray, isNull } from 'drizzle-orm';
+import { db } from './db';
+import { benutzer, gekocht, lebensmittel, rezept, rezeptBild, rezeptZutat, vorrat, vorratBuchung } from './db/schema';
+import { einheit_grundform, gleiche_einheit } from '#lib/menge';
+import { lagerorte_lesen } from './lagerorte';
+import { ort_name } from '#lib/orte';
+import { verteilen, type Verbrauch } from '#lib/verbrauch';
+import { buchen, vorrat_geaendert, zuruecknehmen, type Abfrage } from './vorrat';
+import { melden } from './live';
+
+const STUNDE = 3_600_000;
+/** So lange fragt Heute nach. Danach weiß es ohnehin niemand mehr genau. */
+const FRAGEN_MS = 48 * STUNDE;
+/** Innerhalb dieser Zeit gehört ein Tipp auf dem Schlussbild zu dem Kochen, das schon erledigt ist. */
+const DASSELBE_MS = 3 * STUNDE;
+
+/** Ohne Datum kommt zuletzt dran. */
+const SPAET = Number.MAX_SAFE_INTEGER;
+
+const offen = (jetzt: number) => and(isNull(gekocht.erledigtAm), gt(gekocht.gekochtAm, new Date(jetzt - FRAGEN_MS)));
+
+async function offenes(rezeptId: string, jetzt: number, q: Abfrage) {
+	const [g] = await q
+		.select({ id: gekocht.id })
+		.from(gekocht)
+		.where(and(eq(gekocht.rezeptId, rezeptId), offen(jetzt)))
+		.orderBy(desc(gekocht.gekochtAm))
+		.limit(1);
+	return g ?? null;
+}
+
+/** Sperrt das Rezept, damit zwei Geräte zugleich nicht zwei Zeilen anlegen. */
+const sperren = (rezeptId: string, q: Abfrage) =>
+	q.select({ id: rezept.id }).from(rezept).where(eq(rezept.id, rezeptId)).for('update');
+
+/** „Fertig“ nach dem letzten Schritt. Ist noch eine Frage zum selben Rezept offen, gilt sie weiter. */
+export async function gekocht_merken(rezeptId: string, benutzerId: string | null, jetzt = Date.now()): Promise<void> {
+	await db.transaction(async (tx) => {
+		if ((await sperren(rezeptId, tx)).length === 0) return;
+		const g = await offenes(rezeptId, jetzt, tx);
+		if (g) await tx.update(gekocht).set({ gekochtAm: new Date(jetzt) }).where(eq(gekocht.id, g.id));
+		else await tx.insert(gekocht).values({ rezeptId, gekochtVon: benutzerId, gekochtAm: new Date(jetzt) });
+	});
+	melden('kochen');
+}
+
+/** Die Vorratszeilen zu den Zutaten: Vorauswahl (Küche) zuerst, dann die übrigen Orte, dort das zuerst Ablaufende. */
+async function lager_von(ids: string[], q: Abfrage) {
+	if (ids.length === 0) return [];
+	const zeilen = await q
+		.select({
+			id: vorrat.id,
+			lebensmittelId: vorrat.lebensmittelId,
+			einheit: vorrat.einheit,
+			menge: vorrat.menge,
+			ort: vorrat.ort,
+			haltbarBis: vorrat.haltbarBis
+		})
+		.from(vorrat)
+		.where(and(inArray(vorrat.lebensmittelId, ids), gt(vorrat.menge, 0)))
+		.orderBy(asc(vorrat.id));
+	// Beim Kochen zuerst der Ort der Vorauswahl (meist die Küche), dann
+	// die übrigen in ihrer Reihenfolge.
+	const orte = await lagerorte_lesen(q);
+	const rang = (ort: string | null) => {
+		const i = orte.findIndex((o) => o.schluessel === ort);
+		if (i !== -1 && orte[i].vorauswahl) return -1;
+		return i === -1 ? orte.length : i;
+	};
+	return zeilen
+		.sort((a, b) => rang(a.ort) - rang(b.ort) || (a.haltbarBis?.getTime() ?? SPAET) - (b.haltbarBis?.getTime() ?? SPAET))
+		.map((z) => ({ ...z, wo: ort_name(orte, z.ort) }));
+}
+
+/** Was sich für ein Rezept abbuchen lässt, in der Reihenfolge der Zutaten. */
+async function vorschlag(rezeptId: string, q: Abfrage = db) {
+	const zutaten = await q
+		.select({
+			lebensmittelId: lebensmittel.id,
+			name: lebensmittel.name,
+			menge: rezeptZutat.menge,
+			einheit: rezeptZutat.einheit
+		})
+		.from(rezeptZutat)
+		.innerJoin(lebensmittel, eq(lebensmittel.id, rezeptZutat.lebensmittelId))
+		.where(eq(rezeptZutat.rezeptId, rezeptId))
+		.orderBy(asc(rezeptZutat.position), asc(rezeptZutat.id));
+	const lager = await lager_von([...new Set(zutaten.map((z) => z.lebensmittelId))], q);
+
+	type Posten = { lebensmittelId: string; name: string; einheit: string; rezept: number; lager: typeof lager };
+	const posten: Posten[] = [];
+	const unklar: Verbrauch['unklar'] = [];
+	for (const z of zutaten) {
+		const da = lager.filter((l) => l.lebensmittelId === z.lebensmittelId);
+		if (da.length === 0) continue;
+		const passend = da.filter((l) => gleiche_einheit(l.einheit, z.einheit));
+		if (z.menge === null || z.menge <= 0 || passend.length === 0) {
+			if (!unklar.some((u) => u.lebensmittelId === z.lebensmittelId))
+				unklar.push({ lebensmittelId: z.lebensmittelId, name: z.name });
+			continue;
+		}
+		// Zweimal dieselbe Zutat („Butter für die Form“) ist eine Zeile.
+		const schon = posten.find((p) => p.lebensmittelId === z.lebensmittelId && gleiche_einheit(p.einheit, z.einheit));
+		if (schon) schon.rezept = Math.round((schon.rezept + z.menge) * 1000) / 1000;
+		else
+			posten.push({
+				lebensmittelId: z.lebensmittelId,
+				name: z.name,
+				einheit: einheit_grundform(passend[0].einheit),
+				rezept: z.menge,
+				lager: passend
+			});
+	}
+	return {
+		posten,
+		// „100 g Zucker“ und „1 EL Zucker“: Die Zeile oben reicht.
+		unklar: unklar.filter((u) => !posten.some((p) => p.lebensmittelId === u.lebensmittelId))
+	};
+}
+
+/** Wonach Heute fragt: gekocht, noch nicht bestätigt und etwas davon im Vorrat. */
+export async function offene_fragen(jetzt = Date.now()) {
+	const zeilen = await db
+		.select({
+			id: gekocht.id,
+			rezeptId: gekocht.rezeptId,
+			titel: rezept.titel,
+			gekochtAm: gekocht.gekochtAm,
+			bildId: rezeptBild.id
+		})
+		.from(gekocht)
+		.innerJoin(rezept, eq(rezept.id, gekocht.rezeptId))
+		.leftJoin(rezeptBild, eq(rezeptBild.rezeptId, gekocht.rezeptId))
+		.where(offen(jetzt))
+		.orderBy(desc(gekocht.gekochtAm));
+	const fragen = [];
+	for (const { bildId, ...z } of zeilen) {
+		const v = await vorschlag(z.rezeptId);
+		if (v.posten.length + v.unklar.length > 0) fragen.push({ ...z, hatBild: bildId !== null });
+	}
+	return fragen;
+}
+
+export type Geoeffnet =
+	| { art: 'offen'; verbrauch: Verbrauch }
+	/** Jemand war schneller; `name` fehlt, wenn es die Person nicht mehr gibt. */
+	| { art: 'schon'; name: string | null }
+	/** Nichts davon steht (noch) im Vorrat, oder es gibt nichts zu fragen. */
+	| { art: 'nichts' };
+
+async function erledigt_von(rezeptId: string, seit: Date, q: Abfrage) {
+	const [g] = await q
+		.select({ name: benutzer.anzeigename })
+		.from(gekocht)
+		.leftJoin(benutzer, eq(benutzer.id, gekocht.erledigtVon))
+		.where(and(eq(gekocht.rezeptId, rezeptId), gte(gekocht.erledigtAm, seit)))
+		.orderBy(desc(gekocht.erledigtAm))
+		.limit(1);
+	return g ?? null;
+}
+
+/**
+ * Das Blatt öffnen. `neu` kommt vom Schlussbild: Dort kann der Tipp
+ * schneller sein als das „Fertig“, oder dieses ging ohne Netz verloren.
+ * Dann entsteht die Zeile hier.
+ */
+export async function verbrauch_oeffnen(
+	rezeptId: string,
+	benutzerId: string | null,
+	neu: boolean,
+	jetzt = Date.now()
+): Promise<Geoeffnet> {
+	return db.transaction(async (tx) => {
+		const [r] = await tx.select({ titel: rezept.titel }).from(rezept).where(eq(rezept.id, rezeptId)).for('update');
+		if (!r) return { art: 'nichts' };
+		let g = await offenes(rezeptId, jetzt, tx);
+		if (!g) {
+			const schon = await erledigt_von(rezeptId, new Date(jetzt - (neu ? DASSELBE_MS : FRAGEN_MS)), tx);
+			if (schon) return { art: 'schon', name: schon.name };
+			if (!neu) return { art: 'nichts' };
+			[g] = await tx
+				.insert(gekocht)
+				.values({ rezeptId, gekochtVon: benutzerId, gekochtAm: new Date(jetzt) })
+				.returning({ id: gekocht.id });
+		}
+		const v = await vorschlag(rezeptId, tx);
+		if (v.posten.length + v.unklar.length === 0) return { art: 'nichts' };
+		return {
+			art: 'offen',
+			verbrauch: {
+				id: g.id,
+				titel: r.titel,
+				unklar: v.unklar,
+				posten: v.posten.map((p) => ({ ...p, lager: p.lager.map(({ ort, menge }) => ({ ort, menge })) }))
+			}
+		};
+	});
+}
+
+export type Abgebucht = { art: 'gebucht'; sachen: number } | { art: 'schon'; name: string | null } | { art: 'fehlt' };
+
+/**
+ * Bucht ab, was bestätigt ist: `posten` mit Menge, `leer` ganz. Was nicht
+ * zum Rezept gehört, wird übergangen. Beides leer heißt „Nichts abbuchen“.
+ */
+export async function verbrauch_abbuchen(
+	rezeptId: string,
+	gekochtId: string,
+	benutzerId: string | null,
+	posten: { lebensmittelId: string; einheit: string; menge: number }[],
+	leer: string[]
+): Promise<Abgebucht> {
+	const ergebnis = await db.transaction(async (tx): Promise<Abgebucht> => {
+		const [g] = await tx
+			.select()
+			.from(gekocht)
+			.where(and(eq(gekocht.id, gekochtId), eq(gekocht.rezeptId, rezeptId)))
+			.for('update');
+		if (!g) return { art: 'fehlt' };
+		if (g.erledigtAm) {
+			const [b] = g.erledigtVon
+				? await tx.select({ name: benutzer.anzeigename }).from(benutzer).where(eq(benutzer.id, g.erledigtVon))
+				: [];
+			return { art: 'schon', name: b?.name ?? null };
+		}
+
+		const v = await vorschlag(rezeptId, tx);
+		const sachen = new Set<string>();
+		const nehmen = async (vorratId: string, menge: number, lebensmittelId: string) => {
+			const b = await buchen({ vorratId, menge: -menge, quelle: 'kochen', benutzerId, gekochtId }, tx);
+			if (b.art === 'gebucht') sachen.add(lebensmittelId);
+		};
+		for (const p of v.posten) {
+			const w = posten.find((x) => x.lebensmittelId === p.lebensmittelId && gleiche_einheit(x.einheit, p.einheit));
+			if (!w || !(w.menge > 0)) continue;
+			for (const t of verteilen(p.lager, w.menge)) await nehmen(t.aus.id, t.menge, p.lebensmittelId);
+		}
+		const ganz = v.unklar.filter((u) => leer.includes(u.lebensmittelId)).map((u) => u.lebensmittelId);
+		for (const l of await lager_von(ganz, tx)) await nehmen(l.id, l.menge, l.lebensmittelId);
+
+		await tx
+			.update(gekocht)
+			.set({ erledigtAm: new Date(), erledigtVon: benutzerId })
+			.where(eq(gekocht.id, gekochtId));
+		return { art: 'gebucht', sachen: sachen.size };
+	});
+	if (ergebnis.art === 'gebucht') {
+		if (ergebnis.sachen > 0) vorrat_geaendert();
+		melden('kochen');
+	}
+	return ergebnis;
+}
+
+/** Alles auf einmal zurück; danach ist die Frage wieder offen. */
+export async function verbrauch_zurueck(rezeptId: string, gekochtId: string): Promise<boolean> {
+	const ging = await db.transaction(async (tx) => {
+		const [g] = await tx
+			.select({ id: gekocht.id })
+			.from(gekocht)
+			.where(and(eq(gekocht.id, gekochtId), eq(gekocht.rezeptId, rezeptId)))
+			.for('update');
+		if (!g) return false;
+		const buchungen = await tx
+			.select({ id: vorratBuchung.id })
+			.from(vorratBuchung)
+			.where(and(eq(vorratBuchung.gekochtId, gekochtId), isNull(vorratBuchung.zurueckgenommenAm)));
+		for (const b of buchungen) await zuruecknehmen(b.id, tx);
+		await tx.update(gekocht).set({ erledigtAm: null, erledigtVon: null }).where(eq(gekocht.id, gekochtId));
+		return true;
+	});
+	if (ging) {
+		vorrat_geaendert();
+		melden('kochen');
+	}
+	return ging;
+}

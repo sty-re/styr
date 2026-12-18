@@ -1,0 +1,1 @@
+ALTER TABLE "benutzer" ADD COLUMN "melden_timer" boolean DEFAULT false NOT NULL;

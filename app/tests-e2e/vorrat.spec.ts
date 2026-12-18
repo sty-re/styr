@@ -1,0 +1,122 @@
+/**
+ * Vorrat: was da ist, was knapp wird, mit einem Griff nachbuchen.
+ * Mengen ändern geht über buchen() (lib/server/vorrat.ts) – hier zählt,
+ * dass die Knöpfe das Richtige zeigen und es nach dem Neuladen stimmt.
+ */
+import { expect, listenzeile, neu_laden, oeffnen, test } from './hilfen';
+import type { Page } from '@playwright/test';
+
+/** Die Zeile eines Lebensmittels in der Ortsliste (nicht unter „Braucht Nachschub“). */
+const zeile = (page: Page, name: string) =>
+	page.getByRole('main').getByRole('listitem').filter({ has: page.getByRole('button', { name: `Mehr ${name}`, exact: true }) });
+
+test('„Braucht Nachschub“ zeigt, was alle ist oder zur Neige geht', async ({ page }) => {
+	await oeffnen(page, '/vorrat');
+	await expect(page.getByText('3 Sachen brauchen Aufmerksamkeit')).toBeVisible();
+	const nachschub = page.getByRole('region', { name: 'Braucht Nachschub' });
+	await expect(nachschub.getByRole('listitem')).toHaveCount(3);
+	for (const name of ['Kartoffeln', 'Milch', 'Spaghetti']) {
+		await expect(nachschub.getByRole('button', { name: `${name} auf die Einkaufsliste setzen` })).toBeVisible();
+	}
+	await expect(nachschub.getByRole('button', { name: '3 Sachen auf die Liste' })).toBeVisible();
+});
+
+test('Orte als Abschnitte, die sich zuklappen lassen', async ({ page }) => {
+	await oeffnen(page, '/vorrat');
+	// Zugeklappt trägt der Name die Zahl dahinter („Vorratsraum, 5“). Eine
+	// frische Installation nennt den ersten Ort so (drizzle/0022_lagerorte.sql).
+	const hwr = page.getByRole('button', { name: /^Vorratsraum\b/ });
+	await expect(hwr).toHaveAttribute('aria-expanded', 'true');
+	await expect(page.getByRole('button', { name: 'Mehr Mehl' })).toBeVisible();
+
+	await hwr.click();
+	await expect(hwr).toHaveAttribute('aria-expanded', 'false');
+	await expect(page.getByRole('button', { name: 'Mehr Mehl' })).toBeHidden();
+	// Die anderen Orte bleiben offen.
+	await expect(page.getByRole('button', { name: 'Mehr Eier' })).toBeVisible();
+
+	await hwr.click();
+	await expect(hwr).toHaveAttribute('aria-expanded', 'true');
+	await expect(page.getByRole('button', { name: 'Mehr Mehl' })).toBeVisible();
+});
+
+test('Suche filtert beim Tippen und zeigt alles wieder, wenn sie leer ist', async ({ page }) => {
+	await oeffnen(page, '/vorrat');
+	const suche = page.getByRole('searchbox', { name: 'Vorrat durchsuchen' });
+	await suche.fill('mil');
+	await expect(page.getByRole('button', { name: 'Mehr Milch' })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Mehr Mehl' })).toBeHidden();
+	await expect(page.getByRole('button', { name: 'Mehr Eier' })).toBeHidden();
+
+	await suche.fill('');
+	await expect(page.getByRole('button', { name: 'Mehr Mehl' })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Mehr Eier' })).toBeVisible();
+});
+
+test('mehr und weniger: die Menge folgt und bleibt nach dem Neuladen', async ({ page }) => {
+	await oeffnen(page, '/vorrat');
+	await expect(zeile(page, 'Eier')).toContainText('6 Stück');
+
+	await page.getByRole('button', { name: 'Mehr Eier', exact: true }).click();
+	await expect(zeile(page, 'Eier')).toContainText('7 Stück');
+	await neu_laden(page);
+	await expect(zeile(page, 'Eier')).toContainText('7 Stück');
+
+	await page.getByRole('button', { name: 'Weniger Eier', exact: true }).click();
+	await expect(zeile(page, 'Eier')).toContainText('6 Stück');
+	await neu_laden(page);
+	await expect(zeile(page, 'Eier')).toContainText('6 Stück');
+});
+
+test('weniger als nichts geht nicht', async ({ page }) => {
+	await oeffnen(page, '/vorrat');
+	await expect(zeile(page, 'Kartoffeln')).toContainText('0 kg');
+	await expect(page.getByRole('button', { name: 'Weniger Kartoffeln', exact: true })).toBeDisabled();
+	await expect(page.getByRole('button', { name: 'Mehr Kartoffeln', exact: true })).toBeEnabled();
+});
+
+test('Füllstand ist als Messwert lesbar', async ({ page }) => {
+	await oeffnen(page, '/vorrat');
+	const meter = page.getByRole('meter', { name: 'Füllstand Mehl' });
+	await expect(meter).toBeAttached();
+	expect(Number(await meter.getAttribute('aria-valuenow') ?? (await meter.evaluate((m: HTMLMeterElement) => m.value)))).toBeGreaterThan(0);
+});
+
+test('Ändern öffnet ein Blatt, Abbrechen schließt es und lässt alles, wie es war', async ({ page }) => {
+	await oeffnen(page, '/vorrat');
+	const ausloeser = page.getByRole('button', { name: /^Mehl .*ändern$/ });
+	await ausloeser.click();
+	const blatt = page.getByRole('dialog', { name: 'Mehl' });
+	await expect(blatt).toBeVisible();
+	await expect(blatt.getByRole('textbox', { name: 'Mindestmenge' })).toHaveValue('500');
+	await expect(blatt.getByRole('combobox', { name: 'Ort' })).toHaveValue(/hwr/i);
+
+	await blatt.getByRole('textbox', { name: 'Mindestmenge' }).fill('999');
+	await blatt.getByRole('button', { name: 'Abbrechen' }).click();
+	await expect(blatt).toBeHidden();
+
+	await ausloeser.click();
+	await expect(page.getByRole('dialog', { name: 'Mehl' }).getByRole('textbox', { name: 'Mindestmenge' })).toHaveValue('500');
+	await page.keyboard.press('Escape');
+	await expect(page.getByRole('dialog', { name: 'Mehl' })).toBeHidden();
+});
+
+test('aus „Braucht Nachschub“ auf die Einkaufsliste', async ({ page }) => {
+	await oeffnen(page, '/vorrat');
+	const nachschub = page.getByRole('region', { name: 'Braucht Nachschub' });
+	await nachschub.getByRole('button', { name: 'Kartoffeln auf die Einkaufsliste setzen' }).click();
+	// Der Knopf weicht dem Hinweis, dass es schon draufsteht; die Sammelaktion zählt mit.
+	await expect(nachschub.getByRole('button', { name: 'Kartoffeln auf die Einkaufsliste setzen' })).toHaveCount(0);
+	await expect(nachschub.getByRole('listitem').filter({ hasText: 'Kartoffeln' })).toContainText('auf der Liste');
+	await expect(nachschub.getByRole('button', { name: '2 Sachen auf die Liste' })).toBeVisible();
+
+	await oeffnen(page, '/liste');
+	await expect(page.getByRole('button', { name: listenzeile('Kartoffeln', 'abhaken') })).toBeVisible();
+
+	// Aufräumen: wieder von der Liste nehmen.
+	await page.getByRole('button', { name: 'Kartoffeln löschen' }).focus();
+	await page.keyboard.press('Space');
+	await expect(page.getByRole('button', { name: listenzeile('Kartoffeln', 'abhaken') })).toHaveCount(0);
+	await oeffnen(page, '/vorrat');
+	await expect(nachschub.getByRole('button', { name: 'Kartoffeln auf die Einkaufsliste setzen' })).toBeVisible();
+});

@@ -1,0 +1,7 @@
+# Persoenliche Claude-Einstellungen: koennen Tokens enthalten
+.claude/settings.local.json
+
+.DS_Store
+
+# Sicherungen bleiben lokal
+*.bak-*

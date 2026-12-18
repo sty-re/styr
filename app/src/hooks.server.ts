@@ -1,0 +1,282 @@
+import type { Handle, ServerInit } from '@sveltejs/kit/hooks';
+import { json, redirect } from '@sveltejs/kit';
+import { dev } from '$app/env';
+import { SCHEIN_BENUTZER } from '$app/env/private';
+import {
+	SITZUNGS_COOKIE,
+	benutzer_nach_namen,
+	benutzer_uebernehmen,
+	sitzung_pruefen,
+	sitzungs_cookie_setzen
+} from '#lib/server/auth';
+import { anmeldung_konfig } from '#lib/server/anmeldung_konfig';
+import { abgleich_wenn_faellig, alle_wenn_faellig } from '#lib/server/abgleich';
+import { schluessel_aufloesen } from '#lib/server/api_schluessel';
+import { STATION_COOKIE, station_darf, station_pruefen, stationen_an, stations_cookie_optionen } from '#lib/server/station_geraet';
+import { akzent_css, akzent_oder_standard } from '#lib/akzente';
+import { db_schliessen } from '#lib/server/db';
+import { kochen_stoppen } from '#lib/server/kochen';
+import { alle_stroeme_schliessen } from '#lib/server/live';
+import { metriken_starten, metriken_stoppen } from '#lib/server/metriken';
+import { morgen_starten, morgen_stoppen } from '#lib/server/morgen';
+import { off_an, produktbilder_nachziehen } from '#lib/server/open_food_facts';
+import {
+	antwort_fuer_ingress,
+	csrf_erlaubt,
+	ha_benutzer_lesen,
+	ha_benutzer_zulassen,
+	ingress_konfig,
+	ingress_pfad_pruefen,
+	ist_vertraute_ip,
+	peer_ip_lesen,
+	pfad_mit_basis
+} from '#lib/server/ingress';
+
+let off_zeitgeber: ReturnType<typeof setTimeout> | undefined;
+let shutdown_registriert = false;
+
+/**
+ * Beendet Zeitgeber, offene SSE-Ströme und den Postgres-Pool sauber
+ * (ausgelöst durch `sveltekit:shutdown` bei SIGTERM/SIGINT).
+ */
+export async function herunterfahren(): Promise<void> {
+	if (off_zeitgeber) {
+		clearTimeout(off_zeitgeber);
+		off_zeitgeber = undefined;
+	}
+	alle_stroeme_schliessen();
+	metriken_stoppen();
+	morgen_stoppen();
+	kochen_stoppen();
+	await db_schliessen();
+}
+
+/**
+ * Zeitgeber je Prozess: Zahlen nach VictoriaMetrics (nur mit METRIK_URL)
+ * und die Morgenmitteilung (nur mit VAPID-Schlüsseln). Eine halbe Minute
+ * nach dem Start holt Styr fehlende Produktfotos nach
+ * (lib/server/produktbild.ts), im Hintergrund und nur mit
+ * OPEN_FOOD_FACTS=an.
+ */
+export const init: ServerInit = () => {
+	// Wirft mit einer Anleitung, wenn die Anmeldung nicht stimmig
+	// eingerichtet ist (OIDC halb, oder gar kein Weg hinein).
+	const anmeldung = anmeldung_konfig();
+	const ingress = ingress_konfig();
+	console.log(
+		`Styr: Anmeldung ${[anmeldung.lokal && 'mit lokalen Konten', anmeldung.oidc && `über ${anmeldung.oidc.name} (${anmeldung.oidc.issuer})`, ingress.aktiv && `über Home Assistant Ingress (vertraut: ${ingress.vertraut.join(', ')})`].filter(Boolean).join(' und ')}.`
+	);
+	metriken_starten();
+	morgen_starten();
+	if (off_an()) {
+		off_zeitgeber = setTimeout(() => {
+			off_zeitgeber = undefined;
+			produktbilder_nachziehen()
+				.then((n) => n > 0 && console.log(`Styr: ${n} Produktfotos von Open Food Facts nachgeholt.`))
+				.catch((f) => console.error('Styr: Produktfotos nachholen ging nicht:', f));
+		}, 30_000);
+		off_zeitgeber.unref?.();
+	}
+	if (!shutdown_registriert) {
+		shutdown_registriert = true;
+		// Offene SSE-Ströme sofort schließen, damit `httpServer.close()` nicht 30 s wartet.
+		const stroeme_beenden = () => alle_stroeme_schliessen();
+		process.on('SIGTERM', stroeme_beenden);
+		process.on('SIGINT', stroeme_beenden);
+		process.on('sveltekit:shutdown', () => {
+			void herunterfahren().catch((f) => console.error('Styr: Fehler beim Herunterfahren:', f));
+		});
+	}
+};
+
+/** Aendert sich nur mit dem Code, also einmal beim Start. */
+const AKZENT_CSS = akzent_css();
+
+/** Wege, die ohne Anmeldung erreichbar sein muessen. */
+const offen = [
+	// Anmeldeseite, OIDC-Ablauf, Rückruf und Fehlerseite.
+	'/anmelden',
+	'/abmelden',
+	'/abgemeldet',
+	// Erstes Konto, solange niemand angelegt ist (routes/einrichten).
+	'/einrichten',
+	// Einladungslink: Wer ihn öffnet, hat noch kein Konto.
+	'/einladung/',
+	// Link zum neuen Passwort (#93): Wer ihn öffnet, kommt gerade nicht hinein.
+	'/passwort/',
+	'/gesundheit',
+	'/manifest.webmanifest',
+	// Koppeln einer Scanstation (Issue #74): Das Gerät hat noch nichts.
+	'/station/koppeln',
+	// Kalender-Abo: Die Kalender-App hat keine Sitzung, der Token im
+	// Dateinamen schützt (lib/server/kalender_abo.ts).
+	'/kalender/abo/',
+	// SvelteKit liefert den Service Worker unter diesem Namen aus und
+	// meldet ihn selbst an. Er darf nicht in den Login umgeleitet
+	// werden, sonst gibt es keine Mitteilungen.
+	'/service-worker.js'
+];
+
+export const handle: Handle = async ({ event, resolve }) => {
+	/*
+	 * Home Assistant Ingress (lib/server/ingress.ts): Nur wenn HA_INGRESS=an
+	 * UND die Gegenstelle in HA_INGRESS_VERTRAUT steht, gelten X-Ingress-Path
+	 * und X-Remote-User-*. Sonst werden alle Köpfe vollständig ignoriert.
+	 */
+	const ingress = ingress_konfig();
+	const ingress_vertraut = ingress.aktiv && ist_vertraute_ip(peer_ip_lesen(event), ingress.vertraut);
+	const ingress_pfad = ingress_vertraut
+		? ingress_pfad_pruefen(event.request.headers.get('x-ingress-path'))
+		: '';
+	const ha_nutzer = ingress_vertraut ? ha_benutzer_lesen(event.request.headers) : null;
+	event.locals.ingressPfad = ingress_pfad;
+
+	/*
+	 * CSRF-Herkunftsprüfung (ersetzt SvelteKits statische Prüfung, siehe vite.config.ts):
+	 * Strikt gegen `event.url.origin`; zusätzlich gegen den weitergeleiteten Host, wenn
+	 * HA_INGRESS=an UND die Anfrage von einem vertrauten Supervisor mit X-Ingress-Path kommt.
+	 */
+	if (!csrf_erlaubt(event.request, event.url, ingress_vertraut, ingress_pfad)) {
+		const message = `Cross-site ${event.request.method} form submissions are forbidden`;
+		if (event.request.headers.get('accept') === 'application/json') {
+			return json({ message }, { status: 403 });
+		}
+		return new Response(message, { status: 403 });
+	}
+
+	const ist_action_oder_data =
+		event.request.headers.get('x-sveltekit-action') === 'true' ||
+		event.url.pathname.endsWith('/__data.json');
+	const fertigen = (antwort: Response) =>
+		ingress_pfad ? antwort_fuer_ingress(antwort, ingress_pfad, ist_action_oder_data) : antwort;
+	const basis_adresse = `${event.url.origin}${ingress_pfad}`;
+
+	/*
+	 * Schnittstelle für Kurzbefehle, Sprachassistenten und Home Assistant
+	 * (lib/server/api_schluessel.ts): Ein Schlüssel öffnet nur `/api/`,
+	 * keine Seite. Ein Schlüssel mit Bereich `liste` darf nur `/api/liste`,
+	 * für `/api/v1/` ist der Bereich `haushalt` nötig. Ohne Schlüssel gilt
+	 * dort wie überall die Sitzung.
+	 */
+	const ist_api = event.url.pathname.startsWith('/api/');
+	const ist_api_v1 = event.url.pathname === '/api/v1' || event.url.pathname.startsWith('/api/v1/');
+	if (ist_api) {
+		const kopf = event.request.headers.get('authorization')?.match(/^Bearer\s+(\S+)$/i);
+		if (kopf) {
+			const treffer = await schluessel_aufloesen(kopf[1]);
+			if (!treffer) return json({ fehler: 'Dieser Schlüssel gilt nicht (mehr).' }, { status: 401 });
+			if (treffer.benutzer) event.locals.benutzer = treffer.benutzer;
+			if (treffer.system) event.locals.apiSystem = { id: treffer.id, name: treffer.name };
+			event.locals.apiBereich = treffer.bereich;
+			if (ist_api_v1 && treffer.bereich !== 'haushalt') {
+				return json(
+					{
+						fehler:
+							'Dieser Schlüssel gilt nur für die Einkaufsliste. Für /api/v1/ wird ein Schlüssel mit Bereich „Haushalt“ benötigt.'
+					},
+					{ status: 403 }
+				);
+			}
+			return fertigen(await resolve(event));
+		}
+	}
+
+	const sitzungs_id = event.cookies.get(SITZUNGS_COOKIE);
+
+	if (dev && SCHEIN_BENUTZER) {
+		// Lokal (npm run dev, .env.lokal.example): angemeldet ohne
+		// Anmeldung. Im gebauten Server ist `dev` falsch, dort greift das nie.
+		event.locals.benutzer =
+			(await benutzer_nach_namen(SCHEIN_BENUTZER)) ??
+			(await benutzer_uebernehmen({
+				sub: `schein:${SCHEIN_BENUTZER}`,
+				benutzername: SCHEIN_BENUTZER,
+				anzeigename: SCHEIN_BENUTZER.charAt(0).toUpperCase() + SCHEIN_BENUTZER.slice(1),
+				email: null,
+				bild_url: null
+			}));
+	} else if (sitzungs_id) {
+		const ergebnis = await sitzung_pruefen(sitzungs_id);
+		if (ergebnis) {
+			event.locals.benutzer = ergebnis.benutzer;
+			// Name und Bild vom Anbieter täglich nachziehen, im Hintergrund.
+			abgleich_wenn_faellig(ergebnis.benutzer);
+			alle_wenn_faellig();
+			// Rollierende Verlaengerung: wer die App benutzt, bleibt drin.
+			if (ergebnis.verlaengert_bis) sitzungs_cookie_setzen(event.cookies, event.url, sitzungs_id);
+		} else {
+			event.cookies.delete(SITZUNGS_COOKIE, { path: '/' });
+		}
+	}
+
+	// Anmeldung über Home Assistant Ingress (nur wenn HA_INGRESS=an und vertraute IP).
+	if (!event.locals.benutzer && ha_nutzer) {
+		const einladung_token = event.cookies.get('styr_einladung') ?? null;
+		const b = await ha_benutzer_zulassen(ha_nutzer, einladung_token, ingress);
+		if (b) {
+			event.locals.benutzer = b;
+			if (einladung_token) event.cookies.delete('styr_einladung', { path: '/' });
+		}
+	}
+
+	/*
+	 * Gekoppelte Scanstation (2026-12-06, Issue #74): kein Mensch, ein
+	 * eigenes Cookie. Es öffnet nur die Wege aus `station_darf()`, alles
+	 * andere führt zur Station. Ist eine Person angemeldet, gilt die.
+	 * Nur mit STATIONEN=an; sonst ist das Cookie wirkungslos.
+	 */
+	const stations_cookie = event.cookies.get(STATION_COOKIE);
+	if (!event.locals.benutzer && stations_cookie && !ist_api && stationen_an()) {
+		const s = await station_pruefen(stations_cookie);
+		if (s) {
+			event.locals.station = s.station;
+			if (s.frisch) event.cookies.set(STATION_COOKIE, stations_cookie, stations_cookie_optionen(event.url));
+			const pfad = event.url.pathname;
+			if (!station_darf(pfad) && !offen.some((o) => pfad.startsWith(o))) {
+				redirect(303, pfad_mit_basis(ingress_pfad, '/vorrat/station'));
+			}
+			return fertigen(
+				await resolve(event, {
+					transformPageChunk: ({ html }) =>
+						html
+							.replace('%styr.akzent%', akzent_oder_standard(null))
+							.replace('%styr.akzent-css%', AKZENT_CSS)
+							.replace('%styr.adresse%', basis_adresse)
+				})
+			);
+		}
+		// Entfernt oder neu gekoppelt: zurück zum Koppeln, nicht zur Anmeldung.
+		event.cookies.delete(STATION_COOKIE, { path: '/' });
+		if (event.url.pathname.startsWith('/vorrat/station')) {
+			redirect(303, pfad_mit_basis(ingress_pfad, '/station/koppeln'));
+		}
+	}
+
+	// Eine Schnittstelle leitet nicht zur Anmeldung um, sie sagt 401.
+	if (ist_api && !event.locals.benutzer && !event.locals.apiSystem) {
+		return json({ fehler: 'Bitte mit einem Schlüssel aus Styr › Einstellungen › Kurzbefehle.' }, { status: 401 });
+	}
+
+	const ist_offen = offen.some((pfad) => event.url.pathname.startsWith(pfad));
+	if (!event.locals.benutzer && !ist_offen) {
+		// Wohin der Nutzer wollte, merken – nach der Anmeldung geht es
+		// dorthin zurueck statt stumpf auf die Startseite.
+		const ziel = event.url.pathname + event.url.search;
+		redirect(303, pfad_mit_basis(ingress_pfad, `/anmelden?weiter=${encodeURIComponent(ziel)}`));
+	}
+
+	// Die Akzentfarbe steht schon im ausgelieferten HTML. Ueber das
+	// Layout allein kaeme sie erst nach dem Laden des Skripts an, und die
+	// Seite blitzte kurz in Petrol auf.
+	const akzent = akzent_oder_standard(event.locals.benutzer?.akzent);
+	return fertigen(
+		await resolve(event, {
+			transformPageChunk: ({ html }) =>
+				html
+					.replace('%styr.akzent%', akzent)
+					.replace('%styr.akzent-css%', AKZENT_CSS)
+					.replace('%styr.adresse%', basis_adresse)
+		})
+	);
+};
+

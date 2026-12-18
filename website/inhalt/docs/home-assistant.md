@@ -1,0 +1,224 @@
+---
+titel: Home Assistant
+beschreibung: Styr als Home-Assistant-App mit Ingress oder über die Integration mit Einkaufsliste, Essensplan, Vorrat, Ereignissen und Assist verbinden.
+reihe: 1
+---
+
+# Home Assistant
+
+Styr lässt sich auf zwei Arten mit Home Assistant verbinden, die sich ergänzen:
+
+- **Home-Assistant-App:** Führt Styr samt eigener PostgreSQL-18-Datenbank direkt in Home Assistant OS oder Supervised aus, mit eigenem Eintrag in der Seitenleiste (Ingress), automatischen Hot-Backups und Supervisor-Erkennung.
+- **Home-Assistant-Integration:** Bindet ein beliebiges Styr über `/api/v1/` mit Live-Ereignissen (SSE) ein – egal ob Styr als Home-Assistant-App oder extern mit Docker Compose läuft.
+
+Beide liegen im Repository `https://github.com/sty-re/styr-homeassistant`.
+
+## App installieren
+
+<div class="wege"><a class="knopf" href="https://my.home-assistant.io/redirect/supervisor_addon/?addon=caed59fb_styr&amp;repository_url=https%3A%2F%2Fgithub.com%2Fsty-re%2Fstyr-homeassistant">In Home Assistant hinzufügen</a></div>
+
+Der Knopf öffnet Styr im App-Store deines Home Assistant und fügt das Repository dabei selbst hinzu. Dort auf **Installieren** tippen, **In Seitenleiste anzeigen** einschalten und die App starten.
+
+Ohne den Knopf geht es so:
+
+1. In Home Assistant unter Einstellungen › **Apps** › **App-Store** oben rechts das Menü (**⋮**) öffnen und **Repositories** wählen.
+2. Das Repository hinzufügen:
+   ```text
+   https://github.com/sty-re/styr-homeassistant
+   ```
+3. **Styr** öffnen und wie oben installieren und starten.
+
+Beim ersten Start richtet die App PostgreSQL 18 unter `/data/postgres` ein, erzeugt Datenbankpasswort und Web-Push-Schlüssel unter `/data/secrets/`, legt einen Systemschlüssel (`Home Assistant (App)`) für die Integration an, meldet sich beim Supervisor zur automatischen Erkennung und kopiert die mitgelieferte Integration nach `/config/custom_components/styr`.
+
+Beim ersten Öffnen über die Seitenleiste meldet Ingress das aktive Home-Assistant-Konto automatisch als erstes Styr-Konto an.
+
+### Optionen der App
+
+| Option | Standard | Bedeutung |
+| --- | --- | --- |
+| `ha_ingress_registration` | `invited` | `invited` legt das erste Konto beim ersten Öffnen automatisch an und verlangt für weitere Personen eine Einladung. `all` legt für jede Home-Assistant-Person automatisch ein Konto an. |
+| `local_accounts` | `auto` | Anmeldung mit Benutzername und Passwort für den Direktzugriff (`auto`, `on`, `off`). Bei `auto` aktiv, solange kein OIDC konfiguriert ist. |
+| `household_name` | *(leer)* | Optionaler Haushaltsname für `/api/v1/info` und die Anzeige in Home Assistant. |
+| `origin` | *(leer)* | Öffentliche HTTPS-Adresse für den Direktzugriff (z. B. `https://styr.example.org`). Wird auch für teilbare Einladungslinks genutzt; Formulare über Ingress bleiben daneben nutzbar. |
+| `vapid_subject` | *(leer)* | Kontaktadresse für Web Push (z. B. `mailto:admin@example.org`). Standard ist `origin`, sonst `https://sty.re`. |
+| `open_food_facts` | `false` | Schlägt unbekannte Strichcodes bei Open Food Facts nach (siehe [Scanstation](/scanstation/)). |
+| `open_food_facts_contact` | *(leer)* | Optionaler Kontakt für die `User-Agent`-Kennung bei Open Food Facts. |
+| `oidc_*` | *(leer)* | OpenID Connect für den Direktzugriff (`oidc_issuer`, `oidc_client_id`, optional `oidc_client_secret`, `oidc_name`, `oidc_scopes`, `oidc_registration`, `oidc_groups`, `oidc_emails`). |
+| `install_integration` | `true` | Kopiert `custom_components/styr` automatisch nach `/config/custom_components/styr`. Ausschalten, wenn die Integration über HACS verwaltet wird. |
+| `log_level` | `info` | Ausführlichkeit der App-Protokolle (`trace` bis `fatal`). |
+
+### Direktzugriff – wann er nötig ist
+
+Ohne freigegebenen Port ist Styr ausschließlich über Home Assistant Ingress erreichbar. Für den Browser am Computer und den schnellen Zugriff in der Home-Assistant-App reicht das aus.
+
+Ein eigener Direktzugriff über HTTPS ist nötig für:
+
+- **iPhone- und iPad-App vom Home-Bildschirm:** Safari installiert Styr nur von einer eigenen Adresse aus als Web-App, nicht aus dem Ingress-Rahmen.
+- **Web-Push-Mitteilungen:** Morgenmitteilung und Kochtimer brauchen eine eigene HTTPS-Adresse (auf iOS als Home-Bildschirm-App).
+- **Teilbare Einladungslinks:** Ingress-Adressen enthalten einen Sitzungstoken und lassen sich nicht weitergeben. Mit gesetztem `origin` baut Styr Einladungslinks für die Direktadresse.
+- **Scanstation und Apple-Kurzbefehle:** `/station/koppeln` und `/api/liste` brauchen direkten Zugang außerhalb von Ingress.
+
+So wird der Direktzugriff eingerichtet:
+
+1. In der App unter **Konfiguration** › **Netzwerk** dem Port `3000/tcp` einen Host-Port zuweisen (etwa `3000`).
+2. Einen HTTPS-Reverse-Proxy (z. B. Caddy, Nginx Proxy Manager, Traefik oder Tailscale Serve) vor `http://<home-assistant-ip>:3000` setzen und `X-Forwarded-Proto` sowie `X-Forwarded-Host` weiterreichen.
+3. Optional die öffentliche Adresse unter `origin` eintragen. Ingress und Direktzugriff laufen danach parallel.
+
+### Sicherung und Wiederherstellung
+
+Bei jeder Home-Assistant-Sicherung der App zieht Styr im laufenden Betrieb ein konsistentes Datenbank-Abbild (`pg_dump` nach `/data/backup/styr.dump`, inklusive aller Rezept- und Produktfotos) und räumt die Zwischendatei nach dem Archivieren wieder weg. Beim Wiederherstellen spielt die App das Abbild in einer Transaktion zurück und führt fehlende Migrationen aus.
+
+## Integration installieren
+
+### Über die App (automatisch)
+
+Mit `install_integration: true` (Standard) kopiert die App die Integration beim Start nach `/config/custom_components/styr`.
+
+1. Home Assistant nach dem ersten Start der App **einmal neu starten**, damit die neue Integration geladen wird.
+2. Unter Einstellungen › **Geräte & Dienste** erscheint **Styr** im Abschnitt **Entdeckt**.
+3. Auf **Hinzufügen** tippen und bestätigen. Adresse und Systemschlüssel werden automatisch übernommen.
+
+### Über HACS (externes Styr oder eigene Verwaltung)
+
+Läuft Styr außerhalb von Home Assistant (z. B. mit Docker Compose) oder soll HACS Updates übernehmen:
+
+1. Bei Nutzung der App zuerst `install_integration` ausschalten.
+2. [Styr in HACS öffnen](https://my.home-assistant.io/redirect/hacs_repository/?owner=sty-re&repository=styr-homeassistant&category=integration). Ohne den Link: in **HACS** oben rechts im Menü (**⋮**) **Benutzerdefinierte Repositories** öffnen und `https://github.com/sty-re/styr-homeassistant` als Kategorie **Integration** hinzufügen.
+3. **Styr** herunterladen und Home Assistant neu starten.
+
+### Manuell mit Schlüssel einrichten
+
+Für eine externe Styr-Instanz (oder ohne Supervisor-Erkennung):
+
+1. In Styr unter Einstellungen › **Kurzbefehle** › **Neuer Schlüssel …** einen Schlüssel mit Bereich **Haushalt (API v1)** anlegen und den angezeigten `styr_…`-Schlüssel kopieren. (Ein Schlüssel mit Bereich „Nur Einkaufsliste“ reicht für die Integration nicht.)
+2. In Home Assistant unter Einstellungen › **Geräte & Dienste** › **Integration hinzufügen** › **Styr** wählen.
+3. Basisadresse von Styr (z. B. `https://styr.example.org`) und den Schlüssel eintragen.
+
+Über **Konfigurieren** an der Integration lassen sich später der Ablauf-Horizont in Tagen (Standard `3`) sowie der Abrufintervall-Rückfall anpassen.
+
+## Entitäten
+
+Die Integration legt ein Gerät **Styr** mit diesen Entitäten an:
+
+| Plattform | Entität | Funktion |
+| --- | --- | --- |
+| `todo` | Einkaufsliste | Zweiseitige Liste (hinzufügen, ändern, abhaken, löschen) mit Live-Abgleich über SSE. |
+| `calendar` | Essensplan | Zeigt geplante Essen; unterstützt Anlegen, Verschieben/Ändern und Löschen. |
+| `sensor` | Offene Posten auf der Liste | Anzahl offener Einträge auf der Einkaufsliste. |
+| `sensor` | Braucht Nachschub | Anzahl Vorräte unter Mindestmenge oder knapp. |
+| `sensor` | Läuft bald ab | Anzahl Vorräte innerhalb des eingestellten Ablauf-Fensters (`tage`). |
+| `sensor` | Heutiges Essen | Titel des heutigen Essens (oder `unknown`, wenn nichts geplant ist). |
+| `sensor` | Rezepte | Anzahl gespeicherter Rezepte. |
+| `binary_sensor` | Läuft heute ab | `on`, wenn mindestens ein Vorrat heute oder bereits abgelaufen ist. |
+| `image` | Heutiges Rezeptfoto | Foto des heutigen geplanten Rezepts. |
+| `event` | Bestand unter Mindestmenge | Löst aus, wenn eine Buchung den Bestand unter die Mindestmenge drückt. |
+| `event` | Stations-Scan | Löst bei jedem Scan an einer gekoppelten Scanstation aus. |
+| `event` | Kochtimer abgelaufen | Löst aus, wenn ein Timer im Kochmodus abläuft. |
+| `button` | Fehlende Zutaten für Essensplan auf die Liste | Überträgt fehlende Zutaten des laufenden Plans auf die Einkaufsliste. |
+
+Zusätzlich gibt es standardmäßig deaktivierte Diagnose- und Detail-Entitäten, die sich bei Bedarf auf der Geräteseite aktivieren lassen: `binary_sensor` **Live-Verbindung** (Status des SSE-Streams) sowie die Sensoren **Fehlende Essensplan-Zutaten**, **Noch einzuräumen** und **Aktive Kochsitzungen**.
+
+## Aktionen
+
+Alle Aktionen sind unter dem Dienstbereich `styr` verfügbar. Abfrage-Aktionen liefern strukturierte Daten über `response_variable`.
+
+- `styr.add_item` – Posten auf die Einkaufsliste setzen (`text` oder `name`, optional `amount`, `unit`, `note`, `allow_duplicate`).
+- `styr.book_stock` – Vorrat einräumen oder entnehmen (`action`: `einraeumen`/`entnehmen`, `amount`, dazu `stock_id`, `food_id` oder `name`, optional `unit`, `location`, `best_before`, `idempotency_key`).
+- `styr.undo_booking` – Eine Buchung rückgängig machen (`booking_id`).
+- `styr.plan_meal` – Rezept (`recipe_id`) oder Freitext (`free_text`) für ein Datum (`date`) einplanen.
+- `styr.add_missing_to_list` – Fehlende Zutaten für ein Rezept (`recipe_id`) oder einen Zeitraum (`start_date`, `end_date`) auf die Einkaufsliste setzen.
+- `styr.get_today`, `styr.get_stock`, `styr.get_meal_plan`, `styr.get_recipes` – Aktuellen Stand abfragen (nur mit Antwortdaten).
+
+### Beispiele in YAML
+
+Einen Posten eintragen:
+
+```yaml
+action: styr.add_item
+data:
+  name: Hafermilch
+  amount: 2
+  unit: l
+  note: ungesüßt
+```
+
+Eine Packung aus dem Vorrat entnehmen:
+
+```yaml
+action: styr.book_stock
+data:
+  action: entnehmen
+  name: Reis
+  amount: 1
+  unit: Packung
+```
+
+Den Tagesüberblick in einem Skript abfragen und als Mitteilung senden:
+
+```yaml
+sequence:
+  - action: styr.get_today
+    response_variable: heute
+  - action: notify.mobile_app_mein_telefon
+    data:
+      title: Styr heute
+      message: >-
+        {% if heute.essen_heute %}
+          Heute gibt es {{ heute.essen_heute | map(attribute='name') | join(', ') }}.
+        {% else %}
+          Für heute ist noch nichts geplant.
+        {% endif %}
+        Auf der Liste: {{ heute.liste_offen_anzahl }}.
+```
+
+## Ereignisse
+
+Echtzeit-Ereignisse aus `/api/v1/ereignisse` aktualisieren die jeweiligen `event`-Entitäten und werden zusätzlich auf dem Event-Bus von Home Assistant als `styr_event` veröffentlicht (`event_type`: `bestand_unter_minimum`, `station_scan` oder `kochtimer_abgelaufen`).
+
+Beispiel einer Automation, die eine Mitteilung schickt, sobald ein Vorrat unter seine Mindestmenge fällt:
+
+```yaml
+alias: Styr – Bestand unter Mindestmenge melden
+trigger:
+  - trigger: event
+    event_type: styr_event
+    event_data:
+      event_type: bestand_unter_minimum
+action:
+  - action: notify.mobile_app_mein_telefon
+    data:
+      title: Vorrat knapp
+      message: >-
+        {{ trigger.event.data.name }}: nur noch
+        {{ trigger.event.data.menge }} {{ trigger.event.data.einheit }}
+        (Mindestmenge {{ trigger.event.data.mindestmenge }}).
+mode: queued
+```
+
+Alternativ lässt sich direkt die Entität `event.styr_bestand_unter_mindestmenge` als Zustands-Auslöser in der Automations-Oberfläche verwenden.
+
+## Assist
+
+Die Integration bringt deutsche und englische Sätze für den Essensplan mit:
+
+- „Was gibt es heute zu essen?“ / „Was kochen wir heute?“ / „Was steht heute auf dem Essensplan?“
+- Antwortet mit den für heute geplanten Gerichten und nennt fehlende Zutaten, falls noch etwas fehlt.
+
+Einkäufe per Sprache nutzt Home Assistants eingebaute To-do-Steuerung:
+
+- „Füge Milch zur Styr Einkaufsliste hinzu.“
+- Soll der kürzere Satz „Füge Milch zur Einkaufsliste hinzu“ direkt in Styr landen, darf Home Assistants eigene Integration **Einkaufsliste** nicht parallel aktiv sein. Entferne sie unter Einstellungen › **Geräte & Dienste** (falls ungenutzt) und gib der Entität `todo.styr_einkaufsliste` unter **Sprachassistenten** den Alias „Einkaufsliste“.
+
+## Fehlersuche
+
+- **Integration erscheint nicht unter „Entdeckt“:** Home Assistant nach dem ersten Start der App einmal neu starten. Prüfen, ob `install_integration` aktiv ist und `/config/custom_components/styr` angelegt wurde.
+- **Weitere Home-Assistant-Konten kommen nicht in Styr rein:** Standardmäßig steht `ha_ingress_registration` auf `invited` (nur das erste Konto wird automatisch angelegt). Entweder auf `all` umstellen oder über eine gesetzte Direktadresse (`origin`) einladen.
+- **Kein Einladungslink über Ingress:** Ingress-Adressen sind an die eigene Sitzung gebunden. Für teilbare Einladungslinks `origin` auf die Direktadresse setzen – oder `ha_ingress_registration` auf `all` stellen, sodass weitere Personen Styr einfach über die Seitenleiste öffnen.
+- **Kein Web Push und keine iPhone-Home-Screen-App:** Beides funktioniert nur über eine eigene HTTPS-Adresse außerhalb von Ingress (siehe „Direktzugriff“).
+- **HTTP 403 beim manuellen Einrichten:** Der API-Schlüssel hat noch den Bereich `liste`. Unter Einstellungen › **Kurzbefehle** einen neuen Schlüssel mit Bereich **Haushalt (API v1)** anlegen.
+- **Änderungen erscheinen verzögert:** Auf der Geräteseite die Diagnose-Entität **Live-Verbindung** aktivieren. Bei einem externen Styr hinter einem Reverse Proxy darf der Proxy `/api/v1/ereignisse` nicht puffern (`X-Accel-Buffering: no`). Ohne SSE fällt die Integration automatisch auf 60-Sekunden-Abfrage zurück.
+- **Schlüssel der App versehentlich widerrufen:** App einmal neu starten – sie legt dann selbst einen neuen Systemschlüssel an und aktualisiert die Supervisor-Erkennung.
+
+## Einweg-Spiegelung (ohne Integration)
+
+Falls Styr nur mit Docker Compose läuft und keine Custom Integration installiert werden soll, bleibt die ältere Einweg-Spiegelung über Umgebungsvariablen bestehen (`HA_BASIS`, `HA_TOKEN`, optional `HA_LISTE`; siehe [Umgebungsvariablen](/umgebungsvariablen/)). Sie spiegelt ausschließlich offene Einkaufsposten von Styr in eine bestehende Home-Assistant-To-do-Liste. Für zweiseitigen Abgleich, Essensplan, Vorrat, Ereignisse und Assist ist die Integration der bessere Weg.

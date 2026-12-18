@@ -1,0 +1,344 @@
+/**
+ * Mitkochen (2026-12-14): der gemeinsame Stand des Kochmodus.
+ *
+ * Wer „Kochen“ antippt, legt je Rezept **eine** Sitzung an; jedes weitere
+ * Gerät mit demselben Rezept steigt in sie ein. Gemeinsam sind die Seite,
+ * die abgehakten Zutaten und die Timer. Nach jeder Änderung meldet der
+ * Live-Kanal `kochen`, die Geräte holen sich den Stand dann ab (wie überall
+ * nur das Signal, nie der Inhalt, lib/server/live.ts).
+ *
+ * Im Speicher des einen Prozesses, nicht in der Datenbank: Ein Kochstand
+ * ist nach dem Essen wertlos. Bei einem Neustart legt das erste Gerät, das
+ * sich meldet, die Sitzung mit seinem eigenen Stand wieder an.
+ *
+ * Änderungen kommen als einzelne Handlung („Seite 4“, „Timer an“), nicht
+ * als ganzer Stand: Blättert einer, während der andere einen Timer
+ * startet, gilt beides. Den ganzen Stand schickt ein Gerät nur nach einer
+ * Lücke im Netz, und er gilt nur, wenn inzwischen niemand sonst etwas
+ * geändert hat (`version`).
+ *
+ * Zeiten gehen als Rest über die Leitung, nie als Uhrzeit: So dürfen die
+ * Uhren der Geräte verschieden gehen.
+ *
+ * Seit Teil 2 trägt die Sitzung auch, wer welchen Schritt übernimmt. Wer
+ * das ist, sagt die Anmeldung, nie das Gerät.
+ *
+ * Ist ein Timer um, geht eine Mitteilung an alle, die mitkochen und das
+ * eingeschaltet haben: Ein gesperrtes iPhone hält die Seite an und
+ * klingelt nicht selbst.
+ */
+import { and, eq, inArray, sql } from 'drizzle-orm';
+import { db } from './db';
+import { benutzer, rezept, rezeptZutat } from './db/schema';
+import { handlungen } from '#lib/kochschritte';
+import type { Koch, Kochstand, KochTimer } from '#lib/mitkochen';
+import { ereignis_melden, melden } from './live';
+import { an_benutzer } from './push';
+
+type Timer = { id: string; nr: number; teil: number; sekunden: number; ende: number | null; rest_ms: number; gemeldet: boolean };
+type Sitzung = {
+	id: string;
+	rezeptId: string;
+	version: number;
+	seite: number;
+	haken: string[];
+	timer: Timer[];
+	geraete: Map<string, string>;
+	/** Alle, die dabei waren (Benutzer-IDs), auch wenn ihr Gerät inzwischen weg ist. */
+	leute: Set<string>;
+	/** „nr-teil“ → wer es macht. */
+	uebernommen: Map<string, Koch[]>;
+	/** Letztes Lebenszeichen irgendeines Geräts. */
+	zuletzt: number;
+};
+export type Antwort = { stand: Kochstand | null; beendet?: string };
+
+const MINUTE = 60_000;
+/** So lange bleibt eine Sitzung ohne Lebenszeichen und ohne laufenden Timer. */
+const FRIST = 120 * MINUTE;
+/** Sind alle gegangen und der Timer ist um: noch kurz „Zeit ist um“ zeigen. */
+const FRIST_LEER = 15 * MINUTE;
+const BEENDET_MERKEN = 12 * 60 * MINUTE;
+
+const sitzungen = new Map<string, Sitzung>();
+/** Beendete Sitzungen: Wer gerade kein Netz hatte, erfährt es beim Zurückkommen. */
+const beendete = new Map<string, { name: string; wann: number }>();
+
+function aufraeumen(jetzt: number) {
+	for (const [id, s] of sitzungen) {
+		const bis = Math.max(s.zuletzt, ...s.timer.map((t) => t.ende ?? 0));
+		if (jetzt > bis + (s.geraete.size > 0 ? FRIST : FRIST_LEER)) sitzungen.delete(id);
+	}
+	for (const [id, b] of beendete) if (jetzt > b.wann + BEENDET_MERKEN) beendete.delete(id);
+}
+
+const nach_aussen = (s: Sitzung, jetzt: number): Kochstand => ({
+	sitzung: s.id,
+	version: s.version,
+	seite: s.seite,
+	haken: [...s.haken],
+	timer: s.timer.map(({ ende, rest_ms, gemeldet: _, ...t }) => ({
+		...t,
+		laeuft: ende !== null,
+		rest_ms: ende !== null ? Math.max(0, ende - jetzt) : rest_ms
+	})),
+	geraete: s.geraete.size,
+	uebernommen: Object.fromEntries(s.uebernommen)
+});
+
+/* --- Was von außen kommt ------------------------------------------- */
+const ganz = (x: unknown, hoechstens: number): x is number =>
+	typeof x === 'number' && Number.isInteger(x) && x >= 0 && x <= hoechstens;
+const kurz = (x: unknown): x is string => typeof x === 'string' && x.length > 0 && x.length <= 64;
+
+const seite_lesen = (x: unknown) => (ganz(x, 999) ? x : null);
+const haken_lesen = (x: unknown) => (Array.isArray(x) ? [...new Set(x.filter(kurz))].slice(0, 200) : []);
+/** So nah am Ende gilt ein gemeldeter Timer noch als derselbe: Die Uhr eines Geräts hängt etwas nach. */
+const NACHLAUF_MS = 5000;
+function timer_lesen(x: unknown, jetzt: number, bisher: Timer[] = []): Timer | null {
+	const t = x as KochTimer | null;
+	if (!t || !kurz(t.id) || !ganz(t.nr, 999) || !ganz(t.teil, 999)) return null;
+	if (!ganz(t.sekunden, 7 * 86_400) || t.sekunden === 0) return null;
+	if (typeof t.rest_ms !== 'number' || !Number.isFinite(t.rest_ms)) return null;
+	const rest_ms = Math.min(Math.max(0, t.rest_ms), t.sekunden * 1000);
+	return {
+		id: t.id,
+		nr: t.nr,
+		teil: t.teil,
+		sekunden: t.sekunden,
+		ende: t.laeuft === true ? jetzt + rest_ms : null,
+		rest_ms,
+		// Schon um, wenn er hier ankommt: Das Gerät hat es selbst gezeigt.
+		gemeldet: rest_ms === 0 || (rest_ms < NACHLAUF_MS && bisher.some((b) => b.id === t.id && b.gemeldet))
+	};
+}
+const timerliste = (x: unknown, jetzt: number, bisher: Timer[] = []) =>
+	(Array.isArray(x) ? x : [])
+		.slice(0, 50)
+		.map((t) => timer_lesen(t, jetzt, bisher))
+		.filter((t) => t !== null);
+
+const schritt_lesen = (x: unknown) => (typeof x === 'string' && /^\d{1,3}-\d{1,3}$/.test(x) ? x : null);
+function nehmen(s: Sitzung, schritt: string, wer: Koch, an: boolean) {
+	const ohne = (s.uebernommen.get(schritt) ?? []).filter((k) => k.id !== wer.id);
+	const neu = an ? [...ohne, wer] : ohne;
+	if (neu.length > 0) s.uebernommen.set(schritt, neu);
+	else s.uebernommen.delete(schritt);
+}
+
+/* --- Mitteilung, wenn ein Timer um ist ------------------------------ */
+/**
+ * Meldet alle Timer, die seit dem letzten Blick abgelaufen sind. Der
+ * Vermerk steht vor dem Versand, damit keiner zweimal klingelt.
+ */
+export async function timer_melden(jetzt = Date.now(), senden: typeof an_benutzer = an_benutzer): Promise<void> {
+	const faellig: { s: Sitzung; t: Timer }[] = [];
+	for (const s of sitzungen.values())
+		for (const t of s.timer)
+			if (!t.gemeldet && t.ende !== null && t.ende <= jetzt) {
+				t.gemeldet = true;
+				faellig.push({ s, t });
+			}
+	for (const { s, t } of faellig) {
+		const [r] = await db
+			.select({ titel: rezept.titel, anleitung: rezept.anleitung })
+			.from(rezept)
+			.where(eq(rezept.id, s.rezeptId));
+		if (!r) continue;
+		const h = handlungen(r.anleitung);
+		const i = h.findIndex((x) => x.nr === t.nr && x.teil === t.teil);
+		ereignis_melden({
+			art: 'kochtimer_abgelaufen',
+			daten: {
+				rezept_id: s.rezeptId,
+				rezept_titel: r.titel,
+				timer_id: t.id,
+				schritt: i >= 0 ? i + 1 : null,
+				text: i >= 0 ? h[i].text : null
+			}
+		});
+		if (s.leute.size === 0) continue;
+		const wer = await db
+			.select({ id: benutzer.id })
+			.from(benutzer)
+			.where(and(eq(benutzer.meldenTimer, true), inArray(benutzer.id, [...s.leute])));
+		if (wer.length === 0) continue;
+		const mitteilung = {
+			titel: `Zeit ist um: ${r.titel}`,
+			text: i >= 0 ? `Schritt ${i + 1}: ${h[i].text}` : undefined,
+			pfad: `/rezepte/${s.rezeptId}?kochen=1`,
+			marke: `styr-timer-${s.rezeptId}-${t.id}`
+		};
+		const n = await Promise.all(wer.map((w) => senden(w.id, mitteilung, { eilig: true })));
+		console.log(`[kochen] Timer um, Mitteilung an ${n.reduce((a, b) => a + b, 0)} Gerät(e).`);
+	}
+}
+
+let wecker: ReturnType<typeof setTimeout> | undefined;
+/** Stellt den einen Wecker auf den nächsten Timer, nach jeder Änderung neu. */
+function wecker_stellen(jetzt: number) {
+	clearTimeout(wecker);
+	const enden = [...sitzungen.values()].flatMap((s) =>
+		s.timer.filter((t) => !t.gemeldet && t.ende !== null).map((t) => t.ende!)
+	);
+	if (enden.length === 0) return;
+	wecker = setTimeout(
+		() => {
+			void timer_melden().catch((e) => console.error('[kochen]', e));
+			wecker_stellen(Date.now());
+		},
+		Math.max(0, Math.min(...enden) - jetzt) + 50
+	);
+	wecker.unref?.();
+}
+
+/**
+ * Eine Nachricht eines Geräts. `null` heißt: unverständlich (400).
+ * `stand: null` heißt: Diese Sitzung gibt es nicht (mehr); das Gerät
+ * gleicht dann mit seinem eigenen Stand ab.
+ */
+export function nachricht(
+	rezeptId: string,
+	wer: Koch,
+	n: Record<string, unknown>,
+	jetzt = Date.now()
+): Antwort | null {
+	const antwort = verarbeiten(rezeptId, wer, n, jetzt);
+	wecker_stellen(jetzt);
+	return antwort;
+}
+
+function verarbeiten(rezeptId: string, wer: Koch, n: Record<string, unknown>, jetzt: number): Antwort | null {
+	if (!kurz(n.geraet)) return null;
+	const name = wer.name;
+	aufraeumen(jetzt);
+
+	const beendet = kurz(n.sitzung) ? beendete.get(n.sitzung) : undefined;
+	if (beendet) return { stand: null, beendet: beendet.name };
+
+	let s = sitzungen.get(rezeptId);
+
+	if (n.art === 'abgleichen') {
+		const eigener = () => ({
+			seite: seite_lesen(n.seite) ?? 0,
+			haken: haken_lesen(n.haken),
+			timer: timerliste(n.timer, jetzt, s?.timer)
+		});
+		const eigene_schritte = (x: Sitzung) => {
+			for (const schritt of [...x.uebernommen.keys()]) nehmen(x, schritt, wer, false);
+			for (const m of Array.isArray(n.meine) ? n.meine.slice(0, 200) : []) {
+				const schritt = schritt_lesen(m);
+				if (schritt) nehmen(x, schritt, wer, true);
+			}
+		};
+		let neu = false;
+		if (!s) {
+			s = { id: crypto.randomUUID(), rezeptId, version: 1, ...eigener(), geraete: new Map(), leute: new Set(), uebernommen: new Map(), zuletzt: jetzt };
+			eigene_schritte(s);
+			sitzungen.set(rezeptId, s);
+			neu = true;
+		} else if (n.geaendert === true && n.sitzung === s.id && n.version === s.version) {
+			Object.assign(s, eigener());
+			eigene_schritte(s);
+			s.version++;
+			neu = true;
+		}
+		if (!s.geraete.has(n.geraet)) neu = true;
+		s.geraete.set(n.geraet, name);
+		s.leute.add(wer.id);
+		s.zuletzt = jetzt;
+		if (neu) melden('kochen');
+		return { stand: nach_aussen(s, jetzt) };
+	}
+
+	if (!s || s.id !== n.sitzung) return { stand: null };
+
+	if (n.art === 'gehen') {
+		if (!s.geraete.delete(n.geraet)) return { stand: null };
+		// Läuft noch ein Timer, bleibt die Kachel unter Heute stehen.
+		if (s.geraete.size === 0 && !s.timer.some((t) => t.ende !== null && t.ende > jetzt)) sitzungen.delete(rezeptId);
+		melden('kochen');
+		return { stand: null };
+	}
+	if (n.art === 'beenden') {
+		beendete.set(s.id, { name, wann: jetzt });
+		sitzungen.delete(rezeptId);
+		melden('kochen');
+		return { stand: null };
+	}
+
+	if (n.art === 'seite') {
+		const seite = seite_lesen(n.seite);
+		if (seite === null) return null;
+		s.seite = seite;
+	} else if (n.art === 'haken') {
+		if (!kurz(n.id)) return null;
+		const ohne = s.haken.filter((h) => h !== n.id);
+		s.haken = n.an === true ? haken_lesen([...ohne, n.id]) : ohne;
+	} else if (n.art === 'timer') {
+		const t = timer_lesen(n.timer, jetzt, s.timer);
+		if (!t) return null;
+		s.timer = [...s.timer.filter((x) => x.id !== t.id), t].slice(-50);
+	} else if (n.art === 'timer_weg') {
+		if (!kurz(n.id)) return null;
+		s.timer = s.timer.filter((t) => t.id !== n.id);
+	} else if (n.art === 'nehmen') {
+		const schritt = schritt_lesen(n.schritt);
+		if (!schritt || (n.an === true && !s.uebernommen.has(schritt) && s.uebernommen.size >= 500)) return null;
+		nehmen(s, schritt, wer, n.an === true);
+	} else return null;
+
+	s.geraete.set(n.geraet, name);
+	s.leute.add(wer.id);
+	s.version++;
+	s.zuletzt = jetzt;
+	melden('kochen');
+	return { stand: nach_aussen(s, jetzt) };
+}
+
+/** Was gerade gekocht wird, für die Kacheln unter Heute. */
+export async function wird_gekocht(jetzt = Date.now()) {
+	aufraeumen(jetzt);
+	const kacheln = await Promise.all(
+		[...sitzungen.values()].map(async (s) => {
+			const [r] = await db
+				.select({
+					titel: rezept.titel,
+					anleitung: rezept.anleitung,
+					zutaten: sql<number>`(select count(*)::int from ${rezeptZutat} where ${rezeptZutat.rezeptId} = ${s.rezeptId})`
+				})
+				.from(rezept)
+				.where(eq(rezept.id, s.rezeptId));
+			// Inzwischen gelöscht: Dann gibt es auch nichts mitzukochen.
+			if (!r) return null;
+			const h = handlungen(r.anleitung);
+			const nr = s.seite - (Number(r.zutaten) > 0 ? 1 : 0);
+			return {
+				rezeptId: s.rezeptId,
+				titel: r.titel,
+				namen: [...new Set(s.geraete.values())],
+				schritt: h.length > 0 && nr >= 0 ? Math.min(nr, h.length - 1) + 1 : 0,
+				schritte: h.length,
+				text: h.length > 0 && nr >= 0 ? h[Math.min(nr, h.length - 1)].text : null,
+				timer: nach_aussen(s, jetzt)
+					.timer.filter((t) => t.laeuft)
+					.map((t) => ({ id: t.id, rest_ms: t.rest_ms }))
+					.sort((a, b) => a.rest_ms - b.rest_ms)
+			};
+		})
+	);
+	return kacheln.filter((k) => k !== null);
+}
+
+/** Stoppt den laufenden Kochtimer-Wecker beim Herunterfahren. */
+export function kochen_stoppen() {
+	clearTimeout(wecker);
+	wecker = undefined;
+}
+
+/** Nur für die Tests. */
+export function alles_vergessen() {
+	kochen_stoppen();
+	sitzungen.clear();
+	beendete.clear();
+}
