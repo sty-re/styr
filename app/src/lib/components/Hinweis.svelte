@@ -78,7 +78,7 @@
 	}
 
 	/* Immer dunkel, in beiden Erscheinungen – wie die Hinweise von iOS.
-	   Die Rückgängig-Farbe ist das helle Petrol, 7,7:1 auf #2c2c2e. */
+	   Die Rückgängig-Farbe ist das helle Indigo, 6,7:1 auf #2c2c2e. */
 	.hinweis {
 		pointer-events: auto;
 		display: flex;
@@ -102,7 +102,7 @@
 		padding: 0 var(--raum-2);
 		background: none;
 		border: none;
-		color: #6ccfdd;
+		color: #b3abf7;
 		font: inherit;
 		font-weight: 600;
 		cursor: pointer;

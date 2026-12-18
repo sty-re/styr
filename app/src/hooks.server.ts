@@ -267,7 +267,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 
 	// Die Akzentfarbe steht schon im ausgelieferten HTML. Ueber das
 	// Layout allein kaeme sie erst nach dem Laden des Skripts an, und die
-	// Seite blitzte kurz in Petrol auf.
+	// Seite blitzte kurz im Standard-Akzent auf.
 	const akzent = akzent_oder_standard(event.locals.benutzer?.akzent);
 	return fertigen(
 		await resolve(event, {

@@ -66,7 +66,7 @@
 	.leiste button {
 		display: inline-flex;
 		align-items: center;
-		color: #0b6274;
+		color: #4b3fb8;
 		background: none;
 		border: none;
 		font-size: 1rem;

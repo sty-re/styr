@@ -67,9 +67,9 @@ export const benutzer = pgTable(
 		/**
 		 * Selbst gewaehlte Akzentfarbe der Oberflaeche, als Schluessel aus
 		 * `#lib/akzente` (nicht als Hex-Wert: jede Farbe hat vier Fassungen
-		 * fuer hell, dunkel und erhoehten Kontrast). Standard ist Petrol.
+		 * fuer hell, dunkel und erhoehten Kontrast). Standard ist Indigo.
 		 */
-		akzent: text('akzent').notNull().default('petrol'),
+		akzent: text('akzent').notNull().default('indigo'),
 		angelegtAm: timestamp('angelegt_am', { withTimezone: true }).notNull().defaultNow(),
 		zuletztGesehenAm: timestamp('zuletzt_gesehen_am', { withTimezone: true }),
 		/** Letzter erfolgreicher Abgleich von Name und Bild mit dem Anbieter (lib/server/abgleich.ts). */

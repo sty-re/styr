@@ -2,7 +2,7 @@
  * Styr – Gestaltungsgrundlage
  *
  * Begruendung und Nachweise: ../../docs/oberflaeche.md
- * Kurz: Akzent Petrol (jeder waehlt seinen eigenen), Groessen nach Apple HIG,
+ * Kurz: Akzent Indigo (jeder waehlt seinen eigenen), Groessen nach Apple HIG,
  * Dynamic Type ueber `font: -apple-system-body`, nur auf iOS und iPadOS.
  *
  * Regel aus color.md > Best practices: "Make sure all your app's colors
@@ -37,17 +37,18 @@
 	--ruhend: #e9e9ee;
 	--ruhend-inhalt: #8e8e93;
 
-	/* --- Akzent: Petrol --------------------------------------------- */
-	/* Standard seit 2026-11-22 (vorher Blau #1b3fa8). Kein Rot, kein
+	/* --- Akzent: Indigo --------------------------------------------- */
+	/* Standard seit 2026-12-18, wie das App-Symbol (vorher Petrol
+	   #0b6274, bis 2026-11-22 Blau #1b3fa8). Kein Rot, kein
 	   Gruen: Das sind typische Personenfarben an der Plakette und die
 	   Signalfarben fuer leer und genug da. */
-	--akzent: #0b6274; /* 7.0:1 auf weiss, 6.3:1 auf --flaeche-tief */
-	--akzent-leise: #e3f1f3; /* Flaeche hinter aktiven Elementen, Akzent darauf 6.0:1 */
+	--akzent: #4b3fb8; /* 7.8:1 auf weiss, 7.0:1 auf --flaeche-tief */
+	--akzent-leise: #ecebfa; /* Flaeche hinter aktiven Elementen, Akzent darauf 6.6:1 */
 	/* Die eine kraeftige Flaeche je Ansicht: gewaehlter Eintrag der
 	   Seitenleiste, „Kochen“ (2026-12-13). Auch im Dunkeln die
 	   gesaettigte Fassung – der helle Akzent leuchtet dort als Flaeche
 	   zu grell. Schrift darauf immer --text-auf-voll. */
-	--akzent-voll: #0b6274;
+	--akzent-voll: #4b3fb8;
 	--text-auf-voll: #ffffff;
 
 	/* --- Signale ----------------------------------------------------- */
@@ -157,14 +158,14 @@
 		--text: #f2f2f7; /* 15.0:1 auf --flaeche */
 		--text-zweit: #98989f; /* 5.9:1 auf --flaeche */
 		--text-dritt: #8e8e93; /* 5.2:1 */
-		--text-auf-akzent: #1c1c1e; /* 9.4:1 auf --akzent */
+		--text-auf-akzent: #1c1c1e; /* 8.2:1 auf --akzent */
 
 		--linie: #38383a;
 		--linie-stark: #48484a;
 
-		/* Die helle Fassung des Petrols fuer das Dunkle. */
-		--akzent: #6ccfdd; /* 9.4:1 auf --flaeche, 7.7:1 auf --flaeche-hoch */
-		--akzent-leise: #12343a; /* Akzent darauf 7.4:1 */
+		/* Die helle Fassung des Indigos fuer das Dunkle. */
+		--akzent: #b3abf7; /* 8.2:1 auf --flaeche, 6.7:1 auf --flaeche-hoch */
+		--akzent-leise: #262247; /* Akzent darauf 7.2:1 */
 
 		--ruhend: #2c2c2e;
 		--ruhend-inhalt: #8e8e93;
@@ -191,8 +192,8 @@
 		--text-zweit: #48484a;
 		--text-dritt: #48484a;
 		--linie: #8e8e93;
-		--akzent: #074553; /* 10.6:1 auf weiss */
-		--akzent-voll: #074553;
+		--akzent: #2f2685; /* 12.1:1 auf weiss */
+		--akzent-voll: #2f2685;
 		--zerstoerend: #a4262c; /* Weiß darauf 7.3:1 */
 	}
 	@media (prefers-color-scheme: dark) {
@@ -200,8 +201,8 @@
 			--text-zweit: #d1d1d6;
 			--text-dritt: #d1d1d6;
 			--linie: #8e8e93;
-			--akzent: #a6e6ef; /* 12.3:1 auf --flaeche */
-			--akzent-voll: #a6e6ef;
+			--akzent: #d3ceff; /* 11.4:1 auf --flaeche */
+			--akzent-voll: #d3ceff;
 			--text-auf-voll: #1c1c1e;
 		}
 	}

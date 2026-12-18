@@ -2,6 +2,16 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2026-12-18: **App-Symbol und Standard-Akzent in Indigo.** Das
+  Vorratsglas bleibt, die Fläche wird Indigo `#4b3fb8` statt Petrol.
+  Damit wird Indigo auch der Standard-Akzent: `STANDARD_AKZENT`,
+  `app.css` (alle vier Fassungen), Spaltenstandard `benutzer.akzent`
+  (Migration `0026_akzent_indigo`, nur der Standard für neue Konten,
+  bestehende behalten ihren Wert), „Rückgängig“ im Hinweis, die
+  gedruckten Karten der Station und der Hauscodes. Webseite: `stil.css`,
+  `marke.svg`, `og.png` und alle Bildschirmfotos neu. Tests auf Indigo.
+  Petrol bleibt als wählbare Farbe.
+
 - 2026-12-18: **Webseiten per Workflow einspielen (Teil von #3).** Neuer
   Workflow `webseiten.yml`: Jeder Push auf `main` baut mit
   `bauen.mjs --beta` und lädt per rsync nach `beta.sty.re` und
