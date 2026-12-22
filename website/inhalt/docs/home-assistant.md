@@ -218,7 +218,7 @@ Einkäufe per Sprache nutzt Home Assistants eingebaute To-do-Steuerung:
 - **Kein Einladungslink über Ingress:** Ingress-Adressen sind an die eigene Sitzung gebunden. Für teilbare Einladungslinks `origin` auf die Direktadresse setzen – oder `ha_ingress_registration` auf `all` stellen, sodass weitere Personen Styr einfach über die Seitenleiste öffnen.
 - **Kein Web Push und keine iPhone-Home-Screen-App:** Beides funktioniert nur über eine eigene HTTPS-Adresse außerhalb von Ingress (siehe „Direktzugriff“).
 - **HTTP 403 beim manuellen Einrichten:** Der API-Schlüssel hat noch den Bereich `liste`. Unter Einstellungen › **Kurzbefehle** einen neuen Schlüssel mit Bereich **Haushalt (API v1)** anlegen.
-- **Änderungen erscheinen verzögert:** Auf der Geräteseite die Diagnose-Entität **Live-Verbindung** aktivieren. Bei einem externen Styr hinter einem Reverse Proxy darf der Proxy `/api/v1/ereignisse` nicht puffern (`X-Accel-Buffering: no`). Ohne SSE fällt die Integration automatisch auf 60-Sekunden-Abfrage zurück.
+- **Änderungen erscheinen verzögert:** Auf der Geräteseite die Diagnose-Entität **Live-Verbindung** aktivieren. Bei einem externen Styr hinter einem Reverse Proxy darf der Proxy `/api/v1/ereignisse` nicht puffern (`X-Accel-Buffering: no`). Ohne SSE fragt die Integration alle fünf Minuten nach, einstellbar unter **Konfigurieren**.
 - **Schlüssel der App versehentlich widerrufen:** App einmal neu starten – sie legt dann selbst einen neuen Systemschlüssel an und aktualisiert die Supervisor-Erkennung.
 
 ## Einweg-Spiegelung (ohne Integration)

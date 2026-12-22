@@ -734,7 +734,7 @@ einen zweiten Weg hinein ([api/liste/+server.ts](../app/src/routes/api/liste/+se
   das nicht. Melden (`liste_geaendert()`) bleibt beim Aufrufer.
 
 **Dritter Weg seit 2026-12-06: die gekoppelte Scanstation** (styr-intern #74,
-[scanstation.md](scanstation.md#gerät-koppeln-issue-74-2026-12-06)).
+[scanstation.md](scanstation.md#gerät-koppeln-styr-intern-74-2026-12-06)).
 Ein Gerät ohne Person trägt das Cookie `styr_station` und kommt nur an
 die Wege aus `station_darf()` in
 [lib/server/station_geraet.ts](../app/src/lib/server/station_geraet.ts),

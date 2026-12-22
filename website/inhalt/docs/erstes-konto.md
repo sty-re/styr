@@ -41,7 +41,7 @@ Unter Einstellungen › **Profil** › **Passwort**: bisheriges und neues Passwo
 
 Wer sich über OIDC anmeldet, ändert Name, E-Mail und Passwort beim Anbieter. Styr übernimmt Name und Bild von dort.
 
-Ein vergessenes Passwort lässt sich in Styr noch nicht zurücksetzen.
+Passwort vergessen? Jede andere Person im Haushalt kann unter Einstellungen › **Personen** auf deinen Namen tippen und **Link zum neuen Passwort …** wählen. Der Link gilt einmal und 24 Stunden.
 
 ## Eigenes Bild
 

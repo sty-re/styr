@@ -16,9 +16,9 @@ Ausgewertet aus `app/package-lock.json` (Feld `license` je Paket, wie es
 die Registry liefert), getrennt nach dem, was im Abbild landet, und dem,
 was nur zum Bauen und Testen dient.
 
-| Lizenz | Laufzeit (27) | Bauen und Testen (203) |
+| Lizenz | Laufzeit (28) | Bauen und Testen (203) |
 |---|---|---|
-| MIT | 19 | 168 |
+| MIT | 20 | 168 |
 | Apache-2.0 | 3: `drizzle-orm`, `@electric-sql/pglite`, `ecdsa-sig-formatter` | 17, darunter `typescript`, `playwright`, `@electric-sql/pglite-*` |
 | MPL-2.0 | 1: `web-push` | 14: `axe-core`, `@axe-core/playwright`, `lightningcss` mit seinen Plattform-Paketen |
 | ISC | 2: `inherits`, `minimalistic-assert` | 1: `picocolors` |
