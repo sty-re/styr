@@ -20,6 +20,13 @@ const pflicht = (name: string) => (wert: string | undefined) => {
 /** Darf fehlen – dann ist die zugehörige Funktion schlicht aus. */
 const freiwillig = (wert: string | undefined) => wert?.trim() || undefined;
 
+/** Ein Schlüssel, der in eine Kopfzeile geht. Ein Zeilenumbruch darin fiele sonst erst beim Verbinden auf, mit dem Schlüssel in der Meldung. */
+const kopfwert = (name: string) => (wert: string | undefined) => {
+	const w = freiwillig(wert);
+	if (w && !/^[\x21-\x7e]+$/.test(w)) throw new Error(`${name} enthält ein Leerzeichen, einen Umbruch oder ein Sonderzeichen. Bitte neu kopieren.`);
+	return w;
+};
+
 /** Kommaliste, leer = keine Einträge. */
 const liste = (wert: string | undefined) =>
 	(wert ?? '')
@@ -131,7 +138,7 @@ export const variables = defineEnvVars({
 	HA_BASIS: { description: 'Adresse von Home Assistant, z. B. http://homeassistant.local:8123', schema: freiwillig },
 	HA_TOKEN: {
 		description: 'Langlebiges Zugriffstoken für Home Assistant. Leer = keine Spiegelung.',
-		schema: freiwillig
+		schema: kopfwert('HA_TOKEN')
 	},
 	HA_LISTE: {
 		description: 'Entity der gespiegelten Liste in Home Assistant. Standard: todo.einkaufsliste',

@@ -3,7 +3,7 @@
  * leeren Start, Einladungen, die Bremse gegen Raten, und wer über OIDC
  * ein neues Konto bekommt.
  */
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { db } from '#lib/server/db';
 import { benutzer, einladung, sitzung } from '#lib/server/db/schema';
@@ -278,6 +278,15 @@ describe('Bremse', () => {
 		await lokale_person('anna');
 		const r = await Promise.all(Array.from({ length: 30 }, (_, i) => lokal_anmelden('anna', i === 20 ? PASSWORT : `falsch-${i}`, '203.0.113.9')));
 		expect(r.some((x) => x.ok)).toBe(false);
+	});
+	it('ein Ausfall der Datenbank zählt nicht als falsches Passwort', async () => {
+		await lokale_person('anna');
+		const weg = vi.spyOn(db, 'select').mockImplementation(() => {
+			throw new Error('Datenbank weg');
+		});
+		for (let i = 0; i < 6; i++) await expect(lokal_anmelden('anna', PASSWORT, '1')).rejects.toThrow('Datenbank weg');
+		weg.mockRestore();
+		expect((await lokal_anmelden('anna', PASSWORT, '1')).ok).toBe(true);
 	});
 	it('der fünfte Versuch darf noch stimmen', async () => {
 		await lokale_person('anna');

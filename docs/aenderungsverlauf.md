@@ -13,7 +13,8 @@ Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
     Abfragen stehen ohne ihre Werte im Log (`lib/server/log.ts`).
   - Die Bremse zählt Versuche vor dem Prüfen, gleichzeitige sind damit keine
     freien mehr. Sie gilt auch für das bisherige Passwort beim Ändern, und
-    ein offener Link zum Neusetzen verfällt dabei.
+    ein offener Link zum Neusetzen verfällt dabei. Ein Ausfall der Datenbank
+    zählt nicht als falsches Passwort.
   - Verbund: nur eine Anmeldung zur Zeit, eingetauschte Schlüssel enden mit
     ihrer Herkunft (`api_schluessel.ueber_id`), und Trennen erfahren immer
     beide.

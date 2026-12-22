@@ -130,9 +130,18 @@ async function gebremst(
 	const sperre = () => Math.max(gesperrt(k_name, jetzt), k_adresse ? gesperrt(k_adresse, jetzt) : 0);
 	const warten = sperre();
 	if (warten > 0) return { ok: false, warten_ms: warten };
-	versuch(k_name, GRENZE_NAME, jetzt);
+	const name_frei = versuch(k_name, GRENZE_NAME, jetzt);
 	const adresse_frei = k_adresse ? versuch(k_adresse, GRENZE_ADRESSE, jetzt) : null;
-	if (!(await pruefen())) return { ok: false, warten_ms: sperre() };
+	let stimmt: boolean;
+	try {
+		stimmt = await pruefen();
+	} catch (f) {
+		// Die Datenbank antwortet nicht: Das war kein falsches Passwort.
+		name_frei();
+		adresse_frei?.();
+		throw f;
+	}
+	if (!stimmt) return { ok: false, warten_ms: sperre() };
 	zaehler.delete(k_name);
 	adresse_frei?.();
 	return { ok: true };
