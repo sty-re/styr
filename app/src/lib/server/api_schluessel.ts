@@ -25,6 +25,21 @@ const MUSTER = /^styr_[A-Za-z0-9_-]{32}$/;
 
 const hash = (klartext: string) => createHash('sha256').update(klartext).digest('hex');
 
+/** Die Datenbank selbst oder eine Transaktion darin. */
+export type Tx = Pick<typeof db, 'select' | 'insert' | 'update' | 'delete' | 'execute' | '$count'>;
+
+/** Nummer der Advisory-Sperre um den Verbund ("verb"). */
+const VERBUND = 0x76657262;
+
+/**
+ * Die Verbindung zu Pleje und die Schlüssel dazu ändern sich nur zusammen und
+ * nacheinander. Sonst übersieht „Trennen“ ein Pleje, das sich im selben
+ * Moment anmeldet, und es behält einen Schlüssel zu einer Verbindung, die es
+ * nicht gibt. Die Sperre kommt in der Transaktion zuerst, und bis zu deren
+ * Ende fragt niemand Pleje: Sonst wartet einer auf den anderen.
+ */
+export const verbund_sperren = (tx: Tx) => tx.execute(sql`select pg_advisory_xact_lock(${VERBUND})`);
+
 /** Höchstens so viele je Person – mehr braucht kein Haushalt. */
 export const HOECHSTENS = 10;
 
@@ -55,9 +70,9 @@ export async function schluessel_anlegen(benutzerId: string, name: string, berei
  * mit `fuer` und seiner Herkunft: Endet der Schlüssel `ueber` oder wird die
  * Person `von` entfernt, endet auch dieser.
  */
-export async function system_schluessel_anlegen(name: string, bereich: ApiBereich = 'haushalt', verbund: { fuer?: 'pleje' } & Herkunft = {}) {
+export async function system_schluessel_anlegen(name: string, bereich: ApiBereich = 'haushalt', verbund: { fuer?: 'pleje' } & Herkunft = {}, tx: Tx = db) {
 	const klartext = VORSATZ + randomBytes(24).toString('base64url');
-	const [zeile] = await db
+	const [zeile] = await tx
 		.insert(apiSchluessel)
 		.values({
 			benutzerId: null,
@@ -68,7 +83,9 @@ export async function system_schluessel_anlegen(name: string, bereich: ApiBereic
 			bereich,
 			fuer: verbund.fuer ?? null,
 			angelegtVon: verbund.von ?? null,
-			ueberId: verbund.ueber ?? null
+			ueberId: verbund.ueber ?? null,
+			// `now()` ist der Beginn der Transaktion: Nach Warten auf die Sperre sähe der Schlüssel älter aus als einer von vorhin.
+			angelegtAm: sql`clock_timestamp()`
 		})
 		.returning({ id: apiSchluessel.id });
 	return { id: zeile.id, klartext, bereich };
@@ -108,9 +125,10 @@ export async function system_schluessel_liste() {
 /**
  * Löscht Schlüssel samt denen, die darüber entstanden sind (die nimmt die
  * Datenbank mit). Kam Pleje damit herein, kennt es Styr danach nicht mehr,
- * und die Verbindung zeigt das auch. Gibt zurück, wie viele es waren.
+ * und die Verbindung zeigt das auch. Gibt zurück, wie viele es waren. Der
+ * Aufrufer hält `verbund_sperren()`.
  */
-export async function schluessel_loeschen(welche: SQL | undefined, tx: Pick<typeof db, 'select' | 'update' | 'delete'> = db): Promise<number> {
+export async function schluessel_loeschen(welche: SQL | undefined, tx: Tx): Promise<number> {
 	const ids = (await tx.select({ id: apiSchluessel.id }).from(apiSchluessel).where(welche)).map((s) => s.id);
 	if (!ids.length) return 0;
 	const [fuer_pleje] = await tx
@@ -126,7 +144,10 @@ export async function schluessel_loeschen(welche: SQL | undefined, tx: Pick<type
 /** Löscht einen eigenen Schlüssel oder einen Systemschlüssel des Haushalts. Gibt zurück, ob es einen gab. */
 export async function schluessel_widerrufen(id: string, benutzerId: string): Promise<boolean> {
 	if (!ist_uuid(id)) return false;
-	const weg = await schluessel_loeschen(and(eq(apiSchluessel.id, id), or(eq(apiSchluessel.benutzerId, benutzerId), eq(apiSchluessel.system, true))));
+	const weg = await db.transaction(async (tx) => {
+		await verbund_sperren(tx);
+		return schluessel_loeschen(and(eq(apiSchluessel.id, id), or(eq(apiSchluessel.benutzerId, benutzerId), eq(apiSchluessel.system, true))), tx);
+	});
 	if (weg) alle_stroeme_schliessen();
 	return weg > 0;
 }
@@ -143,20 +164,22 @@ export async function schluessel_widerrufen(id: string, benutzerId: string): Pro
  * - Was seit einem Tag stumm ist, während ein anderer benutzt wird, endet
  *   beim stündlichen Aufräumen (abgleich.ts).
  */
-async function verbund_weg(welche: SQL | undefined): Promise<number> {
-	const weg = await db
-		.delete(apiSchluessel)
-		.where(and(eq(apiSchluessel.fuer, 'pleje'), welche))
-		.returning({ id: apiSchluessel.id });
-	if (weg.length) alle_stroeme_schliessen();
-	return weg.length;
+async function verbund_weg(welche: SQL | undefined) {
+	if (await weg(welche, db)) alle_stroeme_schliessen();
 }
+const weg = async (welche: SQL | undefined, tx: Tx) =>
+	(await tx.delete(apiSchluessel).where(and(eq(apiSchluessel.fuer, 'pleje'), welche)).returning({ id: apiSchluessel.id })).length;
 
+/*
+ * Die beiden hier laufen in einer Transaktion und geben zurück, wie viele es
+ * waren. Die offenen Ströme schließt der Aufrufer danach: Vorher gälte der
+ * Schlüssel beim Wiederkommen noch.
+ */
 /** Beim Trennen: alle. */
-export const verbund_schluessel_loeschen = () => verbund_weg(undefined);
+export const verbund_schluessel_loeschen = (tx: Tx) => weg(undefined, tx);
 
 /** Pleje hat `id` angenommen: Was davor kam, hält es nicht mehr. */
-export const aeltere_loeschen = (id: string) => verbund_weg(sql`${apiSchluessel.angelegtAm} < (select s.angelegt_am from api_schluessel s where s.id = ${id})`);
+export const aeltere_loeschen = (id: string, tx: Tx) => weg(sql`${apiSchluessel.angelegtAm} < (select s.angelegt_am from api_schluessel s where s.id = ${id})`, tx);
 
 export const verbund_schluessel_aufraeumen = () =>
 	verbund_weg(
@@ -166,7 +189,7 @@ export const verbund_schluessel_aufraeumen = () =>
 /** Eben ausgestellt, aber nie angekommen: wieder weg. */
 export const schluessel_verwerfen = (id: string) => db.delete(apiSchluessel).where(eq(apiSchluessel.id, id));
 
-export const schluessel_da = async (id: string) => (await db.$count(apiSchluessel, eq(apiSchluessel.id, id))) > 0;
+export const schluessel_da = async (id: string, tx: Tx) => (await tx.$count(apiSchluessel, eq(apiSchluessel.id, id))) > 0;
 
 /** Wer etwas im Verbund entstehen ließ: eine Person, ein Schlüssel oder beides. */
 export type Herkunft = { von?: string | null; ueber?: string | null };

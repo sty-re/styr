@@ -7,14 +7,14 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db';
 import { apiSchluessel, benutzer } from '#lib/server/db/schema';
 import { schluessel_anlegen, schluessel_aufloesen, system_schluessel_anlegen, verbund_schluessel_aufraeumen } from '#lib/server/api_schluessel';
 import { direkte_origin_setzen } from '#lib/server/ingress';
 import { person_entfernen } from '#lib/server/personen';
 import { pflege_deuten, pflege_heute, pflege_vergessen, pleje_lesen } from '#lib/server/pflege';
-import { annehmen, eigene_adressen, pleje_stand, trennen, verbinden } from '#lib/server/verbund';
+import { annehmen, eigene_adressen, pleje_stand, trennen, verbinden, VerbundFehler } from '#lib/server/verbund';
 import { adresse_glatt, pleje_deuten } from '#lib/verbund';
 import { actions, load as einstellungen_load } from '../src/routes/einstellungen/verbindungen/+page.server';
 import { GET as verbund_get, POST as verbund_post } from '../src/routes/api/v1/verbund/+server';
@@ -35,6 +35,10 @@ let welt: {
 	info: Record<string, unknown>;
 	/** Läuft, während Styr sich anmeldet. */
 	dabei?: () => Promise<unknown>;
+	/** Läuft, bevor Pleje ein Trennen von Styr bearbeitet. */
+	vor_dem_trennen?: () => Promise<unknown>;
+	/** Schlüssel, die Pleje annimmt. */
+	gut: Set<string>;
 };
 
 beforeAll(async () => {
@@ -47,7 +51,7 @@ beforeAll(async () => {
 		};
 		welt.anfragen.push(`${q.method} ${q.url}`);
 		if (q.url === '/umleitung/api/v1/info') return void r.writeHead(302, { location: '/anmelden' }).end();
-		if (q.headers.authorization !== `Bearer ${SCHLUESSEL}`) return antwort(401, { fehler: 'nein' });
+		if (!welt.gut.has(q.headers.authorization?.slice(7) ?? '')) return antwort(401, { fehler: 'nein' });
 		if (q.url === '/api/v1/info') return antwort(200, { app: 'pleje', version: '0.2.0', instanz_id: 'pleje-1', link: null, ha_pfad: null, ...welt.info });
 		if (q.url === '/api/v1/heute') {
 			if (welt.langsam) await new Promise((f) => setTimeout(f, welt.langsam));
@@ -59,10 +63,16 @@ beforeAll(async () => {
 			// Wie das echte: nur, wenn der mitgeschickte Schlüssel bei Styr gilt.
 			if (d.app !== 'styr' || !(await schluessel_aufloesen(d.schluessel))) return antwort(422, { fehler: 'Unter dieser Adresse antwortet kein Styr.' });
 			welt.styr = { url: d.url, schluessel: d.schluessel, link: d.link };
-			await welt.dabei?.();
+			const dabei = welt.dabei;
+			welt.dabei = undefined;
+			await dabei?.();
 			return antwort(200, { app: 'pleje', instanz_id: 'pleje-1', version: '0.2.0', link: null, gegenseitig: true });
 		}
 		if (q.url === '/api/v1/verbund/styr' && q.method === 'DELETE') {
+			const erst = welt.vor_dem_trennen;
+			welt.vor_dem_trennen = undefined;
+			await erst?.();
+			for (const s of welt.gut) if (s !== SCHLUESSEL) welt.gut.delete(s);
 			welt.styr = null;
 			return antwort(200, {});
 		}
@@ -83,7 +93,7 @@ beforeEach(async () => {
 	await leeren();
 	pflege_vergessen();
 	direkte_origin_setzen('https://styr.example.net');
-	welt = { styr: null, anfragen: [], absage: null, heute: HEUTE, langsam: 0, info: {} };
+	welt = { styr: null, anfragen: [], absage: null, heute: HEUTE, langsam: 0, info: {}, gut: new Set([SCHLUESSEL]) };
 	vi.spyOn(console, 'log').mockImplementation(() => {});
 	vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
@@ -240,6 +250,111 @@ describe('Gleichzeitig', () => {
 		expect([await pleje_lesen(), await schluessel_zahl()]).toEqual([null, 0]);
 		// Pleje hatte schon zugesagt und muss es wieder vergessen.
 		expect(welt.anfragen.at(-1)).toBe('DELETE /api/v1/verbund/styr');
+	});
+
+	describe('trennen, während sich eine Seite anmeldet: am Ende beide oder keiner', () => {
+		const seiner = () => 'pleje_' + Math.random().toString(36).slice(2);
+		/** Pleje meldet sich mit einem Schlüssel aus Styr und stellt dafür selbst einen aus, wie das echte. */
+		async function pleje_meldet_sich(mit: string, brauche_schluessel: boolean) {
+			const s = seiner();
+			welt.gut.add(s);
+			const h = await schluessel_aufloesen(mit);
+			const d = h ? await annehmen({ url, schluessel: s, link: null, brauche_schluessel, ersetzen: false }, h.herkunft).catch(() => null) : null;
+			const eigener = d?.schluessel ?? mit;
+			// Hat Styr inzwischen getrennt, gilt `s` nicht mehr, und Pleje sagt es Styr.
+			if (d && welt.gut.has(s)) welt.styr = { url: 'x', schluessel: eigener, link: null };
+			else {
+				welt.gut.delete(s);
+				const n = d && (await schluessel_aufloesen(eigener));
+				if (n) await trennen(n.herkunft);
+			}
+		}
+		const verbinden_ = (schluessel: string) => verbinden({ url, schluessel, vorschlag: null }).catch((f) => {
+			// Ist schon getrennt, fehlt beim erneuten Prüfen der Schlüssel; das sagt Styr der Person.
+			if (!(f instanceof VerbundFehler)) throw f;
+		});
+		it.each<[string, ((ha: string) => Promise<unknown>) | null, (ha: string) => Promise<unknown>]>([
+			['Pleje meldet sich', null, (ha) => pleje_meldet_sich(ha, false)],
+			['Pleje meldet sich mit geliehenem Schlüssel', null, (ha) => pleje_meldet_sich(ha, true)],
+			['Styr meldet sich', null, () => verbinden_(SCHLUESSEL)],
+			['schon verbunden, Styr prüft neu', () => verbinden_(SCHLUESSEL), () => verbinden_('')],
+			['schon von Pleje aus verbunden, Styr prüft neu', (ha) => pleje_meldet_sich(ha, true), () => verbinden_('')]
+		])('%s', async (_, vorher, anmelden) => {
+			const falsch: unknown[] = [];
+			const warten = async (bis: number) => { while (performance.now() < bis) await new Promise((f) => setImmediate(f)); };
+			let dauer = 0;
+			// Einmal ungestört messen, dann das Trennen gleichmäßig darüber verteilen: So liegt es einmal in jeder Lücke.
+			for (let i = -1; i < 40; i++) {
+				await leeren();
+				welt.styr = null;
+				welt.gut = new Set([SCHLUESSEL]);
+				const ha = (await system_schluessel_anlegen('Home Assistant (App)', 'haushalt')).klartext;
+				await vorher?.(ha);
+				const los = performance.now();
+				const lauf = anmelden(ha);
+				if (i < 0) { await lauf; dauer = performance.now() - los; continue; }
+				const spaeter = (dauer * i) / 36;
+				await warten(los + spaeter);
+				await Promise.all([lauf, trennen()]);
+				const v = await pleje_lesen();
+				const seiner = welt.styr && (await schluessel_aufloesen((welt.styr as { schluessel: string }).schluessel)) !== null;
+				const uebrig = (await db.select().from(apiSchluessel)).filter((s) => s.fuer === 'pleje').length;
+				const gut = v ? v.gegenseitig && welt.gut.has(v.schluessel) && seiner : !welt.styr && !uebrig;
+				if (!gut) falsch.push({ spaeter, styr: v && { gilt: welt.gut.has(v.schluessel), gegenseitig: v.gegenseitig }, pleje: seiner, uebrig });
+			}
+			expect(falsch).toEqual([]);
+		});
+	});
+
+	it('getrennt, und Pleje meldet sich sofort neu: Styr klopft noch einmal an, mit einem Schlüssel, den es gibt', async () => {
+		const ha = await system_schluessel_anlegen('Home Assistant (App)', 'haushalt');
+		welt.dabei = async () => {
+			await trennen();
+			welt.gut.add('pleje_neu');
+			await annehmen({ url, schluessel: 'pleje_neu', link: null, brauche_schluessel: true, ersetzen: false }, von_hand(ha.id));
+		};
+		expect(await verbinden({ url, schluessel: SCHLUESSEL, vorschlag: null })).toMatchObject({ gegenseitig: true });
+		expect(await schluessel_aufloesen(welt.styr!.schluessel)).not.toBeNull();
+		expect(await pleje_lesen()).toMatchObject({ gegenseitig: true, schluessel: 'pleje_neu' });
+	});
+	it('meldet sich Pleje neu, bevor es vom Trennen weiß, nimmt das die neue Verbindung mit: Sie endet auch hier', async () => {
+		await verbinden({ url, schluessel: SCHLUESSEL, vorschlag: null });
+		const ha = await system_schluessel_anlegen('Home Assistant (App)', 'haushalt');
+		welt.vor_dem_trennen = async () => {
+			welt.gut.add('pleje_neu');
+			await annehmen({ url, schluessel: 'pleje_neu', link: null, brauche_schluessel: true, ersetzen: false }, von_hand(ha.id));
+		};
+		await trennen();
+		expect([await pleje_lesen(), await schluessel_zahl()]).toEqual([null, 1]);
+	});
+	it('kommt das Trennen mit einem Schlüssel, der schon abgelöst ist, bleibt die neue Verbindung', async () => {
+		await verbinden({ url, schluessel: SCHLUESSEL, vorschlag: null });
+		await trennen({ ...von_hand('00000000-0000-4000-8000-000000000000'), fuer: 'pleje' });
+		expect(await pleje_lesen()).toMatchObject({ gegenseitig: true });
+	});
+	it('wer sich danach neu anmeldet, wartet, bis Pleje vom Trennen weiß', async () => {
+		await verbinden({ url, schluessel: SCHLUESSEL, vorschlag: null });
+		let weiter = () => {};
+		welt.vor_dem_trennen = () => new Promise<void>((f) => (weiter = f));
+		welt.anfragen = [];
+		const weg = trennen();
+		await vi.waitFor(() => expect(welt.anfragen).toContain('DELETE /api/v1/verbund/styr'));
+		const wieder = verbinden({ url, schluessel: SCHLUESSEL, vorschlag: null });
+		await new Promise((f) => setTimeout(f, 40));
+		expect(welt.anfragen).toEqual(['DELETE /api/v1/verbund/styr']);
+		weiter();
+		await Promise.all([weg, wieder]);
+		expect(await pleje_lesen()).toMatchObject({ gegenseitig: true });
+		expect(await schluessel_aufloesen(welt.styr!.schluessel)).not.toBeNull();
+	});
+	it('ein Schlüssel ist so alt, wie er wirklich ist, auch wenn die Transaktion schon länger wartet', async () => {
+		const nach_beginn = await db.transaction(async (tx) => {
+			await tx.execute(sql`select pg_sleep(0.05)`);
+			const { id } = await system_schluessel_anlegen('Pleje', 'haushalt', { fuer: 'pleje' }, tx);
+			const [z] = await tx.select({ ms: sql<string>`extract(epoch from ${apiSchluessel.angelegtAm} - now()) * 1000` }).from(apiSchluessel).where(eq(apiSchluessel.id, id));
+			return Number(z.ms);
+		});
+		expect(nach_beginn).toBeGreaterThan(30);
 	});
 });
 

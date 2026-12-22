@@ -2,6 +2,16 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2026-12-22: **Trennen, während sich eine App anmeldet.** Am Ende kennen
+  sich Styr und Pleje beide oder keiner. Vorher hielt sich in seltenen
+  Fällen eine Seite noch für verbunden, etwa wenn jemand die Verbindung neu
+  prüfte und im selben Moment trennte. Verbindung und Schlüssel ändern sich
+  jetzt nur zusammen, in einer Transaktion hinter einer Sperre
+  (`verbund_sperren()`), Pleje erfährt vom Trennen immer, und wer sich
+  danach neu anmeldet, wartet, bis es das weiß. Geprüft mit echten Servern
+  an einer echten Postgres, mit zufälligen Pausen vor jeder Abfrage und
+  jedem Aufruf.
+
 - 2026-12-22: **Anmeldung, Schlüssel und Verbund zweimal unabhängig geprüft.**
   Alle Funde behoben, jeder mit Test:
   - Wer aus dem Haushalt entfernt wird, kommt nicht mehr über Einladungen,

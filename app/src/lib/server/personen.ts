@@ -23,7 +23,7 @@ import { and, asc, eq, gt, inArray, isNotNull, isNull, or, sql } from 'drizzle-o
 import { anmeldung_konfig } from './anmeldung_konfig';
 import { db } from './db';
 import { apiSchluessel, benutzer, einladung, passwortLink, pushAnmeldung, sitzung, type Benutzer } from './db/schema';
-import { schluessel_loeschen } from './api_schluessel';
+import { schluessel_loeschen, verbund_sperren } from './api_schluessel';
 import { sitzung_beenden_hash } from './auth';
 import { alle_stroeme_schliessen } from './live';
 import { bremse_freigeben, passwort_hashen, passwort_mangel } from './passwort';
@@ -58,6 +58,7 @@ async function person(id: string): Promise<Benutzer> {
 export async function person_entfernen(id: string, von: string, jetzt = new Date()): Promise<Benutzer> {
 	if (id === von) throw new PersonFehler('Sich selbst kann man nicht entfernen.');
 	const { b, sitzungen } = await db.transaction(async (tx) => {
+		await verbund_sperren(tx);
 		const beide = await tx.select().from(benutzer).where(inArray(benutzer.id, [id, von])).orderBy(asc(benutzer.id)).for('update');
 		const b = beide.find((x) => x.id === id);
 		if (!b) throw new PersonFehler('Diese Person gibt es nicht.', 404);

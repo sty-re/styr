@@ -8,6 +8,7 @@
  * danach fehlt die Kachel eben.
  */
 import { eq } from 'drizzle-orm';
+import type { Tx } from './api_schluessel';
 import { db } from './db';
 import { verbindung, type Verbindung } from './db/schema';
 import { grund } from './log';
@@ -30,8 +31,8 @@ let stand: { am: number; wert: Pflege } | null = null;
 let laeuft: Promise<Pflege | null> | null = null;
 
 /** Die Verbindung zu Pleje mit Adresse und Schlüssel, `null` ohne. */
-export async function pleje_lesen(): Promise<Verbindung | null> {
-	return (await db.select().from(verbindung).where(eq(verbindung.app, 'pleje')))[0] ?? null;
+export async function pleje_lesen(tx: Tx = db): Promise<Verbindung | null> {
+	return (await tx.select().from(verbindung).where(eq(verbindung.app, 'pleje')))[0] ?? null;
 }
 
 /** Nach dem Verbinden oder Trennen. */
