@@ -204,6 +204,13 @@
       "when": 1797627741080,
       "tag": "0028_verbund",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1797902226367,
+      "tag": "0029_pflege_zeigen",
+      "breakpoints": true
     }
   ]
 }

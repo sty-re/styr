@@ -38,7 +38,7 @@ export function pleje_deuten(status: number, daten: unknown): { info: PlejeInfo 
 			instanz_id: d.instanz_id,
 			// Beides landet in einem Link: nur, was wirklich einer ist.
 			link: link ? adresse_glatt(link) : null,
-			ha_pfad: ha_pfad && /^\/hassio\/ingress\/[a-z0-9_-]+$/i.test(ha_pfad) ? ha_pfad : null
+			ha_pfad: ha_pfad && /^\/app\/[a-z0-9_-]+$/i.test(ha_pfad) ? ha_pfad : null
 		}
 	};
 }

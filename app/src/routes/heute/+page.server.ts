@@ -22,7 +22,7 @@ import { pflege_heute } from '#lib/server/pflege';
  */
 const VORSCHAU_TAGE = 3;
 
-export const load: PageServerLoad = async () => {
+export const load: PageServerLoad = async ({ locals }) => {
 	const heute = heute_als_text();
 	const bis = tag_verschieben(heute, VORSCHAU_TAGE);
 
@@ -46,7 +46,7 @@ export const load: PageServerLoad = async () => {
 		wird_gekocht(),
 		offene_fragen(),
 		// Wartet höchstens gut eine Sekunde, meist gar nicht.
-		pflege_heute()
+		locals?.benutzer?.pflegeZeigen === false ? null : pflege_heute()
 	]);
 
 	const essen_an = (tag: string) =>
@@ -80,7 +80,7 @@ export const load: PageServerLoad = async () => {
 		/** Wer gerade was kocht (Mitkochen, 2026-12-14). */
 		kochen,
 		gekocht,
-		/** Was an Haus und Technik zu pflegen ist, aus Pleje; `null` ohne Verbindung. */
+		/** Was an Haus und Technik zu pflegen ist, aus Pleje; `null` ohne Verbindung oder wenn die Person sie nicht will. */
 		pflege,
 		/** Alles von heute ist gekocht: Dann steht es schon in der Kachel „… gekocht“. */
 		essen_gekocht: heutige.length > 0 && heutige.every((e) => gekocht.some((g) => g.rezeptId === e.rezeptId))

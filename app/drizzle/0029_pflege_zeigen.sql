@@ -1,0 +1,1 @@
+ALTER TABLE "benutzer" ADD COLUMN "pflege_zeigen" boolean DEFAULT true NOT NULL;

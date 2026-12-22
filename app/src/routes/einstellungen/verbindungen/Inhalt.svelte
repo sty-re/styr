@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import Aktionsblatt from '#lib/components/Aktionsblatt.svelte';
+	import Schalter from '#lib/components/Schalter.svelte';
 	import Symbol from '#lib/components/Symbol.svelte';
 	import { einstellungs_aktion, rahmen_holen } from '#lib/einstellungen';
 	import { pfad } from '#lib/pfad';
@@ -20,6 +21,16 @@
 	let prueft = $state(false);
 	let frage = $state(false);
 	let form_trennen: HTMLFormElement | undefined = $state();
+
+	/* Je Person. Scheitert das Speichern, springt der Schalter zurück. */
+	let form_kachel: HTMLFormElement | undefined = $state();
+	let schalter_neu = $state(0);
+	const aktion_kachel = einstellungs_aktion('der Schalter', () => schalter_neu++);
+	function kachel_geschaltet(e: Event) {
+		if (!form_kachel) return;
+		(form_kachel.elements.namedItem('an') as HTMLInputElement).value = (e.target as HTMLInputElement).checked ? 'an' : 'aus';
+		form_kachel.requestSubmit();
+	}
 
 	const kurz = (url: string) => url.replace(/^https?:\/\//, '');
 
@@ -104,6 +115,13 @@
 				? 'Beide kennen sich: Styr zeigt auf „Heute“, was zu pflegen ist. Pleje kennt den Vorrat an Batterien und setzt fehlende auf die Einkaufsliste.'
 				: `Styr zeigt auf „Heute“, was zu pflegen ist. Pleje kennt Styr noch nicht${form?.grund ? `: ${form.grund}` : '. Trennen und neu verbinden holt das nach.'}`}
 		</p>
+		<form method="POST" action={pfad('/einstellungen/verbindungen?/kachel')} use:enhance={aktion_kachel} bind:this={form_kachel} class="karte kachel">
+			<input type="hidden" name="an" value={data.pflege_zeigen ? 'an' : 'aus'} />
+			<div style="display: contents" onchange={kachel_geschaltet}>
+				{#key schalter_neu}<Schalter text="Pflege auf „Heute“ zeigen" checked={data.pflege_zeigen} />{/key}
+			</div>
+		</form>
+		<p class="fussnote">Gilt nur für dich, die Verbindung für alle im Haushalt.</p>
 		<form method="POST" action={pfad('/einstellungen/verbindungen?/trennen')} use:enhance={aktion} bind:this={form_trennen} hidden></form>
 	{/if}
 </section>
@@ -161,6 +179,10 @@
 		border-radius: var(--radius-gross);
 		border: 0.5px solid var(--linie);
 		overflow: hidden;
+	}
+
+	.kachel {
+		margin-top: var(--raum-4);
 	}
 
 	.zeile {

@@ -77,7 +77,7 @@ export function direkte_origin_lesen(): string | null {
 }
 
 /** Seite von Styr in Home Assistant, wenn es dort als App läuft. */
-export const ha_seitenpfad = () => (HA_APP_SLUG ? `/hassio/ingress/${HA_APP_SLUG}` : null);
+export const ha_seitenpfad = () => (HA_APP_SLUG ? `/app/${HA_APP_SLUG}` : null);
 
 /** Für Tests: direktes `ORIGIN` gezielt setzen (`undefined` stellt `process.env.ORIGIN` wieder her). */
 export function direkte_origin_setzen(origin: string | null | undefined): void {

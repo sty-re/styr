@@ -2,6 +2,15 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2026-12-22: **Pflege-Kachel je Person.** Nicht jede Person im Haushalt
+  kümmert sich um Haus und Technik. Unter Einstellungen › Verbindungen
+  blendet jede die Kachel auf „Heute“ für sich aus (`benutzer.pflege_zeigen`,
+  Migration `0029_pflege_zeigen`, ab Werk an). Dazu prüft
+  `tests/migrationen.test.ts`, dass die Zeitstempel im Drizzle-Journal
+  steigen: Eine ältere Migration aus einem Zweig liefe auf schon
+  aktualisierten Instanzen sonst still nie. Zweige mit eigener Migration
+  (Waage, PR #5) erzeugen sie nach dem Zusammenführen neu.
+
 - 2026-12-22: **Verbund mit Pleje.** Einstellungen › Verbindungen: Adresse
   und Schlüssel von Pleje (Pflege von Haus und Technik) eintragen, danach
   kennen sich beide Apps. Styr stellt Pleje dafür einen Systemschlüssel aus
@@ -12,9 +21,7 @@ Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
   führt (`lib/server/pflege.ts`, letzter Stand sofort, frisch im
   Hintergrund). `GET /api/v1/info` nennt jetzt `app`, `link` und `ha_pfad`.
   Neue Variablen `EIGENE_ADRESSE` und `HA_APP_SLUG`, beide freiwillig.
-  Tabelle `verbindung`, Migration `0028_verbund`; ihr Zeitstempel liegt vor
-  dem der Waage (PR #5), damit deren Migration später auf jeder Instanz
-  läuft. `docs/api-v1.openapi.yaml` ist wieder gültiges YAML.
+  Tabelle `verbindung`, Migration `0028_verbund`. `docs/api-v1.openapi.yaml` ist wieder gültiges YAML.
   `werkzeuge/symbole.ts` kann jetzt auch Zahlen wie `-6e-15`. 25 neue
   Tests, dazu gegen ein echtes Pleje im Browser durchgespielt, von beiden
   Seiten verbunden und getrennt.

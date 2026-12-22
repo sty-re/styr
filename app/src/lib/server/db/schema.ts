@@ -100,6 +100,8 @@ export const benutzer = pgTable(
 		 * Angebot, nicht für alle.
 		 */
 		schritteAbhaken: boolean('schritte_abhaken').notNull().default(false),
+		/** Kachel „Pflege“ auf Heute, wenn Pleje verbunden ist. Nicht jede Person im Haushalt kümmert sich darum. */
+		pflegeZeigen: boolean('pflege_zeigen').notNull().default(true),
 		/**
 		 * Aus dem Haushalt entfernt (styr-intern #94, lib/server/personen.ts). Die Zeile
 		 * bleibt, damit Einkäufe, Buchungen und Rezepte ihren Namen behalten;
@@ -819,7 +821,7 @@ export const verbindung = pgTable('verbindung', {
 	schluessel: text('schluessel').notNull(),
 	/** Adresse für Browser; leer, wenn es nur die Seite in Home Assistant gibt. */
 	link: text('link'),
-	/** Seite in Home Assistant (`/hassio/ingress/…`), wenn die App dort läuft. */
+	/** Seite in Home Assistant (`/app/…`), wenn die App dort läuft. */
 	haPfad: text('ha_pfad'),
 	instanzId: text('instanz_id'),
 	/** Kennt die andere App Styr auch? */

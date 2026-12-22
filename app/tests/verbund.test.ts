@@ -91,7 +91,7 @@ async function person() {
 }
 
 /** Aktion der Einstellungsseite, angemeldet. */
-async function aktion(name: 'verbinden' | 'trennen', felder: Record<string, string> = {}, locals: Record<string, unknown> = {}) {
+async function aktion(name: 'verbinden' | 'trennen' | 'kachel', felder: Record<string, string> = {}, locals: Record<string, unknown> = {}) {
 	const seite = 'https://styr.example.net/einstellungen/verbindungen';
 	const request = new Request(seite, { method: 'POST', body: new URLSearchParams(felder) });
 	return (await actions[name]({ request, url: new URL(seite), locals: { benutzer: { id: 'x' }, ...locals } } as never)) as any;
@@ -117,8 +117,8 @@ describe('Adresse und Antwort deuten', () => {
 
 	it('übernimmt nur Links, die welche sind', () => {
 		const info = (d: object) => pleje_deuten(200, { app: 'pleje', instanz_id: 'x', ...d });
-		expect(info({ link: 'https://pleje.example.net', ha_pfad: '/hassio/ingress/abc_pleje' })).toMatchObject({
-			info: { link: 'https://pleje.example.net', ha_pfad: '/hassio/ingress/abc_pleje' }
+		expect(info({ link: 'https://pleje.example.net', ha_pfad: '/app/abc_pleje' })).toMatchObject({
+			info: { link: 'https://pleje.example.net', ha_pfad: '/app/abc_pleje' }
 		});
 		expect(info({ link: 'javascript:alert(1)', ha_pfad: 'https://boese.example' })).toMatchObject({ info: { link: null, ha_pfad: null } });
 	});
@@ -131,12 +131,12 @@ describe('Verbinden aus den Einstellungen', () => {
 		const s = await schluessel_aufloesen(welt.styr!.schluessel);
 		expect(s).toMatchObject({ name: 'Pleje', system: true, bereich: 'haushalt' });
 		expect(await pleje_lesen()).toMatchObject({ url, instanzId: 'pleje-1', gegenseitig: true, schluesselId: s!.id });
-		expect((await einstellungen_load({} as never)) as any).toMatchObject({ pleje: { stand: 'verbunden', url, version: '0.2.0', gegenseitig: true } });
+		expect((await einstellungen_load({ locals: {} } as never)) as any).toMatchObject({ pleje: { stand: 'verbunden', url, version: '0.2.0', gegenseitig: true } });
 	});
 
 	it('zeigt den Schlüssel nie wieder', async () => {
 		await aktion('verbinden', { url, schluessel: SCHLUESSEL });
-		expect(JSON.stringify(await einstellungen_load({} as never))).not.toContain(SCHLUESSEL);
+		expect(JSON.stringify(await einstellungen_load({ locals: {} } as never))).not.toContain(SCHLUESSEL);
 	});
 
 	it('sichert nichts, wenn Adresse oder Schlüssel nicht stimmen', async () => {
@@ -302,10 +302,21 @@ describe('Kachel „Pflege“ auf Heute', () => {
 		expect(await kachel()).toEqual({ jetzt: 2, ueberfaellig: 1, namen: ['Filter tauschen', 'Entkalken'], link: url, ha_pfad: null });
 	});
 
-	it('führt in Home Assistant auf die Seite dort', async () => {
-		welt.info = { ha_pfad: '/hassio/ingress/abc_pleje' };
+	it('blendet sich je Person aus', async () => {
 		await verbinden({ url, schluessel: SCHLUESSEL, vorschlag: null });
-		expect(await kachel()).toMatchObject({ link: null, ha_pfad: '/hassio/ingress/abc_pleje' });
+		const anna = await person();
+		await aktion('kachel', { an: 'aus' }, { benutzer: anna });
+		const [z] = await db.select().from(benutzer);
+		expect(z.pflegeZeigen).toBe(false);
+		expect(((await heute_load({ locals: { benutzer: z } } as never)) as any).pflege).toBeNull();
+		expect((await einstellungen_load({ locals: { benutzer: z } } as never)) as any).toMatchObject({ pflege_zeigen: false, pleje: { stand: 'verbunden' } });
+		expect(await kachel()).toMatchObject({ jetzt: 2 });
+	});
+
+	it('führt in Home Assistant auf die Seite dort', async () => {
+		welt.info = { ha_pfad: '/app/abc_pleje' };
+		await verbinden({ url, schluessel: SCHLUESSEL, vorschlag: null });
+		expect(await kachel()).toMatchObject({ link: null, ha_pfad: '/app/abc_pleje' });
 	});
 
 	it('hält die Seite nicht auf, wenn Pleje langsam ist oder ausfällt', async () => {
