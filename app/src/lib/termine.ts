@@ -45,6 +45,18 @@ export function tage_bis(datum: Date | null, jetzt = new Date()): number | null 
  */
 
 /** Heute, als "JJJJ-MM-TT" im oertlichen Kalender. */
+const BERLIN = new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit' });
+
+/**
+ * Kalendertag in Berlin als „2026-12-22“, unabhängig von der Zeitzone des
+ * Prozesses. Aus Teilen gebaut, nicht über `sv-SE`: Ein Node ohne alle
+ * Sprachdaten (Alpine-Paket, Home-Assistant-App) schreibt sonst 12/22/2026.
+ */
+export function tag_in_berlin(d: Date): string {
+	const t = Object.fromEntries(BERLIN.formatToParts(d).map((x) => [x.type, x.value]));
+	return `${t.year}-${t.month}-${t.day}`;
+}
+
 export function heute_als_text(d = new Date()): string {
 	return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }

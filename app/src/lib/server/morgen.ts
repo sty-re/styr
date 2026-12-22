@@ -29,6 +29,7 @@
  */
 import { and, asc, eq, isNull, ne, or, sql } from 'drizzle-orm';
 import { db } from './db';
+import { tag_in_berlin } from '#lib/termine';
 import { benutzer, essensplan, rezept } from './db/schema';
 import { aufzaehlen } from '#lib/aufzaehlen';
 import { bedarf_fuer } from './essensplan';
@@ -53,9 +54,7 @@ export function uhrzeit_berlin(jetzt: Date): string {
 }
 
 /** "2026-12-04" in Berlin. */
-export function tag_berlin(jetzt: Date): string {
-	return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin' }).format(jetzt);
-}
+export const tag_berlin = tag_in_berlin;
 
 /** Was heute auf dem Essensplan steht, Rezeptname oder freier Text. */
 export async function essen_am(tag: string): Promise<string[]> {

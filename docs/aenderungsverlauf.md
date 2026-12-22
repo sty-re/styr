@@ -2,6 +2,15 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2026-12-22: **Datum ohne volle Sprachdaten.** Dem Node aus dem
+  Alpine-Paket, auf dem die Home-Assistant-App läuft, fehlen alle Sprachen
+  außer Englisch. `sv-SE` und `en-CA` lieferten dort `12/22/2026` statt
+  `2026-12-22`: Die Morgenmitteilung fand das Essen von heute nicht, und
+  „Bald wieder dran“ blieb leer. Der Berliner Kalendertag kommt jetzt aus
+  `tag_in_berlin()` in `lib/termine.ts`, das ohne Sprachdaten auskommt. Die
+  App braucht zusätzlich `icu-data-full`, damit Wochentage und Monate
+  deutsch sind (styr-homeassistant).
+
 - 2026-12-22: **Pflege-Kachel je Person.** Nicht jede Person im Haushalt
   kümmert sich um Haus und Technik. Unter Einstellungen › Verbindungen
   blendet jede die Kachel auf „Heute“ für sich aus (`benutzer.pflege_zeigen`,
