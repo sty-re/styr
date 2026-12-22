@@ -13,12 +13,13 @@ import { bremse_zuruecksetzen, lokal_anmelden, passwort_hashen, SPERRE_MS } from
 import { erstes_konto_anlegen, konto_mit_einladung, KontoFehler, oidc_zulassen } from '#lib/server/konten';
 import { einladung_anlegen } from '#lib/server/einladung';
 import { AnmeldeFehler } from '#lib/server/anmeldefehler';
-import { ansprueche_lesen, hole_konfiguration, weiter_lesen } from '#lib/server/auth';
+import { ansprueche_lesen, hole_konfiguration, sitzungs_hash, weiter_lesen } from '#lib/server/auth';
 import { fehler_text, grund_von } from '#lib/server/anmeldefehler';
 import { actions as anmelde_aktionen, load as anmelden_laden } from '../src/routes/anmelden/+page.server';
 import { load as einrichten_laden } from '../src/routes/einrichten/+page.server';
 import { leeren } from './hilfe';
 import { passwort_aendern } from '#lib/server/profil';
+import { passwort_link_anlegen, passwort_link_lesen } from '#lib/server/personen';
 
 const NUR_LOKAL: AnmeldeKonfig = { oidc: null, lokal: true };
 const OIDC = {
@@ -247,15 +248,41 @@ describe('Passwort ändern', () => {
 	it('braucht das alte Passwort und meldet die anderen Geräte ab', async () => {
 		const anna = await lokale_person('anna');
 		for (const id of ['hier', 'handy', 'tablet']) {
-			await db.insert(sitzung).values({ id, benutzerId: anna.id, laeuftAbAm: new Date(Date.now() + 60_000) });
+			await db.insert(sitzung).values({ id: sitzungs_hash(id), benutzerId: anna.id, laeuftAbAm: new Date(Date.now() + 60_000) });
 		}
 		await expect(passwort_aendern(anna, 'falsches-passwort', 'neues-passwort-1', 'hier')).rejects.toThrow(
 			/stimmt nicht/
 		);
 		expect(await passwort_aendern(anna, PASSWORT, 'neues-passwort-1', 'hier')).toBe(2);
-		expect((await db.select().from(sitzung)).map((s) => s.id)).toEqual(['hier']);
+		expect((await db.select().from(sitzung)).map((s) => s.id)).toEqual([sitzungs_hash('hier')]);
 		expect((await lokal_anmelden('anna', 'neues-passwort-1', 'a')).ok).toBe(true);
 		expect((await lokal_anmelden('anna', PASSWORT, 'a')).ok).toBe(false);
+	});
+
+	it('nimmt einen offenen Link zum Neusetzen mit', async () => {
+		const [anna, ben] = [await lokale_person('anna'), await lokale_person('ben')];
+		const { token } = await passwort_link_anlegen(anna.id, ben.id);
+		await passwort_aendern(anna, PASSWORT, 'neues-passwort-1', undefined);
+		expect((await passwort_link_lesen(token)).stand).toBe('unbekannt');
+	});
+
+	it('bremst das Raten des alten wie beim Anmelden', async () => {
+		const anna = await lokale_person('anna');
+		for (let i = 0; i < 5; i++) await passwort_aendern(anna, `falsch-${i}`, 'neues-passwort-1', undefined).catch(() => undefined);
+		await expect(passwort_aendern(anna, PASSWORT, 'neues-passwort-1', undefined)).rejects.toThrow(/Zu viele Fehlversuche/);
+	});
+});
+
+describe('Bremse', () => {
+	it('zählt vor dem Prüfen: gleichzeitige Versuche sind keine freien Versuche', async () => {
+		await lokale_person('anna');
+		const r = await Promise.all(Array.from({ length: 30 }, (_, i) => lokal_anmelden('anna', i === 20 ? PASSWORT : `falsch-${i}`, '203.0.113.9')));
+		expect(r.some((x) => x.ok)).toBe(false);
+	});
+	it('der fünfte Versuch darf noch stimmen', async () => {
+		await lokale_person('anna');
+		for (let i = 0; i < 4; i++) await lokal_anmelden('anna', 'falsch', 'a');
+		expect((await lokal_anmelden('anna', PASSWORT, 'a')).ok).toBe(true);
 	});
 });
 
@@ -291,6 +318,9 @@ describe('Fehler bei OIDC', () => {
 		expect(weiter_lesen('/rezepte?x=1')).toBe('/rezepte?x=1');
 		expect(weiter_lesen('//boese.example')).toBe('/');
 		expect(weiter_lesen('/\\boese.example')).toBe('/');
+		// Tab und Umbruch lässt der Browser weg, dann stünde da `//boese.example`.
+		expect(weiter_lesen('/\t/boese.example')).toBe('/');
+		expect(weiter_lesen('/\n/boese.example')).toBe('/');
 		expect(weiter_lesen('https://boese.example')).toBe('/');
 	});
 });

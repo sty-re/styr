@@ -1,7 +1,7 @@
 import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { anmeldung_konfig } from '#lib/server/anmeldung_konfig';
-import { sitzung_anlegen, sitzungs_cookie_setzen } from '#lib/server/auth';
+import { cookie_optionen, sitzung_anlegen, sitzungs_cookie_setzen } from '#lib/server/auth';
 import { EINLADUNG_TEXTE, einladung_lesen } from '#lib/server/einladung';
 import { konto_mit_einladung, KontoFehler } from '#lib/server/konten';
 
@@ -11,12 +11,16 @@ import { konto_mit_einladung, KontoFehler } from '#lib/server/konten';
  * und der Rückruf ordnet die Identität dieser Einladung zu – auch wenn
  * OIDC_ANMELDUNG=eingeladen sonst niemanden Neues hereinlässt.
  */
-export const load: PageServerLoad = async ({ params, locals }) => {
+export const load: PageServerLoad = async ({ params, locals, cookies, url }) => {
 	const { stand } = await einladung_lesen(params.token);
 	const k = anmeldung_konfig();
+	// In Home Assistant steht schon fest, wer da kommt: Der nächste Aufruf löst die Einladung ein (hooks.server.ts).
+	const in_ha = !!locals.ingressPfad && !locals.benutzer && stand === 'gueltig';
+	if (in_ha) cookies.set('styr_einladung', params.token, cookie_optionen(url, 600));
 	return {
 		meldung: stand === 'gueltig' ? null : EINLADUNG_TEXTE[stand],
 		angemeldet: locals.benutzer?.anzeigename ?? null,
+		in_ha,
 		lokal: k.lokal,
 		oidc: k.oidc ? { name: k.oidc.name, weg: `/anmelden/oidc?einladung=${encodeURIComponent(params.token)}` } : null
 	};

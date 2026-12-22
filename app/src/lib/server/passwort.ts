@@ -11,7 +11,8 @@
  * - Fehlversuche zählt der Server im Speicher, je Benutzername und je
  *   Adresse. Nach fünf (je Adresse zwanzig) ist 15 Minuten Pause, jede
  *   weitere Sperre dauert doppelt so lang. Ein Neustart setzt das zurück;
- *   für einen Haushalt genügt das.
+ *   für einen Haushalt genügt das. Gezählt wird vor dem Prüfen: Hundert
+ *   gleichzeitige Anfragen wären sonst hundert freie Versuche.
  */
 import { randomBytes } from 'node:crypto';
 import { argon2Verify, argon2id } from 'hash-wasm';
@@ -91,15 +92,21 @@ function holen(schluessel: string, jetzt: number): Zaehler {
 	return z;
 }
 
-function fehlversuch(schluessel: string, grenze: number, jetzt: number) {
+/** Zählt einen Versuch als gescheitert und gibt zurück, wie man ihn wieder abzieht. */
+function versuch(schluessel: string, grenze: number, jetzt: number): () => void {
 	const z = holen(schluessel, jetzt);
 	z.zuletzt = jetzt;
 	z.fehl++;
-	if (z.fehl >= grenze) {
-		z.gesperrt_bis = jetzt + SPERRE_MS * 2 ** z.stufe;
-		z.stufe = Math.min(z.stufe + 1, 6);
-		z.fehl = 0;
-	}
+	if (z.fehl < grenze) return () => void (z.fehl = Math.max(0, z.fehl - 1));
+	const stufe = z.stufe;
+	z.gesperrt_bis = jetzt + SPERRE_MS * 2 ** stufe;
+	z.stufe = Math.min(stufe + 1, 6);
+	z.fehl = 0;
+	return () => {
+		z.gesperrt_bis = 0;
+		z.stufe = stufe;
+		z.fehl = grenze - 1;
+	};
 }
 
 /** Millisekunden, die die Sperre noch dauert, oder 0. */
@@ -107,6 +114,33 @@ function gesperrt(schluessel: string, jetzt: number): number {
 	const z = zaehler.get(schluessel);
 	return z && z.gesperrt_bis > jetzt ? z.gesperrt_bis - jetzt : 0;
 }
+
+/**
+ * Prüft mit Bremse. Gesperrt wird vor dem Hash, damit eine Sperre nicht
+ * auch noch Rechenzeit kostet. Stimmt das Passwort, ist der Name wieder frei.
+ */
+async function gebremst(
+	name: string,
+	adresse: string | null,
+	jetzt: number,
+	pruefen: () => Promise<boolean>
+): Promise<{ ok: true } | { ok: false; warten_ms: number }> {
+	const k_name = `name:${name.trim().toLowerCase()}`;
+	const k_adresse = adresse === null ? null : `adresse:${adresse}`;
+	const sperre = () => Math.max(gesperrt(k_name, jetzt), k_adresse ? gesperrt(k_adresse, jetzt) : 0);
+	const warten = sperre();
+	if (warten > 0) return { ok: false, warten_ms: warten };
+	versuch(k_name, GRENZE_NAME, jetzt);
+	const adresse_frei = k_adresse ? versuch(k_adresse, GRENZE_ADRESSE, jetzt) : null;
+	if (!(await pruefen())) return { ok: false, warten_ms: sperre() };
+	zaehler.delete(k_name);
+	adresse_frei?.();
+	return { ok: true };
+}
+
+/** Das eigene Passwort noch einmal abfragen, etwa vor dem Ändern: dieselbe Bremse wie beim Anmelden. */
+export const eigenes_passwort_pruefen = (name: string, passwort: string, hash: string, jetzt = Date.now()) =>
+	gebremst(name, null, jetzt, () => passwort_pruefen(passwort.slice(0, HOECHSTLAENGE), hash));
 
 /** "einer Minute", "15 Minuten", "2 Stunden" – für „Bitte in … noch einmal versuchen“. */
 export function wartezeit_text(ms: number): string {
@@ -120,10 +154,7 @@ export type AnmeldeErgebnis =
 	| { ok: false; grund: 'falsch' }
 	| { ok: false; grund: 'gesperrt'; warten_ms: number };
 
-/**
- * Benutzername und Passwort prüfen. Gesperrt wird vor dem Hash, damit
- * eine Sperre nicht auch noch Rechenzeit kostet.
- */
+/** Benutzername und Passwort prüfen. */
 export async function lokal_anmelden(
 	name: string,
 	passwort: string,
@@ -131,39 +162,28 @@ export async function lokal_anmelden(
 	jetzt = Date.now()
 ): Promise<AnmeldeErgebnis> {
 	const n = name.trim().toLowerCase();
-	const k_name = `name:${n}`;
-	const k_adresse = `adresse:${adresse}`;
-	const warten = Math.max(gesperrt(k_name, jetzt), gesperrt(k_adresse, jetzt));
-	if (warten > 0) return { ok: false, grund: 'gesperrt', warten_ms: warten };
-
-	const [b] =
-		n && passwort.length <= HOECHSTLAENGE
-			? await db
-					.select()
-					.from(benutzer)
-					.where(
-						and(
-							sql`lower(${benutzer.benutzername}) = ${n}`,
-							isNotNull(benutzer.passwortHash),
-							// Aus dem Haushalt entfernt (styr-intern #94): wie ein unbekannter Name.
-							isNull(benutzer.entferntAm)
-						)
+	let b: Benutzer | undefined;
+	const r = await gebremst(n, adresse, jetzt, async () => {
+		if (n && passwort.length <= HOECHSTLAENGE) {
+			[b] = await db
+				.select()
+				.from(benutzer)
+				.where(
+					and(
+						sql`lower(${benutzer.benutzername}) = ${n}`,
+						isNotNull(benutzer.passwortHash),
+						// Aus dem Haushalt entfernt (styr-intern #94): wie ein unbekannter Name.
+						isNull(benutzer.entferntAm)
 					)
-					.limit(1)
-			: [];
-	const stimmt = await passwort_pruefen(passwort.slice(0, HOECHSTLAENGE), b?.passwortHash ?? (await blind()));
-
-	if (!b || !stimmt) {
-		fehlversuch(k_name, GRENZE_NAME, jetzt);
-		fehlversuch(k_adresse, GRENZE_ADRESSE, jetzt);
-		const jetzt_gesperrt = Math.max(gesperrt(k_name, jetzt), gesperrt(k_adresse, jetzt));
-		return jetzt_gesperrt > 0
-			? { ok: false, grund: 'gesperrt', warten_ms: jetzt_gesperrt }
-			: { ok: false, grund: 'falsch' };
-	}
-	zaehler.delete(k_name);
-	await db.update(benutzer).set({ zuletztGesehenAm: new Date(jetzt) }).where(eq(benutzer.id, b.id));
-	return { ok: true, benutzer: b };
+				)
+				.limit(1);
+		}
+		const stimmt = await passwort_pruefen(passwort.slice(0, HOECHSTLAENGE), b?.passwortHash ?? (await blind()));
+		return !!b && stimmt;
+	});
+	if (!r.ok) return r.warten_ms > 0 ? { ok: false, grund: 'gesperrt', warten_ms: r.warten_ms } : { ok: false, grund: 'falsch' };
+	await db.update(benutzer).set({ zuletztGesehenAm: new Date(jetzt) }).where(eq(benutzer.id, b!.id));
+	return { ok: true, benutzer: b! };
 }
 
 /** Benutzernamen lokaler Konten: Buchstaben, Ziffern, Punkt, Strich. */

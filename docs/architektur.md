@@ -126,8 +126,15 @@ der Anbieter gefragt wird.
 
 **Sitzungen**: Tabelle `sitzung`, Cookie `styr_sitzung`, **90 Tage**,
 verlängert bei Benutzung. `secure` nur, wenn die Anfrage über HTTPS
-kam, damit ein erster Start unter `http://<adresse>:3000` geht. Wer
-sein Passwort ändert, beendet alle anderen Sitzungen.
+kam, damit ein erster Start unter `http://<adresse>:3000` geht. In der
+Tabelle steht nur der SHA-256 der Sitzungs-ID, wie bei den Schlüsseln.
+Wer sein Passwort ändert, beendet alle anderen Sitzungen, und ein
+offener Link zum Neusetzen gilt nicht mehr.
+
+**Log:** Drizzle schreibt die Werte einer gescheiterten Abfrage in die
+Fehlermeldung. `lib/server/log.ts` nimmt sie heraus, sonst stünden bei
+einem Ausfall der Datenbank Refresh-Tokens und Schlüssel im Log. Fehler
+deshalb mit `fuers_log()` ausgeben.
 
 **Abmelden** (styr-intern #51) löscht die Sitzung, widerruft ihr
 Refresh-Token, wenn die Discovery einen `revocation_endpoint` nennt,
@@ -166,6 +173,13 @@ kommt von davor: einem Reverse-Proxy oder `tailscale serve` im
 Beispiel [docker/beispiele/tailscale/](../docker/beispiele/tailscale/LIESMICH.md).
 `ORIGIN` muss die Adresse sein, unter der Styr im Browser aufgerufen
 wird, sonst lehnt SvelteKit Formulare ab.
+
+Hinter einem Proxy gehört `ADDRESS_HEADER=x-forwarded-for` dazu (bei zwei
+Proxys hintereinander `XFF_DEPTH=2`). Sonst sieht Styr nur dessen Adresse,
+und zwanzig falsche Passwörter von einem Gerät sperren die Anmeldung für
+alle. Ohne Proxy weglassen: Dann könnte jeder eine Adresse erfinden. Aus
+demselben Grund den Port nur für den Proxy öffnen
+(`STYR_PORT=127.0.0.1:3000`), wenn er auf demselben Rechner läuft.
 
 **Fallstrick beim Sidecar-Muster:** Startet der Sidecar neu, entsteht ein
 neuer Netzwerk-Namespace und die App hängt im alten. Beide Container

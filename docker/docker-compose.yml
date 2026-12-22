@@ -30,6 +30,10 @@ services:
       ORIGIN: ${ORIGIN:-http://localhost:${STYR_PORT:-3000}}
       TZ: ${TZ:-Europe/Berlin}
       BODY_SIZE_LIMIT: 10M
+      # Nur hinter einem Reverse-Proxy: x-forwarded-for. Dann bremst Styr
+      # falsche Passwörter je Gerät und nicht für alle zusammen.
+      ADDRESS_HEADER: ${ADDRESS_HEADER:-}
+      XFF_DEPTH: ${XFF_DEPTH:-1}
       # DATABASE_URL baut start.sh aus /geheim/db_passwort. Wer eine
       # eigene Datenbank nimmt, setzt sie hier.
       # DATABASE_URL: postgres://styr:passwort@host:5432/styr

@@ -22,6 +22,7 @@ import {
 	uniqueIndex,
 	uuid
 } from 'drizzle-orm/pg-core';
+import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 
 /**
  * `bytea` fuer die Rezeptbilder. Drizzle bringt den Typ nicht mit,
@@ -186,6 +187,7 @@ export const benutzerBild = pgTable('benutzer_bild', {
 export const sitzung = pgTable(
 	'sitzung',
 	{
+		/** SHA-256 der Sitzungs-ID; im Klartext steht sie nur im Cookie. */
 		id: text('id').primaryKey(),
 		benutzerId: uuid('benutzer_id')
 			.notNull()
@@ -758,6 +760,8 @@ export const apiSchluessel = pgTable(
 		anfang: text('anfang').notNull(),
 		/** Geltungsbereich: `liste` (nur /api/liste) oder `haushalt` (vollständige /api/v1/). */
 		bereich: text('bereich').notNull().default('liste'),
+		/** Über diesen Schlüssel eingetauscht (Home Assistant hat vermittelt); wird er widerrufen, geht der hier mit. */
+		ueberId: uuid('ueber_id').references((): AnyPgColumn => apiSchluessel.id, { onDelete: 'cascade' }),
 		angelegtAm: timestamp('angelegt_am', { withTimezone: true }).notNull().defaultNow(),
 		zuletztBenutztAm: timestamp('zuletzt_benutzt_am', { withTimezone: true })
 	},

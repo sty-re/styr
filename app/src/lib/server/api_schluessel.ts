@@ -14,9 +14,10 @@
  *   nur an die schmale Schnittstelle (hooks.server.ts).
  */
 import { createHash, randomBytes } from 'node:crypto';
-import { and, desc, eq, or } from 'drizzle-orm';
+import { and, desc, eq, inArray, or, type SQL } from 'drizzle-orm';
 import { db } from './db';
-import { apiSchluessel, benutzer, type Benutzer } from './db/schema';
+import { apiSchluessel, benutzer, verbindung, type Benutzer } from './db/schema';
+import { alle_stroeme_schliessen } from './live';
 import { ist_uuid } from '#lib/uuid';
 
 const VORSATZ = 'styr_';
@@ -50,13 +51,15 @@ export async function schluessel_anlegen(benutzerId: string, name: string, berei
 /**
  * Legt einen System-/Integrationsschlüssel ohne zugeordnete Person an
  * (`benutzer_id = null`, `system = true`), z. B. für die Home-Assistant-App.
- * Blockiert keine Ersteinrichtung (`benutzer` bleibt leer).
+ * Blockiert keine Ersteinrichtung (`benutzer` bleibt leer). `ueber` ist der
+ * Schlüssel, gegen den er im Verbund eingetauscht wurde: Endet der, endet
+ * auch dieser.
  */
-export async function system_schluessel_anlegen(name: string, bereich: ApiBereich = 'haushalt') {
+export async function system_schluessel_anlegen(name: string, bereich: ApiBereich = 'haushalt', ueber: string | null = null) {
 	const klartext = VORSATZ + randomBytes(24).toString('base64url');
 	const [zeile] = await db
 		.insert(apiSchluessel)
-		.values({ benutzerId: null, system: true, name, hash: hash(klartext), anfang: klartext.slice(0, 9), bereich })
+		.values({ benutzerId: null, system: true, name, hash: hash(klartext), anfang: klartext.slice(0, 9), bereich, ueberId: ueber })
 		.returning({ id: apiSchluessel.id });
 	return { id: zeile.id, klartext, bereich };
 }
@@ -92,14 +95,31 @@ export async function system_schluessel_liste() {
 		.orderBy(desc(apiSchluessel.angelegtAm));
 }
 
+/**
+ * Löscht Schlüssel samt denen, die darüber eingetauscht wurden (die nimmt
+ * die Datenbank mit). Kam Pleje damit herein, kennt es Styr danach nicht
+ * mehr, und die Verbindung zeigt das auch. Gibt zurück, wie viele es waren.
+ */
+export async function schluessel_loeschen(welche: SQL | undefined, tx: Pick<typeof db, 'select' | 'update' | 'delete'> = db): Promise<number> {
+	const ids = (await tx.select({ id: apiSchluessel.id }).from(apiSchluessel).where(welche)).map((s) => s.id);
+	if (!ids.length) return 0;
+	const alle = (await tx.select({ id: apiSchluessel.id }).from(apiSchluessel).where(or(inArray(apiSchluessel.id, ids), inArray(apiSchluessel.ueberId, ids)))).map((s) => s.id);
+	await tx.update(verbindung).set({ gegenseitig: false, schluesselId: null }).where(inArray(verbindung.schluesselId, alle));
+	await tx.delete(apiSchluessel).where(inArray(apiSchluessel.id, ids));
+	return ids.length;
+}
+
 /** Löscht einen eigenen Schlüssel oder einen Systemschlüssel des Haushalts. Gibt zurück, ob es einen gab. */
 export async function schluessel_widerrufen(id: string, benutzerId: string): Promise<boolean> {
 	if (!ist_uuid(id)) return false;
-	const weg = await db
-		.delete(apiSchluessel)
-		.where(and(eq(apiSchluessel.id, id), or(eq(apiSchluessel.benutzerId, benutzerId), eq(apiSchluessel.system, true))))
-		.returning({ id: apiSchluessel.id });
-	return weg.length > 0;
+	const weg = await schluessel_loeschen(and(eq(apiSchluessel.id, id), or(eq(apiSchluessel.benutzerId, benutzerId), eq(apiSchluessel.system, true))));
+	if (weg) alle_stroeme_schliessen();
+	return weg > 0;
+}
+
+/** Über welchen Schlüssel dieser eingetauscht wurde, `null` ohne. */
+export async function herkunft_von(id: string): Promise<string | null> {
+	return (await db.select({ ueber: apiSchluessel.ueberId }).from(apiSchluessel).where(eq(apiSchluessel.id, id)))[0]?.ueber ?? null;
 }
 
 export type SchluesselTreffer = {

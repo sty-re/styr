@@ -22,6 +22,7 @@ import { benutzer, benutzerBild, sitzung } from './db/schema';
 import type { Benutzer } from './db/schema';
 import { ansprueche_lesen, hole_konfiguration } from './auth';
 import { anmeldung_konfig } from './anmeldung_konfig';
+import { fuers_log } from './log';
 
 export const ABGLEICH_ABSTAND_MS = 24 * 60 * 60 * 1000;
 /** Nach einem gescheiterten Abgleich so lange warten (styr-intern #52). */
@@ -233,7 +234,7 @@ export function abgleich_wenn_faellig(
 	if (jetzt - (versucht.get(b.id) ?? 0) < WIEDERHOLUNG_MS) return;
 	versucht.set(b.id, jetzt);
 	const auftrag = abgleichen(b, { abruf })
-		.catch((e) => console.error('[abgleich]', e))
+		.catch((e) => console.error('[abgleich]', fuers_log(e)))
 		.finally(() => laufend.delete(b.id));
 	laufend.set(b.id, auftrag);
 	return auftrag;
@@ -274,5 +275,5 @@ export function alle_wenn_faellig(): void {
 		await sitzungen_aufraeumen();
 		if (!anmeldung_konfig().oidc) return;
 		for (const b of await db.select().from(benutzer).where(and(isNotNull(benutzer.oidcSub), isNull(benutzer.entferntAm)))) abgleich_wenn_faellig(b);
-	})().catch((e) => console.error('[abgleich] alle:', e));
+	})().catch((e) => console.error('[abgleich] alle:', fuers_log(e)));
 }

@@ -7,6 +7,7 @@
  * Push läuft am Anbieter vorbei (docs/architektur.md, „Anmeldung“).
  * Lokale Konten (lib/server/passwort.ts) landen in denselben Sitzungen.
  */
+import { createHash } from 'node:crypto';
 import * as oidc from 'openid-client';
 import { eq } from 'drizzle-orm';
 import type { Cookies } from '@sveltejs/kit';
@@ -208,6 +209,13 @@ export async function benutzer_nach_namen(name: string): Promise<Benutzer | null
 /* Sitzungen                                                           */
 /* ------------------------------------------------------------------ */
 
+/**
+ * In der Datenbank steht nur der Hash der Sitzungs-ID, wie bei den
+ * Schlüsseln: Wer eine Sicherung liest oder ein Log mit einer gescheiterten
+ * Abfrage, kann sich damit nicht anmelden.
+ */
+export const sitzungs_hash = (id: string) => createHash('sha256').update(id).digest('hex');
+
 export async function sitzung_anlegen(
 	benutzer_id: string,
 	refresh_token: string | null = null
@@ -219,7 +227,7 @@ export async function sitzung_anlegen(
 	const laeuft_ab_am = new Date(Date.now() + SITZUNGSDAUER_MS);
 	await db
 		.insert(sitzung)
-		.values({ id, benutzerId: benutzer_id, laeuftAbAm: laeuft_ab_am, refreshToken: refresh_token });
+		.values({ id: sitzungs_hash(id), benutzerId: benutzer_id, laeuftAbAm: laeuft_ab_am, refreshToken: refresh_token });
 	return { id, laeuft_ab_am };
 }
 
@@ -230,11 +238,12 @@ export async function sitzung_anlegen(
 export async function sitzung_pruefen(
 	sitzungs_id: string
 ): Promise<{ benutzer: Benutzer; verlaengert_bis?: Date } | null> {
+	const hash = sitzungs_hash(sitzungs_id);
 	const treffer = await db
 		.select({ sitzung, benutzer })
 		.from(sitzung)
 		.innerJoin(benutzer, eq(sitzung.benutzerId, benutzer.id))
-		.where(eq(sitzung.id, sitzungs_id))
+		.where(eq(sitzung.id, hash))
 		.limit(1);
 
 	if (treffer.length === 0) return null;
@@ -243,23 +252,20 @@ export async function sitzung_pruefen(
 	// Aus dem Haushalt entfernt (styr-intern #94): lib/server/personen.ts löscht die
 	// Sitzungen ohnehin, das hier sperrt auch eine, die dabei durchrutscht.
 	if (eintrag.sitzung.laeuftAbAm.getTime() < Date.now() || eintrag.benutzer.entferntAm) {
-		await db.delete(sitzung).where(eq(sitzung.id, sitzungs_id));
+		await db.delete(sitzung).where(eq(sitzung.id, hash));
 		return null;
 	}
 
 	const haelfte = Date.now() + SITZUNGSDAUER_MS / 2;
 	if (eintrag.sitzung.laeuftAbAm.getTime() < haelfte) {
 		const neu = new Date(Date.now() + SITZUNGSDAUER_MS);
-		await db.update(sitzung).set({ laeuftAbAm: neu }).where(eq(sitzung.id, sitzungs_id));
+		await db.update(sitzung).set({ laeuftAbAm: neu }).where(eq(sitzung.id, hash));
 		return { benutzer: eintrag.benutzer, verlaengert_bis: neu };
 	}
 
 	return { benutzer: eintrag.benutzer };
 }
 
-export async function sitzung_loeschen(sitzungs_id: string) {
-	await db.delete(sitzung).where(eq(sitzung.id, sitzungs_id));
-}
 
 /**
  * Abmelden (styr-intern #51): Sitzung löschen und ihr Refresh-Token beim
@@ -267,10 +273,13 @@ export async function sitzung_loeschen(sitzungs_id: string) {
  * ist ein Versuch – ist der Anbieter nicht erreichbar, ist die Sitzung
  * trotzdem weg.
  */
-export async function sitzung_beenden(sitzungs_id: string) {
+export const sitzung_beenden = (sitzungs_id: string) => sitzung_beenden_hash(sitzungs_hash(sitzungs_id));
+
+/** Dasselbe mit dem Wert aus der Datenbank, wenn es nicht die eigene Sitzung ist (personen.ts). */
+export async function sitzung_beenden_hash(hash: string) {
 	const [weg] = await db
 		.delete(sitzung)
-		.where(eq(sitzung.id, sitzungs_id))
+		.where(eq(sitzung.id, hash))
 		.returning({ refreshToken: sitzung.refreshToken });
 	if (!weg?.refreshToken || !anmeldung_konfig().oidc) return;
 	try {
@@ -287,9 +296,10 @@ export async function sitzung_beenden(sitzungs_id: string) {
 
 /**
  * Wohin nach der Anmeldung: nur ein Pfad in Styr, nie eine fremde
- * Adresse ("//host", "/\host" wären für den Browser eine).
+ * Adresse. "//host" und "/\host" wären für den Browser eine, und
+ * "/<Tab>/host" auch: Steuerzeichen lässt er einfach weg.
  */
 export function weiter_lesen(wert: string | null | undefined, standard = '/'): string {
-	if (!wert || !wert.startsWith('/') || /^\/[/\\]/.test(wert)) return standard;
+	if (!wert || !wert.startsWith('/') || /^\/[/\\]/.test(wert) || /[\x00-\x1f\x7f]/.test(wert)) return standard;
 	return wert;
 }

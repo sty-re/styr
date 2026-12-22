@@ -211,6 +211,13 @@
       "when": 1797902226367,
       "tag": "0029_pflege_zeigen",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1797906911517,
+      "tag": "0030_nach_pruefung",
+      "breakpoints": true
     }
   ]
 }

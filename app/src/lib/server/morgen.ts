@@ -36,6 +36,7 @@ import { bedarf_fuer } from './essensplan';
 import { an_benutzer, push_bereit, type Mitteilung } from './push';
 import { als_jetzt, morgen_bald } from '#lib/bald';
 import { packungen_lesen } from './bald';
+import { fuers_log } from './log';
 
 /** Viertelstunden von 5:00 bis 11:00 – morgens eben. */
 export const MORGENZEITEN = Array.from({ length: (11 - 5) * 4 + 1 }, (_, i) => {
@@ -178,7 +179,7 @@ let zeitgeber: ReturnType<typeof setInterval> | undefined;
 /** Startet den Zeitgeber einmal je Prozess (hooks.server.ts, `init`). */
 export function morgen_starten(): void {
 	if (zeitgeber || !push_bereit()) return;
-	const blick = () => void morgen_pruefen().catch((e) => console.error('[morgen]', e));
+	const blick = () => void morgen_pruefen().catch((e) => console.error('[morgen]', fuers_log(e)));
 	zeitgeber = setInterval(blick, 60_000);
 	zeitgeber.unref?.();
 	blick();

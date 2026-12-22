@@ -10,6 +10,7 @@
  */
 import { HA_BASIS, HA_LISTE, HA_TOKEN } from '$app/env/private';
 import { spiegeln } from './ha-sync';
+import { fuers_log } from './log';
 
 let kette: Promise<unknown> = Promise.resolve();
 
@@ -17,5 +18,5 @@ export function liste_spiegeln(): void {
 	if (!HA_BASIS || !HA_TOKEN) return;
 	kette = kette
 		.then(() => spiegeln({ basis: HA_BASIS!, token: HA_TOKEN!, liste: HA_LISTE }))
-		.catch((fehler) => console.error('Spiegelung nach Home Assistant fehlgeschlagen:', fehler));
+		.catch((fehler) => console.error('Spiegelung nach Home Assistant fehlgeschlagen:', fuers_log(fehler)));
 }

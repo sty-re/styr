@@ -9,18 +9,23 @@
  * Entfernen löscht die Person nicht. `benutzer.entfernt_am` wird gesetzt,
  * die Zeile bleibt, und damit bleiben Einkäufe, Buchungen, Rezepte und der
  * Essensplan mit ihrem Namen stehen (ein Löschen hinterließe überall
- * „von ?“). Weg sind Sitzungen (Refresh-Tokens werden beim Anbieter
- * widerrufen), Kurzbefehl-Schlüssel, Mitteilungen auf ihren Geräten und
- * ein offener Passwort-Link. Anmelden geht danach weder mit Passwort
- * (lib/server/passwort.ts) noch über OIDC (lib/server/konten.ts); eine
- * Einladung oder „Zurückholen“ nimmt sie wieder auf. Scanstationen und
- * das Kalender-Abo gehören dem Haushalt und bleiben.
+ * „von ?“). Weg ist alles, womit sie hereinkäme: Sitzungen (Refresh-Tokens
+ * werden beim Anbieter widerrufen), Kurzbefehl-Schlüssel samt dem, was
+ * darüber eingetauscht wurde, Mitteilungen auf ihren Geräten, ein offener
+ * Passwort-Link für sie und was sie selbst ausgestellt hat: offene
+ * Einladungen und Passwort-Links für andere. Anmelden geht danach weder mit
+ * Passwort (lib/server/passwort.ts) noch über OIDC (lib/server/konten.ts);
+ * eine neue Einladung oder „Zurückholen“ nimmt sie wieder auf.
+ * Scanstationen und das Kalender-Abo gehören dem Haushalt und bleiben.
  */
 import { createHash, randomBytes } from 'node:crypto';
-import { and, eq, gt, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
+import { anmeldung_konfig } from './anmeldung_konfig';
 import { db } from './db';
-import { apiSchluessel, benutzer, passwortLink, pushAnmeldung, sitzung, type Benutzer } from './db/schema';
-import { sitzung_beenden } from './auth';
+import { apiSchluessel, benutzer, einladung, passwortLink, pushAnmeldung, sitzung, type Benutzer } from './db/schema';
+import { schluessel_loeschen } from './api_schluessel';
+import { sitzung_beenden_hash } from './auth';
+import { alle_stroeme_schliessen } from './live';
 import { bremse_freigeben, passwort_hashen, passwort_mangel } from './passwort';
 
 export class PersonFehler extends Error {
@@ -46,26 +51,36 @@ async function person(id: string): Promise<Benutzer> {
 /**
  * Nimmt `id` aus dem Haushalt. Sich selbst entfernt man nicht (sonst
  * stünde man womöglich allein ausgesperrt da); damit bleibt auch immer
- * mindestens eine Person übrig.
+ * mindestens eine Person übrig, selbst wenn zwei sich gleichzeitig
+ * gegenseitig entfernen: Die Zeilen sind gesperrt, der Zweite gehört dann
+ * schon nicht mehr dazu.
  */
 export async function person_entfernen(id: string, von: string, jetzt = new Date()): Promise<Benutzer> {
 	if (id === von) throw new PersonFehler('Sich selbst kann man nicht entfernen.');
-	const b = await person(id);
-	if (b.entferntAm) return b;
+	const { b, sitzungen } = await db.transaction(async (tx) => {
+		const beide = await tx.select().from(benutzer).where(inArray(benutzer.id, [id, von])).orderBy(asc(benutzer.id)).for('update');
+		const b = beide.find((x) => x.id === id);
+		if (!b) throw new PersonFehler('Diese Person gibt es nicht.', 404);
+		if (b.entferntAm) return { b, sitzungen: null };
+		const wer = beide.find((x) => x.id === von);
+		if (!wer || wer.entferntAm) throw new PersonFehler('Du gehörst selbst nicht mehr zum Haushalt.');
 
-	const sitzungen = await db.transaction(async (tx) => {
 		await tx.update(benutzer).set({ entferntAm: jetzt }).where(eq(benutzer.id, id));
-		await tx.delete(apiSchluessel).where(eq(apiSchluessel.benutzerId, id));
+		await schluessel_loeschen(eq(apiSchluessel.benutzerId, id), tx);
 		await tx.delete(pushAnmeldung).where(eq(pushAnmeldung.benutzerId, id));
-		await tx.delete(passwortLink).where(eq(passwortLink.benutzerId, id));
-		return tx.select({ id: sitzung.id }).from(sitzung).where(eq(sitzung.benutzerId, id));
+		await tx.delete(passwortLink).where(or(eq(passwortLink.benutzerId, id), and(eq(passwortLink.angelegtVon, id), isNull(passwortLink.eingeloestAm))));
+		await tx.delete(einladung).where(and(eq(einladung.angelegtVon, id), isNull(einladung.eingeloestAm)));
+		const sitzungen = await tx.select({ id: sitzung.id }).from(sitzung).where(eq(sitzung.benutzerId, id));
+		return { b: { ...b, entferntAm: jetzt }, sitzungen };
 	});
+	if (!sitzungen) return b;
 	// Einzeln beenden, damit die Refresh-Tokens beim Anbieter widerrufen
 	// werden. Schon vorher sperrt `sitzung_pruefen()` jede Sitzung einer
 	// entfernten Person, auch wenn hier etwas schiefgeht.
-	for (const s of sitzungen) await sitzung_beenden(s.id);
+	for (const s of sitzungen) await sitzung_beenden_hash(s.id);
+	alle_stroeme_schliessen();
 	console.log(`[personen] ${b.benutzername} aus dem Haushalt entfernt (${sitzungen.length} Sitzung(en) beendet).`);
-	return { ...b, entferntAm: jetzt };
+	return b;
 }
 
 export async function person_zurueckholen(id: string): Promise<Benutzer> {
@@ -133,7 +148,8 @@ export async function passwort_link_lesen(token: string): Promise<{
 		.innerJoin(benutzer, eq(passwortLink.benutzerId, benutzer.id))
 		.where(eq(passwortLink.tokenHash, hash(token)))
 		.limit(1);
-	if (!l || l.entfernt || !l.lokal) return { stand: 'unbekannt' };
+	// Ein Link meldet danach an: Sind lokale Konten inzwischen aus, gilt er nicht mehr.
+	if (!l || l.entfernt || !l.lokal || !anmeldung_konfig().lokal) return { stand: 'unbekannt' };
 	if (l.link.eingeloestAm) return { stand: 'benutzt' };
 	if (l.link.laeuftAbAm.getTime() <= Date.now()) return { stand: 'abgelaufen' };
 	return {
@@ -151,7 +167,7 @@ export async function passwort_link_lesen(token: string): Promise<{
  * neu an. Wirft `PersonFehler`, wenn der Link nicht (mehr) gilt.
  */
 export async function passwort_neu_setzen(token: string, passwort: string): Promise<Benutzer> {
-	if (!MUSTER.test(token)) throw new PersonFehler(LINK_TEXTE.unbekannt, 404);
+	if (!MUSTER.test(token) || !anmeldung_konfig().lokal) throw new PersonFehler(LINK_TEXTE.unbekannt, 404);
 	const mangel = passwort_mangel(passwort);
 	if (mangel) throw new PersonFehler(mangel);
 	const neu = await passwort_hashen(passwort);

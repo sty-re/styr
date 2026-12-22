@@ -79,8 +79,8 @@ Damit sich Styr und Pleje (Pflege von Haus und Technik) gegenseitig kennen, gen�
     "link": "https://pleje.example.net", "brauche_schluessel": false, "ersetzen": false }
   ```
   Styr fragt unter `url` mit `GET /api/v1/info` nach und speichert nur, wenn dort Pleje antwortet, sonst **422**. Ist schon eine andere Instanz verbunden, **409**, mit `"ersetzen": true` geht es trotzdem. Antwort: `{ "app": "styr", "instanz_id", "version", "link", "ha_pfad", "gegenseitig": true }`.
-  Mit `brauche_schluessel: true` enthält die Antwort zusätzlich `schluessel`, einen eigenen Systemschlüssel „Pleje“. Das braucht Pleje, wenn es sich mit einem geliehenen Schlüssel meldet, etwa weil Home Assistant vermittelt hat.
-- **`DELETE /api/v1/verbund/pleje`** – trennt und widerruft den Schlüssel, den Styr dafür ausgestellt hat. Von Hand angelegte Schlüssel bleiben.
+  Mit `brauche_schluessel: true` enthält die Antwort zusätzlich `schluessel`, einen eigenen Systemschlüssel „Pleje“. Das braucht Pleje, wenn es sich mit einem geliehenen Schlüssel meldet, etwa weil Home Assistant vermittelt hat. Der eingetauschte endet mit dem Schlüssel, über den er entstanden ist: Wird der widerrufen oder seine Person entfernt, kennen sich die Apps nicht mehr. Ohne Schlüssel, nur mit einer Sitzung, gibt es keinen im Tausch (**403**).
+- **`DELETE /api/v1/verbund/pleje`** – trennt und widerruft den Schlüssel, den Styr dafür ausgestellt hat. Von Hand angelegte Schlüssel bleiben. Styr trennt erst bei sich und sagt dann Pleje Bescheid, außer der Aufruf kam mit genau diesem Schlüssel.
 
 Verbunden liest Pleje den Vorrat an Batterien und setzt fehlende auf die Einkaufsliste. Styr zeigt auf „Heute“ die Zahl der fälligen Aufgaben (`GET {url}/api/v1/heute`, `lib/server/pflege.ts`), wartet dafür aber nie länger als gut eine Sekunde.
 

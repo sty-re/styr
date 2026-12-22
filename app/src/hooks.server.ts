@@ -1,4 +1,4 @@
-import type { Handle, ServerInit } from '@sveltejs/kit/hooks';
+import type { Handle, HandleServerError, ServerInit } from '@sveltejs/kit/hooks';
 import { json, redirect } from '@sveltejs/kit';
 import { dev } from '$app/env';
 import { SCHEIN_BENUTZER } from '$app/env/private';
@@ -17,6 +17,7 @@ import { akzent_css, akzent_oder_standard } from '#lib/akzente';
 import { db_schliessen } from '#lib/server/db';
 import { kochen_stoppen } from '#lib/server/kochen';
 import { alle_stroeme_schliessen } from '#lib/server/live';
+import { fuers_log } from '#lib/server/log';
 import { metriken_starten, metriken_stoppen } from '#lib/server/metriken';
 import { morgen_starten, morgen_stoppen } from '#lib/server/morgen';
 import { off_an, produktbilder_nachziehen } from '#lib/server/open_food_facts';
@@ -73,7 +74,7 @@ export const init: ServerInit = () => {
 			off_zeitgeber = undefined;
 			produktbilder_nachziehen()
 				.then((n) => n > 0 && console.log(`Styr: ${n} Produktfotos von Open Food Facts nachgeholt.`))
-				.catch((f) => console.error('Styr: Produktfotos nachholen ging nicht:', f));
+				.catch((f) => console.error('Styr: Produktfotos nachholen ging nicht:', fuers_log(f)));
 		}, 30_000);
 		off_zeitgeber.unref?.();
 	}
@@ -84,9 +85,14 @@ export const init: ServerInit = () => {
 		process.on('SIGTERM', stroeme_beenden);
 		process.on('SIGINT', stroeme_beenden);
 		process.on('sveltekit:shutdown', () => {
-			void herunterfahren().catch((f) => console.error('Styr: Fehler beim Herunterfahren:', f));
+			void herunterfahren().catch((f) => console.error('Styr: Fehler beim Herunterfahren:', fuers_log(f)));
 		});
 	}
+};
+
+/** Was niemand abgefangen hat. Ohne die Werte der Abfrage (lib/server/log.ts). */
+export const handleError: HandleServerError = ({ kind, error, event }) => {
+	if (kind === 'unknown') console.error(`Styr: ${event.request.method} ${event.url.pathname}: ${fuers_log(error)}`);
 };
 
 /** Aendert sich nur mit dem Code, also einmal beim Start. */
@@ -144,9 +150,8 @@ export const handle: Handle = async ({ event, resolve }) => {
 		return new Response(message, { status: 403 });
 	}
 
-	const ist_action_oder_data =
-		event.request.headers.get('x-sveltekit-action') === 'true' ||
-		event.url.pathname.endsWith('/__data.json');
+	// `/__data.json` nimmt SvelteKit vorher vom Pfad ab; daran erkennt man den Seitenwechsel also nicht.
+	const ist_action_oder_data = event.request.headers.get('x-sveltekit-action') === 'true' || event.isDataRequest;
 	const fertigen = (antwort: Response) =>
 		ingress_pfad ? antwort_fuer_ingress(antwort, ingress_pfad, ist_action_oder_data) : antwort;
 	const basis_adresse = `${event.url.origin}${ingress_pfad}`;
@@ -168,6 +173,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 			if (treffer.benutzer) event.locals.benutzer = treffer.benutzer;
 			if (treffer.system) event.locals.apiSystem = { id: treffer.id, name: treffer.name };
 			event.locals.apiBereich = treffer.bereich;
+			event.locals.apiSchluesselId = treffer.id;
 			if (ist_api_v1 && treffer.bereich !== 'haushalt') {
 				return json(
 					{

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Styr Schnittstelle v1
-  version: 0.1.0
+  version: 0.2.0
   description: >
     Versionierte JSON- und SSE-Schnittstelle von Styr für die
     Home-Assistant-Integration und eigene Clients. Alle Endpunkte unter
@@ -864,7 +864,7 @@ components:
           const: styr
         version:
           type: string
-          example: 0.1.0
+          example: 0.2.0
         instanz_id:
           type: string
           format: uuid

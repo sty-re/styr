@@ -11,6 +11,7 @@ import { bild_adresse } from '#lib/server/benutzerbild';
 import { nachricht } from '#lib/server/kochen';
 import { gekocht_merken } from '#lib/server/verbrauch';
 import { ist_uuid } from '#lib/uuid';
+import { fuers_log } from '#lib/server/log';
 
 export const POST: RequestHandler = async ({ params, request, locals }) => {
 	if (!locals.benutzer) error(401, 'Bitte anmelden.');
@@ -35,7 +36,7 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 	// Fertig gekocht: Heute fragt danach, was verbraucht ist. War jemand
 	// schneller, steht es schon da. Scheitert es, endet das Kochen trotzdem.
 	if (n.art === 'beenden' && antwort.beendet === undefined) {
-		await gekocht_merken(r.id, b.id).catch((e) => console.error('[verbrauch]', e));
+		await gekocht_merken(r.id, b.id).catch((e) => console.error('[verbrauch]', fuers_log(e)));
 	}
 	return json(antwort, { headers: { 'cache-control': 'no-store' } });
 };
