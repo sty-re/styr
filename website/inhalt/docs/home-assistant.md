@@ -44,7 +44,7 @@ Beim ersten Öffnen über die Seitenleiste meldet Ingress das aktive Home-Assist
 | `open_food_facts` | `false` | Schlägt unbekannte Strichcodes bei Open Food Facts nach (siehe [Scanstation](/scanstation/)). |
 | `open_food_facts_contact` | *(leer)* | Optionaler Kontakt für die `User-Agent`-Kennung bei Open Food Facts. |
 | `oidc_*` | *(leer)* | OpenID Connect für den Direktzugriff (`oidc_issuer`, `oidc_client_id`, optional `oidc_client_secret`, `oidc_name`, `oidc_scopes`, `oidc_registration`, `oidc_groups`, `oidc_emails`). |
-| `install_integration` | `true` | Kopiert `custom_components/styr` automatisch nach `/config/custom_components/styr`. Ausschalten, wenn die Integration über HACS verwaltet wird. |
+| `install_integration` | `true` | Kopiert `custom_components/styr` automatisch nach `/config/custom_components/styr`. Ausschalten, wenn die Integration über den Marketplace verwaltet wird. |
 | `log_level` | `info` | Ausführlichkeit der App-Protokolle (`trace` bis `fatal`). |
 
 ### Direktzugriff – wann er nötig ist
@@ -78,13 +78,15 @@ Mit `install_integration: true` (Standard) kopiert die App die Integration beim 
 2. Unter Einstellungen › **Geräte & Dienste** erscheint **Styr** im Abschnitt **Entdeckt**.
 3. Auf **Hinzufügen** tippen und bestätigen. Adresse und Systemschlüssel werden automatisch übernommen.
 
-### Über HACS (externes Styr oder eigene Verwaltung)
+### Über den Marketplace (externes Styr oder eigene Verwaltung)
 
-Läuft Styr außerhalb von Home Assistant (z. B. mit Docker Compose) oder soll HACS Updates übernehmen:
+Läuft Styr außerhalb von Home Assistant (z. B. mit Docker Compose) oder soll der Marketplace Updates übernehmen, geht es ab Home Assistant 2026.11 so:
 
 1. Bei Nutzung der App zuerst `install_integration` ausschalten.
-2. [Styr in HACS öffnen](https://my.home-assistant.io/redirect/hacs_repository/?owner=sty-re&repository=styr-homeassistant&category=integration). Ohne den Link: in **HACS** oben rechts im Menü (**⋮**) **Benutzerdefinierte Repositories** öffnen und `https://github.com/sty-re/styr-homeassistant` als Kategorie **Integration** hinzufügen.
-3. **Styr** herunterladen und Home Assistant neu starten.
+2. [Styr im Marketplace öffnen](https://my.home-assistant.io/redirect/marketplace_repository/?owner=sty-re&repository=styr-homeassistant&category=integration). Ohne den Link: unter Einstellungen › **Marketplace** auf **Über Link hinzufügen** tippen und `https://github.com/sty-re/styr-homeassistant` eintragen. Ist GitHub noch nicht verbunden, fragt der Marketplace danach.
+3. **Styr** installieren. Danach öffnet sich die Einrichtung, sie fragt nach Adresse und [Schlüssel](/home-assistant/#manuell-mit-schluessel-einrichten).
+
+In einem älteren Home Assistant den Ordner `custom_components/styr` aus dem Repository nach `/config/custom_components/` kopieren und Home Assistant neu starten.
 
 ### Manuell mit Schlüssel einrichten
 
