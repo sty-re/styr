@@ -14,7 +14,7 @@
  *   nur an die schmale Schnittstelle (hooks.server.ts).
  */
 import { createHash, randomBytes } from 'node:crypto';
-import { and, desc, eq, inArray, or, type SQL } from 'drizzle-orm';
+import { and, desc, eq, inArray, lt, or, sql, type SQL } from 'drizzle-orm';
 import { db } from './db';
 import { apiSchluessel, benutzer, verbindung, type Benutzer } from './db/schema';
 import { alle_stroeme_schliessen } from './live';
@@ -51,15 +51,25 @@ export async function schluessel_anlegen(benutzerId: string, name: string, berei
 /**
  * Legt einen System-/Integrationsschlüssel ohne zugeordnete Person an
  * (`benutzer_id = null`, `system = true`), z. B. für die Home-Assistant-App.
- * Blockiert keine Ersteinrichtung (`benutzer` bleibt leer). `ueber` ist der
- * Schlüssel, gegen den er im Verbund eingetauscht wurde: Endet der, endet
- * auch dieser.
+ * Blockiert keine Ersteinrichtung (`benutzer` bleibt leer). Für den Verbund
+ * mit `fuer` und seiner Herkunft: Endet der Schlüssel `ueber` oder wird die
+ * Person `von` entfernt, endet auch dieser.
  */
-export async function system_schluessel_anlegen(name: string, bereich: ApiBereich = 'haushalt', ueber: string | null = null) {
+export async function system_schluessel_anlegen(name: string, bereich: ApiBereich = 'haushalt', verbund: { fuer?: 'pleje' } & Herkunft = {}) {
 	const klartext = VORSATZ + randomBytes(24).toString('base64url');
 	const [zeile] = await db
 		.insert(apiSchluessel)
-		.values({ benutzerId: null, system: true, name, hash: hash(klartext), anfang: klartext.slice(0, 9), bereich, ueberId: ueber })
+		.values({
+			benutzerId: null,
+			system: true,
+			name,
+			hash: hash(klartext),
+			anfang: klartext.slice(0, 9),
+			bereich,
+			fuer: verbund.fuer ?? null,
+			angelegtVon: verbund.von ?? null,
+			ueberId: verbund.ueber ?? null
+		})
 		.returning({ id: apiSchluessel.id });
 	return { id: zeile.id, klartext, bereich };
 }
@@ -96,15 +106,19 @@ export async function system_schluessel_liste() {
 }
 
 /**
- * Löscht Schlüssel samt denen, die darüber eingetauscht wurden (die nimmt
- * die Datenbank mit). Kam Pleje damit herein, kennt es Styr danach nicht
- * mehr, und die Verbindung zeigt das auch. Gibt zurück, wie viele es waren.
+ * Löscht Schlüssel samt denen, die darüber entstanden sind (die nimmt die
+ * Datenbank mit). Kam Pleje damit herein, kennt es Styr danach nicht mehr,
+ * und die Verbindung zeigt das auch. Gibt zurück, wie viele es waren.
  */
 export async function schluessel_loeschen(welche: SQL | undefined, tx: Pick<typeof db, 'select' | 'update' | 'delete'> = db): Promise<number> {
 	const ids = (await tx.select({ id: apiSchluessel.id }).from(apiSchluessel).where(welche)).map((s) => s.id);
 	if (!ids.length) return 0;
-	const alle = (await tx.select({ id: apiSchluessel.id }).from(apiSchluessel).where(or(inArray(apiSchluessel.id, ids), inArray(apiSchluessel.ueberId, ids)))).map((s) => s.id);
-	await tx.update(verbindung).set({ gegenseitig: false, schluesselId: null }).where(inArray(verbindung.schluesselId, alle));
+	const [fuer_pleje] = await tx
+		.select({ id: apiSchluessel.id })
+		.from(apiSchluessel)
+		.where(and(eq(apiSchluessel.fuer, 'pleje'), or(inArray(apiSchluessel.id, ids), inArray(apiSchluessel.ueberId, ids))))
+		.limit(1);
+	if (fuer_pleje) await tx.update(verbindung).set({ gegenseitig: false }).where(eq(verbindung.app, 'pleje'));
 	await tx.delete(apiSchluessel).where(inArray(apiSchluessel.id, ids));
 	return ids.length;
 }
@@ -117,10 +131,52 @@ export async function schluessel_widerrufen(id: string, benutzerId: string): Pro
 	return weg > 0;
 }
 
-/** Über welchen Schlüssel dieser eingetauscht wurde, `null` ohne. */
-export async function herkunft_von(id: string): Promise<string | null> {
-	return (await db.select({ ueber: apiSchluessel.ueberId }).from(apiSchluessel).where(eq(apiSchluessel.id, id)))[0]?.ueber ?? null;
+/*
+ * Schlüssel, die der Verbund Pleje ausgestellt hat (`fuer`). Kurz kann es
+ * mehrere geben: Styr meldet sich dort an und gibt einen mit, und im selben
+ * Moment holt sich Pleje selbst einen. Welchen es behält, entscheidet Pleje,
+ * und Styr erfährt es erst, wenn es ihn benutzt. Deshalb endet hier nie
+ * einer, den Pleje noch halten könnte (Gegenstück in Plejes api_schluessel.ts):
+ *
+ * - Hat Styr sich dort neu angemeldet, enden die älteren (`aeltere_loeschen`).
+ * - Benutzt Pleje einen, enden die, die davor kamen und nicht von eben sind.
+ * - Was seit einem Tag stumm ist, während ein anderer benutzt wird, endet
+ *   beim stündlichen Aufräumen (abgleich.ts).
+ */
+async function verbund_weg(welche: SQL | undefined): Promise<number> {
+	const weg = await db
+		.delete(apiSchluessel)
+		.where(and(eq(apiSchluessel.fuer, 'pleje'), welche))
+		.returning({ id: apiSchluessel.id });
+	if (weg.length) alle_stroeme_schliessen();
+	return weg.length;
 }
+
+/** Beim Trennen: alle. */
+export const verbund_schluessel_loeschen = () => verbund_weg(undefined);
+
+/** Pleje hat `id` angenommen: Was davor kam, hält es nicht mehr. */
+export const aeltere_loeschen = (id: string) => verbund_weg(sql`${apiSchluessel.angelegtAm} < (select s.angelegt_am from api_schluessel s where s.id = ${id})`);
+
+export const verbund_schluessel_aufraeumen = () =>
+	verbund_weg(
+		sql`coalesce(${apiSchluessel.zuletztBenutztAm}, ${apiSchluessel.angelegtAm}) < (select max(s.zuletzt_benutzt_am) from api_schluessel s where s.fuer = 'pleje') - interval '1 day'`
+	);
+
+/** Eben ausgestellt, aber nie angekommen: wieder weg. */
+export const schluessel_verwerfen = (id: string) => db.delete(apiSchluessel).where(eq(apiSchluessel.id, id));
+
+export const schluessel_da = async (id: string) => (await db.$count(apiSchluessel, eq(apiSchluessel.id, id))) > 0;
+
+/** Wer etwas im Verbund entstehen ließ: eine Person, ein Schlüssel oder beides. */
+export type Herkunft = { von?: string | null; ueber?: string | null };
+export type SchluesselHerkunft = {
+	id: string;
+	/** `pleje`, wenn der Verbund ihn ausgestellt hat. */
+	fuer: string | null;
+	von: string | null;
+	ueber: string | null;
+};
 
 export type SchluesselTreffer = {
 	id: string;
@@ -128,39 +184,47 @@ export type SchluesselTreffer = {
 	system: boolean;
 	benutzer: Benutzer | null;
 	bereich: ApiBereich;
+	herkunft: SchluesselHerkunft;
 };
 
 /**
  * Prüft den Schlüssel und liefert Benutzer (oder `null` bei Systemschlüssel)
  * samt Geltungsbereich (`liste` oder `haushalt`).
- * Vermerkt nebenbei, wann er zuletzt benutzt wurde – höchstens einmal je Minute.
+ * Vermerkt nebenbei, wann er zuletzt benutzt wurde – höchstens einmal je
+ * Minute. `probe`: Pleje fragt nur nach, ob er gilt, bevor es ihn speichert;
+ * das heißt noch nicht, dass es ihn behält.
  */
-export async function schluessel_aufloesen(klartext: string): Promise<SchluesselTreffer | null> {
+export async function schluessel_aufloesen(klartext: string, { probe = false } = {}): Promise<SchluesselTreffer | null> {
 	if (!MUSTER.test(klartext)) return null;
 	const [treffer] = await db
-		.select({ schluessel: apiSchluessel, benutzer })
+		.select({
+			schluessel: apiSchluessel,
+			benutzer,
+			aussteller_weg: sql<boolean>`exists (select 1 from benutzer a where a.id = ${apiSchluessel.angelegtVon} and a.entfernt_am is not null)`
+		})
 		.from(apiSchluessel)
 		.leftJoin(benutzer, eq(apiSchluessel.benutzerId, benutzer.id))
 		.where(eq(apiSchluessel.hash, hash(klartext)))
 		.limit(1);
 	if (!treffer) return null;
-	if (!treffer.schluessel.system && !treffer.benutzer) return null;
-	if (treffer.benutzer?.entferntAm) return null;
+	const s = treffer.schluessel;
+	if (!s.system && !treffer.benutzer) return null;
+	// Entstand er genau, während die Person entfernt wurde, ist er noch da und gilt trotzdem nicht.
+	if (treffer.benutzer?.entferntAm || treffer.aussteller_weg) return null;
 
-	const zuletzt = treffer.schluessel.zuletztBenutztAm?.getTime() ?? 0;
+	const zuletzt = s.zuletztBenutztAm?.getTime() ?? 0;
 	if (Date.now() - zuletzt > 60_000) {
-		await db
-			.update(apiSchluessel)
-			.set({ zuletztBenutztAm: new Date() })
-			.where(eq(apiSchluessel.id, treffer.schluessel.id));
+		await db.update(apiSchluessel).set({ zuletztBenutztAm: new Date() }).where(eq(apiSchluessel.id, s.id));
+		if (s.fuer && !probe) await verbund_weg(and(lt(apiSchluessel.angelegtAm, s.angelegtAm), sql`${apiSchluessel.angelegtAm} < now() - interval '2 minutes'`));
 	}
 	const bereich: ApiBereich = ist_api_bereich(treffer.schluessel.bereich) ? treffer.schluessel.bereich : 'liste';
 	return {
-		id: treffer.schluessel.id,
-		name: treffer.schluessel.name,
-		system: treffer.schluessel.system,
+		id: s.id,
+		name: s.name,
+		system: s.system,
 		benutzer: treffer.benutzer,
-		bereich
+		bereich,
+		herkunft: { id: s.id, fuer: s.fuer, von: s.benutzerId ?? s.angelegtVon, ueber: s.ueberId }
 	};
 }
 

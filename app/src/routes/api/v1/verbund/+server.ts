@@ -27,7 +27,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		return json(
 			await annehmen(
 				{ url: d.url, schluessel: d.schluessel, link: typeof d.link === 'string' ? d.link : null, brauche_schluessel: d.brauche_schluessel === true, ersetzen: d.ersetzen === true },
-				{ system: locals.apiSystem?.id, schluessel: locals.apiSchluesselId }
+				locals.apiSchluessel ?? null
 			)
 		);
 	} catch (f) {

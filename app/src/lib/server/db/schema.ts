@@ -760,7 +760,14 @@ export const apiSchluessel = pgTable(
 		anfang: text('anfang').notNull(),
 		/** Geltungsbereich: `liste` (nur /api/liste) oder `haushalt` (vollständige /api/v1/). */
 		bereich: text('bereich').notNull().default('liste'),
-		/** Über diesen Schlüssel eingetauscht (Home Assistant hat vermittelt); wird er widerrufen, geht der hier mit. */
+		/** Vom Verbund für diese App ausgestellt (`pleje`, lib/server/verbund.ts); „Trennen“ löscht ihn mit. */
+		fuer: text('fuer'),
+		/**
+		 * Wer ihn im Verbund entstehen ließ: die Person, die verbunden hat, oder
+		 * der Schlüssel, über den Home Assistant vermittelt hat. Er endet mit
+		 * ihnen, denn sie haben bestimmt, wohin er geht.
+		 */
+		angelegtVon: uuid('angelegt_von').references(() => benutzer.id, { onDelete: 'set null' }),
 		ueberId: uuid('ueber_id').references((): AnyPgColumn => apiSchluessel.id, { onDelete: 'cascade' }),
 		angelegtAm: timestamp('angelegt_am', { withTimezone: true }).notNull().defaultNow(),
 		zuletztBenutztAm: timestamp('zuletzt_benutzt_am', { withTimezone: true })
@@ -830,8 +837,6 @@ export const verbindung = pgTable('verbindung', {
 	instanzId: text('instanz_id'),
 	/** Kennt die andere App Styr auch? */
 	gegenseitig: boolean('gegenseitig').notNull().default(false),
-	/** Systemschlüssel, den Styr ihr ausgestellt hat; geht beim Trennen mit. */
-	schluesselId: uuid('schluessel_id').references(() => apiSchluessel.id, { onDelete: 'set null' }),
 	geaendertAm: timestamp('geaendert_am', { withTimezone: true }).notNull().defaultNow()
 });
 export type Verbindung = typeof verbindung.$inferSelect;

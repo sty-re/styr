@@ -218,6 +218,13 @@
       "when": 1797906911517,
       "tag": "0030_nach_pruefung",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1797910253373,
+      "tag": "0031_nach_gegenlesen",
+      "breakpoints": true
     }
   ]
 }

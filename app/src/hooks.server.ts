@@ -92,7 +92,8 @@ export const init: ServerInit = () => {
 
 /** Was niemand abgefangen hat. Ohne die Werte der Abfrage (lib/server/log.ts). */
 export const handleError: HandleServerError = ({ kind, error, event }) => {
-	if (kind === 'unknown') console.error(`Styr: ${event.request.method} ${event.url.pathname}: ${fuers_log(error)}`);
+	// Der Weg, nicht der Pfad: In dem stünden die Token aus /einladung/…, /passwort/… und dem Kalender-Abo.
+	if (kind === 'unknown') console.error(`Styr: ${event.request.method} ${event.route.id ?? '?'}: ${fuers_log(error)}`);
 };
 
 /** Aendert sich nur mit dem Code, also einmal beim Start. */
@@ -168,12 +169,12 @@ export const handle: Handle = async ({ event, resolve }) => {
 	if (ist_api) {
 		const kopf = event.request.headers.get('authorization')?.match(/^Bearer\s+(\S+)$/i);
 		if (kopf) {
-			const treffer = await schluessel_aufloesen(kopf[1]);
+			const treffer = await schluessel_aufloesen(kopf[1], { probe: event.url.pathname === '/api/v1/info' });
 			if (!treffer) return json({ fehler: 'Dieser Schlüssel gilt nicht (mehr).' }, { status: 401 });
 			if (treffer.benutzer) event.locals.benutzer = treffer.benutzer;
 			if (treffer.system) event.locals.apiSystem = { id: treffer.id, name: treffer.name };
 			event.locals.apiBereich = treffer.bereich;
-			event.locals.apiSchluesselId = treffer.id;
+			event.locals.apiSchluessel = treffer.herkunft;
 			if (ist_api_v1 && treffer.bereich !== 'haushalt') {
 				return json(
 					{

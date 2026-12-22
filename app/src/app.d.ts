@@ -6,8 +6,8 @@ declare global {
 			benutzer?: Benutzer;
 			/** Geltungsbereich bei Anmeldung per API-Schlüssel (`liste` oder `haushalt`). */
 			apiBereich?: import('#lib/server/api_schluessel').ApiBereich;
-			/** Kennung dieses Schlüssels, ob von einer Person oder vom Haushalt. */
-			apiSchluesselId?: string;
+			/** Der Schlüssel selbst und woran er hängt, ob von einer Person oder vom Haushalt (Verbund). */
+			apiSchluessel?: import('#lib/server/api_schluessel').SchluesselHerkunft;
 			/** System-/Integrationsschlüssel ohne zugeordnete Person (z. B. Home Assistant App). */
 			apiSystem?: { id: string; name: string };
 			/** Gekoppelte Scanstation ohne Person (styr-intern #74, lib/server/station_geraet.ts). */

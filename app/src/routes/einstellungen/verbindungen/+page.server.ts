@@ -18,12 +18,15 @@ export const actions: Actions = {
 		const daten = await request.formData();
 		const adresse = String(daten.get('url') ?? '').slice(0, 300);
 		try {
-			const r = await verbinden({
-				url: adresse,
-				schluessel: String(daten.get('schluessel') ?? ''),
-				// Die Adresse von Ingress gilt nur für diese Sitzung.
-				vorschlag: locals.ingressPfad ? null : url.origin
-			});
+			const r = await verbinden(
+				{
+					url: adresse,
+					schluessel: String(daten.get('schluessel') ?? ''),
+					// Die Adresse von Ingress gilt nur für diese Sitzung.
+					vorschlag: locals.ingressPfad ? null : url.origin
+				},
+				{ von: locals.benutzer.id }
+			);
 			return { verbunden: true, grund: r.gegenseitig ? null : r.grund };
 		} catch (f) {
 			if (f instanceof VerbundFehler) return fail(f.status === 422 ? 400 : f.status, { fehler: f.message, url: adresse });

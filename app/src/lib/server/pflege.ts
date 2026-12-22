@@ -10,6 +10,7 @@
 import { eq } from 'drizzle-orm';
 import { db } from './db';
 import { verbindung, type Verbindung } from './db/schema';
+import { grund } from './log';
 
 export type Pflege = {
 	/** Überfällig oder in den nächsten sieben Tagen dran. */
@@ -77,7 +78,7 @@ function nachholen(): Promise<Pflege | null> {
 			return wert;
 		})
 		.catch((f) => {
-			console.warn('Styr: Pflege aus Pleje nicht lesbar:', (f as Error).message);
+			console.warn('Styr: Pflege aus Pleje nicht lesbar:', grund(f));
 			return null;
 		})
 		.finally(() => {

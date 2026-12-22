@@ -2,12 +2,13 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
-- 2026-12-22: **Anmeldung, Schlüssel und Verbund unabhängig geprüft.** Alle
-  Funde behoben, jeder mit Test:
-  - Wer aus dem Haushalt entfernt wird, kommt nicht mehr über Einladungen
-    oder Passwort-Links zurück, die er vorher selbst erzeugt hat. Entfernen
-    sich zwei gleichzeitig gegenseitig, bleibt eine Person übrig. Offene
-    Ereignisströme enden sofort, auch beim Widerrufen eines Schlüssels.
+- 2026-12-22: **Anmeldung, Schlüssel und Verbund zweimal unabhängig geprüft.**
+  Alle Funde behoben, jeder mit Test:
+  - Wer aus dem Haushalt entfernt wird, kommt nicht mehr über Einladungen,
+    Passwort-Links oder Verbindungen zurück, die er vorher selbst erzeugt
+    hat. Entfernen sich zwei gleichzeitig gegenseitig, bleibt eine Person
+    übrig. Offene Ereignisströme enden sofort, auch beim Widerrufen eines
+    Schlüssels.
   - Von Sitzungen liegt nur noch der Hash in der Datenbank. Die Migration
     `0030_nach_pruefung` rechnet um, alle bleiben angemeldet. Gescheiterte
     Abfragen stehen ohne ihre Werte im Log (`lib/server/log.ts`).
@@ -15,9 +16,11 @@ Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
     freien mehr. Sie gilt auch für das bisherige Passwort beim Ändern, und
     ein offener Link zum Neusetzen verfällt dabei. Ein Ausfall der Datenbank
     zählt nicht als falsches Passwort.
-  - Verbund: nur eine Anmeldung zur Zeit, eingetauschte Schlüssel enden mit
-    ihrer Herkunft (`api_schluessel.ueber_id`), und Trennen erfahren immer
-    beide.
+  - Verbund: Jeder ausgestellte Schlüssel endet mit seiner Herkunft
+    (`api_schluessel.angelegt_von`, `ueber_id`), abgelöste erst, wenn Pleje
+    den neuen benutzt, und Trennen erfahren immer beide. Mit zwei echten
+    Servern in einigen Hundert gleichzeitigen Läufen geprüft. Migration
+    `0031_nach_gegenlesen`.
   - In Home Assistant gilt eine dort geöffnete Einladung, und Umleitungen
     beim Seitenwechsel behalten den Pfad.
   - `ADDRESS_HEADER` für den Betrieb hinter einem Proxy beschrieben und im

@@ -8,6 +8,6 @@ export const DELETE: RequestHandler = async ({ params, locals }) => {
 	const zugang = v1_zugang(locals);
 	if (!zugang.ok) return zugang.antwort;
 	if (params.app !== 'pleje') return json({ fehler: 'Diese Verbindung gibt es nicht.' }, { status: 404 });
-	await trennen({ schluessel: locals.apiSchluesselId });
+	await trennen(locals.apiSchluessel ?? null);
 	return json({ app: 'pleje', getrennt: true });
 };

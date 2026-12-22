@@ -66,7 +66,8 @@ export async function person_entfernen(id: string, von: string, jetzt = new Date
 		if (!wer || wer.entferntAm) throw new PersonFehler('Du gehörst selbst nicht mehr zum Haushalt.');
 
 		await tx.update(benutzer).set({ entferntAm: jetzt }).where(eq(benutzer.id, id));
-		await schluessel_loeschen(eq(apiSchluessel.benutzerId, id), tx);
+		// Ihre eigenen und die, die der Verbund ausstellte, weil sie verbunden hat.
+		await schluessel_loeschen(or(eq(apiSchluessel.benutzerId, id), eq(apiSchluessel.angelegtVon, id)), tx);
 		await tx.delete(pushAnmeldung).where(eq(pushAnmeldung.benutzerId, id));
 		await tx.delete(passwortLink).where(or(eq(passwortLink.benutzerId, id), and(eq(passwortLink.angelegtVon, id), isNull(passwortLink.eingeloestAm))));
 		await tx.delete(einladung).where(and(eq(einladung.angelegtVon, id), isNull(einladung.eingeloestAm)));
@@ -98,6 +99,8 @@ export async function person_zurueckholen(id: string): Promise<Benutzer> {
 export const PASSWORT_LINK_STUNDEN = 24;
 const MUSTER = /^[A-Za-z0-9_-]{32}$/;
 const hash = (token: string) => createHash('sha256').update(token).digest('hex');
+/** Entstand der Link genau, während die Person entfernt wurde, die ihn ausgestellt hat, liegt er noch da und gilt trotzdem nicht. */
+const AUSSTELLER_WEG = sql<boolean>`exists (select 1 from benutzer a where a.id = ${passwortLink.angelegtVon} and a.entfernt_am is not null)`;
 
 /**
  * Für ein lokales Konto einer anderen Person. Ein neuer Link ersetzt
@@ -142,14 +145,15 @@ export async function passwort_link_lesen(token: string): Promise<{
 			benutzername: benutzer.benutzername,
 			lokal: benutzer.passwortHash,
 			entfernt: benutzer.entferntAm,
-			von: sql<string | null>`(select anzeigename from benutzer v where v.id = ${passwortLink.angelegtVon})`
+			von: sql<string | null>`(select anzeigename from benutzer v where v.id = ${passwortLink.angelegtVon})`,
+			aussteller_weg: AUSSTELLER_WEG
 		})
 		.from(passwortLink)
 		.innerJoin(benutzer, eq(passwortLink.benutzerId, benutzer.id))
 		.where(eq(passwortLink.tokenHash, hash(token)))
 		.limit(1);
 	// Ein Link meldet danach an: Sind lokale Konten inzwischen aus, gilt er nicht mehr.
-	if (!l || l.entfernt || !l.lokal || !anmeldung_konfig().lokal) return { stand: 'unbekannt' };
+	if (!l || l.entfernt || l.aussteller_weg || !l.lokal || !anmeldung_konfig().lokal) return { stand: 'unbekannt' };
 	if (l.link.eingeloestAm) return { stand: 'benutzt' };
 	if (l.link.laeuftAbAm.getTime() <= Date.now()) return { stand: 'abgelaufen' };
 	return {
@@ -180,7 +184,8 @@ export async function passwort_neu_setzen(token: string, passwort: string): Prom
 				and(
 					eq(passwortLink.tokenHash, hash(token)),
 					isNull(passwortLink.eingeloestAm),
-					gt(passwortLink.laeuftAbAm, sql`now()`)
+					gt(passwortLink.laeuftAbAm, sql`now()`),
+					sql`not ${AUSSTELLER_WEG}`
 				)
 			)
 			.returning({ benutzerId: passwortLink.benutzerId });

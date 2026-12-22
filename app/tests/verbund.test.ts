@@ -7,9 +7,10 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { sql } from 'drizzle-orm';
 import { db } from '#lib/server/db';
 import { apiSchluessel, benutzer } from '#lib/server/db/schema';
-import { schluessel_anlegen, schluessel_aufloesen, system_schluessel_anlegen } from '#lib/server/api_schluessel';
+import { schluessel_anlegen, schluessel_aufloesen, system_schluessel_anlegen, verbund_schluessel_aufraeumen } from '#lib/server/api_schluessel';
 import { direkte_origin_setzen } from '#lib/server/ingress';
 import { person_entfernen } from '#lib/server/personen';
 import { pflege_deuten, pflege_heute, pflege_vergessen, pleje_lesen } from '#lib/server/pflege';
@@ -88,6 +89,8 @@ beforeEach(async () => {
 });
 
 const schluessel_zahl = async () => (await db.select().from(apiSchluessel)).length;
+/** Ein Schlüssel, den nicht der Verbund ausgestellt hat. */
+const von_hand = (id: string) => ({ id, fuer: null, von: null, ueber: null });
 
 async function person() {
 	const [b] = await db.insert(benutzer).values({ oidcSub: 'test:anna', benutzername: 'anna', anzeigename: 'Anna' }).returning();
@@ -98,7 +101,8 @@ async function person() {
 async function aktion(name: 'verbinden' | 'trennen' | 'kachel', felder: Record<string, string> = {}, locals: Record<string, unknown> = {}) {
 	const seite = 'https://styr.example.net/einstellungen/verbindungen';
 	const request = new Request(seite, { method: 'POST', body: new URLSearchParams(felder) });
-	return (await actions[name]({ request, url: new URL(seite), locals: { benutzer: { id: 'x' }, ...locals } } as never)) as any;
+	const ich = (await db.select().from(benutzer))[0] ?? (await person());
+	return (await actions[name]({ request, url: new URL(seite), locals: { benutzer: ich, ...locals } } as never)) as any;
 }
 
 const anfrage = (body: unknown) =>
@@ -134,7 +138,8 @@ describe('Verbinden aus den Einstellungen', () => {
 		expect(welt.styr?.url).toBe('https://styr.example.net');
 		const s = await schluessel_aufloesen(welt.styr!.schluessel);
 		expect(s).toMatchObject({ name: 'Pleje', system: true, bereich: 'haushalt' });
-		expect(await pleje_lesen()).toMatchObject({ url, instanzId: 'pleje-1', gegenseitig: true, schluesselId: s!.id });
+		expect(await pleje_lesen()).toMatchObject({ url, instanzId: 'pleje-1', gegenseitig: true });
+		expect(s!.herkunft.fuer).toBe('pleje');
 		expect((await einstellungen_load({ locals: {} } as never)) as any).toMatchObject({ pleje: { stand: 'verbunden', url, version: '0.2.0', gegenseitig: true } });
 	});
 
@@ -163,7 +168,7 @@ describe('Verbinden aus den Einstellungen', () => {
 	it('bleibt in einer Richtung verbunden, wenn Pleje Styr nicht erreicht, und räumt den Schlüssel weg', async () => {
 		welt.absage = [422, 'Unter dieser Adresse antwortet niemand.'];
 		expect(await aktion('verbinden', { url, schluessel: SCHLUESSEL })).toEqual({ verbunden: true, grund: 'Unter dieser Adresse antwortet niemand.' });
-		expect(await pleje_lesen()).toMatchObject({ gegenseitig: false, schluesselId: null });
+		expect(await pleje_lesen()).toMatchObject({ gegenseitig: false });
 		expect(await schluessel_zahl()).toBe(0);
 	});
 
@@ -193,17 +198,48 @@ describe('Verbinden aus den Einstellungen', () => {
 	});
 });
 
+describe('Wann ein Schlüssel von Pleje endet', () => {
+	const altern = (id: string, wie: string) => db.execute(sql`update api_schluessel set angelegt_am = angelegt_am - ${wie}::interval, zuletzt_benutzt_am = zuletzt_benutzt_am - ${wie}::interval where id = ${id}`);
+	it('mit der Person, die in den Einstellungen verbunden hat', async () => {
+		const [anna, ben] = [await person(), (await db.insert(benutzer).values({ oidcSub: 'test:ben', benutzername: 'ben', anzeigename: 'Ben' }).returning())[0]];
+		await aktion('verbinden', { url, schluessel: SCHLUESSEL }, { benutzer: ben });
+		expect(await schluessel_aufloesen(welt.styr!.schluessel)).not.toBeNull();
+		await person_entfernen(ben.id, anna.id);
+		expect(await schluessel_aufloesen(welt.styr!.schluessel)).toBeNull();
+		expect(await pleje_lesen()).toMatchObject({ gegenseitig: false });
+	});
+	it('ein abgelöster erst, wenn Pleje den neuen wirklich benutzt; eine Nachfrage genügt nicht', async () => {
+		const alt = await system_schluessel_anlegen('Pleje', 'haushalt', { fuer: 'pleje' });
+		await altern(alt.id, '1 hour');
+		const { schluessel: neu } = await annehmen({ url, schluessel: SCHLUESSEL, link: null, brauche_schluessel: true, ersetzen: false }, (await schluessel_aufloesen(alt.klartext))!.herkunft);
+		await schluessel_aufloesen(neu!, { probe: true });
+		expect(await schluessel_zahl()).toBe(2);
+		await db.execute(sql`update api_schluessel set zuletzt_benutzt_am = null`);
+		await schluessel_aufloesen(neu!);
+		expect([await schluessel_zahl(), await schluessel_aufloesen(alt.klartext)]).toEqual([1, null]);
+	});
+	it('was liegen bleibt, nach einem Tag, aber nie der, der benutzt wird', async () => {
+		const [a, b] = [await system_schluessel_anlegen('Pleje', 'haushalt', { fuer: 'pleje' }), await system_schluessel_anlegen('Pleje', 'haushalt', { fuer: 'pleje' })];
+		await altern(b.id, '2 days');
+		await schluessel_aufloesen(a.klartext);
+		await verbund_schluessel_aufraeumen();
+		expect((await db.select().from(apiSchluessel)).map((s) => s.id)).toEqual([a.id]);
+	});
+});
+
 describe('Gleichzeitig', () => {
 	it('zweimal verbinden: Es bleibt ein Schlüssel, und den hat Pleje', async () => {
 		const r = await Promise.all([1, 2, 3].map(() => verbinden({ url, schluessel: SCHLUESSEL, vorschlag: null })));
 		expect(r.map((x) => x.gegenseitig)).toEqual([true, true, true]);
 		expect(await schluessel_zahl()).toBe(1);
-		expect((await schluessel_aufloesen(welt.styr!.schluessel))?.id).toBe((await pleje_lesen())!.schluesselId);
+		expect(await schluessel_aufloesen(welt.styr!.schluessel)).not.toBeNull();
 	});
 	it('wird dabei getrennt, bleibt es getrennt', async () => {
 		welt.dabei = () => trennen();
 		expect(await verbinden({ url, schluessel: SCHLUESSEL, vorschlag: null })).toMatchObject({ gegenseitig: false, grund: expect.stringContaining('getrennt') });
 		expect([await pleje_lesen(), await schluessel_zahl()]).toEqual([null, 0]);
+		// Pleje hatte schon zugesagt und muss es wieder vergessen.
+		expect(welt.anfragen.at(-1)).toBe('DELETE /api/v1/verbund/styr');
 	});
 });
 
@@ -233,7 +269,7 @@ describe('/api/v1/verbund', () => {
 		const s = await system_schluessel_anlegen('Pleje', 'haushalt');
 		const r = await verbund_post({
 			request: anfrage({ app: 'pleje', url, schluessel: SCHLUESSEL, link: 'https://pleje.example.net' }),
-			locals: { ...haushalt, apiSystem: { id: s.id, name: 'Pleje' } }
+			locals: { ...haushalt, apiSystem: { id: s.id, name: 'Pleje' }, apiSchluessel: von_hand(s.id) }
 		} as never);
 		expect(r.status).toBe(200);
 		const d = await r.json();
@@ -241,17 +277,17 @@ describe('/api/v1/verbund', () => {
 		expect(d.schluessel).toBeUndefined();
 		expect(await pleje_lesen()).toMatchObject({ url, link: 'https://pleje.example.net', gegenseitig: true });
 		// Von Hand angelegt: Den räumt Styr beim Trennen nicht weg.
-		await trennen({ schluessel: s.id });
+		await trennen(von_hand(s.id));
 		expect(await schluessel_aufloesen(s.klartext)).not.toBeNull();
 	});
 
 	it('gibt Pleje einen eigenen Schlüssel, wenn Home Assistant vermittelt', async () => {
 		const geliehen = await system_schluessel_anlegen('Home Assistant (App)', 'haushalt');
-		const d = await annehmen({ url, schluessel: SCHLUESSEL, link: null, brauche_schluessel: true, ersetzen: false }, { system: geliehen.id, schluessel: geliehen.id });
+		const d = await annehmen({ url, schluessel: SCHLUESSEL, link: null, brauche_schluessel: true, ersetzen: false }, von_hand(geliehen.id));
 		const seiner = await schluessel_aufloesen(d.schluessel!);
 		expect(seiner).toMatchObject({ name: 'Pleje', bereich: 'haushalt' });
 		// Trennen nimmt nur den ausgestellten mit, nicht den von Home Assistant. Kommt es damit, weiß Pleje es schon.
-		await trennen({ schluessel: seiner!.id });
+		await trennen(seiner!.herkunft);
 		expect(welt.anfragen).not.toContain('DELETE /api/v1/verbund/styr');
 		expect(await schluessel_aufloesen(d.schluessel!)).toBeNull();
 		expect(await schluessel_aufloesen(geliehen.klartext)).not.toBeNull();
@@ -259,25 +295,24 @@ describe('/api/v1/verbund', () => {
 
 	it('meldet sich Pleje noch einmal, bleibt sein Schlüssel gültig', async () => {
 		const geliehen = await system_schluessel_anlegen('Home Assistant (App)', 'haushalt');
-		const d = await annehmen({ url, schluessel: SCHLUESSEL, link: null, brauche_schluessel: true, ersetzen: false }, { system: geliehen.id, schluessel: geliehen.id });
+		const d = await annehmen({ url, schluessel: SCHLUESSEL, link: null, brauche_schluessel: true, ersetzen: false }, von_hand(geliehen.id));
 		const s = await schluessel_aufloesen(d.schluessel!);
-		await annehmen({ url, schluessel: SCHLUESSEL, link: null, brauche_schluessel: false, ersetzen: false }, { system: s!.id, schluessel: s!.id });
+		await annehmen({ url, schluessel: SCHLUESSEL, link: null, brauche_schluessel: false, ersetzen: false }, s!.herkunft);
 		expect(await schluessel_aufloesen(d.schluessel!)).not.toBeNull();
-		expect(await pleje_lesen()).toMatchObject({ schluesselId: s!.id });
 	});
 
 	it('ein eingetauschter Schlüssel endet mit dem, über den er kam', async () => {
 		const [anna, ben] = [await person(), (await db.insert(benutzer).values({ oidcSub: 'test:ben', benutzername: 'ben', anzeigename: 'Ben' }).returning())[0]];
 		const seiner = await schluessel_anlegen(ben.id, 'Kurzbefehl', 'haushalt');
-		const tauschen = async (id: string) =>
-			(await annehmen({ url, schluessel: SCHLUESSEL, link: null, brauche_schluessel: true, ersetzen: false }, { schluessel: id })).schluessel!;
-		const erster = await tauschen(seiner.id);
+		const tauschen = async (klartext: string) =>
+			(await annehmen({ url, schluessel: SCHLUESSEL, link: null, brauche_schluessel: true, ersetzen: false }, (await schluessel_aufloesen(klartext))!.herkunft)).schluessel!;
+		const erster = await tauschen(seiner.klartext);
 		// Pleje tauscht noch einmal, mit seinem eigenen: Die Herkunft bleibt.
-		const zweiter = await tauschen((await schluessel_aufloesen(erster))!.id);
-		expect([await schluessel_aufloesen(erster), (await schluessel_aufloesen(zweiter))?.name]).toEqual([null, 'Pleje']);
+		const zweiter = await tauschen(erster);
+		expect((await schluessel_aufloesen(zweiter))?.name).toBe('Pleje');
 		await person_entfernen(ben.id, anna.id);
 		expect(await schluessel_aufloesen(zweiter)).toBeNull();
-		expect(await pleje_lesen()).toMatchObject({ gegenseitig: false, schluesselId: null });
+		expect(await pleje_lesen()).toMatchObject({ gegenseitig: false });
 	});
 
 	it('ohne Schlüssel gibt es keinen im Tausch', async () => {
@@ -290,7 +325,7 @@ describe('/api/v1/verbund', () => {
 	it('trennt jemand anders, erfährt Pleje es', async () => {
 		await verbinden({ url, schluessel: SCHLUESSEL, vorschlag: null });
 		const ha = await system_schluessel_anlegen('Home Assistant (App)', 'haushalt');
-		await verbund_delete({ params: { app: 'pleje' }, locals: { ...haushalt, apiSystem: { id: ha.id, name: 'HA' }, apiSchluesselId: ha.id } } as never);
+		await verbund_delete({ params: { app: 'pleje' }, locals: { ...haushalt, apiSystem: { id: ha.id, name: 'HA' }, apiSchluessel: von_hand(ha.id) } } as never);
 		expect(welt.anfragen.at(-1)).toBe('DELETE /api/v1/verbund/styr');
 		expect(welt.styr).toBeNull();
 	});
@@ -332,7 +367,7 @@ describe('/api/v1/verbund', () => {
 		await schluessel_anlegen(anna.id, 'Pleje', 'haushalt');
 		const r = await verbund_post({ request: anfrage({ app: 'pleje', url, schluessel: SCHLUESSEL }), locals: { benutzer: anna, apiBereich: 'haushalt' } } as never);
 		expect(r.status).toBe(200);
-		expect(await pleje_lesen()).toMatchObject({ gegenseitig: true, schluesselId: null });
+		expect(await pleje_lesen()).toMatchObject({ gegenseitig: true });
 	});
 });
 

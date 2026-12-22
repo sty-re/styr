@@ -16,6 +16,7 @@ import { benutzer, sitzung } from './db/schema';
 import type { Benutzer } from './db/schema';
 import { anmeldung_konfig, bei_konfig_wechsel, type OidcKonfig } from './anmeldung_konfig';
 import { AnmeldeFehler } from './anmeldefehler';
+import { grund } from './log';
 
 export const SITZUNGS_COOKIE = 'styr_sitzung';
 /** 90 Tage, bei Benutzung verlängert. Wer angemeldet ist, bleibt es, auch wenn der Anbieter gerade nicht erreichbar ist. */
@@ -120,7 +121,7 @@ export async function anmeldung_abschliessen(aktuelle_url: URL, code_verifier: s
 		try {
 			roh = { ...(await oidc.fetchUserInfo(konfig, tokens.access_token, String(roh.sub))), ...roh };
 		} catch (ursache) {
-			console.error('[anmeldung] Userinfo nicht abrufbar, weiter mit dem ID-Token:', (ursache as Error).message);
+			console.error('[anmeldung] Userinfo nicht abrufbar, weiter mit dem ID-Token:', grund(ursache));
 		}
 	}
 
@@ -290,7 +291,7 @@ export async function sitzung_beenden_hash(hash: string) {
 			new Promise((_, nein) => setTimeout(() => nein(new Error('keine Antwort nach 3 s')), 3000))
 		]);
 	} catch (ursache) {
-		console.error('[abmelden] Refresh-Token nicht widerrufen:', (ursache as Error).message);
+		console.error('[abmelden] Refresh-Token nicht widerrufen:', grund(ursache));
 	}
 }
 

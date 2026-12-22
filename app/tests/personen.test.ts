@@ -114,6 +114,13 @@ describe('Person entfernen (styr-intern #94)', () => {
 		expect((await passwort_link_lesen(fuer_jan)).stand).toBe('unbekannt');
 	});
 
+	it('was genau während des Entfernens noch entsteht, gilt auch nicht', async () => {
+		const [jan, anna] = [await lokale_person('jan'), await lokale_person('anna')];
+		const [, einladung, link] = await Promise.all([person_entfernen(anna.id, jan.id), einladung_anlegen(anna.id), passwort_link_anlegen(jan.id, anna.id)]);
+		await expect(konto_mit_einladung(einladung.token, { anzeigename: 'Anna', benutzername: 'anna2', passwort: PASSWORT })).rejects.toThrow(/gibt es nicht/);
+		expect((await passwort_link_lesen(link.token)).stand).toBe('unbekannt');
+	});
+
 	it('entfernen sich zwei gleichzeitig gegenseitig, bleibt eine Person übrig', async () => {
 		const [jan, anna] = [await lokale_person('jan'), await lokale_person('anna')];
 		const r = await Promise.allSettled([person_entfernen(anna.id, jan.id), person_entfernen(jan.id, anna.id)]);
