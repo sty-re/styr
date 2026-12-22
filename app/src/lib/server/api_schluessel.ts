@@ -17,6 +17,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { and, desc, eq, inArray, lt, or, sql, type SQL } from 'drizzle-orm';
 import { db } from './db';
 import { apiSchluessel, benutzer, verbindung, type Benutzer } from './db/schema';
+import { Fachfehler } from './fehler';
 import { alle_stroeme_schliessen } from './live';
 import { ist_uuid } from '#lib/uuid';
 
@@ -44,26 +45,51 @@ export const verbund_sperren = (tx: Tx) => tx.execute(sql`select pg_advisory_xac
 export const HOECHSTENS = 10;
 
 /**
- * Geltungsbereiche für API-Schlüssel:
+ * Geltungsbereiche für API-Schlüssel, jeder schließt die davor ein:
  * - `liste`: nur `/api/liste` (Kurzbefehle, Sprachassistenten). Bestehende Schlüssel.
- * - `haushalt`: zusätzlich vollständige `/api/v1/` (Home-Assistant-Integration).
+ * - `haushalt`: zusätzlich die Endpunkte unter `/api/v1/` (Home-Assistant-Integration).
+ * - `alles`: handelt als die Person, der der Schlüssel gehört, und darf,
+ *   was sie in der Oberfläche darf (Befehle, MCP, CLI). Nie für Systemschlüssel.
  *
- * Beide öffnen `/metrics`: Prometheus soll keinen Vollzugriff brauchen, und wer
+ * Alle öffnen `/metrics`: Prometheus soll keinen Vollzugriff brauchen, und wer
  * die Einkaufsliste lesen darf, erfährt aus den Zahlen nichts Neues.
  */
-export const API_BEREICHE = ['liste', 'haushalt'] as const;
+export const API_BEREICHE = ['liste', 'haushalt', 'alles'] as const;
 export type ApiBereich = (typeof API_BEREICHE)[number];
+export type SystemBereich = Exclude<ApiBereich, 'alles'>;
 
 export const ist_api_bereich = (wert: unknown): wert is ApiBereich =>
-	wert === 'liste' || wert === 'haushalt';
+	(API_BEREICHE as readonly unknown[]).includes(wert);
 
-export async function schluessel_anlegen(benutzerId: string, name: string, bereich: ApiBereich = 'liste') {
+/** Schließt der Bereich eines Schlüssels den verlangten ein? */
+export const bereich_reicht = (hat: ApiBereich, braucht: ApiBereich): boolean =>
+	API_BEREICHE.indexOf(hat) >= API_BEREICHE.indexOf(braucht);
+
+/**
+ * Ein Schlüssel für eine Person. Entstand er über einen anderen (`ueber`,
+ * Befehl `schluessel.anlegen`), endet er auch mit dem: Ein widerrufener
+ * Schlüssel hinterlässt keinen Nachfolger.
+ */
+export async function schluessel_anlegen(benutzerId: string, name: string, bereich: ApiBereich = 'liste', ueber: string | null = null) {
 	const klartext = VORSATZ + randomBytes(24).toString('base64url');
 	const [zeile] = await db
 		.insert(apiSchluessel)
-		.values({ benutzerId, system: false, name, hash: hash(klartext), anfang: klartext.slice(0, 9), bereich })
+		.values({ benutzerId, system: false, name, hash: hash(klartext), anfang: klartext.slice(0, 9), bereich, ueberId: ueber })
 		.returning({ id: apiSchluessel.id });
 	return { id: zeile.id, klartext, bereich };
+}
+
+/**
+ * Anlegen auf Wunsch einer Person: prüft Name und Anzahl. Der Klartext
+ * kommt genau einmal zurück und steht danach nirgends mehr.
+ */
+export async function schluessel_ausstellen(benutzerId: string, name_roh: string, bereich: ApiBereich, ueber: string | null = null) {
+	const name = name_roh.trim() || 'Kurzbefehl';
+	if (name.length > 60) throw new Fachfehler('Der Name ist zu lang.');
+	if ((await schluessel_von(benutzerId)).length >= HOECHSTENS) {
+		throw new Fachfehler(`Mehr als ${HOECHSTENS} Schlüssel braucht es nicht – bitte erst einen widerrufen.`);
+	}
+	return { name, ...(await schluessel_anlegen(benutzerId, name, bereich, ueber)) };
 }
 
 /**
@@ -73,7 +99,7 @@ export async function schluessel_anlegen(benutzerId: string, name: string, berei
  * mit `fuer` und seiner Herkunft: Endet der Schlüssel `ueber` oder wird die
  * Person `von` entfernt, endet auch dieser.
  */
-export async function system_schluessel_anlegen(name: string, bereich: ApiBereich = 'haushalt', verbund: { fuer?: 'pleje' } & Herkunft = {}, tx: Tx = db) {
+export async function system_schluessel_anlegen(name: string, bereich: SystemBereich = 'haushalt', verbund: { fuer?: 'pleje' } & Herkunft = {}, tx: Tx = db) {
 	const klartext = VORSATZ + randomBytes(24).toString('base64url');
 	const [zeile] = await tx
 		.insert(apiSchluessel)
@@ -215,7 +241,7 @@ export type SchluesselTreffer = {
 
 /**
  * Prüft den Schlüssel und liefert Benutzer (oder `null` bei Systemschlüssel)
- * samt Geltungsbereich (`liste` oder `haushalt`).
+ * samt Geltungsbereich.
  * Vermerkt nebenbei, wann er zuletzt benutzt wurde – höchstens einmal je
  * Minute. `probe`: Pleje fragt nur nach, ob er gilt, bevor es ihn speichert;
  * das heißt noch nicht, dass es ihn behält.
@@ -243,7 +269,9 @@ export async function schluessel_aufloesen(klartext: string, { probe = false } =
 		await db.update(apiSchluessel).set({ zuletztBenutztAm: new Date() }).where(eq(apiSchluessel.id, s.id));
 		if (s.fuer && !probe) await verbund_weg(and(lt(apiSchluessel.angelegtAm, s.angelegtAm), sql`${apiSchluessel.angelegtAm} < now() - interval '2 minutes'`));
 	}
-	const bereich: ApiBereich = ist_api_bereich(treffer.schluessel.bereich) ? treffer.schluessel.bereich : 'liste';
+	let bereich: ApiBereich = ist_api_bereich(s.bereich) ? s.bereich : 'liste';
+	// „alles“ handelt als Person. Ein Systemschlüssel hat keine.
+	if (s.system && bereich === 'alles') bereich = 'haushalt';
 	return {
 		id: s.id,
 		name: s.name,

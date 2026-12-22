@@ -246,7 +246,11 @@ export async function personen_lesen() {
  * Einladung mit fertiger Adresse. Über Ingress ohne ORIGIN gibt es keine,
  * die die andere Person öffnen kann: dann `hinweis` und keine Einladung.
  */
-export async function einladungslink(von: string, origin: string, ingressPfad: string) {
+export async function einladungslink(
+	von: string,
+	origin: string,
+	ingressPfad: string
+): Promise<{ hinweis: string } | { adresse: string; bis: string; direktUeberOrigin: boolean }> {
 	const vorschau = einladungs_adresse_bauen('probe', origin, ingressPfad);
 	if (vorschau.adresse === null) return { hinweis: vorschau.hinweis };
 	const { token, bis } = await einladung_anlegen(von);

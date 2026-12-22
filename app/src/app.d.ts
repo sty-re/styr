@@ -4,7 +4,7 @@ declare global {
 	namespace App {
 		interface Locals {
 			benutzer?: Benutzer;
-			/** Geltungsbereich bei Anmeldung per API-Schlüssel (`liste` oder `haushalt`). */
+			/** Geltungsbereich bei Anmeldung per API-Schlüssel. */
 			apiBereich?: import('#lib/server/api_schluessel').ApiBereich;
 			/** Der Schlüssel selbst und woran er hängt, ob von einer Person oder vom Haushalt (Verbund). */
 			apiSchluessel?: import('#lib/server/api_schluessel').SchluesselHerkunft;

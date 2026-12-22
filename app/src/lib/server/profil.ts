@@ -86,3 +86,8 @@ export async function akzent_setzen(benutzer_id: string, akzent: unknown): Promi
 export async function schritte_setzen(benutzer_id: string, an: boolean): Promise<void> {
 	await db.update(benutzer).set({ schritteAbhaken: an }).where(eq(benutzer.id, benutzer_id));
 }
+
+/** Kachel „Pflege“ auf „Heute“, wenn Styr mit Pleje verbunden ist. */
+export async function pflege_zeigen_setzen(benutzer_id: string, an: boolean): Promise<void> {
+	await db.update(benutzer).set({ pflegeZeigen: an }).where(eq(benutzer.id, benutzer_id));
+}

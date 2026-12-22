@@ -78,7 +78,7 @@ export const stationen_setzen = (an: boolean) => void (eingeschaltet = an);
 export const koppel_hash = (klartext: string) => createHash('sha256').update(klartext).digest('hex');
 const hash = koppel_hash;
 
-/** Ein neuer Koppelcode aus `KOPPEL_ZEICHEN`, ohne Gruppenstrich. Auch für die Waagen. */
+/** Ein neuer Koppelcode aus `KOPPEL_ZEICHEN`, ohne Gruppenstrich. Auch für die Waagen und `styr anmelden` (cli_anmeldung.ts). */
 export function koppelcode_neu(): string {
 	let code = '';
 	for (let i = 0; i < KOPPEL_LAENGE; i++) code += KOPPEL_ZEICHEN[randomInt(KOPPEL_ZEICHEN.length)];
