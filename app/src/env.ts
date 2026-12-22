@@ -146,7 +146,7 @@ export const variables = defineEnvVars({
 	},
 	METRIK_URL: {
 		description:
-			'Zahlen jede Minute im Prometheus-Textformat dorthin schicken, z. B. http://victoriametrics:8428/api/v1/import/prometheus. Leer = aus.',
+			'Zahlen jede Minute im Prometheus-Textformat dorthin schicken, z. B. http://victoriametrics:8428/api/v1/import/prometheus. Leer = aus. Dieselben Zahlen holt sich Prometheus unter /metrics.',
 		schema: freiwillig
 	},
 	OPEN_FOOD_FACTS: {

@@ -1,11 +1,10 @@
 /**
- * Zahlen von Styr nach VictoriaMetrics (2026-12-04, aus der Torterei
- * übernommen).
+ * Zahlen von Styr im Textformat von Prometheus (2026-12-04, aus der Torterei
+ * übernommen). Zwei Wege, einer genügt, sonst steht alles doppelt da:
  *
- * Styr **schickt** jede Minute selbst (Prometheus-Textformat an
- * `METRIK_URL`, z. B. http://victoriametrics:8428/api/v1/import/prometheus),
- * statt abgeholt zu werden: Ein Ziel zum Abholen bräuchte einen offenen
- * Port neben der App. So bleibt es bei dem einen.
+ * - Styr schickt sie jede Minute an `METRIK_URL`, z. B.
+ *   http://victoriametrics:8428/api/v1/import/prometheus. Leer = aus.
+ * - Prometheus holt sie unter `/metrics` ab, mit Schlüssel (hooks.server.ts).
  *
  * Nur Zahlen. Keine Namen von Lebensmitteln, Aufgaben oder Personen in
  * Labels: Metriken landen in Dashboards und Backups, wo niemand den

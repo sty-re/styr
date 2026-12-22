@@ -2,6 +2,11 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2026-12-22: **`/metrics` für Prometheus.** Dieselben Zahlen, die Styr an
+  `METRIK_URL` schickt, holt sich Prometheus jetzt auch selbst ab. Das
+  verlangt einen Schlüssel, der kleinste („Nur Einkaufsliste“) genügt
+  ([architektur.md](architektur.md), „Zahlen nach VictoriaMetrics“).
+
 - 2026-12-22: **Trennen, während sich eine App anmeldet.** Am Ende kennen
   sich Styr und Pleje beide oder keiner. Vorher hielt sich in seltenen
   Fällen eine Seite noch für verbunden, etwa wenn jemand die Verbindung neu

@@ -159,14 +159,15 @@ export const handle: Handle = async ({ event, resolve }) => {
 
 	/*
 	 * Schnittstelle für Kurzbefehle, Sprachassistenten und Home Assistant
-	 * (lib/server/api_schluessel.ts): Ein Schlüssel öffnet nur `/api/`,
-	 * keine Seite. Ein Schlüssel mit Bereich `liste` darf nur `/api/liste`,
-	 * für `/api/v1/` ist der Bereich `haushalt` nötig. Ohne Schlüssel gilt
-	 * dort wie überall die Sitzung.
+	 * (lib/server/api_schluessel.ts): Ein Schlüssel öffnet nur `/api/` und
+	 * `/metrics`, keine Seite. Ein Schlüssel mit Bereich `liste` darf nur
+	 * `/api/liste` und `/metrics`, für `/api/v1/` ist der Bereich `haushalt`
+	 * nötig. Ohne Schlüssel gilt unter `/api/` wie überall die Sitzung.
 	 */
 	const ist_api = event.url.pathname.startsWith('/api/');
+	const ist_metrics = event.url.pathname === '/metrics';
 	const ist_api_v1 = event.url.pathname === '/api/v1' || event.url.pathname.startsWith('/api/v1/');
-	if (ist_api) {
+	if (ist_api || ist_metrics) {
 		const kopf = event.request.headers.get('authorization')?.match(/^Bearer\s+(\S+)$/i);
 		if (kopf) {
 			const treffer = await schluessel_aufloesen(kopf[1], { probe: event.url.pathname === '/api/v1/info' });
@@ -186,6 +187,13 @@ export const handle: Handle = async ({ event, resolve }) => {
 			}
 			return fertigen(await resolve(event));
 		}
+	}
+	// Prometheus soll merken, dass der Schlüssel fehlt, und nicht die Anmeldeseite lesen.
+	if (ist_metrics) {
+		return json(
+			{ fehler: 'Schlüssel fehlt (Authorization: Bearer …).' },
+			{ status: 401, headers: { 'www-authenticate': 'Bearer' } }
+		);
 	}
 
 	const sitzungs_id = event.cookies.get(SITZUNGS_COOKIE);

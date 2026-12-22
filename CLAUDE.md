@@ -171,7 +171,7 @@ nicht doppelt.
 **`/api/` ist der zweite Weg hinein**: Kurzbefehle und
 Sprachassistenten melden sich mit `Authorization: Bearer styr_…` an,
 Schlüssel aus Einstellungen › Kurzbefehle. Der Schlüssel gilt nur dort
-(`hooks.server.ts`). Was unter `/api/` neu dazukommt, ist damit ohne
+und für `/metrics` (`hooks.server.ts`). Was unter `/api/` neu dazukommt, ist damit ohne
 Sitzung erreichbar – nur Einkaufsliste-artige Dinge dorthin legen.
 
 **Das Cookie `styr_station` ist der dritte Weg** (styr-intern #74, nur mit

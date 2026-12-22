@@ -15,13 +15,14 @@ Jeder Schlüssel hat einen **Geltungsbereich (`bereich`)**:
 
 | Bereich | Erlaubte Wege | Zweck |
 |---|---|---|
-| `liste` (Standard, alle bisherigen Schlüssel) | `/api/liste` | Kurzbefehle, Siri, einfache Listen-Automationen |
-| `haushalt` | `/api/liste` und vollständig `/api/v1/` | Home-Assistant-Integration, Haushalts-Automationen |
+| `liste` (Standard, alle bisherigen Schlüssel) | `/api/liste`, `/metrics` | Kurzbefehle, Siri, einfache Listen-Automationen, Prometheus |
+| `haushalt` | `/api/liste`, `/metrics` und vollständig `/api/v1/` | Home-Assistant-Integration, Haushalts-Automationen |
 
 - Ein Schlüssel mit Bereich `liste` erhält auf jedem Endpunkt unter `/api/v1/` **HTTP 403** mit einer klaren Fehlermeldung (`{"fehler": "…"}`).
 - Ohne gültigen Schlüssel (und ohne Browser-Sitzung) liefert jeder Endpunkt **HTTP 401**.
 - Ungültige UUIDs in Pfaden oder Nutzlasten liefern überall einheitlich **HTTP 400**.
 - Systemschlüssel (`system = true`, `benutzer_id = null`, z. B. von der Home-Assistant-App angelegt) funktionieren ohne zugeordnete Person und blockieren keine Ersteinrichtung; sie erscheinen unter **Einstellungen › Kurzbefehle** und können dort widerrufen werden.
+- **`GET /metrics`** liefert Zahlen für Prometheus ([architektur.md](architektur.md)). Es verlangt einen Schlüssel, egal mit welchem Bereich; eine Browser-Sitzung genügt dort nicht.
 - Kein API-Schlüssel öffnet HTML-Seiten außerhalb von `/api/`. Rezeptbilder für Clients liegen deshalb unter `/api/v1/rezepte/{id}/bild`.
 
 ## Fehlerformat

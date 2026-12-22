@@ -20,6 +20,7 @@ import {
 	vorratBuchung
 } from '#lib/server/db/schema';
 import { schluessel_anlegen, system_schluessel_anlegen } from '#lib/server/api_schluessel';
+import { SITZUNGS_COOKIE, sitzung_anlegen } from '#lib/server/auth';
 import { ist_leer } from '#lib/server/konten';
 import { handle, herunterfahren, init } from '../src/hooks.server';
 import { GET as info_get } from '../src/routes/api/v1/info/+server';
@@ -38,6 +39,7 @@ import { GET as rezepte_get } from '../src/routes/api/v1/rezepte/+server';
 import { GET as rezept_detail_get } from '../src/routes/api/v1/rezepte/[id]/+server';
 import { GET as rezept_bild_get } from '../src/routes/api/v1/rezepte/[id]/bild/+server';
 import { GET as ereignisse_get } from '../src/routes/api/v1/ereignisse/+server';
+import { GET as metrics_get } from '../src/routes/metrics/+server';
 import { POST as liste_alt_post } from '../src/routes/api/liste/+server';
 import { load as kurzbefehle_load, actions as kurzbefehle_actions } from '../src/routes/einstellungen/kurzbefehle/+page.server';
 import { alles_vergessen, nachricht, timer_melden } from '#lib/server/kochen';
@@ -66,7 +68,7 @@ const json_req = (pfad: string, method: string, body?: unknown) =>
 	});
 
 /** Ruft `hooks.server.ts` wie SvelteKit auf, um Schlüsselprüfung und 403/401 real zu testen. */
-async function ueber_hook(pfad: string, token?: string) {
+async function ueber_hook(pfad: string, token?: string, sitzung?: string) {
 	const headers = new Headers();
 	if (token) headers.set('authorization', `Bearer ${token}`);
 	const request = new Request(`http://styr.test${pfad}`, { headers });
@@ -74,7 +76,7 @@ async function ueber_hook(pfad: string, token?: string) {
 		request,
 		url: new URL(request.url),
 		locals: {} as App.Locals,
-		cookies: { get: () => undefined, set: () => {}, delete: () => {} },
+		cookies: { get: (name: string) => (name === SITZUNGS_COOKIE ? sitzung : undefined), set: () => {}, delete: () => {} },
 		getClientAddress: () => '127.0.0.1'
 	};
 	return handle({
@@ -116,6 +118,46 @@ describe('Schlüsselbereiche (Scopes) auf /api/v1/', () => {
 		const anna = await person('anna');
 		const r = await info_get({ locals: { benutzer: anna, apiBereich: 'liste' } } as never);
 		expect(r.status).toBe(403);
+	});
+});
+
+describe('/metrics für Prometheus', () => {
+	it('verlangt einen Schlüssel und nimmt auch den kleinsten', async () => {
+		const anna = await person('anna');
+		const liste = await schluessel_anlegen(anna.id, 'Prometheus');
+		const haushalt = await schluessel_anlegen(anna.id, 'Home Assistant', 'haushalt');
+		expect((await ueber_hook('/metrics', liste.klartext)).status).toBe(200);
+		expect((await ueber_hook('/metrics', haushalt.klartext)).status).toBe(200);
+		expect((await ueber_hook('/metrics', 'styr_' + 'x'.repeat(32))).status).toBe(401);
+	});
+
+	it('sagt ohne Schlüssel 401 statt zur Anmeldung zu leiten, auch mit Sitzung', async () => {
+		const anna = await person('anna');
+		const { id } = await sitzung_anlegen(anna.id);
+		// Die Sitzung gilt, nur hier nicht.
+		expect((await ueber_hook('/vorrat', undefined, id)).status).toBe(200);
+		for (const sitzung of [undefined, id]) {
+			const r = await ueber_hook('/metrics', undefined, sitzung);
+			expect([r.status, r.headers.get('www-authenticate')]).toEqual([401, 'Bearer']);
+			expect((await r.json()).fehler).toMatch(/Schlüssel/);
+		}
+	});
+
+	it('öffnet mit dem Schlüssel weiter keine Seite', async () => {
+		const anna = await person('anna');
+		const liste = await schluessel_anlegen(anna.id, 'Prometheus');
+		await expect(ueber_hook('/vorrat', liste.klartext)).rejects.toMatchObject({ status: 303 });
+		await expect(ueber_hook('/metrics/mehr', liste.klartext)).rejects.toMatchObject({ status: 303 });
+	});
+
+	it('liefert die Zahlen als Text, ohne Namen', async () => {
+		const [safran] = await db.insert(lebensmittel).values({ name: 'Safran', kategorie: 'gewuerze' }).returning();
+		await db.insert(einkaufsposten).values({ lebensmittelId: safran.id });
+		const r = await metrics_get({} as never);
+		expect(r.headers.get('content-type')).toBe('text/plain; version=0.0.4; charset=utf-8');
+		const text = await r.text();
+		expect(text).toContain('# TYPE styr_liste_offen gauge\nstyr_liste_offen 1\n');
+		expect(text).not.toContain('Safran');
 	});
 });
 

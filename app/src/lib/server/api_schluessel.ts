@@ -10,8 +10,8 @@
  * - **Nur der Hash liegt in der Datenbank** (SHA-256 reicht bei 192 Bit
  *   Zufall, ein langsamer Hash wie bei Passwörtern bringt hier nichts).
  *   Im Klartext erscheint der Schlüssel genau einmal, beim Anlegen.
- * - **Nur für `/api/`.** Mit einem Schlüssel kommt man an keine Seite,
- *   nur an die schmale Schnittstelle (hooks.server.ts).
+ * - **Nur für `/api/` und `/metrics`.** Mit einem Schlüssel kommt man an
+ *   keine Seite, nur an die schmale Schnittstelle (hooks.server.ts).
  */
 import { createHash, randomBytes } from 'node:crypto';
 import { and, desc, eq, inArray, lt, or, sql, type SQL } from 'drizzle-orm';
@@ -47,6 +47,9 @@ export const HOECHSTENS = 10;
  * Geltungsbereiche für API-Schlüssel:
  * - `liste`: nur `/api/liste` (Kurzbefehle, Sprachassistenten). Bestehende Schlüssel.
  * - `haushalt`: zusätzlich vollständige `/api/v1/` (Home-Assistant-Integration).
+ *
+ * Beide öffnen `/metrics`: Prometheus soll keinen Vollzugriff brauchen, und wer
+ * die Einkaufsliste lesen darf, erfährt aus den Zahlen nichts Neues.
  */
 export const API_BEREICHE = ['liste', 'haushalt'] as const;
 export type ApiBereich = (typeof API_BEREICHE)[number];

@@ -145,7 +145,7 @@ ohne Rückfrage wieder drin. Abgelaufene Sitzungen löscht Styr stündlich
 (styr-intern #53).
 
 Neben Personen kommen zwei Dinge ohne Anmeldung hinein: Kurzbefehle mit
-`Authorization: Bearer styr_…` (nur `/api/`) und gekoppelte
+`Authorization: Bearer styr_…` (nur `/api/` und `/metrics`) und gekoppelte
 Scanstationen mit dem Cookie `styr_station`. Lokal in `npm run dev`
 meldet `SCHEIN_BENUTZER` ohne Anmeldung an.
 
@@ -365,9 +365,25 @@ klassischem öffentlichem Schlüssel.
 Styr schickt jede Minute Zahlen im Prometheus-Textformat an
 `METRIK_URL`, etwa `http://victoriametrics:8428/api/v1/import/prometheus`
 ([metriken.ts](../app/src/lib/server/metriken.ts)). Ohne `METRIK_URL`
-ist das aus. Styr schickt, statt abgeholt zu werden, weil ein
-Scrape-Ziel einen weiteren offenen Port bräuchte. Gesendet werden
-nur Zahlen: Länge der Liste, knapper und abgelaufener Vorrat, geplante
+ist das aus. Seit dem 2026-12-22 holt sich Prometheus dieselben Zahlen
+auch selbst ab, unter `/metrics` auf dem Port der App:
+
+```yaml
+scrape_configs:
+  - job_name: styr
+    scheme: https
+    authorization:
+      credentials: styr_…
+    static_configs:
+      - targets: ['styr.example.org']
+```
+
+Ohne Schlüssel gibt es 401. Es genügt der kleinste, Bereich `liste`:
+Prometheus braucht keinen Vollzugriff, und wer die Einkaufsliste lesen
+darf, erfährt aus den Zahlen nichts Neues. Nur einen der beiden Wege
+benutzen, sonst steht alles doppelt da.
+
+Es sind nur Zahlen: Länge der Liste, knapper und abgelaufener Vorrat, geplante
 Essen und so weiter (`styr_aufgaben_*` gibt es seit 2026-12-06 nicht
 mehr). Namen von Lebensmitteln oder Personen kommen nie in ein Label. `styr_metriken_zeitstempel`
 zeigt die Frische; darauf lässt sich ein Alarm bauen, der nach
