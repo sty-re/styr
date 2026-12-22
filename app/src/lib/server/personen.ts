@@ -22,21 +22,17 @@ import { createHash, randomBytes } from 'node:crypto';
 import { and, asc, eq, gt, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import { anmeldung_konfig } from './anmeldung_konfig';
 import { db } from './db';
-import { apiSchluessel, benutzer, einladung, passwortLink, pushAnmeldung, sitzung, type Benutzer } from './db/schema';
+import { apiSchluessel, benutzer, benutzerBild, einladung, passwortLink, pushAnmeldung, sitzung, type Benutzer } from './db/schema';
 import { schluessel_loeschen, verbund_sperren } from './api_schluessel';
 import { sitzung_beenden_hash } from './auth';
 import { alle_stroeme_schliessen } from './live';
+import { bild_adresse } from './benutzerbild';
+import { einladung_anlegen } from './einladung';
+import { Fachfehler } from './fehler';
+import { einladungs_adresse_bauen } from './ingress';
 import { bremse_freigeben, passwort_hashen, passwort_mangel } from './passwort';
 
-export class PersonFehler extends Error {
-	constructor(
-		message: string,
-		readonly status: 400 | 404 = 400
-	) {
-		super(message);
-		this.name = 'PersonFehler';
-	}
-}
+export class PersonFehler extends Fachfehler {}
 
 async function person(id: string): Promise<Benutzer> {
 	const [b] = await db.select().from(benutzer).where(eq(benutzer.id, id)).limit(1);
@@ -206,4 +202,63 @@ export async function passwort_neu_setzen(token: string, passwort: string): Prom
 	bremse_freigeben(b.benutzername);
 	console.log(`[personen] ${b.benutzername} hat das Passwort über einen Link neu gesetzt.`);
 	return b;
+}
+
+/* ------------------------------------------------------------------ */
+/* Lesen und Links für Seite und Befehle                               */
+/* ------------------------------------------------------------------ */
+
+/** Alle im Haushalt und alle Entfernten, die ältesten zuerst. */
+export async function personen_lesen() {
+	const k = anmeldung_konfig();
+	const personen = await db
+		.select({
+			id: benutzer.id,
+			anzeigename: benutzer.anzeigename,
+			benutzername: benutzer.benutzername,
+			farbe: benutzer.farbe,
+			lokal: benutzer.passwortHash,
+			oidc: benutzer.oidcSub,
+			ha: benutzer.haBenutzerId,
+			entferntAm: benutzer.entferntAm,
+			geholtAm: benutzerBild.geholtAm
+		})
+		.from(benutzer)
+		.leftJoin(benutzerBild, eq(benutzerBild.benutzerId, benutzer.id))
+		.orderBy(asc(benutzer.angelegtAm));
+	const zeile = (p: (typeof personen)[number]) => ({
+		id: p.id,
+		anzeigename: p.anzeigename,
+		benutzername: p.benutzername,
+		farbe: p.farbe,
+		bildUrl: bild_adresse(p.id, p.geholtAm),
+		art: p.lokal ? 'Passwort' : p.oidc ? (k.oidc?.name ?? 'SSO') : p.ha ? 'Home Assistant' : null,
+		// Ein Link zum neuen Passwort nützt nur, wenn lokale Konten an sind.
+		passwort: !!p.lokal && k.lokal
+	});
+	return {
+		personen: personen.filter((p) => !p.entferntAm).map(zeile),
+		entfernt: personen.filter((p) => p.entferntAm).map((p) => ({ ...zeile(p), seit: p.entferntAm!.toISOString() }))
+	};
+}
+
+/**
+ * Einladung mit fertiger Adresse. Über Ingress ohne ORIGIN gibt es keine,
+ * die die andere Person öffnen kann: dann `hinweis` und keine Einladung.
+ */
+export async function einladungslink(von: string, origin: string, ingressPfad: string) {
+	const vorschau = einladungs_adresse_bauen('probe', origin, ingressPfad);
+	if (vorschau.adresse === null) return { hinweis: vorschau.hinweis };
+	const { token, bis } = await einladung_anlegen(von);
+	const { adresse } = einladungs_adresse_bauen(token, origin, ingressPfad);
+	return { adresse: adresse!, bis: bis.toISOString(), direktUeberOrigin: vorschau.direktUeberOrigin };
+}
+
+/** Link zum neuen Passwort mit fertiger Adresse. */
+export async function passwortlink(fuer: string, von: string, origin: string, ingressPfad: string) {
+	const vorschau = einladungs_adresse_bauen('probe', origin, ingressPfad, 'passwort');
+	if (vorschau.adresse === null) throw new PersonFehler(vorschau.hinweis);
+	const { token, bis, anzeigename } = await passwort_link_anlegen(fuer, von);
+	const { adresse } = einladungs_adresse_bauen(token, origin, ingressPfad, 'passwort');
+	return { adresse: adresse!, bis: bis.toISOString(), fuer: anzeigename };
 }

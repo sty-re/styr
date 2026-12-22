@@ -17,12 +17,15 @@ const HOECHSTENS = 200;
 
 /** Liest `zeilen` (JSON) aus dem Formular und behält nur Spalten der Tabelle. */
 export function zeilen_lesen(tabelle: PgTable, daten: FormData): Record<string, unknown>[] {
-	let roh: unknown;
 	try {
-		roh = JSON.parse(String(daten.get('zeilen') ?? ''));
+		return zeilen_pruefen(tabelle, JSON.parse(String(daten.get('zeilen') ?? '')));
 	} catch {
 		return [];
 	}
+}
+
+/** Dasselbe für schon gelesenes JSON (Befehle). */
+export function zeilen_pruefen(tabelle: PgTable, roh: unknown): Record<string, unknown>[] {
 	if (!Array.isArray(roh)) return [];
 
 	const spalten = getTableColumns(tabelle);
@@ -42,7 +45,11 @@ export function zeilen_lesen(tabelle: PgTable, daten: FormData): Record<string, 
 
 /** Legt die Zeilen wieder an. Gibt zurück, wie viele es waren. */
 export async function zeilen_zuruecklegen(tabelle: PgTable, daten: FormData): Promise<number> {
-	const zeilen = zeilen_lesen(tabelle, daten);
+	return zeilen_anlegen(tabelle, zeilen_lesen(tabelle, daten));
+}
+
+/** Legt Zeilen aus `zeilen_pruefen()` wieder an. Gibt zurück, wie viele es waren. */
+export async function zeilen_anlegen(tabelle: PgTable, zeilen: Record<string, unknown>[]): Promise<number> {
 	if (zeilen.length === 0) return 0;
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
 	await db.insert(tabelle).values(zeilen as any).onConflictDoNothing();

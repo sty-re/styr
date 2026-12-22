@@ -24,6 +24,8 @@ import { db } from './db';
 import { einkaufsposten, kauf, lebensmittel, vorrat } from './db/schema';
 import { gleiche_einheit } from '#lib/menge';
 import { buchen, zuruecknehmen, type Abfrage } from './vorrat';
+import { zeilen_anlegen } from './rueckgaengig';
+import { liste_geaendert, melden } from './live';
 
 const MASSEINHEITEN = new Set(['g', 'kg', 'ml', 'l']);
 
@@ -127,6 +129,11 @@ export function buchungen_lesen(daten: FormData): Buchung[] {
 	} catch {
 		return [];
 	}
+	return buchungen_pruefen(roh);
+}
+
+/** Dasselbe für schon gelesenes JSON (Befehle). */
+export function buchungen_pruefen(roh: unknown): Buchung[] {
 	if (!Array.isArray(roh)) return [];
 	return roh.slice(0, 200).flatMap((b) =>
 		b && typeof b.vorratId === 'string' && typeof b.menge === 'number' && Number.isFinite(b.menge)
@@ -169,4 +176,21 @@ export async function buchungen_zuruecknehmen(buchungen: Buchung[], posten: stri
 				.where(and(inArray(kauf.postenId, posten.slice(0, 200)), eq(kauf.eingeraeumtDurch, 'liste')));
 		}
 	});
+}
+
+/** „Einräumen“ samt Meldung an alle offenen Seiten. */
+export async function einraeumen_und_melden(benutzerId: string | undefined) {
+	const ergebnis = await einraeumen(benutzerId);
+	liste_geaendert();
+	if (ergebnis.buchungen.length > 0) melden('vorrat');
+	return ergebnis;
+}
+
+/** Macht „Einräumen“ rückgängig: Vorrat zurück, Posten wieder in den Wagen. Gibt zurück, wie viele Posten es waren. */
+export async function einraeumen_zuruecknehmen(buchungen: Buchung[], zeilen: Record<string, unknown>[]): Promise<number> {
+	await buchungen_zuruecknehmen(buchungen, zeilen.map((z) => String(z.id)));
+	const n = await zeilen_anlegen(einkaufsposten, zeilen);
+	liste_geaendert();
+	melden('vorrat');
+	return n;
 }

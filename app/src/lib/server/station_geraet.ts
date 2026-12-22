@@ -28,6 +28,7 @@ import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { STATIONEN } from '$app/env/private';
 import { and, asc, eq, gt, isNotNull } from 'drizzle-orm';
 import { db } from './db';
+import { Fachfehler } from './fehler';
 import { station, type Station } from './db/schema';
 import { ort_gueltig } from './lagerorte';
 
@@ -106,7 +107,7 @@ export function station_darf(pfad: string): boolean {
 	);
 }
 
-export class StationsFehler extends Error {}
+export class StationsFehler extends Fachfehler {}
 
 export async function station_anlegen(name: string, ort: string, benutzerId: string | null): Promise<Station> {
 	const n = name.trim();
@@ -179,4 +180,34 @@ export async function station_pruefen(klartext: string, jetzt = new Date()): Pro
 export async function station_entfernen(id: string): Promise<boolean> {
 	const weg = await db.delete(station).where(eq(station.id, id)).returning({ id: station.id });
 	return weg.length > 0;
+}
+
+/** Alle Stationen, wie Einstellungen und Befehle sie zeigen: ohne Hashes. */
+export async function stationen_zeigen(jetzt = Date.now()) {
+	return (await stationen_lesen()).map((s) => ({
+		id: s.id,
+		name: s.name,
+		ort: s.ort,
+		gekoppelt: s.schluesselHash !== null,
+		gekoppeltAm: s.gekoppeltAm?.toISOString() ?? null,
+		zuletztGesehen: s.zuletztGesehen?.toISOString() ?? null,
+		codeOffen: s.koppelBis !== null && s.koppelBis.getTime() > jetzt
+	}));
+}
+
+/** Neuer Koppelcode als Text, Strichcode und Adresse. Er kommt genau einmal zurück. */
+export async function koppelangaben(stationId: string, origin: string) {
+	const { code, bis } = await koppelcode_erzeugen(stationId);
+	return {
+		id: stationId,
+		code: koppelcode_zeigen(code),
+		strichcode: KOPPEL_VORSATZ + code,
+		adresse: `${origin}/station/koppeln?code=${code}`,
+		bis: bis.toISOString()
+	};
+}
+
+/** Wirft, solange Scanstationen ausgeschaltet sind. */
+export function stationen_verlangen(): void {
+	if (!stationen_an()) throw new StationsFehler('Scanstationen sind ausgeschaltet (STATIONEN).', 404);
 }

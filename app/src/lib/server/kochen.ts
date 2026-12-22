@@ -399,6 +399,13 @@ export function neueste_sitzung(jetzt = Date.now()): { rezeptId: string; stand: 
 	return neueste ? { rezeptId: neueste.rezeptId, stand: nach_aussen(neueste, jetzt) } : null;
 }
 
+/** Der gemeinsame Stand eines Rezepts, das gerade gekocht wird, sonst `null`. */
+export function kochstand(rezeptId: string, jetzt = Date.now()): Kochstand | null {
+	aufraeumen(jetzt);
+	const s = sitzungen.get(rezeptId);
+	return s ? nach_aussen(s, jetzt) : null;
+}
+
 /** Was gerade gekocht wird, für die Kacheln unter Heute. */
 export async function wird_gekocht(jetzt = Date.now()) {
 	aufraeumen(jetzt);

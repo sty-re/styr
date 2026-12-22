@@ -1,11 +1,10 @@
-import { desc, eq } from 'drizzle-orm';
 import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { VAPID_PUBLIC_KEY } from '$app/env/public';
-import { db } from '#lib/server/db';
-import { benutzer, pushAnmeldung } from '#lib/server/db/schema';
+import { als_fail } from '#lib/server/fehler';
+import { geraete_von, ist_schalter, melden_schalten, uhrzeit_setzen } from '#lib/server/mitteilungen';
 import { push_bereit } from '#lib/server/push';
-import { MORGENZEITEN, tag_berlin, uhrzeit_berlin } from '#lib/server/morgen';
+import { MORGENZEITEN } from '#lib/server/morgen';
 import { abo_token } from '#lib/server/kalender_abo';
 
 /**
@@ -20,23 +19,10 @@ export const load: PageServerLoad = async ({ locals }) => {
 	// Ohne VAPID-Schlüssel gibt es keine Mitteilungen und keine Seite dafür.
 	if (!push_bereit()) redirect(303, '/einstellungen');
 	const b = locals.benutzer!;
-	const geraete = await db
-		.select({
-			id: pushAnmeldung.id,
-			geraetename: pushAnmeldung.geraetename,
-			zuletztBenutztAm: pushAnmeldung.zuletztBenutztAm
-		})
-		.from(pushAnmeldung)
-		.where(eq(pushAnmeldung.benutzerId, b.id))
-		.orderBy(desc(pushAnmeldung.angelegtAm));
-
 	return {
 		push_eingerichtet: push_bereit(),
 		push_schluessel: VAPID_PUBLIC_KEY ?? null,
-		geraete: geraete.map((g) => ({
-			...g,
-			zuletztBenutztAm: g.zuletztBenutztAm ? g.zuletztBenutztAm.toISOString() : null
-		})),
+		geraete: await geraete_von(b.id),
 		melden: {
 			morgens: b.meldenMorgens,
 			timer: b.meldenTimer,
@@ -47,48 +33,23 @@ export const load: PageServerLoad = async ({ locals }) => {
 	};
 };
 
-const SCHALTER = {
-	morgens: 'meldenMorgens',
-	timer: 'meldenTimer'
-} as const;
-
-/**
- * Wer die Morgenmitteilung einschaltet oder die Uhrzeit verlegt, nachdem
- * sie heute schon vorbei ist, bekommt sie nicht sofort nachgereicht,
- * sondern ab morgen. Sonst klingelt es um halb drei nachmittags mit
- * dem Mittagessen.
- */
-function heute_schon_vorbei(um: string, jetzt = new Date()) {
-	return uhrzeit_berlin(jetzt) >= um ? tag_berlin(jetzt) : undefined;
-}
-
 export const actions: Actions = {
 	schalten: async ({ request, locals }) => {
 		if (!locals.benutzer) return fail(401);
 		const daten = await request.formData();
 		const welcher = String(daten.get('welcher') ?? '');
-		if (!(welcher in SCHALTER)) return fail(400, { fehler: 'Diesen Schalter gibt es nicht.' });
-		const an = daten.get('an') === 'an';
-		const spalte = SCHALTER[welcher as keyof typeof SCHALTER];
-
-		const satz: Partial<typeof benutzer.$inferInsert> = { [spalte]: an };
-		if (welcher === 'morgens' && an) {
-			const vorbei = heute_schon_vorbei(locals.benutzer.morgensUm);
-			if (vorbei) satz.morgensGesendetFuer = vorbei;
-		}
-		await db.update(benutzer).set(satz).where(eq(benutzer.id, locals.benutzer.id));
+		if (!ist_schalter(welcher)) return fail(400, { fehler: 'Diesen Schalter gibt es nicht.' });
+		await melden_schalten(locals.benutzer, welcher, daten.get('an') === 'an');
 		return { erfolg: true };
 	},
 
 	uhrzeit: async ({ request, locals }) => {
 		if (!locals.benutzer) return fail(401);
-		const um = String((await request.formData()).get('um') ?? '');
-		if (!MORGENZEITEN.includes(um)) return fail(400, { fehler: 'Bitte eine Viertelstunde zwischen 5 und 11 Uhr.' });
-		const vorbei = heute_schon_vorbei(um);
-		await db
-			.update(benutzer)
-			.set({ morgensUm: um, ...(vorbei ? { morgensGesendetFuer: vorbei } : {}) })
-			.where(eq(benutzer.id, locals.benutzer.id));
+		try {
+			await uhrzeit_setzen(locals.benutzer.id, String((await request.formData()).get('um') ?? ''));
+		} catch (f) {
+			return als_fail(f);
+		}
 		return { erfolg: true };
 	}
 };

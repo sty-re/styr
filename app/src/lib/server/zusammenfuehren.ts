@@ -18,6 +18,7 @@
  */
 import { and, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import { db } from './db';
+import { Fachfehler } from './fehler';
 import { einkaufsposten, kauf, lebensmittel, produkt, rezeptZutat, vorrat, vorratBuchung } from './db/schema';
 import { name_aufraeumen } from '#lib/eingabe';
 import { gleiche_einheit } from '#lib/menge';
@@ -25,7 +26,7 @@ import { namensvarianten } from '#lib/mehrzahl';
 import { buchen, vorrat_geaendert, type Abfrage } from './vorrat';
 import { angleichen, chargen_laden, merkmale_von } from './chargen';
 
-export class UmbenennFehler extends Error {}
+export class UmbenennFehler extends Fachfehler {}
 
 export type Umbenannt =
 	| { art: 'umbenannt'; id: string; name: string }

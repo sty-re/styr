@@ -13,7 +13,21 @@
  */
 import { and, asc, desc, eq, gt, gte, inArray, isNull } from 'drizzle-orm';
 import { db } from './db';
-import { benutzer, gekocht, lebensmittel, rezept, rezeptBild, rezeptZutat, vorrat, vorratBuchung } from './db/schema';
+import {
+	benutzer,
+	benutzerBild,
+	gekocht,
+	lebensmittel,
+	rezept,
+	rezeptBild,
+	rezeptZutat,
+	vorrat,
+	vorratBuchung,
+	type Benutzer
+} from './db/schema';
+import { bild_adresse } from './benutzerbild';
+import { nachricht, type Antwort } from './kochen';
+import { fuers_log } from './log';
 import { einheit_grundform, gleiche_einheit } from '#lib/menge';
 import { lagerorte_lesen } from './lagerorte';
 import { ort_name } from '#lib/orte';
@@ -55,6 +69,25 @@ export async function gekocht_merken(rezeptId: string, benutzerId: string | null
 		else await tx.insert(gekocht).values({ rezeptId, gekochtVon: benutzerId, gekochtAm: new Date(jetzt) });
 	});
 	melden('kochen');
+}
+
+/**
+ * Eine Nachricht eines Geräts im Kochmodus (`nachricht()` in kochen.ts),
+ * mit allem, was die Plakette der Person braucht. Fertig gekocht: Heute
+ * fragt danach, was verbraucht ist. War jemand schneller, steht es schon
+ * da. Scheitert es, endet das Kochen trotzdem.
+ */
+export async function kochnachricht(rezeptId: string, b: Benutzer, n: Record<string, unknown>): Promise<Antwort | null> {
+	const [bild] = await db
+		.select({ geholtAm: benutzerBild.geholtAm })
+		.from(benutzerBild)
+		.where(eq(benutzerBild.benutzerId, b.id));
+	const wer = { id: b.id, name: b.anzeigename, farbe: b.farbe, bildUrl: bild_adresse(b.id, bild?.geholtAm) };
+	const antwort = nachricht(rezeptId, wer, n);
+	if (n.art === 'beenden' && antwort && antwort.beendet === undefined) {
+		await gekocht_merken(rezeptId, b.id).catch((e) => console.error('[verbrauch]', fuers_log(e)));
+	}
+	return antwort;
 }
 
 /** Die Vorratszeilen zu den Zutaten: Vorauswahl (Küche) zuerst, dann die übrigen Orte, dort das zuerst Ablaufende. */

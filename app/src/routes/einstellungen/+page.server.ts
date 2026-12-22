@@ -1,9 +1,9 @@
-import { eq } from 'drizzle-orm';
 import { fail } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { db } from '#lib/server/db';
 import { benutzer } from '#lib/server/db/schema';
-import { ist_akzent } from '#lib/akzente';
+import { als_fail } from '#lib/server/fehler';
+import { akzent_setzen, schritte_setzen } from '#lib/server/profil';
 import { abo_token } from '#lib/server/kalender_abo';
 import { schluessel_von, system_schluessel_liste } from '#lib/server/api_schluessel';
 import { stationen_an, stationen_lesen } from '#lib/server/station_geraet';
@@ -54,9 +54,12 @@ export const actions: Actions = {
 	 */
 	akzent: async ({ request, locals }) => {
 		if (!locals.benutzer) return fail(401, { fehler: 'Nicht angemeldet.' });
-		const wert = (await request.formData()).get('akzent');
-		if (!ist_akzent(wert)) return fail(400, { fehler: 'Diese Farbe gibt es nicht.' });
-		await db.update(benutzer).set({ akzent: wert }).where(eq(benutzer.id, locals.benutzer.id));
+		let wert;
+		try {
+			wert = await akzent_setzen(locals.benutzer.id, (await request.formData()).get('akzent'));
+		} catch (f) {
+			return als_fail(f);
+		}
 		// Ohne JavaScript rendert SvelteKit die Seite in derselben Anfrage
 		// neu. Rahmen und Layout lesen `locals` – das stammt von vor dem
 		// Speichern und muss hier nachgezogen werden.
@@ -71,7 +74,7 @@ export const actions: Actions = {
 	schritte: async ({ request, locals }) => {
 		if (!locals.benutzer) return fail(401, { fehler: 'Nicht angemeldet.' });
 		const an = (await request.formData()).get('an') === 'an';
-		await db.update(benutzer).set({ schritteAbhaken: an }).where(eq(benutzer.id, locals.benutzer.id));
+		await schritte_setzen(locals.benutzer.id, an);
 		locals.benutzer.schritteAbhaken = an;
 		return { schritte: an };
 	}

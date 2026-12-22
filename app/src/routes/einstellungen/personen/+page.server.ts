@@ -1,18 +1,10 @@
 import { fail } from '@sveltejs/kit';
-import { asc, eq } from 'drizzle-orm';
 import type { Actions, PageServerLoad } from './$types';
-import { db } from '#lib/server/db';
-import { benutzer, benutzerBild } from '#lib/server/db/schema';
-import { bild_adresse } from '#lib/server/benutzerbild';
-import { anmeldung_konfig } from '#lib/server/anmeldung_konfig';
-import { einladung_anlegen, einladung_widerrufen, einladungen_offen } from '#lib/server/einladung';
-import {
-	INGRESS_EINLADUNG_HINWEIS,
-	direkte_origin_lesen,
-	einladungs_adresse_bauen
-} from '#lib/server/ingress';
+import { einladung_widerrufen, einladungen_offen } from '#lib/server/einladung';
+import { als_fail } from '#lib/server/fehler';
+import { INGRESS_EINLADUNG_HINWEIS, direkte_origin_lesen } from '#lib/server/ingress';
 import { ist_uuid } from '#lib/uuid';
-import { passwort_link_anlegen, person_entfernen, person_zurueckholen, PersonFehler } from '#lib/server/personen';
+import { einladungslink, passwortlink, person_entfernen, person_zurueckholen, personen_lesen } from '#lib/server/personen';
 
 /**
  * Personen im Haushalt und Einladungen (lib/server/einladung.ts). Jede
@@ -22,41 +14,14 @@ import { passwort_link_anlegen, person_entfernen, person_zurueckholen, PersonFeh
  * Link zum neuen Passwort erzeugen (styr-intern #93), lib/server/personen.ts.
  */
 export const load: PageServerLoad = async ({ locals }) => {
-	const k = anmeldung_konfig();
-	const personen = await db
-		.select({
-			id: benutzer.id,
-			anzeigename: benutzer.anzeigename,
-			benutzername: benutzer.benutzername,
-			farbe: benutzer.farbe,
-			lokal: benutzer.passwortHash,
-			oidc: benutzer.oidcSub,
-			ha: benutzer.haBenutzerId,
-			entferntAm: benutzer.entferntAm,
-			geholtAm: benutzerBild.geholtAm
-		})
-		.from(benutzer)
-		.leftJoin(benutzerBild, eq(benutzerBild.benutzerId, benutzer.id))
-		.orderBy(asc(benutzer.angelegtAm));
-	const zeile = (p: (typeof personen)[number]) => ({
-		id: p.id,
-		anzeigename: p.anzeigename,
-		benutzername: p.benutzername,
-		farbe: p.farbe,
-		bildUrl: bild_adresse(p.id, p.geholtAm),
-		art: p.lokal ? 'Passwort' : p.oidc ? (k.oidc?.name ?? 'SSO') : p.ha ? 'Home Assistant' : null,
-		// Ein Link zum neuen Passwort nützt nur, wenn lokale Konten an sind.
-		passwort: !!p.lokal && k.lokal
-	});
+	const { personen, entfernt } = await personen_lesen();
 	const ingressOhneOrigin = Boolean(locals.ingressPfad) && !direkte_origin_lesen();
 	return {
 		ich: locals.benutzer?.id ?? null,
 		ingressOhneOrigin,
 		ingressHinweis: ingressOhneOrigin ? INGRESS_EINLADUNG_HINWEIS : null,
-		personen: personen.filter((p) => !p.entferntAm).map(zeile),
-		entfernt: personen
-			.filter((p) => p.entferntAm)
-			.map((p) => ({ ...zeile(p), seit: p.entferntAm!.toISOString() })),
+		personen,
+		entfernt,
 		einladungen: (await einladungen_offen()).map((e) => ({
 			id: e.id,
 			von: e.von,
@@ -70,22 +35,8 @@ export const actions: Actions = {
 	einladen: async ({ locals, url }) => {
 		if (!locals.benutzer) return fail(401);
 		const ingressPfad = locals.ingressPfad ?? '';
-		const vorschau = einladungs_adresse_bauen('probe', url.origin, ingressPfad);
-		if (vorschau.adresse === null) {
-			return { ingressHinweis: vorschau.hinweis };
-		}
-		const { token, bis } = await einladung_anlegen(locals.benutzer.id);
-		const gebaut = einladungs_adresse_bauen(token, url.origin, ingressPfad);
-		if (gebaut.adresse === null) {
-			return { ingressHinweis: gebaut.hinweis };
-		}
-		return {
-			einladung: {
-				adresse: gebaut.adresse,
-				bis: bis.toISOString(),
-				direktUeberOrigin: gebaut.direktUeberOrigin
-			}
-		};
+		const e = await einladungslink(locals.benutzer.id, url.origin, ingressPfad);
+		return 'hinweis' in e ? { ingressHinweis: e.hinweis } : { einladung: e };
 	},
 
 	entfernen: async ({ request, locals }) => personen_aktion(request, locals, async (id, ich) => {
@@ -100,13 +51,7 @@ export const actions: Actions = {
 
 	/** Wie bei Einladungen: Der Link kommt genau einmal zurück. */
 	passwort_link: async ({ request, locals, url }) => personen_aktion(request, locals, async (id, ich) => {
-		// Über Ingress ohne ORIGIN gibt es keine Adresse, die die Person öffnen kann.
-		const ingressPfad = locals.ingressPfad ?? '';
-		const vorschau = einladungs_adresse_bauen('probe', url.origin, ingressPfad, 'passwort');
-		if (vorschau.adresse === null) return fail(400, { fehler: vorschau.hinweis });
-		const { token, bis, anzeigename } = await passwort_link_anlegen(id, ich);
-		const { adresse } = einladungs_adresse_bauen(token, url.origin, ingressPfad, 'passwort');
-		return { passwort_link: { adresse: adresse!, bis: bis.toISOString(), fuer: anzeigename } };
+		return { passwort_link: await passwortlink(id, ich, url.origin, locals.ingressPfad ?? '') };
 	}),
 
 	widerrufen: async ({ request, locals }) => {
@@ -128,7 +73,6 @@ async function personen_aktion<T>(
 	try {
 		return await tun(id, locals.benutzer.id);
 	} catch (f) {
-		if (f instanceof PersonFehler) return fail(f.status, { fehler: f.message });
-		throw f;
+		return als_fail(f);
 	}
 }

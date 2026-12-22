@@ -20,6 +20,7 @@ import { db } from './db';
 import { produkt, produktBild } from './db/schema';
 import { holen } from './abruf';
 import { bildtyp } from './bildtyp';
+import { Fachfehler } from './fehler';
 
 /** Ein Foto von Open Food Facts hat 400 px und ein paar Dutzend Kilobyte. */
 const OFF_HOECHSTENS = 1024 * 1024;
@@ -127,4 +128,23 @@ export async function ohne_foto(grenze = 50) {
 			)
 		)
 		.limit(grenze);
+}
+
+/** Das Foto eines Produkts mit seinen Bytes, oder `null`. */
+export async function produktbild_lesen(produktId: string) {
+	const [bild] = await db.select().from(produktBild).where(eq(produktBild.produktId, produktId)).limit(1);
+	return bild ?? null;
+}
+
+/** Eigenes Foto. Ersetzt ein vorhandenes, auch das von Open Food Facts. */
+export async function eigenes_produktbild_setzen(produktId: string, daten: Uint8Array, typ: string): Promise<ProduktFoto> {
+	const [da] = await db.select({ id: produkt.id }).from(produkt).where(eq(produkt.id, produktId));
+	if (!da) throw new Fachfehler('Dieses Produkt gibt es nicht mehr.', 404);
+	return produktbild_speichern(produktId, daten, typ, 'eigen');
+}
+
+/** Foto entfernen. Open Food Facts wird danach nicht noch einmal gefragt. */
+export async function produktbild_entfernen(produktId: string): Promise<void> {
+	await db.delete(produktBild).where(eq(produktBild.produktId, produktId));
+	await db.update(produkt).set({ bildNachschlag: 'keins' }).where(eq(produkt.id, produktId));
 }

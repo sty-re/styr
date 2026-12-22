@@ -3,9 +3,10 @@ import { asc, count, eq, sql } from 'drizzle-orm';
 import type { Actions, PageServerLoad } from './$types';
 import { db } from '#lib/server/db';
 import { rezept, rezeptBild, rezeptZutat } from '#lib/server/db/schema';
-import { name_aufraeumen } from '#lib/eingabe';
+import { als_fail } from '#lib/server/fehler';
 import { kochbare_rezepte } from '#lib/server/kochbar';
 import { rezepte_mit_gedaechtnis } from '#lib/server/gedaechtnis';
+import { rezept_anlegen } from '#lib/server/rezepte';
 import { abschnitte_bilden, zu_lesen } from '#lib/rezept_uebersicht';
 import { heute_als_text } from '#lib/termine';
 import { ImportFehler, ist_adresse, rezept_uebernehmen } from '#lib/server/rezept_import';
@@ -77,18 +78,15 @@ export const actions: Actions = {
 			redirect(303, `/rezepte/${ergebnis.id}${ergebnis.neu ? '?neu=import' : ''}`);
 		}
 
-		const titel = name_aufraeumen(roh);
-		if (!titel) return fail(400, { fehler: 'Bitte einen Namen eintragen.' });
-		if (titel.length > 120) return fail(400, { fehler: 'Das ist zu lang.' });
-
-		const [angelegt] = await db
-			.insert(rezept)
-			.values({ titel, angelegtVon: locals.benutzer?.id })
-			.returning({ id: rezept.id });
-		melden('rezepte');
+		let id: string;
+		try {
+			id = await rezept_anlegen(roh, locals.benutzer?.id);
+		} catch (f) {
+			return als_fail(f);
+		}
 
 		// Direkt hinein: Ein Rezept ohne Zutaten ist noch kein Rezept,
 		// und der naechste Griff ist immer "Was brauche ich?".
-		redirect(303, `/rezepte/${angelegt.id}`);
+		redirect(303, `/rezepte/${id}`);
 	}
 };

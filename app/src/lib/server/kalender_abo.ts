@@ -218,3 +218,11 @@ export function ics_bauen(termine: AboTermin[], { origin, jetzt = new Date() }: 
 	zeilen.push('END:VCALENDAR');
 	return zeilen.map(ics_falten).join('\r\n') + '\r\n';
 }
+
+/** Die beiden Adressen des Abos, oder `null`, wenn es aus ist. */
+export async function abo_adressen(url: URL) {
+	const token = await abo_token();
+	if (!token) return null;
+	const pfad = `${url.host}/kalender/abo/${token}.ics`;
+	return { https: `${url.protocol}//${pfad}`, webcal: `webcal://${pfad}` };
+}
