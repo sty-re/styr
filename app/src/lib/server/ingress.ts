@@ -14,7 +14,7 @@
  * (`Path=…`) und die Anmeldung über `X-Remote-User-*`.
  */
 import { count, eq, sql } from 'drizzle-orm';
-import { HA_INGRESS, HA_INGRESS_ANMELDUNG, HA_INGRESS_VERTRAUT } from '$app/env/private';
+import { HA_APP_SLUG, HA_INGRESS, HA_INGRESS_ANMELDUNG, HA_INGRESS_VERTRAUT } from '$app/env/private';
 import { db } from './db';
 import { benutzer, type Benutzer } from './db/schema';
 import { einladung_einloesen } from './einladung';
@@ -75,6 +75,9 @@ export function direkte_origin_lesen(): string | null {
 		return null;
 	}
 }
+
+/** Seite von Styr in Home Assistant, wenn es dort als App läuft. */
+export const ha_seitenpfad = () => (HA_APP_SLUG ? `/hassio/ingress/${HA_APP_SLUG}` : null);
 
 /** Für Tests: direktes `ORIGIN` gezielt setzen (`undefined` stellt `process.env.ORIGIN` wieder her). */
 export function direkte_origin_setzen(origin: string | null | undefined): void {

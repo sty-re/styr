@@ -12,7 +12,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { bereit, expect, ist_iphone, oeffnen, test } from './hilfen';
 import type { Page, TestInfo } from '@playwright/test';
 
-const SEITEN = ['/heute', '/essen', '/liste', '/vorrat', '/rezepte', '/einstellungen'];
+const SEITEN = ['/heute', '/essen', '/liste', '/vorrat', '/rezepte', '/einstellungen', '/einstellungen/verbindungen'];
 
 type Befund = { regel: string; ziel: RegExp; grund: string };
 

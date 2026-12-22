@@ -10,6 +10,7 @@ import { stationen_an, stationen_lesen } from '#lib/server/station_geraet';
 import { lagerorte_lesen } from '#lib/server/lagerorte';
 import { anmeldung_konfig } from '#lib/server/anmeldung_konfig';
 import { push_bereit } from '#lib/server/push';
+import { pleje_lesen } from '#lib/server/pflege';
 import { count, isNull } from 'drizzle-orm';
 
 /**
@@ -31,6 +32,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 		stationen: stationen_an() ? (await stationen_lesen()).length : null,
 		lagerorte: (await lagerorte_lesen()).length,
 		personen: (await db.select({ n: count() }).from(benutzer).where(isNull(benutzer.entferntAm)))[0].n,
+		verbindungen: (await pleje_lesen()) ? 'Pleje' : '',
 		anmeldung: b?.passwortHash
 			? 'Passwort'
 			: b?.oidcSub

@@ -163,7 +163,17 @@ export const variables = defineEnvVars({
 		schema: freiwillig
 	},
 
+	EIGENE_ADRESSE: {
+		description:
+			'Unter dieser Adresse erreichen andere Server Styr (Pleje), wenn es eine andere ist als ORIGIN, z. B. http://styr:3000. Leer = ORIGIN.',
+		schema: freiwillig
+	},
+
 	/* --- Home Assistant Ingress (freiwillig) --------------------------- */
+	HA_APP_SLUG: {
+		description: 'Kennung der App in Home Assistant, für Links von anderen Apps dorthin. Setzt die Home-Assistant-App selbst.',
+		schema: freiwillig
+	},
 	HA_INGRESS: {
 		description:
 			'"an" oder "aus": Betrieb hinter Home Assistant Ingress. Wertet den Laufzeit-Basis-Pfad (`X-Ingress-Path`) und die Anmeldeköpfe (`X-Remote-User-*`) ausschließlich von `HA_INGRESS_VERTRAUT` aus. Standard: aus; dann bleiben alle Köpfe unbeachtet.',

@@ -53,6 +53,7 @@ test('Unterseiten öffnen sich und führen zurück', async ({ page }) => {
 	for (const [link, titel] of [
 		[/^Kalender-Abo/, 'Kalender-Abo'],
 		[/^Kurzbefehle/, 'Kurzbefehle'],
+		[/^Verbindungen/, 'Verbindungen'],
 		[/^Lagerorte/, 'Lagerorte'],
 		[/^Scanstationen/, 'Scanstationen']
 	] as const) {

@@ -807,6 +807,29 @@ export const haushalt = pgTable('haushalt', {
 	kalenderToken: text('kalender_token')
 });
 
+/**
+ * Andere Apps, mit denen Styr verbunden ist (lib/server/verbund.ts,
+ * docs/api.md › Verbund). Bisher nur `pleje`, die Pflege von Haus und Technik.
+ */
+export const verbindung = pgTable('verbindung', {
+	app: text('app').primaryKey(),
+	/** Unter dieser Adresse erreicht Styr die App. */
+	url: text('url').notNull(),
+	/** Ihr Schlüssel. Styr braucht ihn im Klartext, um sich dort anzumelden. */
+	schluessel: text('schluessel').notNull(),
+	/** Adresse für Browser; leer, wenn es nur die Seite in Home Assistant gibt. */
+	link: text('link'),
+	/** Seite in Home Assistant (`/hassio/ingress/…`), wenn die App dort läuft. */
+	haPfad: text('ha_pfad'),
+	instanzId: text('instanz_id'),
+	/** Kennt die andere App Styr auch? */
+	gegenseitig: boolean('gegenseitig').notNull().default(false),
+	/** Systemschlüssel, den Styr ihr ausgestellt hat; geht beim Trennen mit. */
+	schluesselId: uuid('schluessel_id').references(() => apiSchluessel.id, { onDelete: 'set null' }),
+	geaendertAm: timestamp('geaendert_am', { withTimezone: true }).notNull().defaultNow()
+});
+export type Verbindung = typeof verbindung.$inferSelect;
+
 export type Benutzer = typeof benutzer.$inferSelect;
 export type Lebensmittel = typeof lebensmittel.$inferSelect;
 export type Vorrat = typeof vorrat.$inferSelect;

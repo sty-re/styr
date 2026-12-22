@@ -118,6 +118,23 @@
 						text: eingang === 1 ? 'Scan wartet' : 'Scans warten',
 						namen: []
 					}
+				: null,
+			data.pflege
+				? {
+						/* Führt aus Styr hinaus: in Home Assistant auf die Seite dort, sonst nach Pleje. */
+						...(page.data.basis && data.pflege.ha_pfad
+							? { extern: data.pflege.ha_pfad, target: '_top' }
+							: { extern: data.pflege.link, target: '_blank' }),
+						symbol: 'pflege' as const,
+						zahl: data.pflege.jetzt,
+						text:
+							data.pflege.jetzt === 0
+								? 'Alles gepflegt'
+								: data.pflege.ueberfaellig > 0
+									? `zu pflegen, ${data.pflege.ueberfaellig === data.pflege.jetzt ? '' : `${data.pflege.ueberfaellig} `}überfällig`
+									: 'zu pflegen',
+						namen: data.pflege.namen
+					}
 				: null
 		].filter((k) => k !== null)
 	);
@@ -180,10 +197,14 @@
 		{/if}
 
 		{#each klein as k, i (k.symbol)}
-			<a
+			<!-- Ohne Adresse für den Browser zeigt die Kachel von Pleje nur den Stand. -->
+			<svelte:element
+				this={'extern' in k && !k.extern ? 'div' : 'a'}
 				class="kachel"
 				class:breit={klein.length % 2 === 1 && i === klein.length - 1}
-				href={pfad(k.pfad)}
+				href={'extern' in k ? k.extern : pfad(k.pfad)}
+				target={'extern' in k && k.extern ? k.target : undefined}
+				rel={'extern' in k && k.extern ? 'noopener external' : undefined}
 			>
 				<Symbol name={k.symbol} groesse="1.3em" />
 				{#if k.zahl > 0}
@@ -193,7 +214,7 @@
 				{#if k.zahl > 0 && k.namen.length > 0}
 					<span class="namen">{aufzaehlen(k.namen, 4)}</span>
 				{/if}
-			</a>
+			</svelte:element>
 		{/each}
 
 		<a class="kachel breit" href={pfad('/essen')}>

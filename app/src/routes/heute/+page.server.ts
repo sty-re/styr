@@ -8,6 +8,7 @@ import { zaehler_namen } from '#lib/server/zaehler';
 import { bald_dran } from '#lib/server/rhythmus';
 import { wird_gekocht } from '#lib/server/kochen';
 import { offene_fragen } from '#lib/server/verbrauch';
+import { pflege_heute } from '#lib/server/pflege';
 
 /**
  * Heute (2026-12-06): der Überblick, mit dem Styr öffnet.
@@ -25,7 +26,7 @@ export const load: PageServerLoad = async () => {
 	const heute = heute_als_text();
 	const bis = tag_verschieben(heute, VORSCHAU_TAGE);
 
-	const [eintraege, bedarf, dran, namen, kochen, fragen] = await Promise.all([
+	const [eintraege, bedarf, dran, namen, kochen, fragen, pflege] = await Promise.all([
 		db
 			.select({
 				datum: essensplan.datum,
@@ -43,7 +44,9 @@ export const load: PageServerLoad = async () => {
 		bald_dran(),
 		zaehler_namen(),
 		wird_gekocht(),
-		offene_fragen()
+		offene_fragen(),
+		// Wartet höchstens gut eine Sekunde, meist gar nicht.
+		pflege_heute()
 	]);
 
 	const essen_an = (tag: string) =>
@@ -77,6 +80,8 @@ export const load: PageServerLoad = async () => {
 		/** Wer gerade was kocht (Mitkochen, 2026-12-14). */
 		kochen,
 		gekocht,
+		/** Was an Haus und Technik zu pflegen ist, aus Pleje; `null` ohne Verbindung. */
+		pflege,
 		/** Alles von heute ist gekocht: Dann steht es schon in der Kachel „… gekocht“. */
 		essen_gekocht: heutige.length > 0 && heutige.every((e) => gekocht.some((g) => g.rezeptId === e.rezeptId))
 	};

@@ -2,6 +2,23 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2026-12-22: **Verbund mit Pleje.** Einstellungen › Verbindungen: Adresse
+  und Schlüssel von Pleje (Pflege von Haus und Technik) eintragen, danach
+  kennen sich beide Apps. Styr stellt Pleje dafür einen Systemschlüssel aus
+  und meldet sich dort an; umgekehrt nimmt `POST /api/v1/verbund` Pleje
+  entgegen (`lib/server/verbund.ts`, docs/api.md). Trennen wirkt auf beiden
+  Seiten und nimmt nur ausgestellte Schlüssel mit. Auf „Heute“ gibt es dann
+  eine Kachel mit der Zahl der fälligen Pflegeaufgaben, die nach Pleje
+  führt (`lib/server/pflege.ts`, letzter Stand sofort, frisch im
+  Hintergrund). `GET /api/v1/info` nennt jetzt `app`, `link` und `ha_pfad`.
+  Neue Variablen `EIGENE_ADRESSE` und `HA_APP_SLUG`, beide freiwillig.
+  Tabelle `verbindung`, Migration `0028_verbund`; ihr Zeitstempel liegt vor
+  dem der Waage (PR #5), damit deren Migration später auf jeder Instanz
+  läuft. `docs/api-v1.openapi.yaml` ist wieder gültiges YAML.
+  `werkzeuge/symbole.ts` kann jetzt auch Zahlen wie `-6e-15`. 25 neue
+  Tests, dazu gegen ein echtes Pleje im Browser durchgespielt, von beiden
+  Seiten verbunden und getrennt.
+
 - 2026-12-18: **Waage-Seiten mit neuem Gehäuse und Demo.** sty.re/waage
   und docs.sty.re/waage zeigen die neuen Renderings (Neustart-Loch hinten,
   Lautsprecherschlitze unten) und die neuen Anzeigen der Firmware, dazu

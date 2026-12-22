@@ -36,7 +36,7 @@ Alle Fehlerantworten liefern JSON mit dem Feld `fehler`:
 
 ### Instanz & Heute
 
-- **`GET /api/v1/info`** – Styr-Version (`version`), stabile Instanz-ID (`instanz_id`, einmalig als UUID in `haushalt` gespeichert), optionaler Haushaltsname (`haushalt_name` aus Datenbank oder `HAUSHALT_NAME`) sowie aktive Dienste (`funktionen`: `web_push`, `ha_spiegelung`, `metriken`, `open_food_facts`, `oidc`).
+- **`GET /api/v1/info`** – Kennung der App (`app`, immer `styr`), Styr-Version (`version`), stabile Instanz-ID (`instanz_id`, einmalig als UUID in `haushalt` gespeichert), optionaler Haushaltsname (`haushalt_name` aus Datenbank oder `HAUSHALT_NAME`), Adresse für Browser (`link` aus `ORIGIN`), Seite in Home Assistant (`ha_pfad`, nur als Home-Assistant-App) sowie aktive Dienste (`funktionen`: `web_push`, `ha_spiegelung`, `metriken`, `open_food_facts`, `oidc`).
 - **`GET /api/v1/heute`** (optional `?tage=0..365`) – Tagesüberblick wie auf der Seite **Heute**: heutiges Essen (`essen_heute`), fehlende Zutaten dafür (`fehlt_fuer_heute`), Anzahl und Namen offener Listenposten, Nachschubbedarf im Vorrat, bald ablaufende Lebensmittel (`ablaufend`, Standard 7 Tage Vorschau und `ablaufend_anzahl` ≤ 2 Tage; mit `?tage=N` gelten `N` Tage für Liste und Anzahl), 3-Tage-Vorschau (`woche`), „Bald wieder dran“ und laufendes Kochen (`kochen[*].rezept_id`).
 
 ### Einkaufsliste
@@ -67,6 +67,22 @@ Alle Fehlerantworten liefern JSON mit dem Feld `fehler`:
 - **`GET /api/v1/rezepte`** – Liste aller Rezepte mit `id`, `name`, `bild_url` (`/api/v1/rezepte/{id}/bild`), `dauer_minuten`, `portionen`, `kochbar` und Planungsdaten.
 - **`GET /api/v1/rezepte/{id}`** – vollständiges Rezept mit Zutaten (inkl. Vorrats-/Listenstatus) und Anleitung.
 - **`GET /api/v1/rezepte/{id}/bild`** – Bildbytes mit `ETag` / `If-None-Match` (304), geschützt durch denselben Schlüsselbereich `haushalt`.
+
+### Verbund mit anderen Apps
+
+Damit sich Styr und Pleje (Pflege von Haus und Technik) gegenseitig kennen, genügt eine Eingabe auf einer Seite. Die eine App meldet sich mit einem gültigen Schlüssel bei der anderen und stellt ihr dabei einen eigenen aus. Pleje spricht dasselbe Protokoll. Code: `lib/server/verbund.ts`, Oberfläche: Einstellungen › Verbindungen.
+
+- **`GET /api/v1/verbund`** – `{ "pleje": { "stand": "verbunden" | "aus" | "fehler", "url", "gegenseitig" } }`.
+- **`POST /api/v1/verbund`** – Pleje meldet sich:
+  ```json
+  { "app": "pleje", "url": "https://pleje.example.net", "schluessel": "pleje_…",
+    "link": "https://pleje.example.net", "brauche_schluessel": false, "ersetzen": false }
+  ```
+  Styr fragt unter `url` mit `GET /api/v1/info` nach und speichert nur, wenn dort Pleje antwortet, sonst **422**. Ist schon eine andere Instanz verbunden, **409**, mit `"ersetzen": true` geht es trotzdem. Antwort: `{ "app": "styr", "instanz_id", "version", "link", "ha_pfad", "gegenseitig": true }`.
+  Mit `brauche_schluessel: true` enthält die Antwort zusätzlich `schluessel`, einen eigenen Systemschlüssel „Pleje“. Das braucht Pleje, wenn es sich mit einem geliehenen Schlüssel meldet, etwa weil Home Assistant vermittelt hat.
+- **`DELETE /api/v1/verbund/pleje`** – trennt und widerruft den Schlüssel, den Styr dafür ausgestellt hat. Von Hand angelegte Schlüssel bleiben.
+
+Verbunden liest Pleje den Vorrat an Batterien und setzt fehlende auf die Einkaufsliste. Styr zeigt auf „Heute“ die Zahl der fälligen Aufgaben (`GET {url}/api/v1/heute`, `lib/server/pflege.ts`), wartet dafür aber nie länger als gut eine Sekunde.
 
 ### Ereignisstrom (SSE)
 

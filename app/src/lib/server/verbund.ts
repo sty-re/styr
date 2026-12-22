@@ -1,0 +1,192 @@
+/**
+ * Verbund mit Pleje, der App für die Pflege von Haus und Technik
+ * (docs/api.md › Verbund).
+ *
+ * Einmal verbinden genügt, danach kennen sich beide: Wer hier Adresse und
+ * Schlüssel von Pleje einträgt, meldet Styr gleich dort an und stellt dafür
+ * einen Systemschlüssel aus. Umgekehrt nimmt `annehmen()` entgegen, was
+ * Pleje über `POST /api/v1/verbund` schickt.
+ *
+ * Was daraus wird: Pleje zählt den Vorrat an Batterien und setzt Fehlendes
+ * auf die Einkaufsliste, Styr zeigt auf „Heute“, was zu pflegen ist
+ * (lib/server/pflege.ts).
+ */
+import { eq } from 'drizzle-orm';
+import { EIGENE_ADRESSE } from '$app/env/private';
+import { db } from './db';
+import { apiSchluessel, verbindung } from './db/schema';
+import { system_schluessel_anlegen } from './api_schluessel';
+import { instanz_info } from './haushalt';
+import { direkte_origin_lesen } from './ingress';
+import { pflege_vergessen, pleje_lesen } from './pflege';
+import { adresse_glatt, pleje_deuten, type PlejeInfo } from '#lib/verbund';
+
+/** Mit einem Satz für die Oberfläche oder die Schnittstelle. */
+export class VerbundFehler extends Error {
+	constructor(
+		nachricht: string,
+		readonly status = 400
+	) {
+		super(nachricht);
+	}
+}
+
+export type Zugang = { url: string; schluessel: string };
+export const kopf = (z: Zugang) => ({ Authorization: `Bearer ${z.schluessel}`, 'Content-Type': 'application/json' });
+
+/** Umleitungen folgt Styr nicht, der Schlüssel bleibt beim Ziel. */
+async function nachfragen(z: Zugang) {
+	try {
+		const r = await fetch(`${z.url}/api/v1/info`, { headers: kopf(z), redirect: 'manual', signal: AbortSignal.timeout(5000) });
+		return pleje_deuten(r.status, await r.json().catch(() => null));
+	} catch (f) {
+		console.warn('Styr: Pleje nicht erreichbar:', (f as Error).message);
+		return { fehler: 'Unter dieser Adresse antwortet niemand.' };
+	}
+}
+
+async function pruefen(roh: { url: string; schluessel: string }): Promise<{ zugang: Zugang; info: PlejeInfo }> {
+	const url = adresse_glatt(roh.url);
+	if (!url) throw new VerbundFehler('Bitte die Adresse von Pleje angeben, etwa https://pleje.example.net.');
+	const schluessel = roh.schluessel.trim();
+	// Ein Kopfzeilenwert: ohne Umbrüche und Sonderzeichen.
+	if (!/^[\x21-\x7e]{1,1000}$/.test(schluessel)) throw new VerbundFehler('Bitte den Schlüssel aus Pleje eingeben, ohne Leerzeichen.');
+	const r = await nachfragen({ url, schluessel });
+	if ('fehler' in r) throw new VerbundFehler(r.fehler, 422);
+	return { zugang: { url, schluessel }, info: r.info };
+}
+
+async function sichern(werte: Omit<typeof verbindung.$inferInsert, 'app' | 'geaendertAm'>) {
+	const neu = { ...werte, geaendertAm: new Date() };
+	await db.insert(verbindung).values({ app: 'pleje', ...neu }).onConflictDoUpdate({ target: verbindung.app, set: neu });
+	pflege_vergessen();
+}
+
+const schluessel_weg = (id: string | null | undefined) =>
+	id ? db.delete(apiSchluessel).where(eq(apiSchluessel.id, id)) : Promise.resolve();
+
+/** Unter welchen Adressen ein anderer Server Styr erreichen könnte, die wahrscheinlichste zuerst. */
+export function eigene_adressen(vorschlag?: string | null): string[] {
+	const alle = [EIGENE_ADRESSE, vorschlag, direkte_origin_lesen()].map((a) => (a ? adresse_glatt(a) : null));
+	return [...new Set(alle.filter((a): a is string => a !== null))];
+}
+
+export type Meldung = { gegenseitig: true } | { gegenseitig: false; grund: string };
+
+/**
+ * Meldet Styr bei Pleje an und gibt ihm einen eigenen Schlüssel. Klappt das
+ * nicht, bleibt die eine Richtung bestehen: Die Kachel geht auch so.
+ */
+async function bei_pleje_anmelden(z: Zugang, vorschlag?: string | null): Promise<Meldung> {
+	const adressen = eigene_adressen(vorschlag);
+	if (!adressen.length) return { gegenseitig: false, grund: 'Styr kennt seine eigene Adresse nicht (ORIGIN oder EIGENE_ADRESSE).' };
+	const vorher = (await pleje_lesen())?.schluesselId;
+	const { id, klartext } = await system_schluessel_anlegen('Pleje', 'haushalt');
+	let grund = 'Pleje erreicht Styr nicht.';
+	try {
+		for (const url of adressen) {
+			const r = await fetch(`${z.url}/api/v1/verbund`, {
+				method: 'POST',
+				headers: kopf(z),
+				body: JSON.stringify({ app: 'styr', url, schluessel: klartext, link: direkte_origin_lesen() }),
+				redirect: 'manual',
+				signal: AbortSignal.timeout(12_000)
+			});
+			if (r.ok) {
+				await db.update(verbindung).set({ gegenseitig: true, schluesselId: id }).where(eq(verbindung.app, 'pleje'));
+				if (vorher !== id) await schluessel_weg(vorher);
+				return { gegenseitig: true };
+			}
+			const d = (await r.json().catch(() => null)) as { fehler?: string } | null;
+			if (d?.fehler) grund = d.fehler;
+			// 422: Unter dieser Adresse kommt Pleje nicht heran, die nächste probieren.
+			if (r.status !== 422) break;
+		}
+	} catch (f) {
+		grund = 'Pleje antwortet nicht.';
+		console.warn('Styr: Anmelden bei Pleje gescheitert:', (f as Error).message);
+	}
+	await schluessel_weg(id);
+	return { gegenseitig: false, grund };
+}
+
+/**
+ * Aus den Einstellungen. Ohne neuen Schlüssel gilt der alte weiter, aber
+ * nur für dieselbe Adresse, sonst bekäme ein vertippter Server ihn zu sehen.
+ */
+export async function verbinden(eingabe: { url: string; schluessel: string; vorschlag: string | null }): Promise<{ info: PlejeInfo } & Meldung> {
+	const alt = await pleje_lesen();
+	const schluessel = eingabe.schluessel.trim() || (alt && alt.url === adresse_glatt(eingabe.url) ? alt.schluessel : '');
+	const { zugang, info } = await pruefen({ url: eingabe.url, schluessel });
+	await sichern({ ...zugang, link: info.link, haPfad: info.ha_pfad, instanzId: info.instanz_id, gegenseitig: false });
+	return { info, ...(await bei_pleje_anmelden(zugang, eingabe.vorschlag)) };
+}
+
+export type Angebot = {
+	url: string;
+	schluessel: string;
+	link: string | null;
+	/** Pleje hat sich mit einem geliehenen Schlüssel gemeldet und bekommt in der Antwort einen eigenen. */
+	brauche_schluessel: boolean;
+	ersetzen: boolean;
+};
+
+/**
+ * `POST /api/v1/verbund`: Pleje meldet sich. `benutzt` ist der
+ * Systemschlüssel, mit dem es das tut; geliehen ist er, wenn Home Assistant
+ * vermittelt hat.
+ */
+export async function annehmen(a: Angebot, benutzt: string | null) {
+	const { zugang, info } = await pruefen(a);
+	const alt = await pleje_lesen();
+	if (alt && alt.url !== zugang.url && alt.instanzId !== info.instanz_id && !a.ersetzen) {
+		throw new VerbundFehler(`Styr ist schon mit einem anderen Pleje verbunden (${alt.url}).`, 409);
+	}
+	const neu = a.brauche_schluessel ? await system_schluessel_anlegen('Pleje', 'haushalt') : null;
+	const behalten = neu?.id ?? (alt?.schluesselId && (benutzt === null || benutzt === alt.schluesselId) ? alt.schluesselId : null);
+	await sichern({
+		...zugang,
+		link: (a.link && adresse_glatt(a.link)) || info.link,
+		haPfad: info.ha_pfad,
+		instanzId: info.instanz_id,
+		gegenseitig: true,
+		schluesselId: behalten
+	});
+	if (alt?.schluesselId && alt.schluesselId !== behalten) await schluessel_weg(alt.schluesselId);
+	console.log(`Styr: mit Pleje verbunden (${zugang.url}).`);
+	const { app, instanz_id, version, link, ha_pfad } = await instanz_info();
+	return { app, instanz_id, version, link, ha_pfad, gegenseitig: true, ...(neu ? { schluessel: neu.klartext } : {}) };
+}
+
+/** Trennen, auf beiden Seiten. `von_dort`: Pleje hat getrennt und weiß es schon. */
+export async function trennen({ von_dort = false } = {}) {
+	const v = await pleje_lesen();
+	if (!v) return;
+	if (!von_dort && v.gegenseitig) {
+		await fetch(`${v.url}/api/v1/verbund/styr`, { method: 'DELETE', headers: kopf(v), redirect: 'manual', signal: AbortSignal.timeout(5000) }).catch((f) =>
+			console.warn('Styr: Pleje weiß nichts vom Trennen:', (f as Error).message)
+		);
+	}
+	await db.delete(verbindung).where(eq(verbindung.app, 'pleje'));
+	await schluessel_weg(v.schluesselId);
+	pflege_vergessen();
+	console.log('Styr: Verbindung zu Pleje getrennt.');
+}
+
+export type Stand =
+	| { stand: 'aus' }
+	| { stand: 'verbunden'; url: string; link: string | null; version: string | null; gegenseitig: boolean }
+	| { stand: 'fehler'; url: string; fehler: string; gegenseitig: boolean };
+
+/** Für die Einstellungen: Adresse und Stand, nie der Schlüssel. */
+export async function pleje_stand(): Promise<Stand> {
+	const v = await pleje_lesen();
+	if (!v) return { stand: 'aus' };
+	const r = await nachfragen(v);
+	if ('fehler' in r) return { stand: 'fehler', url: v.url, fehler: r.fehler, gegenseitig: v.gegenseitig };
+	// Zieht Pleje um (eigene Adresse, App in Home Assistant), stimmt der Link auf „Heute“ wieder.
+	if (r.info.ha_pfad !== v.haPfad || (r.info.link && r.info.link !== v.link)) {
+		await db.update(verbindung).set({ haPfad: r.info.ha_pfad, link: r.info.link ?? v.link }).where(eq(verbindung.app, 'pleje'));
+	}
+	return { stand: 'verbunden', url: v.url, link: r.info.link ?? v.link, version: r.info.version, gegenseitig: v.gegenseitig };
+}

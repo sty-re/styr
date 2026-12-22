@@ -19,6 +19,7 @@
 	import Mitteilungen from '../../routes/einstellungen/mitteilungen/Inhalt.svelte';
 	import Kalender from '../../routes/einstellungen/kalender/Inhalt.svelte';
 	import Kurzbefehle from '../../routes/einstellungen/kurzbefehle/Inhalt.svelte';
+	import Verbindungen from '../../routes/einstellungen/verbindungen/Inhalt.svelte';
 	import Stationen from '../../routes/einstellungen/stationen/Inhalt.svelte';
 	import Lagerorte from '../../routes/einstellungen/lagerorte/Inhalt.svelte';
 	import Personen from '../../routes/einstellungen/personen/Inhalt.svelte';
@@ -77,6 +78,7 @@
 					stationen: r.data.stationen,
 					lagerorte: r.data.lagerorte,
 					personen: r.data.personen,
+					verbindungen: r.data.verbindungen,
 					anmeldung: r.data.anmeldung
 				};
 			}
@@ -386,6 +388,9 @@
 							<Mitteilungen data={unter_daten[unter]} />
 						{:else if unter === '/einstellungen/kalender'}
 							<Kalender data={unter_daten[unter]} />
+						{:else if unter === '/einstellungen/verbindungen'}
+							<!-- eslint-disable-next-line @typescript-eslint/no-explicit-any -->
+							<Verbindungen data={unter_daten[unter]} form={form as any} />
 						{:else if unter === '/einstellungen/lagerorte'}
 							<!-- eslint-disable-next-line @typescript-eslint/no-explicit-any -->
 							<Lagerorte data={unter_daten[unter]} form={form as any} />
