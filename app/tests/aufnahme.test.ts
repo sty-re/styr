@@ -397,6 +397,28 @@ describe('Was die Waage nicht darf', () => {
 	});
 });
 
+describe('Ein Gewicht, das spät ankommt', () => {
+	it('zählt nur zu der Null, zu der es gehört', async () => {
+		const wiegt = (g: number, tara_nr?: number) => meldung(w, { art: 'gewicht', g, stabil: true, ueberlast: false, tara_nr });
+		await meldung(w, { art: 'aufnahme_beginnen', id: hex() });
+		await wiegt(503, 0);
+		expect(waage_sicht().gewicht).toMatchObject({ g: 503 });
+		await waage('wiegen', { g: 503, name: 'Mehl', tara_nr: 0 });
+		expect(waage_sicht().gewicht).toBeNull();
+		expect(await wiegt(503, 0)).toMatchObject({ status: 200 });
+		expect(waage_sicht().gewicht).toBeNull();
+		await wiegt(7, 1);
+		expect(waage_sicht().gewicht).toMatchObject({ g: 7 });
+		// Ältere Firmware nennt keine Nummer.
+		await wiegt(8);
+		expect(waage_sicht().gewicht).toMatchObject({ g: 8 });
+		await aufnahme_nachricht((await stand()).aufnahme!.rezept, { id: uuid(), art: 'verwerfen' }, anna.id);
+		await stand();
+		await wiegt(9, 0);
+		expect(waage_sicht().gewicht).toMatchObject({ g: 9 });
+	});
+});
+
 describe('Nachkochen', () => {
 	const anlegen = () =>
 		rezept_anlegen(

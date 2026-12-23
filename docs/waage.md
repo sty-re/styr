@@ -169,7 +169,9 @@ Faust: Ohne Auftrag bleibt ein Gewicht ein Angebot.
   Laufzeiten gehen als `gelaufen_ms`, nie als Uhrzeit. Nach jeder
   gewogenen Zutat zählt `tara.nr` hoch, und die Waage geht auf null; das
   letzte Gewicht gilt bis dahin nicht mehr, sonst wöge man dasselbe
-  zweimal. Beim Zurücknehmen einer gewogenen Zutat zählt sie auch hoch,
+  zweimal. `gewicht` darf `tara_nr` tragen: Passt sie nicht zur heutigen
+  Nummer, kam die Meldung zu spät, und Styr übergeht sie (200). Fehlt sie,
+  gilt das Gewicht. Beim Zurücknehmen einer gewogenen Zutat zählt sie auch hoch,
   `tara.g` ist dann deren Gewicht, negativ. Beim Durchsehen ist `nr` die
   Zahl der Schritte und `zutaten` leer: Die Waage zeigt dort nur den
   Namen. Beenden ohne Eintrag meldet `aufnahme_verwerfen` mit `nur_leer`:
