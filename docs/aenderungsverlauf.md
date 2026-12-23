@@ -2,6 +2,26 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2026-12-23: **Lesen, Sprechen und Glätten nach der Gegenprüfung.**
+  - Gesprochenes ersetzt keinen selbst geschriebenen Satz mehr, nur weil das
+    Verb dasselbe ist.
+  - „Sätze glätten“ vergleicht Wort für Wort und lässt keine
+    ausgeschriebenen Mengen, Zutaten aus dem Satz oder vertauschten Zeiten
+    mehr durch. Den Stand davor gibt es immer als Fassung „Vor dem Glätten“.
+  - 500 g Mehl, verteilt auf 100 g und 400 g, bleiben 500 g. „Zutaten: 500 g
+    Kartoffeln, 2 Zwiebeln“ in einer Zeile geht nicht mehr verloren.
+  - Das Mikrofon ist nach dem Loslassen, Sperren und Verlassen der Seite
+    immer aus, und von selbst geht nie etwas ab (`lib/mikrofon.svelte.ts`,
+    `lib/halten.ts`).
+  - Der Hinweis nennt alle Empfänger. Der Server schickt nichts hinaus, wenn
+    die Seite einen anderen gezeigt hat (`x-styr-ziel`, [ki.md](ki.md)).
+  - Ins Log kommt keine Fehlermeldung des Anbieters mehr, darin stand
+    manchmal Rezepttext. `KI_ADRESSE` ohne `KI_ANBIETER` bricht den Start ab.
+  - „In 4 Paprikaschoten geben“ nennt wieder eine Zutat, „400 g
+    Abtropfgewicht“ keine.
+  - Vermerke „bitte nachsehen“ kommen beim Nachkochen mit, eine alte Fassung
+    bekommt nicht die von heute, und „Fertig“ in der Aufnahme weist darauf hin.
+
 - 2026-12-23: **Beim Aufnehmen sprechen.** Mit `KI_SPRACHE_ADRESSE` steht im
   Blatt hinter „+“ ein Mikrofon, und „+“ gedrückt halten spricht gleich.
   „Zwei Esslöffel Olivenöl“, „jetzt anbraten“, „fertig“ und „das waren 300

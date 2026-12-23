@@ -17,7 +17,7 @@ offen. Die Schritte zum Abhaken stehen in
 - **Rezepte lesen lassen:** Gemessen ist `claude-opus-5-6` mit den eigenen
   Beispielen ([ki.md](ki.md) › Stand). Offen sind echte Buchseiten und
   echte Handschrift vom Telefon, OpenAI, ein Modell auf eigener Hardware
-  und das Zerlegen von Gesagtem (`ki-pruefen.mjs --nur gesagt`). Am iPhone:
+  und verteilte Mengen (`ki-pruefen.mjs --nur geteilt`). Am iPhone:
   Kamera für mehrere Seiten, Mikrofon mit Halten und Antippen, Pegel.
 - **Ohne Netz:** Der Flugmodus-Test der Liste, und ob der Start bei
   zähem Netz nach vier Sekunden zur gemerkten Liste springt

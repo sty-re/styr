@@ -16,7 +16,7 @@ Ohne Einrichtung ist das aus und nirgends zu sehen. Rezepte tippen, von einer We
 - **Abfotografieren:** Neues Rezept, Kamera, **Rezept abfotografieren**. Bis zu fünf Seiten, auch aus der Mediathek. Man kann schon weiterschreiben, während gelesen wird.
 - **Einfügen:** Ein ganzes Rezept als Text in das Namensfeld oder in einen Schritt einfügen.
 - **Sprechen:** Das Mikrofon neben der Kamera antippen, oder gedrückt halten und loslassen. Ein Satz wird der Schritt, an dem man gerade ist, mehrere werden ein Rezept. Es geht auch [beim Kochen](/rezepte-aufnehmen/).
-- **Sätze glätten:** im Menü „…“. Jeder Vorschlag steht neben dem alten Satz und lässt sich einzeln übernehmen.
+- **Sätze glätten:** im Menü „…“. Jeder Vorschlag steht neben dem alten Satz und lässt sich einzeln übernehmen. Der Stand davor bleibt unter **Fassungen**.
 
 Was schlecht zu lesen war, ist orange markiert, bis man es ändert oder auf **Stimmt** tippt. Rückgängig nimmt das ganze gelesene Rezept wieder weg.
 
@@ -32,7 +32,7 @@ Was schlecht zu lesen war, ist orange markiert, bis man es ändert oder auf **St
 | Sprechen | die Aufnahme | Server aus `KI_SPRACHE_ADRESSE` |
 | Beim Kochen sprechen, wenn Styr den Satz nicht selbst versteht | der Text davon | Anbieter aus `KI_ANBIETER` |
 
-Dazu kommt die Adresse deines Servers. Name, Konto, Vorrat und Einkaufsliste gehen nicht mit. Styr schickt nur etwas, wenn jemand fotografiert, einfügt, spricht oder glättet, nie von selbst. Jede Person sieht beim ersten Mal, wohin es geht.
+Dazu kommt die Adresse deines Servers. Name, Konto, Vorrat und Einkaufsliste gehen nicht mit. Styr schickt nur etwas, wenn jemand fotografiert, einfügt, spricht oder glättet, nie von selbst. Jede Person sieht beim ersten Mal, wohin es geht, und noch einmal, wenn du den Anbieter wechselst. Das Mikrofon hört nur zu, solange du sprichst: Lässt du los oder sperrst das Telefon, ist es aus.
 
 Styr selbst speichert weder die Fotos der Seiten noch die Aufnahmen. Was der Anbieter damit macht und wie lange er es aufhebt, steht bei ihm: [Anthropic](https://platform.claude.com/docs/en/manage-claude/api-and-data-retention), [OpenAI](https://developers.openai.com/api/docs/guides/your-data).
 

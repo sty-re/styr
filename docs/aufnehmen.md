@@ -153,7 +153,8 @@ Blatt hinter „+“, neben dem Feld „500 g Mehl“. **„+“ gedrückt halte
 gleich, Loslassen heißt fertig. Die Seite selbst bekommt keinen Knopf dazu:
 Haken, Kamera und „+“ braucht man mit nassen Händen groß, und ein viertes
 Zeichen hätte sie kleiner gemacht. Solange jemand spricht, stehen dort Uhr,
-Pegel, „Abbrechen“ und „Fertig“.
+Pegel, „Abbrechen“ und „Fertig“. Wann das Mikrofon zuhört und wann es aus
+ist, steht in [ki.md](ki.md) › Entscheidungen.
 
 | Gesagt | Wird |
 |---|---|
@@ -172,6 +173,10 @@ Pegel, „Abbrechen“ und „Fertig“.
 - **Nichts Zerstörendes.** Löschen, Zurücknehmen, Verwerfen und Beenden
   gehen nur mit dem Finger, Styr sagt dann, wo. Nach so einem Wort zählt auch
   der Rest nicht mehr.
+- **Ein Satz ersetzt nur, was Styr selbst gebaut hat** („2 Zwiebeln
+  anbraten“ wird „Die Zwiebeln langsam anbraten“), und nur, wenn darin nichts
+  anderes vorkommt. Hat jemand den Satz selbst gesagt oder geschrieben,
+  beginnt derselbe Handgriff einen neuen Schritt.
 - **Das Gewicht** ist das vom Ende des Sprechens, nicht das von danach.
 - **Unsicheres** geht an ein Modell, wenn eines eingerichtet ist, sonst gilt,
   was Styr verstanden hat ([ki.md](ki.md) › Entscheidungen).
@@ -180,7 +185,8 @@ Pegel, „Abbrechen“ und „Fertig“.
 **Sätze glätten** steht beim Durchsehen unter Name und Portionen, wenn
 `KI_ANBIETER` gesetzt ist. Es ist dasselbe Blatt wie im Editor. Übernommenes
 wird eine Handlung `saetze`; hat inzwischen jemand den Satz geändert, bleibt
-seiner.
+seiner. War beim Lesen etwas unsicher, weist „Fertig“ einmal darauf hin, wie
+im Editor.
 
 ## Die Seite
 

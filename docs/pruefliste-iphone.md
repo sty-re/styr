@@ -201,6 +201,10 @@ Einstellungen. Bis dahin stand es fest auf 17 pt.
       (nur eingerichtet, [ki.md](ki.md)): Kein Menü von iOS, keine Lupe, das
       Blatt bleibt zu, die Zutat steht da. Dasselbe über das Mikrofon im
       Blatt mit „Fertig“.
+- [ ] Beim Sprechen das iPhone sperren, dann entsperren: Der orange Punkt ist
+      weg, nichts wurde abgeschickt, und Styr sagt, dass die Aufnahme endete.
+- [ ] Beim allerersten Halten fragt iOS nach dem Mikrofon: Danach nimmt nichts
+      auf, bis man noch einmal hält.
 
 ## Notizen
 

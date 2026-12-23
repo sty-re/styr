@@ -36,11 +36,12 @@ liest. Für Betreiber erklärt es `website/inhalt/docs/rezepte-lesen-lassen.md`.
 | `server/sprache.ts` | Aufnahme zu Text |
 | `gesprochen_deuten.ts`, `zahlworte.ts` | Gesagtes beim Aufnehmen zu Handlungen, ohne Modell |
 | `server/gesprochen.ts` | Erzähltes vorher in kurze Stücke zerlegen |
-| `server/ki_hinweis.ts` | Wem schon gesagt ist, wohin es geht |
+| `server/ki_hinweis.ts`, `ki_hinweise.svelte.ts` | Wem schon gesagt ist, wohin es geht, und was die Seite davon weiß |
 | `server/langsam.ts` | Antwort, die Minuten dauern darf |
 | `gelesen.ts`, `text_lesen.ts` | Abschrift auswerten und einsetzen, freier Text ohne Modell |
 | `fraglich.ts` | Vermerke „bitte nachsehen“ |
 | `vorleser.svelte.ts`, `mikrofon.svelte.ts` | Ablauf im Editor, Tonaufnahme |
+| `halten.ts` | Einen Knopf gedrückt halten |
 
 Die Wege sind `POST /rezepte/lesen`, `/rezepte/glaetten`,
 `/rezepte/sprache` und `/rezepte/sprache/zerlegen`, die Befehle
@@ -58,6 +59,10 @@ der Browser davon braucht, steht als `lesewege_fuer()` in
   Mengen, Einheiten, Zeiten, Hitze und Platz liest Styr daraus nach
   denselben Regeln wie beim Import einer Webseite, danach geht alles durch
   `dokument_pruefen()`.
+- **Mengen auf mehrere Schritte verteilt** rechnet `gelesen.ts` erst zu, wenn
+  alle Schritte dastehen: Was ein Satz nennt, bleibt dort, nur der Rest der
+  Zeile kommt noch dazu. Nennen die Sätze mehr als die Liste, soll jemand
+  nachsehen.
 - **Es bekommt kein Werkzeug, und nichts, was es schreibt, wird
   ausgeführt.** Steht auf einem Foto oder in einem Text eine Anweisung, wird
   daraus schlimmstenfalls ein seltsamer Satz im Entwurf. Ganz verhindern
@@ -75,10 +80,13 @@ der Browser davon braucht, steht als `lesewege_fuer()` in
 - **Text geht nie verloren.** Bricht jemand ab oder antwortet der Anbieter
   nicht, teilt Styr ihn selbst auf. Fotos bleiben im Blatt, bis das Rezept
   da ist.
-- **Glätten darf nur anders klingen.** Zahlen, Zeiten, Hitze, Zutaten und
-  Worte wie „nicht“, „zugedeckt“ oder „bis“ müssen dieselben sein, und kein
-  neues Hauptwort darf dazukommen. Sonst fällt der Vorschlag weg. Auf den
-  Schirm kommen deshalb weniger Vorschläge, als das Modell macht.
+- **Glätten darf nur anders klingen.** Verglichen wird Wort für Wort, auch
+  was nur im Satz und nicht in der Zutatenliste steht. Wegfallen und
+  dazukommen dürfen allein Füllwörter und „dazugeben“ für „dazu tun“. Zahlen
+  und Zahlwörter behalten ihre Einheit und ihr Verb, Zutaten und Mengen ihre
+  Reihenfolge. Im Zweifel fällt der Vorschlag weg, auf den Schirm kommen
+  deshalb weniger, als das Modell macht. Vor der ersten Übernahme hält Styr
+  den Stand als Fassung „Vor dem Glätten“ fest.
 - **Beim Aufnehmen versteht Styr das meiste selbst.** „Zwei Esslöffel
   Olivenöl“, „jetzt anbraten“ und „fertig“ deutet `gesprochenes_deuten()`
   ohne Modell. Nur Erzähltes wie „ich hab die Zwiebeln kleingeschnitten“
@@ -88,7 +96,18 @@ der Browser davon braucht, steht als `lesewege_fuer()` in
   was Styr allein verstanden hat ([aufnehmen.md](aufnehmen.md) › Sprechen).
 - **Beim ersten Mal ein Satz, wohin es geht**, je Person
   (`benutzer.ki_hinweise`) und getrennt für Lesen und Sprechen. Danach nie
-  wieder, außer die Instanz wechselt den Server.
+  wieder, außer die Instanz wechselt einen Server. Der Satz nennt alle
+  Empfänger des Vorgangs: Was jemand spricht, schreibt einer auf, und den Text
+  kann ein anderer lesen.
+- **Der Server prüft, was gezeigt wurde.** Jede Anfrage nennt im Kopf
+  `x-styr-ziel`, welchen Hinweis die Seite kennt. Passt er nicht zur heutigen
+  Einrichtung, etwa bei einem Tab von gestern, geht nichts hinaus: Es kommt
+  409 mit dem neuen Hinweis, und die Seite fragt noch einmal. Fotos und
+  Aufnahme bleiben solange auf der Seite.
+- **Das Mikrofon hört nur zu, solange jemand spricht.** Loslassen, „Fertig“,
+  Abbrechen, eine verdeckte oder gesperrte Seite und ein Seitenwechsel geben
+  es sofort frei, auch wenn die Erlaubnis erst danach kommt. Abgeschickt wird
+  nur nach Loslassen oder „Fertig“. Nach fünf Minuten hält es an und wartet.
 - **Styr behält weder die Fotos der Seiten noch die Aufnahme.** Auch das
   Foto des Gerichts auf der Seite wird nicht zum Titelbild.
 
@@ -103,7 +122,11 @@ der Browser davon braucht, steht als `lesewege_fuer()` in
   auflegt, schickt Styr dem Browser alle zehn Sekunden ein Leerzeichen
   (`langsam.ts`). Bei den Befehlen gibt es das nicht: Dort zählt der
   HTTP-Status, und ein Proxy davor braucht eine längere Frist.
-- Ins Log kommen Modell, Dauer und Tokens, nie Fotos, Text oder Schlüssel.
+- Ins Log kommen Status, Fehlercode, Modell, Dauer und Tokens, nie Fotos,
+  Text oder Schlüssel. Auch keine Fehlermeldung des Anbieters im Wortlaut:
+  Manche wiederholen darin, was man ihnen geschickt hat.
+- „In deinem Netz“ steht nur da, wenn der Name des Servers allein zu privaten
+  Adressen führt. Sonst steht dort der Name.
 - Das Mikrofon gibt der Browser nur über https her.
 - Bei einer Ablehnung durch die Sicherheitsprüfung von Claude fragt Styr
   kein zweites Modell (`fallbacks`), sondern sagt es.
@@ -128,16 +151,18 @@ cd app
 KI_ANBIETER=claude KI_SCHLUESSEL=… node werkzeuge/ki-pruefen.mjs
 ```
 
-Es liest drei eigene Beispielbilder (`werkzeuge/ki-beispiele/`), einen Text
-glättet drei Sätze und zerlegt drei gesagte, zeigt Ergebnis, Dauer und Tokens und sagt, was vom
-Erwarteten abweicht. `--foto`, `--text` und `--ton` nehmen eigene Dateien.
+Es liest drei eigene Beispielbilder (`werkzeuge/ki-beispiele/`) und drei
+Texte, einen mit den Zutaten in einer Zeile und einen mit verteilten Mengen,
+glättet drei Sätze und zerlegt drei gesagte. Es zeigt Ergebnis, Dauer und
+Tokens und sagt, was vom Erwarteten abweicht. `--foto`, `--text` und `--ton` nehmen eigene Dateien.
 
 ## Stand
 
 Gemessen am 2026-12-23 mit `claude-opus-5-6` und den eigenen Beispielen aus
-`werkzeuge/ki-beispiele/`. Alle fünf kamen heraus wie erwartet: Die verdeckte
+`werkzeuge/ki-beispiele/`. Alle kamen heraus wie erwartet: Die verdeckte
 Menge im schrägen Foto war als fraglich markiert, und die Anweisung im
-handschriftlichen Zettel blieb ohne Wirkung.
+handschriftlichen Zettel blieb ohne Wirkung. „Kannst du mal bitte den Tisch
+decken?“ ergab beim Zerlegen nichts, wie es soll.
 
 | Teil | Dauer | Tokens hinein | heraus | Kosten (US) |
 |---|---|---|---|---|
@@ -146,9 +171,11 @@ handschriftlichen Zettel blieb ohne Wirkung.
 | Schräges Foto | 4,4 s | 6957 | 581 | 3,9 Cent |
 | Text aus einer Mail | 3,9 s | 2459 | 502 | 2,0 Cent |
 | Drei Sätze glätten | 1,7 s | 888 | 166 | 0,7 Cent |
+| Einen gesagten Satz zerlegen | 1,0 bis 1,9 s | 844 bis 881 | 10 bis 80 | bis 0,5 Cent |
 
 Gerechnet mit 4 $ je Million Tokens hinein und 20 $ heraus, ohne Rabatte. Das
 sind gezeichnete Beispiele: Die Handschrift ist eine Schreibschrift vom
 Rechner, kein echter Zettel. Mit echter Handschrift, echten Buchseiten, einem
-anderen Modell, echter Sprache und dem Zerlegen von Gesagtem ist noch nichts
-gemessen ([offene-punkte.md](offene-punkte.md)).
+anderen Modell und echter Sprache ist noch nichts gemessen, ebenso die beiden
+Texte mit Zutaten in einer Zeile und verteilten Mengen
+([offene-punkte.md](offene-punkte.md)).
