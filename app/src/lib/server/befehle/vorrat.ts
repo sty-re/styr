@@ -60,7 +60,7 @@ export const befehle = [
 			const zeile = await vorrat_id(e.vorrat);
 			return { vorrat_id: zeile, packungen: (await packungen_je_zeile([zeile])).get(zeile) ?? [] };
 		},
-		anzeige: (r) => tabelle(r.packungen, PACKUNG, 'Davon ist nichts mehr da.')
+		anzeige: (r) => tabelle(r.packungen, PACKUNG, 'Davon sind keine einzelnen Packungen erfasst.')
 	}),
 	befehl({
 		name: 'vorrat.verlauf',
@@ -183,7 +183,7 @@ export const befehle = [
 			);
 			return { vorrat_id: zeile, packungen: (await packungen_je_zeile([zeile])).get(zeile) ?? [] };
 		},
-		anzeige: (r) => tabelle(r.packungen, PACKUNG, 'Davon ist nichts mehr da.')
+		anzeige: (r) => tabelle(r.packungen, PACKUNG, 'Davon sind keine einzelnen Packungen erfasst.')
 	}),
 	befehl({
 		name: 'vorrat.packung_entfernen',

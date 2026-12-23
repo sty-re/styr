@@ -28,6 +28,7 @@ const SERVER = { name: 'styr', title: 'Styr', version: STYR_VERSION };
 const ANLEITUNG =
 	'Styr führt Einkaufsliste, Vorrat, Essensplan und Rezepte eines Haushalts. Namen reichen statt IDs, solange sie eindeutig sind. ' +
 	'Mengen gehören in den Text („500 g Mehl“), Tage heißen JJJJ-MM-TT. Styr rechnet keine Einheiten um und bucht beim Kochen nichts von selbst ab. ' +
+	'Ein Rezept legt ein einziger Aufruf von rezepte_anlegen an, mit je einem Satz pro Schritt; danach ändern kleine Werkzeuge einzelne Schritte und Zutaten nach Nummer und Name. ' +
 	'Antworten von löschenden Werkzeugen enthalten unter „geloescht“, was das passende Werkzeug zum Wiederherstellen braucht.';
 
 type Nachricht = { jsonrpc?: unknown; id?: unknown; method?: unknown; params?: unknown };

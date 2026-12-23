@@ -14,7 +14,7 @@ const b = (name, properties = {}, required = []) => ({ name, gruppe: name.split(
 const eintragen = b('liste.eintragen', { eingabe: text, notiz: text, doppelt: { type: 'boolean' } }, ['eingabe']);
 const buchen = b('vorrat.buchen', { menge: { type: 'number' }, vorrat: text, ort: { type: ['string', 'null'] } }, ['menge']);
 const zutat = b('rezepte.zutat_hinzufuegen', { rezept: text, eingabe: text }, ['rezept', 'eingabe']);
-const BEFEHLE = [b('liste.zeigen', { laden: text }), eintragen, buchen, zutat];
+const BEFEHLE = [b('liste.zeigen', { laden: text }), eintragen, buchen, zutat, b('rezepte.zeigen', { rezept: text }, ['rezept']), b('rezepte.liste', { suche: text })];
 const ordner = mkdtempSync(join(tmpdir(), 'styr-cli-'));
 const datei = (name, inhalt) => {
 	writeFileSync(join(ordner, name), inhalt);
@@ -24,6 +24,7 @@ const datei = (name, inhalt) => {
 test('findet Befehle mit Leerzeichen, Punkt, Bindestrich und Umlaut', () => {
 	for (const worte of [['rezepte', 'zutat-hinzufügen'], ['rezepte.zutat_hinzufuegen']]) assert.equal(befehl_finden(BEFEHLE, worte).befehl, zutat);
 	assert.equal(befehl_finden(BEFEHLE, ['liste', '--laden', 'aldi']).befehl.name, 'liste.zeigen');
+	assert.equal(befehl_finden(BEFEHLE, ['rezepte']).befehl.name, 'rezepte.liste');
 	assert.throws(() => befehl_finden(BEFEHLE, ['liste', 'foo']), { code: 2 });
 });
 
@@ -32,6 +33,9 @@ test('verteilt Wörter auf Pflichtfelder und hängt lose Wörter ans letzte', as
 	assert.deepEqual(await eingabe_lesen(zutat, ['Dal', '250', 'g', 'Linsen']), { rezept: 'Dal', eingabe: '250 g Linsen' });
 	assert.deepEqual(await eingabe_lesen(buchen, ['-1,5', '--vorrat=Milch', '--ort=']), { menge: -1.5, vorrat: 'Milch', ort: null });
 	assert.deepEqual(await eingabe_lesen(BEFEHLE[0], ['aldi']), { laden: 'aldi' });
+	const warten = b('rezepte.schritt_aendern', { wartet_auf: { type: ['array', 'null'], items: text } });
+	assert.deepEqual(await eingabe_lesen(warten, ['--wartet-auf', '1', '--wartet-auf', '3']), { wartet_auf: ['1', '3'] });
+	assert.deepEqual(await eingabe_lesen(warten, ['--wartet-auf=']), { wartet_auf: [] });
 	await assert.rejects(eingabe_lesen(buchen, ['viel']), { code: 2 });
 	await assert.rejects(eingabe_lesen(buchen, ['1', 'zu', 'viel']), { code: 2 });
 	await assert.rejects(eingabe_lesen(eintragen, []), /Es fehlt: eingabe/);

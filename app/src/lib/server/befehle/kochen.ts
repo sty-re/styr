@@ -159,7 +159,7 @@ export const befehle = [
 			const timer = { id: crypto.randomUUID(), schritt, sekunden: e.sekunden, laeuft: true, rest_ms: e.sekunden * 1000 };
 			return { timer_id: timer.id, ...(await handeln(z, e.rezept, { art: 'timer', timer })) };
 		},
-		anzeige: (r, e) => ({ text: `Der Timer läuft: ${dauer(e.sekunden)}.`, id: r.timer_id })
+		anzeige: (r, e) => ({ text: `Der Timer ist gestellt: ${dauer(e.sekunden)}`, id: r.timer_id })
 	}),
 	befehl({
 		name: 'kochen.timer_anhalten',
