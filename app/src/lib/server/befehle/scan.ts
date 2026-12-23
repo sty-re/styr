@@ -1,4 +1,5 @@
 /** Befehle fürs Scannen und den Eingang. Ein Scan hier zählt wie einer mit der Kamera im Vorrat. */
+import { bloecke, menge, tabelle, anzahl, zeitpunkt, type Anzeige } from './anzeige';
 import { befehl, person, type Zugriff } from './befehl';
 import { auswahl, frei, ganzzahl, id, ja_nein, text, zeilen } from './felder';
 import { kennung, lebensmittel_id, ort_schluessel } from './kennung';
@@ -18,7 +19,7 @@ import {
 	zuordnen_und_buchen,
 	type Scanner
 } from '../scannen';
-import { eingang_lesen, eingang_zuordnen, je_scan_lesen, type Zuordnung } from '../station';
+import { eingang_lesen, eingang_zuordnen, je_scan_lesen, type BuchungAnzeige, type ProduktAnzeige, type ScanErgebnis, type Zuordnung } from '../station';
 
 const PRODUKT = id('Code: „id“ des Produkts aus scan.buchen, scan.eingang oder codes.liste');
 const RICHTUNG = auswahl('ein: einräumen, aus: entnehmen, auto: ein, wenn es frisch gekauft ist, sonst aus', ['auto', 'ein', 'aus']);
@@ -54,6 +55,24 @@ const zuordnung = async (e: {
 	ort: e.ort === undefined ? null : await ort_schluessel(e.ort)
 });
 
+const buchung_text = (b: BuchungAnzeige) => ({
+	text: `${b.richtung === 'ein' ? 'Eingeräumt' : 'Entnommen'}: ${menge(Math.abs(b.menge), b.einheit)} ${b.name}. ${b.jetzt > 0 ? `Jetzt sind ${menge(b.jetzt, b.einheit)} da.` : 'Jetzt ist nichts mehr da.'}`,
+	id: b.id
+});
+const produkt_text = (p: ProduktAnzeige): Anzeige => [
+	{ text: `Code ${p.code}: ${[p.marke, p.bezeichnung].filter(Boolean).join(' ') || 'noch ohne Namen'}`, id: p.id },
+	`Vorschlag: je Scan ${menge(p.menge, p.einheit)}${p.neuerName ? `, neues Lebensmittel „${p.neuerName}“` : ''}.`,
+	p.vorschlaege.length > 0 && `Oder eins davon: ${p.vorschlaege.map((v) => v.name).join(', ')}.`
+];
+function scan_text(r: ScanErgebnis): Anzeige {
+	if (r.art === 'gebucht') return [buchung_text(r.buchung), r.aufDieListe && 'Es wird knapp und steht jetzt auf der Einkaufsliste.'];
+	if (r.art === 'leer') return `Von ${r.name} ist laut Styr nichts mehr da.`;
+	if (r.art === 'schon_eingeraeumt') return `${r.name} ist schon eingeräumt.`;
+	if (r.art === 'schon_da') return `Diese Packung ${r.name} liegt schon im Vorrat.`;
+	if (r.art === 'eingang') return `Der Code ${r.code} wartet im Eingang.`;
+	return ['Diesen Code kennt Styr noch nicht. Zuordnen mit: styr scan zuordnen', ...bloecke(produkt_text(r.produkt))];
+}
+
 export const befehle = [
 	befehl({
 		name: 'scan.buchen',
@@ -72,7 +91,8 @@ export const befehle = [
 		deckt: ['/vorrat/station?/scan'],
 		tun: async (e, z) => ({
 			ergebnis: await scannen(e.code, { schluessel: schluessel(e.schluessel), richtung: e.richtung, faktor: e.faktor, gs1: e.gs1 }, kamera(z))
-		})
+		}),
+		anzeige: (r) => scan_text(r.ergebnis)
 	}),
 	befehl({
 		name: 'scan.zuordnen',
@@ -94,7 +114,8 @@ export const befehle = [
 				e.buchen ? { schluessel: schluessel(e.schluessel), richtung: e.richtung, faktor: e.faktor, gs1: e.gs1 } : null,
 				kamera(z)
 			)
-		})
+		}),
+		anzeige: (r) => ['Der Code ist zugeordnet.', ...bloecke(r.ergebnis && scan_text(r.ergebnis))]
 	}),
 	befehl({
 		name: 'scan.spaeter',
@@ -106,7 +127,8 @@ export const befehle = [
 			await produkt_lesen(e.produkt_id);
 			await spaeter_zuordnen(e.produkt_id, { schluessel: schluessel(e.schluessel), richtung: e.richtung, faktor: e.faktor }, kamera(z));
 			return { im_eingang: true };
-		}
+		},
+		anzeige: () => 'Der Code wartet jetzt im Eingang.'
 	}),
 	befehl({
 		name: 'scan.anzahl',
@@ -115,7 +137,8 @@ export const befehle = [
 		idempotent: true,
 		felder: { buchung_id: id('Buchung aus scan.buchen oder vorrat.verlauf'), anzahl: ganzzahl('Scans', { von: 1, bis: 999 }) },
 		deckt: ['/vorrat/station?/anzahl'],
-		tun: async (e) => ({ buchung: await scan_anzahl_setzen(e.buchung_id, e.anzahl) })
+		tun: async (e) => ({ buchung: await scan_anzahl_setzen(e.buchung_id, e.anzahl) }),
+		anzeige: (r) => buchung_text(r.buchung)
 	}),
 	befehl({
 		name: 'scan.rueckgaengig',
@@ -123,7 +146,8 @@ export const befehle = [
 		art: 'schreibend',
 		felder: { buchung_id: frei(id('Buchung')) },
 		deckt: ['/vorrat/station?/rueckgaengig'],
-		tun: async (e) => ({ buchung: await scan_zuruecknehmen(e.buchung_id ?? null) })
+		tun: async (e) => ({ buchung: await scan_zuruecknehmen(e.buchung_id ?? null) }),
+		anzeige: (r) => `Zurückgenommen: ${menge(Math.abs(r.buchung.menge), r.buchung.einheit)} ${r.buchung.name}.`
 	}),
 	befehl({
 		name: 'scan.falsches_produkt',
@@ -131,15 +155,16 @@ export const befehle = [
 		art: 'schreibend',
 		felder: { buchung_id: id('Buchung') },
 		deckt: ['/vorrat/station?/falsch'],
-		tun: (e) => falsches_produkt(e.buchung_id)
+		tun: (e) => falsches_produkt(e.buchung_id),
+		anzeige: (r) => [{ text: `Die Buchung ist zurück. Der Code ${r.produkt.code} lässt sich neu zuordnen mit: styr scan zuordnen`, id: r.produkt.id }]
 	}),
 	befehl({
 		name: 'scan.eingang',
 		beschreibung: 'Codes, die auf das Zuordnen warten.',
 		art: 'lesend',
 		felder: {},
-		spalten: ['code', 'bezeichnung', 'marke', 'scans', 'zuletzt', 'produktId'],
-		tun: async () => ({ eingang: await eingang_lesen() })
+		tun: async () => ({ eingang: await eingang_lesen() }),
+		anzeige: (r) => tabelle(r.eingang, { Code: (e) => e.code, Produkt: (e) => [e.marke, e.bezeichnung].filter(Boolean).join(' '), Scans: (e) => e.scans, Zuletzt: (e) => zeitpunkt(e.zuletzt) }, 'Es wartet kein Code auf das Zuordnen.', (e) => e.produktId)
 	}),
 	befehl({
 		name: 'scan.eingang_zeigen',
@@ -150,7 +175,8 @@ export const befehle = [
 		aussenwelt: true,
 		felder: { produkt_id: PRODUKT },
 		deckt: ['/vorrat?/eingang_oeffnen'],
-		tun: async (e) => ({ produkt: await produkt_lesen(e.produkt_id, true) })
+		tun: async (e) => ({ produkt: await produkt_lesen(e.produkt_id, true) }),
+		anzeige: (r) => produkt_text(r.produkt)
 	}),
 	befehl({
 		name: 'scan.eingang_zuordnen',
@@ -158,7 +184,8 @@ export const befehle = [
 		art: 'schreibend',
 		felder: ZUORDNUNG,
 		deckt: ['/vorrat?/eingang_zuordnen'],
-		tun: async (e, z) => ({ gebucht: await eingang_zuordnen(await zuordnung(e), person(z).id) })
+		tun: async (e, z) => ({ gebucht: await eingang_zuordnen(await zuordnung(e), person(z).id) }),
+		anzeige: (r) => `Der Code ist zugeordnet${r.gebucht > 0 ? `, ${anzahl(r.gebucht, 'Scan ist', 'Scans sind')} nachgebucht` : ''}.`
 	}),
 	befehl({
 		name: 'scan.eingang_verwerfen',
@@ -166,7 +193,8 @@ export const befehle = [
 		art: 'zerstoerend',
 		felder: { produkt_id: PRODUKT },
 		deckt: ['/vorrat?/eingang_verwerfen'],
-		tun: async (e) => ({ geloescht: await eingang_verwerfen(e.produkt_id) })
+		tun: async (e) => ({ geloescht: await eingang_verwerfen(e.produkt_id) }),
+		anzeige: (r) => `${anzahl(r.geloescht.length, 'Scan ist', 'Scans sind')} verworfen. Mit --json gibt es, was zum Wiederherstellen nötig ist.`
 	}),
 	befehl({
 		name: 'scan.eingang_wiederherstellen',
@@ -179,6 +207,7 @@ export const befehle = [
 			const n = await eingang_zuruecklegen(zeilen_pruefen(scanEingang, e.zeilen));
 			if (n === 0) throw new Fachfehler('Das sind keine Scans.');
 			return { wiederhergestellt: n };
-		}
+		},
+		anzeige: (r) => `${anzahl(r.wiederhergestellt, 'Scan liegt', 'Scans liegen')} wieder im Eingang.`
 	})
 ];

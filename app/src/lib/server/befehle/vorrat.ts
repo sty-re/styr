@@ -1,4 +1,5 @@
 /** Befehle für den Vorrat. Jede Menge geht über das Journal (`buchen()`). */
+import { menge, sache, tabelle, anzahl, zeitpunkt } from './anzeige';
 import { befehl, person } from './befehl';
 import { auswahl, frei, id, ja_nein, leerbar, mehrere, tag, text, zahl, zeilen } from './felder';
 import { kennung, ort_schluessel, vorrat_id } from './kennung';
@@ -6,6 +7,7 @@ import {
 	bestand_buchen,
 	bestand_lesen,
 	buchung_zuruecknehmen,
+	type charge_zeigen,
 	mehrere_nachkaufen,
 	packung_aendern,
 	packung_loeschen,
@@ -17,10 +19,27 @@ import {
 } from '../bestand';
 import { Fachfehler } from '../fehler';
 import { zuletzt_gebucht } from '../vorrat';
+import { datum_kurz, datum_zeigen } from '#lib/haltbarkeit';
 import { kategorien } from '#lib/kategorien';
 
 const ORT = text('Lagerort: Schlüssel oder Name (lagerorte.liste)', { hoechstens: 60 });
 const datum = (t: string | null | undefined) => (t === undefined ? undefined : t === null ? null : new Date(t));
+
+type Zeile = Awaited<ReturnType<typeof bestand_lesen>>['bestand'][number];
+const SPALTEN = {
+	Vorrat: (b: Zeile) => b.name,
+	Menge: (b: Zeile) => menge(b.menge, b.einheit),
+	Ort: (b: Zeile) => b.ort_name,
+	'Haltbar bis': (b: Zeile) => (b.haltbar_bis && b.menge > 0 ? datum_zeigen({ bis: b.haltbar_bis, art: null, nurMonat: false }) : ''),
+	Nachschub: (b: Zeile) => (b.steht_auf_der_liste ? 'steht auf der Liste' : b.zustand === 'leer' ? 'alle' : b.zustand === 'knapp' ? 'wird knapp' : '')
+};
+type Packung = ReturnType<typeof charge_zeigen>;
+const PACKUNG = {
+	Menge: (p: Packung) => p.menge,
+	Haltbar: (p: Packung) => (p.haltbarBis ? datum_kurz({ bis: p.haltbarBis, art: p.datumArt, nurMonat: p.nurMonat }) : 'ohne Datum'),
+	Los: (p: Packung) => p.los
+};
+const WOMIT: Record<string, string> = { hand: 'von Hand', station: 'Scanstation', kamera: 'Kamera', liste: 'Einkauf', kochen: 'beim Kochen', waage: 'Waage' };
 
 export const befehle = [
 	befehl({
@@ -29,27 +48,32 @@ export const befehle = [
 		geltungsbereich: 'haushalt',
 		art: 'lesend',
 		felder: { nur_nachschub: frei(ja_nein('Nur, was knapp, leer oder bald abgelaufen ist')) },
-		spalten: ['name', 'menge', 'einheit', 'ort_name', 'haltbar_bis', 'zustand', 'id'],
-		tun: (e) => bestand_lesen(e)
+		tun: (e) => bestand_lesen(e),
+		anzeige: (r, e) => tabelle(r.bestand, SPALTEN, e.nur_nachschub ? 'Es braucht nichts Nachschub.' : 'Im Vorrat steht noch nichts.')
 	}),
 	befehl({
 		name: 'vorrat.packungen',
 		beschreibung: 'Die einzelnen Packungen einer Vorratszeile mit Datum, in der Reihenfolge, in der entnommen wird.',
 		art: 'lesend',
 		felder: { vorrat: kennung('Vorratszeile') },
-		spalten: ['menge', 'haltbarBis', 'datumArt', 'nurMonat', 'los', 'id'],
 		tun: async (e) => {
 			const zeile = await vorrat_id(e.vorrat);
 			return { vorrat_id: zeile, packungen: (await packungen_je_zeile([zeile])).get(zeile) ?? [] };
-		}
+		},
+		anzeige: (r) => tabelle(r.packungen, PACKUNG, 'Davon ist nichts mehr da.')
 	}),
 	befehl({
 		name: 'vorrat.verlauf',
 		beschreibung: 'Die letzten Buchungen. Mit „id“ nimmt vorrat.rueckgaengig eine davon zurück.',
 		art: 'lesend',
 		felder: { anzahl: frei(zahl('Wie viele, Standard 20', { von: 1, bis: 200 })) },
-		spalten: ['zeitpunkt', 'name', 'menge', 'einheit', 'quelle', 'id'],
-		tun: async (e) => ({ buchungen: await zuletzt_gebucht(Math.floor(e.anzahl ?? 20)) })
+		tun: async (e) => ({ buchungen: await zuletzt_gebucht(Math.floor(e.anzahl ?? 20)) }),
+		anzeige: (r) =>
+			tabelle(
+				r.buchungen,
+				{ Wann: (b) => zeitpunkt(b.zeitpunkt), Was: (b) => b.name, Menge: (b) => `${b.menge > 0 ? '+' : ''}${menge(b.menge, b.einheit)}`, Womit: (b) => WOMIT[b.quelle] },
+				'Es ist noch nichts gebucht.'
+			)
 	}),
 	befehl({
 		name: 'vorrat.eintragen',
@@ -67,7 +91,8 @@ export const befehle = [
 				person(z).id
 			);
 			return r;
-		}
+		},
+		anzeige: (r) => ({ text: `${sache(r)} ${r.menge === 1 ? 'liegt' : 'liegen'} jetzt im Vorrat.${r.hauscode ? ` Hauscode: ${r.hauscode}` : ''}`, id: r.vorrat_id ?? undefined })
 	}),
 	befehl({
 		name: 'vorrat.buchen',
@@ -95,7 +120,11 @@ export const befehle = [
 				},
 				z.benutzer?.id
 			);
-		}
+		},
+		anzeige: (r) => ({
+			text: `${r.menge_gebucht > 0 ? 'Eingeräumt' : 'Entnommen'}: ${menge(Math.abs(r.menge_gebucht), r.einheit)}. ${r.nachher > 0 ? `Jetzt sind ${menge(r.nachher, r.einheit)} da.` : 'Jetzt ist nichts mehr da.'}`,
+			id: r.buchung_id
+		})
 	}),
 	befehl({
 		name: 'vorrat.rueckgaengig',
@@ -104,7 +133,8 @@ export const befehle = [
 		art: 'schreibend',
 		felder: { buchung_id: frei(id('Buchung aus vorrat.verlauf oder der Antwort von vorrat.buchen')) },
 		deckt: ['/vorrat?/charge_zurueck', 'POST /api/v1/vorrat/rueckgaengig'],
-		tun: (e) => buchung_zuruecknehmen(e.buchung_id ?? null)
+		tun: (e) => buchung_zuruecknehmen(e.buchung_id ?? null),
+		anzeige: (r) => `Zurückgenommen: ${r.menge > 0 ? 'Einräumen' : 'Entnehmen'} von ${menge(Math.abs(r.menge), r.einheit)}.`
 	}),
 	befehl({
 		name: 'vorrat.bearbeiten',
@@ -126,7 +156,8 @@ export const befehle = [
 				person(z).id
 			);
 			return { zeile: (await bestand_lesen()).bestand.find((b) => b.id === zeile) ?? null };
-		}
+		},
+		anzeige: (r) => r.zeile && tabelle([r.zeile], { ...SPALTEN, Mindestens: (b) => menge(b.mindestmenge, b.einheit) }, null)
 	}),
 	befehl({
 		name: 'vorrat.packung_aendern',
@@ -151,7 +182,8 @@ export const befehle = [
 				person(z).id
 			);
 			return { vorrat_id: zeile, packungen: (await packungen_je_zeile([zeile])).get(zeile) ?? [] };
-		}
+		},
+		anzeige: (r) => tabelle(r.packungen, PACKUNG, 'Davon ist nichts mehr da.')
 	}),
 	befehl({
 		name: 'vorrat.packung_entfernen',
@@ -159,7 +191,8 @@ export const befehle = [
 		art: 'zerstoerend',
 		felder: { vorrat: kennung('Vorratszeile'), packung_id: id('Packung aus vorrat.packungen') },
 		deckt: ['/vorrat?/charge_loeschen'],
-		tun: async (e, z) => ({ buchung_id: await packung_loeschen(await vorrat_id(e.vorrat), e.packung_id, person(z).id) })
+		tun: async (e, z) => ({ buchung_id: await packung_loeschen(await vorrat_id(e.vorrat), e.packung_id, person(z).id) }),
+		anzeige: (r) => ({ text: 'Die Packung ist aus dem Vorrat. Zurück geht es mit: styr vorrat rueckgaengig', id: r.buchung_id ?? undefined })
 	}),
 	befehl({
 		name: 'vorrat.entfernen',
@@ -171,7 +204,8 @@ export const befehle = [
 			const geloescht = await zeile_loeschen(await vorrat_id(e.vorrat));
 			if (geloescht.length === 0) throw new Fachfehler('Diese Vorratszeile gibt es nicht.', 404);
 			return { geloescht };
-		}
+		},
+		anzeige: () => 'Aus dem Vorrat gelöscht. Mit --json gibt es, was zum Wiederherstellen nötig ist.'
 	}),
 	befehl({
 		name: 'vorrat.wiederherstellen',
@@ -184,7 +218,8 @@ export const befehle = [
 			const n = await zeilen_wiederherstellen(e.zeilen);
 			if (n === 0) throw new Fachfehler('Das sind keine Vorratszeilen.');
 			return { wiederhergestellt: n };
-		}
+		},
+		anzeige: (r) => `${anzahl(r.wiederhergestellt, 'Sache steht', 'Sachen stehen')} wieder im Vorrat.`
 	}),
 	befehl({
 		name: 'vorrat.nachkaufen',
@@ -197,6 +232,7 @@ export const befehle = [
 			const ids: string[] = [];
 			for (const k of e.vorrat) ids.push(await vorrat_id(k));
 			return { eingetragen: await mehrere_nachkaufen(ids, person(z).id) };
-		}
+		},
+		anzeige: (r) => (r.eingetragen > 0 ? `${anzahl(r.eingetragen, 'Sache steht', 'Sachen stehen')} jetzt auf der Einkaufsliste.` : 'Es steht schon alles auf der Einkaufsliste.')
 	})
 ];

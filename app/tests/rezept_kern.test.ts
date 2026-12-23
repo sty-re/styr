@@ -125,6 +125,8 @@ describe('Sätze', () => {
 			{ name: 'rote Linsen', menge: 250, einheit: 'g' },
 			{ name: 'Olivenöl', menge: 2, einheit: 'EL' }
 		]);
+		// Auch die kürzesten Zutaten.
+		expect(satz_lesen('1 Ei in 2 EL Öl braten')).toMatchObject({ text: 'Ei in Öl braten', zutaten: [{ name: 'Ei', menge: 1, einheit: null }, { name: 'Öl', menge: 2, einheit: 'EL' }] });
 		expect(satz_lesen('1 Prise Salz und ½ Bund Petersilie dazu')).toMatchObject({
 			text: 'Salz und Petersilie dazu',
 			zutaten: [

@@ -16,14 +16,10 @@ import { bild_auspacken, pruefen } from '#lib/server/befehle/felder';
 import { passwort_link_lesen, person_entfernen } from '#lib/server/personen';
 import { meldung, waage_verbinden, waage_vergessen } from '#lib/server/waage';
 import { waagen_setzen } from '#lib/server/waage_geraet';
-import { handle } from '../src/hooks.server';
-import { GET as verzeichnis } from '../src/routes/api/v1/befehle/+server';
-import { POST as ausfuehren } from '../src/routes/api/v1/befehle/[name]/+server';
 import { GET as liste_alt } from '../src/routes/api/liste/+server';
+import { anfrage, befehl, geht, person, PNG } from './befehle_weg';
 import { formularfelder } from './formularfelder';
 import { leeren } from './hilfe';
-
-const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 
 beforeEach(async () => {
 	alles_vergessen();
@@ -200,7 +196,6 @@ const FELDER_ANDERS: Record<string, Record<string, string>> = {
 	'/essen?/planen': { rezept_id: 'rezept' },
 	'/essen?/auf_die_liste': { ab: 'von' },
 	'/rezepte/[id]?/planen': { liste: 'fehlendes_auf_die_liste' },
-	'/rezepte/[id]?/zutat_entfernen': { id: 'zutat_id' },
 	'/einstellungen/mitteilungen?/schalten': { welcher: 'welche' },
 	'/einstellungen/kurzbefehle?/widerrufen': { id: 'schluessel_id' },
 	'/einstellungen/personen?/widerrufen': { id: 'einladung_id' },
@@ -216,44 +211,6 @@ const FELDER_ANDERS: Record<string, Record<string, string>> = {
 	'/einstellungen/waagen?/entfernen': { id: 'waage' },
 	'/einstellungen/waagen?/firmware': { datei: 'abbild' }
 };
-
-/* ------------------------------------------------------------------ */
-/* Über den echten Weg: Hook, Schlüssel, Endpunkt                      */
-/* ------------------------------------------------------------------ */
-
-async function person(name: string): Promise<Benutzer> {
-	const [b] = await db.insert(benutzer).values({ oidcSub: `test:${name}`, benutzername: name, anzeigename: name }).returning();
-	return b;
-}
-
-async function anfrage(pfad: string, token: string | null, koerper?: unknown) {
-	const request = new Request(`http://styr.test${pfad}`, {
-		method: koerper === undefined ? 'GET' : 'POST',
-		headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), 'content-type': 'application/json' },
-		body: koerper === undefined ? undefined : JSON.stringify(koerper)
-	});
-	const event = {
-		request,
-		url: new URL(request.url),
-		locals: {} as App.Locals,
-		params: { name: decodeURIComponent(pfad.split('/').at(-1)!) },
-		cookies: { get: () => undefined, set: () => {}, delete: () => {} },
-		getClientAddress: () => '127.0.0.1'
-	};
-	const antwort = await handle({
-		event: event as never,
-		resolve: async (e) => (koerper === undefined ? verzeichnis(e as never) : ausfuehren(e as never))
-	});
-	return { status: antwort.status, daten: await antwort.json() };
-}
-const befehl = (token: string | null, name: string, eingabe: unknown = {}) => anfrage(`/api/v1/befehle/${name}`, token, eingabe);
-
-/** Führt aus und erwartet Erfolg. */
-async function geht(token: string, name: string, eingabe: unknown = {}) {
-	const r = await befehl(token, name, eingabe);
-	expect(r.status, `${name}: ${JSON.stringify(r.daten)}`).toBe(200);
-	return r.daten.ergebnis;
-}
 
 describe('Rechte', () => {
 	/** Beispieldaten und zu jedem Befehl im Bereich `haushalt` eine gültige Eingabe, in einer Reihenfolge, die aufgeht. */
@@ -491,9 +448,9 @@ describe('Ausführen', () => {
 	});
 
 	it('Rezept: anlegen, Zutat, Foto, planen, kochen, abbuchen', async () => {
-		const { rezept } = await geht(t, 'rezepte.anlegen', { titel: 'Pfannkuchen' });
-		await geht(t, 'rezepte.zutat_hinzufuegen', { rezept: 'Pfannkuchen', eingabe: '250 g Mehl' });
-		await geht(t, 'rezepte.bearbeiten', { rezept: rezept.id, anleitung: 'Teig rühren.\n\nAusbacken.' });
+		const { rezept } = await geht(t, 'rezepte.anlegen', { titel: 'Pfannkuchen', schritte: [{ text: 'Teig rühren' }, { text: 'Portionsweise ausbacken' }] });
+		expect(rezept.entwurf).toBe(false);
+		await geht(t, 'rezepte.zutat_hinzufuegen', { rezept: 'Pfannkuchen', eingabe: '250 g Mehl', schritt: '1' });
 		await geht(t, 'rezepte.bild_setzen', { rezept: rezept.id, bild: PNG.toString('base64') });
 		expect((await geht(t, 'rezepte.bild_zeigen', { rezept: rezept.id })).bild).toEqual({
 			typ: 'image/png',
@@ -501,13 +458,19 @@ describe('Ausführen', () => {
 			base64: PNG.toString('base64')
 		});
 
-		const plan = await geht(t, 'essensplan.planen', { datum: '2030-01-05', rezept: 'pfannkuchen', fehlendes_auf_die_liste: true });
-		expect(plan.eingetragen).toBe(1);
+		const plan = await geht(t, 'essensplan.planen', { datum: '2030-01-05', rezept: 'pfannkuchen', portionen: 8, fehlendes_auf_die_liste: true });
+		expect(plan).toMatchObject({ eingetragen: 1, eintrag: { portionen: 8 } });
+		expect((await db.select().from(einkaufsposten))[0].menge).toBe(500);
+		expect((await geht(t, 'essensplan.aendern', { id: plan.eintrag.id, portionen: null })).eintrag.portionen).toBeNull();
 
 		await geht(t, 'vorrat.eintragen', { eingabe: '1000 g Mehl' });
 		expect((await befehl(t, 'kochen.seite', { rezept: 'Pfannkuchen', seite: 1 })).status).toBe(409);
-		await geht(t, 'kochen.beginnen', { rezept: 'Pfannkuchen' });
-		expect((await geht(t, 'kochen.seite', { rezept: 'Pfannkuchen', seite: 1 })).stand.seite).toBe(1);
+		expect((await geht(t, 'kochen.beginnen', { rezept: 'Pfannkuchen', portionen: 8 })).jetzt).toMatchObject({ portionen: 8, schritt: null, zutaten: [{ name: 'Mehl', menge: 500 }] });
+		// Noch einmal beginnen steigt nur ein, erst eine Angabe stellt um.
+		expect((await geht(t, 'kochen.beginnen', { rezept: 'Pfannkuchen' })).stand.portionen).toBe(8);
+		expect((await geht(t, 'kochen.portionen', { rezept: 'Pfannkuchen', portionen: 2 })).jetzt.zutaten[0].menge).toBe(125);
+		expect((await geht(t, 'kochen.seite', { rezept: 'Pfannkuchen', seite: 1 })).jetzt).toMatchObject({ schritt: 1, text: 'Teig rühren' });
+		await geht(t, 'kochen.schritt_uebernehmen', { rezept: 'Pfannkuchen', schritt: '2' });
 		const { timer_id } = await geht(t, 'kochen.timer_stellen', { rezept: 'Pfannkuchen', sekunden: 600 });
 		const { stand } = await geht(t, 'kochen.timer_anhalten', { rezept: 'Pfannkuchen', timer_id });
 		expect(stand.timer).toMatchObject([{ id: timer_id, laeuft: false }]);
@@ -519,7 +482,8 @@ describe('Ausführen', () => {
 			menge: p.rezept
 		}));
 		expect(await geht(t, 'kochen.verbrauch_abbuchen', { rezept: 'Pfannkuchen', id: verbrauch.id, posten })).toEqual({ art: 'gebucht', sachen: 1 });
-		expect((await geht(t, 'vorrat.zeigen')).bestand[0].menge).toBe(750);
+		// Abgebucht wird für die zwei Portionen, die gekocht wurden.
+		expect((await geht(t, 'vorrat.zeigen')).bestand[0].menge).toBe(875);
 	});
 
 	it('Einräumen: zurück geht es nur über das Journal, Vorrat und Packungen bleiben gleich', async () => {
@@ -601,7 +565,8 @@ describe('Ausführen', () => {
 			['liste.eintragen', { eingabe: 5 }, /muss Text sein/],
 			['liste.zeigen', { laden: 'rewe' }, /kennt nur/],
 			['essensplan.planen', { datum: '2026-02-31', freitext: 'x' }, /gültiger Tag/],
-			['rezepte.zutat_entfernen', { zutat_id: '1' }, /UUID/],
+			['vorrat.rueckgaengig', { buchung_id: '1' }, /UUID/],
+			['rezepte.anlegen', { titel: 'x', schritte: [{ dauer_minuten: 5 }] }, /„text“ fehlt/],
 			['liste.wiederherstellen', { zeilen: [{ id: 'kaputt', freitext: 'x' }] }, /passen nicht/]
 		];
 		for (const [name, eingabe, satz] of faelle) {

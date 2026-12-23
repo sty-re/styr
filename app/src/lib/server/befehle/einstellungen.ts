@@ -1,4 +1,5 @@
 /** Befehle für alles unter Einstellungen: Profil, Mitteilungen, Personen, Schlüssel, Lagerorte, Stationen, Kalender, Verbindungen. */
+import { tabelle, anzahl, zeitpunkt } from './anzeige';
 import { count, eq } from 'drizzle-orm';
 import { Bild, befehl, person } from './befehl';
 import { auswahl, bild, bild_auspacken, frei, geheim, id, ja_nein, mehrere, text } from './felder';
@@ -42,9 +43,12 @@ import { push_bereit } from '../push';
 import { koppelangaben, station_anlegen, station_entfernen, stationen_an, stationen_zeigen } from '../station_geraet';
 import { pleje_stand, trennen, verbinden } from '../verbund';
 import { AKZENTE } from '#lib/akzente';
+import { bereich_name } from '#lib/schluesselbereiche';
 
 const PERSON = kennung('Person');
 const ORT = text('Lagerort: Schlüssel oder Name', { hoechstens: 60 });
+
+const an_aus = (an: boolean) => (an ? 'an' : 'aus');
 
 const profil = [
 	befehl({
@@ -66,7 +70,11 @@ const profil = [
 				hat_bild: n > 0,
 				anmeldung: { passwort: !!b.passwortHash, oidc: !!b.oidcSub, home_assistant: !!b.haBenutzerId }
 			};
-		}
+		},
+		anzeige: (r) => [
+			{ text: `${r.anzeigename} (${r.benutzername})${r.email ? `, ${r.email}` : ''}`, id: r.id },
+			`Anmeldung: ${[r.anmeldung.passwort && 'Passwort', r.anmeldung.oidc && 'Anbieter', r.anmeldung.home_assistant && 'Home Assistant'].filter(Boolean).join(', ')}\nFarbe: ${AKZENTE.find((a) => a.schluessel === r.akzent)?.name ?? r.akzent}\nSchritte abhaken: ${an_aus(r.schritte_abhaken)}\nPflege auf Heute: ${an_aus(r.pflege_zeigen)}`
+		]
 	}),
 	befehl({
 		name: 'profil.akzent',
@@ -75,7 +83,8 @@ const profil = [
 		idempotent: true,
 		felder: { akzent: auswahl('Farbe', AKZENTE.map((a) => a.schluessel)) },
 		deckt: ['/einstellungen?/akzent'],
-		tun: async (e, z) => ({ akzent: await akzent_setzen(person(z).id, e.akzent) })
+		tun: async (e, z) => ({ akzent: await akzent_setzen(person(z).id, e.akzent) }),
+		anzeige: (r) => `Deine Farbe ist jetzt ${AKZENTE.find((a) => a.schluessel === r.akzent)?.name ?? r.akzent}.`
 	}),
 	befehl({
 		name: 'profil.schritte_abhaken',
@@ -87,7 +96,8 @@ const profil = [
 		tun: async (e, z) => {
 			await schritte_setzen(person(z).id, e.an);
 			return { schritte_abhaken: e.an };
-		}
+		},
+		anzeige: (r) => `Schritte abhaken ist ${an_aus(r.schritte_abhaken)}.`
 	}),
 	befehl({
 		name: 'profil.bild_setzen',
@@ -100,7 +110,8 @@ const profil = [
 			const { daten, typ } = bild_auspacken(e.bild, BILD_HOECHSTENS);
 			await eigenes_bild_setzen(person(z).id, typ, daten);
 			return { gesetzt: true };
-		}
+		},
+		anzeige: () => 'Dein Bild ist gesetzt.'
 	}),
 	befehl({
 		name: 'profil.bild_entfernen',
@@ -112,7 +123,8 @@ const profil = [
 		tun: async (_e, z) => {
 			await eigenes_bild_entfernen(person(z));
 			return { entfernt: true };
-		}
+		},
+		anzeige: () => 'Dein Bild ist weg.'
 	}),
 	befehl({
 		name: 'profil.passwort_aendern',
@@ -120,7 +132,8 @@ const profil = [
 		art: 'zerstoerend',
 		felder: { alt: geheim('Bisheriges Passwort'), neu: geheim('Neues Passwort, mindestens 10 Zeichen') },
 		deckt: ['/einstellungen/profil?/passwort'],
-		tun: async (e, z) => ({ geaendert: true, beendete_sitzungen: await passwort_aendern(person(z), e.alt, e.neu, undefined) })
+		tun: async (e, z) => ({ geaendert: true, beendete_sitzungen: await passwort_aendern(person(z), e.alt, e.neu, undefined) }),
+		anzeige: (r) => `Das Passwort ist geändert.${r.beendete_sitzungen > 0 ? ` ${anzahl(r.beendete_sitzungen, 'Browser muss', 'Browser müssen')} sich neu anmelden.` : ''}`
 	})
 ];
 
@@ -130,7 +143,6 @@ const mitteilungen = [
 		beschreibung: 'Was die eigene Person gemeldet bekommt und auf welchen Geräten.',
 		art: 'lesend',
 		felder: {},
-		spalten: ['geraetename', 'zuletztBenutztAm', 'id'],
 		tun: async (_e, z) => {
 			const b = person(z);
 			return {
@@ -140,7 +152,12 @@ const mitteilungen = [
 				timer: b.meldenTimer,
 				geraete: await geraete_von(b.id)
 			};
-		}
+		},
+		anzeige: (r) => [
+			!r.eingerichtet && 'Mitteilungen sind auf dem Server nicht eingerichtet.',
+			`Morgens das Essen: ${r.morgens ? `um ${r.morgens_um}` : 'aus'}\nTimer beim Kochen: ${an_aus(r.timer)}`,
+			tabelle(r.geraete, { Gerät: (g) => g.geraetename ?? 'Ohne Namen', Zuletzt: (g) => zeitpunkt(g.zuletztBenutztAm) }, 'Noch ist kein Gerät angemeldet.')
+		]
 	}),
 	befehl({
 		name: 'mitteilungen.schalten',
@@ -152,7 +169,8 @@ const mitteilungen = [
 		tun: async (e, z) => {
 			await melden_schalten(person(z), e.welche, e.an);
 			return { [e.welche]: e.an };
-		}
+		},
+		anzeige: (_r, e) => `${e.welche === 'morgens' ? 'Die Mitteilung am Morgen' : 'Die Mitteilung für Timer'} ist ${an_aus(e.an)}.`
 	}),
 	befehl({
 		name: 'mitteilungen.uhrzeit',
@@ -164,7 +182,8 @@ const mitteilungen = [
 		tun: async (e, z) => {
 			await uhrzeit_setzen(person(z).id, e.um);
 			return { morgens_um: e.um };
-		}
+		},
+		anzeige: (r) => `Die Mitteilung kommt morgens um ${r.morgens_um}.`
 	}),
 	befehl({
 		name: 'mitteilungen.probe',
@@ -172,7 +191,8 @@ const mitteilungen = [
 		art: 'schreibend',
 		felder: {},
 		deckt: ['POST /push/probe'],
-		tun: async (_e, z) => ({ zugestellt: await probe_senden(person(z).id) })
+		tun: async (_e, z) => ({ zugestellt: await probe_senden(person(z).id) }),
+		anzeige: (r) => (r.zugestellt > 0 ? `Die Probe ging an ${anzahl(r.zugestellt, 'Gerät', 'Geräte')}.` : 'Es ist kein Gerät angemeldet, das sie bekommen könnte.')
 	})
 ];
 
@@ -182,11 +202,15 @@ const personen = [
 		beschreibung: 'Wer zum Haushalt gehört, wer entfernt ist und welche Einladungen offen sind.',
 		art: 'lesend',
 		felder: {},
-		spalten: ['anzeigename', 'benutzername', 'art', 'id'],
 		tun: async () => ({
 			...(await personen_lesen()),
 			einladungen: (await einladungen_offen()).map((e) => ({ id: e.id, von: e.von, bis: e.laeuftAbAm.toISOString() }))
-		})
+		}),
+		anzeige: (r) => [
+			tabelle(r.personen, { Person: (p) => p.anzeigename, Benutzername: (p) => p.benutzername, Anmeldung: (p) => p.art }, null),
+			tabelle(r.entfernt, { Entfernt: (p) => p.anzeigename, Seit: (p) => zeitpunkt(p.seit) }, null),
+			tabelle(r.einladungen, { 'Offene Einladung von': (e) => e.von, 'Gilt bis': (e) => zeitpunkt(e.bis) }, null)
+		]
 	}),
 	befehl({
 		name: 'personen.einladen',
@@ -198,7 +222,8 @@ const personen = [
 			const r = await einladungslink(person(z).id, z.url.origin, z.ingressPfad, z.schluesselId);
 			if ('hinweis' in r) throw new Fachfehler(r.hinweis, 409);
 			return { adresse: r.adresse, bis: r.bis };
-		}
+		},
+		anzeige: (r) => `${r.adresse}\nDer Link gilt einmal, bis ${zeitpunkt(r.bis)}, und steht nur hier.`
 	}),
 	befehl({
 		name: 'personen.einladung_widerrufen',
@@ -209,7 +234,8 @@ const personen = [
 		tun: async (e) => {
 			if (!(await einladung_widerrufen(e.einladung_id))) throw new Fachfehler('Diese Einladung gibt es nicht mehr.', 404);
 			return { widerrufen: true };
-		}
+		},
+		anzeige: () => 'Die Einladung gilt nicht mehr.'
 	}),
 	befehl({
 		name: 'personen.entfernen',
@@ -219,7 +245,8 @@ const personen = [
 		idempotent: true,
 		felder: { person: PERSON },
 		deckt: ['/einstellungen/personen?/entfernen'],
-		tun: async (e, z) => ({ entfernt: (await person_entfernen(await person_id(e.person), person(z).id)).anzeigename })
+		tun: async (e, z) => ({ entfernt: (await person_entfernen(await person_id(e.person), person(z).id)).anzeigename }),
+		anzeige: (r) => `${r.entfernt} gehört nicht mehr zum Haushalt.`
 	}),
 	befehl({
 		name: 'personen.zurueckholen',
@@ -228,7 +255,8 @@ const personen = [
 		idempotent: true,
 		felder: { person: PERSON },
 		deckt: ['/einstellungen/personen?/zurueckholen'],
-		tun: async (e) => ({ zurueckgeholt: (await person_zurueckholen(await person_id(e.person))).anzeigename })
+		tun: async (e) => ({ zurueckgeholt: (await person_zurueckholen(await person_id(e.person))).anzeigename }),
+		anzeige: (r) => `${r.zurueckgeholt} gehört wieder zum Haushalt.`
 	}),
 	befehl({
 		name: 'personen.passwort_link',
@@ -237,7 +265,8 @@ const personen = [
 		art: 'schreibend',
 		felder: { person: PERSON },
 		deckt: ['/einstellungen/personen?/passwort_link'],
-		tun: async (e, z) => passwortlink(await person_id(e.person), person(z).id, z.url.origin, z.ingressPfad, z.schluesselId)
+		tun: async (e, z) => passwortlink(await person_id(e.person), person(z).id, z.url.origin, z.ingressPfad, z.schluesselId),
+		anzeige: (r) => `${r.adresse}\nDer Link für ${r.fuer} gilt einmal, bis ${zeitpunkt(r.bis)}, und steht nur hier.`
 	}),
 	befehl({
 		name: 'personen.bild_zeigen',
@@ -248,9 +277,18 @@ const personen = [
 			const [b] = await db.select().from(benutzerBild).where(eq(benutzerBild.benutzerId, await person_id(e.person)));
 			if (!b) throw new Fachfehler('Diese Person hat kein Bild.', 404);
 			return { bild: new Bild(b.mime, b.daten) };
-		}
+		},
+		anzeige: () => 'Mit --ausgabe bild.jpg landet das Bild in einer Datei.'
 	})
 ];
+
+type Schluessel = Awaited<ReturnType<typeof system_schluessel_liste>>[number];
+const SCHLUESSEL = {
+	Schlüssel: (s: Schluessel) => s.name,
+	Darf: (s: Schluessel) => bereich_name(s.bereich),
+	Zuletzt: (s: Schluessel) => zeitpunkt(s.zuletztBenutztAm),
+	Beginnt: (s: Schluessel) => `${s.anfang}…`
+};
 
 const schluessel = [
 	befehl({
@@ -258,11 +296,14 @@ const schluessel = [
 		beschreibung: 'Die eigenen API-Schlüssel und die der Integrationen, nie im Klartext. dieser=true ist der gerade benutzte.',
 		art: 'lesend',
 		felder: {},
-		spalten: ['name', 'anfang', 'bereich', 'zuletztBenutztAm', 'dieser', 'id'],
 		tun: async (_e, z) => ({
 			schluessel: (await schluessel_von(person(z).id)).map((s) => ({ ...s, dieser: s.id === z.schluesselId })),
 			integrationen: await system_schluessel_liste()
-		})
+		}),
+		anzeige: (r) => [
+			tabelle(r.schluessel, { ...SCHLUESSEL, Hier: (s) => (s.dieser ? 'gerade benutzt' : '') }, 'Du hast keine Schlüssel.'),
+			tabelle(r.integrationen, { ...SCHLUESSEL }, null)
+		]
 	}),
 	befehl({
 		name: 'schluessel.anlegen',
@@ -278,7 +319,8 @@ const schluessel = [
 			if (!bereich_reicht(z.bereich, e.bereich)) throw new Fachfehler('Ein Schlüssel legt nur Schlüssel mit höchstens seinem Bereich an.', 403);
 			const { id, name, klartext, bereich } = await schluessel_ausstellen(person(z).id, e.name, e.bereich, z.schluesselId);
 			return { id, name, bereich, schluessel: klartext };
-		}
+		},
+		anzeige: (r) => ({ text: `${r.schluessel}\nDer Schlüssel „${r.name}“ steht nur dieses eine Mal hier.`, id: r.id })
 	}),
 	befehl({
 		name: 'schluessel.widerrufen',
@@ -289,7 +331,8 @@ const schluessel = [
 		tun: async (e, z) => {
 			if (!(await schluessel_widerrufen(e.schluessel_id, person(z).id))) throw new Fachfehler('Diesen Schlüssel gibt es nicht (mehr).', 404);
 			return { widerrufen: true };
-		}
+		},
+		anzeige: () => 'Der Schlüssel gilt nicht mehr.'
 	}),
 	befehl({
 		name: 'schluessel.abmelden',
@@ -298,7 +341,8 @@ const schluessel = [
 		nur_person: true,
 		art: 'zerstoerend',
 		felder: {},
-		tun: async (_e, z) => ({ widerrufen: await schluessel_widerrufen(z.schluesselId, person(z).id) })
+		tun: async (_e, z) => ({ widerrufen: await schluessel_widerrufen(z.schluesselId, person(z).id) }),
+		anzeige: () => 'Dieser Schlüssel gilt nicht mehr.'
 	})
 ];
 
@@ -306,14 +350,16 @@ const orte = async () => {
 	const anzahl = await lagerorte_zaehlen();
 	return { lagerorte: (await lagerorte_lesen()).map((o) => ({ ...o, sachen: anzahl[o.schluessel] ?? 0 })) };
 };
+const orte_text = (r: Awaited<ReturnType<typeof orte>>) =>
+	tabelle(r.lagerorte, { Ort: (o) => o.name, Sachen: (o) => String(o.sachen), Vorauswahl: (o) => o.vorauswahl }, null, () => undefined);
 const lagerorte = [
 	befehl({
 		name: 'lagerorte.liste',
 		beschreibung: 'Die Lagerorte in ihrer Reihenfolge, mit der Zahl der Sachen darin.',
 		art: 'lesend',
 		felder: {},
-		spalten: ['name', 'sachen', 'vorauswahl', 'schluessel'],
-		tun: () => orte()
+		tun: () => orte(),
+		anzeige: (r) => orte_text(r)
 	}),
 	befehl({
 		name: 'lagerorte.anlegen',
@@ -321,7 +367,8 @@ const lagerorte = [
 		art: 'schreibend',
 		felder: { name: text('Name', { hoechstens: 30 }) },
 		deckt: ['/einstellungen/lagerorte?/anlegen'],
-		tun: async (e) => ({ ort: await lagerort_anlegen(e.name) })
+		tun: async (e) => ({ ort: await lagerort_anlegen(e.name) }),
+		anzeige: (r) => `„${r.ort.name}“ ist angelegt.`
 	}),
 	befehl({
 		name: 'lagerorte.umbenennen',
@@ -333,7 +380,8 @@ const lagerorte = [
 		tun: async (e) => {
 			await lagerort_umbenennen(await ort_schluessel(e.ort), e.name);
 			return orte();
-		}
+		},
+		anzeige: (r) => orte_text(r)
 	}),
 	befehl({
 		name: 'lagerorte.ordnen',
@@ -347,7 +395,8 @@ const lagerorte = [
 			for (const o of e.reihe) reihe.push(await ort_schluessel(o));
 			await lagerorte_ordnen(reihe);
 			return orte();
-		}
+		},
+		anzeige: (r) => orte_text(r)
 	}),
 	befehl({
 		name: 'lagerorte.vorauswahl',
@@ -359,7 +408,8 @@ const lagerorte = [
 		tun: async (e) => {
 			await lagerort_vorauswahl(await ort_schluessel(e.ort));
 			return orte();
-		}
+		},
+		anzeige: (r) => orte_text(r)
 	}),
 	befehl({
 		name: 'lagerorte.entfernen',
@@ -370,7 +420,8 @@ const lagerorte = [
 		tun: async (e) => {
 			await lagerort_entfernen(await ort_schluessel(e.ort), e.ziel === undefined ? null : await ort_schluessel(e.ziel));
 			return orte();
-		}
+		},
+		anzeige: (r) => orte_text(r)
 	})
 ];
 
@@ -381,8 +432,13 @@ const stationen = [
 		beschreibung: 'Die Scanstationen und ob sie gekoppelt sind.',
 		art: 'lesend',
 		felder: {},
-		spalten: ['name', 'ort', 'gekoppelt', 'zuletztGesehen', 'id'],
-		tun: async () => ({ stationen: await stationen_zeigen() })
+		tun: async () => ({ stationen: await stationen_zeigen() }),
+		anzeige: (r) =>
+			tabelle(
+				r.stationen,
+				{ Station: (s) => s.name, Stand: (s) => (s.gekoppelt ? 'gekoppelt' : 'nicht gekoppelt'), Zuletzt: (s) => zeitpunkt(s.zuletztGesehen) },
+				'Es gibt noch keine Scanstation.'
+			)
 	}),
 	befehl({
 		name: 'stationen.anlegen',
@@ -394,7 +450,8 @@ const stationen = [
 		tun: async (e, z) => {
 			const s = await station_anlegen(e.name, e.ort === undefined ? await erster_ort() : await ort_schluessel(e.ort), person(z).id);
 			return { station: { id: s.id, name: s.name, ort: s.ort } };
-		}
+		},
+		anzeige: (r) => ({ text: `„${r.station.name}“ ist angelegt. Als Nächstes: styr stationen koppeln "${r.station.name}"`, id: r.station.id })
 	}),
 	befehl({
 		name: 'stationen.koppeln',
@@ -403,7 +460,8 @@ const stationen = [
 		art: 'schreibend',
 		felder: { station: kennung('Station') },
 		deckt: ['/einstellungen/stationen?/koppeln'],
-		tun: async (e, z) => koppelangaben(await station_id(e.station), z.url.origin)
+		tun: async (e, z) => koppelangaben(await station_id(e.station), z.url.origin),
+		anzeige: (r) => `Auf dem Gerät öffnen: ${r.adresse}\nCode: ${r.code} (gilt bis ${zeitpunkt(r.bis)})`
 	}),
 	befehl({
 		name: 'stationen.entfernen',
@@ -415,9 +473,13 @@ const stationen = [
 		tun: async (e) => {
 			if (!(await station_entfernen(await station_id(e.station)))) throw new Fachfehler('Diese Station gibt es nicht.', 404);
 			return { entfernt: true };
-		}
+		},
+		anzeige: () => 'Die Station ist entfernt.'
 	})
 ];
+
+const abo_text = ({ abo }: { abo: Awaited<ReturnType<typeof abo_adressen>> }) =>
+	abo ? `Zum Abonnieren: ${abo.webcal}\nOder: ${abo.https}` : 'Es gibt kein Kalender-Abo. Einrichten mit: styr kalender einrichten';
 
 const kalender = [
 	befehl({
@@ -425,7 +487,8 @@ const kalender = [
 		beschreibung: 'Die Adresse des Kalender-Abos mit dem Essensplan. Wer sie kennt, liest mit.',
 		art: 'lesend',
 		felder: {},
-		tun: async (_e, z) => ({ abo: await abo_adressen(z.url) })
+		tun: async (_e, z) => ({ abo: await abo_adressen(z.url) }),
+		anzeige: (r) => abo_text(r)
 	}),
 	befehl({
 		name: 'kalender.einrichten',
@@ -437,7 +500,8 @@ const kalender = [
 		tun: async (_e, z) => {
 			await abo_einrichten();
 			return { abo: await abo_adressen(z.url) };
-		}
+		},
+		anzeige: (r) => abo_text(r)
 	}),
 	befehl({
 		name: 'kalender.erneuern',
@@ -448,7 +512,8 @@ const kalender = [
 		tun: async (_e, z) => {
 			await abo_erneuern();
 			return { abo: await abo_adressen(z.url) };
-		}
+		},
+		anzeige: (r) => ['Die alte Adresse gilt nicht mehr. Neu:', abo_text(r)]
 	}),
 	befehl({
 		name: 'kalender.beenden',
@@ -460,7 +525,8 @@ const kalender = [
 		tun: async () => {
 			await abo_beenden();
 			return { abo: null };
-		}
+		},
+		anzeige: () => 'Das Kalender-Abo ist beendet.'
 	})
 ];
 
@@ -471,7 +537,13 @@ const verbindungen = [
 		art: 'lesend',
 		aussenwelt: true,
 		felder: {},
-		tun: async (_e, z) => ({ pleje: await pleje_stand(), pflege_zeigen: person(z).pflegeZeigen })
+		tun: async (_e, z) => ({ pleje: await pleje_stand(), pflege_zeigen: person(z).pflegeZeigen }),
+		anzeige: ({ pleje: p, pflege_zeigen }) =>
+			p.stand === 'aus'
+				? 'Styr ist nicht mit Pleje verbunden.'
+				: p.stand === 'fehler'
+					? `Verbunden mit Pleje (${p.url}), aber: ${p.fehler}`
+					: `Verbunden mit Pleje (${p.url})${p.gegenseitig ? '' : ', nur in eine Richtung'}. Die Kachel auf Heute ist ${an_aus(pflege_zeigen)}.`
 	}),
 	befehl({
 		name: 'verbindungen.verbinden',
@@ -488,7 +560,8 @@ const verbindungen = [
 				{ von: person(z).id, ueber: z.schluesselId }
 			);
 			return { verbunden: true, gegenseitig: r.gegenseitig, grund: r.gegenseitig ? null : r.grund };
-		}
+		},
+		anzeige: (r) => (r.gegenseitig ? 'Styr und Pleje sind verbunden.' : `Verbunden, aber nur in eine Richtung: ${r.grund}`)
 	}),
 	befehl({
 		name: 'verbindungen.trennen',
@@ -501,7 +574,8 @@ const verbindungen = [
 		tun: async () => {
 			await trennen();
 			return { getrennt: true };
-		}
+		},
+		anzeige: () => 'Styr und Pleje sind getrennt.'
 	}),
 	befehl({
 		name: 'verbindungen.kachel',
@@ -513,7 +587,8 @@ const verbindungen = [
 		tun: async (e, z) => {
 			await pflege_zeigen_setzen(person(z).id, e.an);
 			return { pflege_zeigen: e.an };
-		}
+		},
+		anzeige: (r) => `Die Kachel auf Heute ist ${an_aus(r.pflege_zeigen)}.`
 	})
 ];
 

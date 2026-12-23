@@ -6,6 +6,7 @@
 import type { ApiBereich } from '../api_schluessel';
 import type { Benutzer } from '../db/schema';
 import { Fachfehler } from '../fehler';
+import type { Anzeige } from './anzeige';
 import { objekt, type Eingabe, type Felder, type JsonSchema } from './felder';
 
 /** Wer den Befehl gibt und über welche Adresse. */
@@ -51,10 +52,10 @@ export type Befehl = {
 	 * Fassung für Schlüssel mit Bereich `liste`, wenn sie weniger dürfen als
 	 * die mit `haushalt`: weniger Felder, weniger in der Antwort.
 	 */
-	schmal?: Pick<Befehl, 'beschreibung' | 'eingabe' | 'spalten' | 'tun'>;
+	schmal?: Pick<Befehl, 'beschreibung' | 'eingabe' | 'anzeige' | 'tun'>;
 	eingabe: JsonSchema;
-	/** Spalten, die die CLI bei Listen zeigt; ohne Angabe wählt sie selbst. */
-	spalten?: string[];
+	/** Was die CLI Menschen zeigt: ein Satz oder eine Tabelle, ohne Ids und Feldnamen (anzeige.ts). */
+	anzeige: (ergebnis: Ergebnis, eingabe: Record<string, unknown>) => Anzeige;
 	/**
 	 * Formularaktionen (`/liste?/hinzufuegen`) und schreibende Endpunkte
 	 * (`POST /api/v1/liste`), die dieser Befehl abdeckt. Ein Test prüft
@@ -65,19 +66,19 @@ export type Befehl = {
 };
 
 /** Nur Einkaufsliste: höchstens, was `/api/liste` schon konnte. */
-export const schmale_fassung = <F extends Felder>(b: {
+export const schmale_fassung = <F extends Felder, R extends object>(b: {
 	beschreibung: string;
 	felder: F;
-	spalten?: string[];
-	tun: (e: Eingabe<F>, z: Zugriff) => Promise<Ergebnis>;
+	tun: (e: Eingabe<F>, z: Zugriff) => Promise<R>;
+	anzeige: (r: NoInfer<R>, e: Eingabe<F>) => Anzeige;
 }): Befehl['schmal'] => ({
 	beschreibung: b.beschreibung,
 	eingabe: objekt(b.felder),
-	spalten: b.spalten,
+	anzeige: b.anzeige as unknown as Befehl['anzeige'],
 	tun: b.tun as unknown as Befehl['tun']
 });
 
-export function befehl<F extends Felder>(b: {
+export function befehl<F extends Felder, R extends object>(b: {
 	name: string;
 	beschreibung: string;
 	/** Ohne Angabe `alles`. */
@@ -91,9 +92,10 @@ export function befehl<F extends Felder>(b: {
 	nur_person?: boolean;
 	schmal?: Befehl['schmal'];
 	felder: F;
-	spalten?: string[];
 	deckt?: string[];
-	tun: (e: Eingabe<F>, z: Zugriff) => Promise<Ergebnis>;
+	tun: (e: Eingabe<F>, z: Zugriff) => Promise<R>;
+	/** Steht nach `tun`, damit TypeScript das Ergebnis kennt. */
+	anzeige: (r: NoInfer<R>, e: Eingabe<F>) => Anzeige;
 }): Befehl {
 	const { felder, ...rest } = b;
 	return {
@@ -105,7 +107,8 @@ export function befehl<F extends Felder>(b: {
 		...rest,
 		idempotent: b.idempotent ?? b.art === 'lesend',
 		eingabe: objekt(felder),
-		tun: b.tun as unknown as Befehl['tun']
+		tun: b.tun as unknown as Befehl['tun'],
+		anzeige: b.anzeige as unknown as Befehl['anzeige']
 	};
 }
 

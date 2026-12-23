@@ -31,7 +31,7 @@ const STELLE = new RegExp(
 );
 /** Zwischen Zahl und Hauptwort steht höchstens eine Eigenschaft („rote Linsen“), keins von diesen. */
 const KEINE_EIGENSCHAFT = /^(?:cm|mm|m|und|oder|mit|in|im|auf|bei|zu|zum|für|von|vom|bis|mal|x|gleich|der|die|das|den|dem)$/;
-const HAUPTWORT = /^\p{Lu}[\p{L}-]{2,}$/u;
+const HAUPTWORT = /^\p{Lu}[\p{L}-]+$/u;
 
 export function satz_lesen(eingabe: string): GelesenerSatz {
 	const roh = eingabe.trim().replace(/\s+/g, ' ');
