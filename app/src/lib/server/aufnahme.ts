@@ -634,7 +634,8 @@ export const NICHT_LEER = () => new Fachfehler('Inzwischen ist etwas eingetragen
  * war. Mit `nur_leer` nur, wenn wirklich nichts darin steht, mit
  * `nur_gleich` nur, wenn beim Nachkochen nichts anders war: Vielleicht hat
  * gerade jemand etwas eingetragen. Dann kommt undefined, und sie läuft
- * weiter. Mit `nur_eigene` bleibt ein Entwurf, den es schon davor gab.
+ * weiter. Hat dabei jemand nur ein „bitte nachsehen“ bestätigt, gilt das
+ * auch am Rezept. Mit `nur_eigene` bleibt ein Entwurf, den es schon davor gab.
  */
 export function aufnahme_verwerfen(
 	rezeptId: string,
@@ -652,6 +653,22 @@ export function aufnahme_verwerfen(
 				const v = nur_gleich ? await vergleich(a) : null;
 				if (nur_gleich && (!v || v.abweichungen.length > 0 || a.lage.phase === 'laeuft')) return undefined;
 				try {
+					const fraglich = v ? abweichungen_uebernehmen(v.original.dokument, a, v.vorlage, new Set()).fraglich : [];
+					if (v && fraglich.length < v.original.dokument.fraglich.length) {
+						const g = await dokument_sichern(v.original.id, { ...v.original.dokument, fraglich }, v.original.version, a.begonnenVon, 'aufnahme', {
+							jetzt,
+							dazu: async (tx) => {
+								await entwurf_sperren(tx, a);
+								await zeilen_loeschen(tx, rezeptId);
+							}
+						});
+						if (g.art === 'veraltet') continue;
+						if (g.art === 'fehlt') throw WEG();
+						beendet_merken(rezeptId, a.original, jetzt, ids);
+						melden('rezepte');
+						melden('aufnahme');
+						return a.original;
+					}
 					// Hat sie inzwischen jemand fertiggestellt, ist es ein Rezept und bleibt.
 					const weg = await db.transaction(async (tx) => {
 						if (v) {

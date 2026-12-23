@@ -7,7 +7,6 @@
  */
 import { falten } from './eingabe';
 import { rezept_leer, satz_uebernehmen, schritt_aendern, schritt_einfuegen, stelle_von } from './rezept_bearbeiten';
-import { gleiche_einheit } from './menge';
 import { namensvarianten } from './mehrzahl';
 import { satz_lesen } from './satz_lesen';
 import { schritt_details } from './schritt_details';
@@ -77,10 +76,10 @@ export type Gelesen = Omit<Rezeptdokument, 'portionen' | 'bildId'> & { portionen
 
 /* --- Eine Zutat, auf mehrere Schritte verteilt ------------------------- */
 
-/** g und kg, ml und l lassen sich zusammenzählen. Umgerechnet wird nur für diese Rechnung. */
+/** g und kg, ml und l lassen sich zusammenzählen, und „4 Stück Zwiebeln“ sind „4 Zwiebeln“. Umgerechnet wird nur für diese Rechnung. */
 const GROB: Record<string, [string, number]> = { kg: ['g', 1000], l: ['ml', 1000] };
 const fein = (menge: number, einheit: string | null) => {
-	const [e, mal] = GROB[einheit ?? ''] ?? [einheit, 1];
+	const [e, mal] = GROB[einheit ?? ''] ?? [einheit === 'Stück' ? null : einheit, 1];
 	return { menge: menge * mal, einheit: e };
 };
 const rund = (x: number) => Number(x.toFixed(3));
@@ -93,7 +92,7 @@ function reste_bilden(texte: readonly string[], je_schritt: ReadonlyMap<number, 
 	const reste: Rest[] = [];
 	for (const g of texte.flatMap((t) => satz_lesen(t).zutaten)) {
 		const { menge, einheit } = fein(g.menge, g.einheit);
-		const passend = zeilen.filter((z) => gleicher_name(z.name, g.name) && gleiche_einheit(fein(z.menge!, z.einheit).einheit, einheit));
+		const passend = zeilen.filter((z) => gleicher_name(z.name, g.name) && fein(z.menge!, z.einheit).einheit === einheit);
 		if (passend.length === 0) continue;
 		const schon = reste.find((r) => r.zeilen.includes(passend[0]));
 		if (schon) schon.saetze += menge;
@@ -109,7 +108,7 @@ const gleicher_name = (a: string, b: string) => falten(a) === falten(b) || namen
  * Zutat ohne Menge nennt („das restliche Mehl“), sonst zu dem aus der Liste.
  */
 function rest_verteilen(r: Rest, schritte: Rezeptschritt[], je_schritt: ReadonlyMap<number, Zutatzeile[]>, lose: Zutatzeile[], fraglich: string[]) {
-	const mit = schritte.map((s) => s.zutaten.filter((z) => gleicher_name(z.name, r.name) && z.menge !== null && gleiche_einheit(fein(z.menge, z.einheit).einheit, r.einheit)));
+	const mit = schritte.map((s) => s.zutaten.filter((z) => gleicher_name(z.name, r.name) && z.menge !== null && fein(z.menge, z.einheit).einheit === r.einheit));
 	const bekommen = mit.flat();
 	const uebrig = rund(r.liste - r.saetze);
 	if (uebrig > 0) {

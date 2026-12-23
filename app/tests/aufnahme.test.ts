@@ -519,6 +519,20 @@ describe('Nachkochen', () => {
 		expect(await db.select().from(rezept)).toHaveLength(1);
 	});
 
+	it('bestätigt jemand nur eine Markierung, gilt das auch am Rezept', async () => {
+		const [eins, zwei] = [neuer_schritt({ text: 'Mehl sieben.' }), neuer_schritt({ text: 'Backen.' })];
+		const original = await rezept_anlegen({ ...neues_dokument('Teig'), schritte: [eins, zwei], fraglich: [eins.id, zwei.id] }, { wer: anna.id });
+		const antwort = await beginnen_post({ locals: { benutzer: anna }, request: new Request('http://styr.test/x', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: uuid(), rezept: original }) }) } as any);
+		const { rezept: id } = (await antwort.json()) as { rezept: string };
+		const kopie = (await dokument_lesen(id))!;
+		expect(kopie.dokument.fraglich).toHaveLength(2);
+		await dokument_sichern(id, { ...kopie.dokument, fraglich: [kopie.dokument.schritte[1].id] }, kopie.version, anna.id, 'bearbeitet');
+		await telefon(id, { art: 'beenden' });
+		expect(await aufnahme_nachricht(id, { id: uuid(), art: 'verwerfen', nur_gleich: true }, anna.id)).toEqual({ ende: original });
+		expect((await dokument_lesen(original))!.dokument).toMatchObject({ titel: 'Teig', fraglich: [zwei.id] });
+		expect(await dokument_lesen(id)).toBeNull();
+	});
+
 	it('neue Fotos wandern mit ins Rezept', async () => {
 		const original = await anlegen();
 		const antwort = await beginnen_post({

@@ -144,6 +144,10 @@ describe('Eine Zutat, auf mehrere Schritte verteilt', () => {
 		expect(teilen([{ zeile: '1 kg Mehl', schritt: 0 }], '600 g Mehl sieben.', '400 g Mehl unterkneten.').da).toEqual([[['Mehl', 600, 'g']], [['Mehl', 400, 'g']], []]);
 		expect(teilen([{ zeile: '3 Zwiebeln', schritt: 0 }], '1 Zwiebel würfeln.', '2 Zwiebeln in Ringe schneiden.').da).toEqual([[['Zwiebel', 1, null]], [['Zwiebeln', 2, null]], []]);
 	});
+	it('„Stück“ und keine Einheit sind beim Zählen dasselbe', () => {
+		for (const zeile of ['4 Stück Zwiebeln', '4 Zwiebeln']) expect(teilen([{ zeile, schritt: 0 }], '1 Zwiebel würfeln.', '3 Zwiebeln in Ringe schneiden.').da, zeile).toEqual([[['Zwiebel', 1, null]], [['Zwiebeln', 3, null]], []]);
+		expect(teilen([{ zeile: '4 Zwiebeln', schritt: 0 }], '1 Stück Zwiebel würfeln.', 'Die restlichen Zwiebeln braten.').g.fraglich).toEqual([]);
+	});
 	it('der Rest kommt zu dem Schritt, der ihn nennt, sonst zu dem aus der Liste', () => {
 		expect(teilen([{ zeile: '500 g Mehl', schritt: 0 }], '100 g Mehl mit der Hefe verrühren.', 'Das restliche Mehl unterkneten.').da).toEqual([[['Mehl', 100, 'g']], [['Mehl', 400, 'g']], []]);
 		expect(teilen([{ zeile: '500 g Mehl', schritt: 0 }], 'Mehl sieben.', '100 g Mehl zum Bestäuben nehmen.').da).toEqual([[['Mehl', 400, 'g']], [['Mehl', 100, 'g']], []]);
