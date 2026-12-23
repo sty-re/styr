@@ -496,7 +496,6 @@ const fotos = [
 		art: 'zerstoerend',
 		idempotent: true,
 		felder: { rezept: REZEPT, bild: bild() },
-		deckt: ['POST /rezepte/[id]/bild'],
 		tun: async (e, z) => {
 			const { daten, typ } = bild_auspacken(e.bild, SCHRITTBILD_HOECHSTGROESSE);
 			await titelbild_setzen(await rezept_id(e.rezept), daten, typ, person(z).id);
@@ -510,7 +509,6 @@ const fotos = [
 		art: 'zerstoerend',
 		idempotent: true,
 		felder: { rezept: REZEPT },
-		deckt: ['DELETE /rezepte/[id]/bild'],
 		tun: async (e, z) => {
 			await titelbild_abnehmen(await rezept_id(e.rezept), person(z).id);
 			return { entfernt: true };

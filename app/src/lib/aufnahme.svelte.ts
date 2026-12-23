@@ -12,11 +12,11 @@
  * sich alles ohne Browser prüfen lässt.
  */
 import { anwenden, AufnahmeFehler, foto_schritt, type Aufnahme, type Handlung } from './aufnahme';
-import { neue_id } from './aufnahme_id';
-import { Schlange, ZU_SPAET, type Aufnahmewege, type Ergebnis, type Handlungen, type Wartend } from './aufnahme_schlange';
+import { geltende, hat_inhalt, mit_wartendem, Schlange, ZU_SPAET, type Abgelehnt, type Aufnahmewege, type Ergebnis, type Handlungen, type Wartend } from './aufnahme_schlange';
 import type { Ablage, Foto } from './rezept_editor.svelte';
 import type { Aufnahmesicht } from './server/aufnahme';
 import type { Aufnahmeantwort } from './server/aufnahme_weg';
+import { neue_id } from './uuid';
 
 const NOCHMAL_MS = 4000;
 
@@ -30,19 +30,26 @@ const als_aufnahme = (s: Aufnahmesicht, jetzt: number): Aufnahme => ({
 	}
 });
 
-/** `beendet`: Diese Person hat sich hier abgemeldet, vielleicht in einem anderen Tab. */
-export type Verbindung = 'gesichert' | 'ohne_netz' | 'abgemeldet' | 'beendet';
+/**
+ * `beendet`: Diese Person hat sich hier abgemeldet, vielleicht in einem
+ * anderen Tab. `geloescht`: Das Rezept ist weg, und hier steht noch etwas,
+ * das nie oben war.
+ */
+export type Verbindung = 'gesichert' | 'ohne_netz' | 'abgemeldet' | 'beendet' | 'geloescht';
 
 export class Aufnahmeleitung {
 	readonly rezeptId: string;
 	#sicht = $state.raw<Aufnahmesicht>()!;
 	#stand = $state.raw<Aufnahme>()!;
 	#wartet = $state.raw<readonly Wartend[]>([]);
+	#abgelehnt = $state.raw<readonly Abgelehnt[]>([]);
 	/** Fotos, die noch unterwegs sind oder gerade von hier kamen. */
 	#bilder = $state.raw<Record<string, string>>({});
 	verbindung = $state<Verbindung>('gesichert');
 	/** false: Das Gerät nimmt nichts an. Was nicht oben ist, hängt an der offenen Seite. */
 	ablage_geht = $state(true);
+	/** Liegt alles, was nicht oben ist, jetzt im Gerät? */
+	gemerkt = $state(true);
 
 	#wege: Aufnahmewege;
 	#schlange: Schlange;
@@ -59,16 +66,19 @@ export class Aufnahmeleitung {
 	#spaet = false;
 	#gesagt = false;
 
-	constructor(sicht: Aufnahmesicht, o: { wege: Aufnahmewege; ablage: Ablage<Handlungen>; sagen: (text: string) => void; weiter: (rezept: string | null) => void }) {
+	constructor(sicht: Aufnahmesicht, o: { wege: Aufnahmewege; ablage: Ablage<Handlungen> & { anhalten(grund: string): Promise<void> }; sagen: (text: string) => void; weiter: (rezept: string | null) => void }) {
 		this.rezeptId = sicht.rezeptId;
 		this.#wege = o.wege;
 		this.#schlange = new Schlange({
 			...o,
+			basis: () => this.#stand,
 			angekommen: (a, w) => this.#angekommen(a, w),
-			beendet: () => this.#abgemeldet(),
+			beendet: () => this.beenden(),
 			geaendert: () => {
 				this.#wartet = this.#schlange.wartet;
+				this.#abgelehnt = this.#schlange.abgelehnt;
 				this.ablage_geht = this.#schlange.ablage_geht;
+				this.gemerkt = this.#schlange.gemerkt;
 			}
 		});
 		this.#sagen = o.sagen;
@@ -77,25 +87,8 @@ export class Aufnahmeleitung {
 	}
 
 	/** Was noch wartet und niemand wieder zurückgenommen hat. */
-	readonly #noch = $derived.by(() => {
-		const noch: Wartend[] = [];
-		for (const w of this.#wartet)
-			if (w.handlung.art !== 'zurueck') noch.push(w);
-			else if (noch.at(-1)?.id === w.handlung.ziel) noch.pop();
-		return noch;
-	});
-
-	readonly gezeigt: Aufnahme = $derived.by(() => {
-		let a = this.#stand;
-		for (const w of this.#noch) {
-			try {
-				a = anwenden(a, w.handlung as Handlung, w.id, w.wann);
-			} catch (f) {
-				if (!(f instanceof AufnahmeFehler)) throw f;
-			}
-		}
-		return a;
-	});
+	readonly #noch = $derived(geltende(this.#wartet));
+	readonly gezeigt: Aufnahme = $derived(mit_wartendem({ handlungen: this.#wartet, abgelehnt: this.#abgelehnt, basis: this.#stand }));
 	readonly dokument = $derived(this.gezeigt.dokument);
 	readonly lage = $derived(this.gezeigt.lage);
 	/** Gibt es etwas zurückzunehmen? */
@@ -107,6 +100,17 @@ export class Aufnahmeleitung {
 	get wartet() {
 		return this.#wartet;
 	}
+	/** Fotos, die der Server nicht nimmt. Sie bleiben hier, bis sie jemand noch einmal schickt oder wegnimmt. */
+	get abgelehnt() {
+		return this.#abgelehnt;
+	}
+	foto_nochmal(id: string) {
+		this.#schlange.noch_einmal(id);
+		void this.schicken();
+	}
+	foto_wegnehmen(id: string) {
+		this.#schlange.weg({ id });
+	}
 	/** Das Foto, solange es nur hier ist. */
 	bild(id: string): string | null {
 		return this.#bilder[id] ?? null;
@@ -117,11 +121,15 @@ export class Aufnahmeleitung {
 		this.#stand = als_aufnahme(s, Date.now());
 	}
 
+	get #vorbei() {
+		return this.verbindung === 'beendet' || this.verbindung === 'geloescht';
+	}
+
 	/* --- Handeln ------------------------------------------------------- */
 
 	/** Eine Handlung: gilt sofort. Gibt false zurück, wenn sie gerade nicht geht. */
 	tun(h: Handlung): boolean {
-		if (this.verbindung === 'beendet') return false;
+		if (this.#vorbei) return false;
 		const [id, wann] = [neue_id(), Date.now()];
 		try {
 			anwenden(this.gezeigt, h, id, wann);
@@ -141,7 +149,7 @@ export class Aufnahmeleitung {
 	 * wenn sich das Bild nicht lesen lässt.
 	 */
 	async foto(datei: Blob, kleiner: (datei: Blob) => Promise<Blob> = async (x) => x) {
-		if (this.verbindung === 'beendet') return;
+		if (this.#vorbei) return;
 		const [id, wann] = [neue_id(), Date.now()];
 		const lesen = async (): Promise<Foto> => {
 			const bild = await kleiner(datei);
@@ -165,10 +173,13 @@ export class Aufnahmeleitung {
 
 	/** Fertig, übernehmen oder verwerfen. Erst geht, was noch wartet. Gibt false zurück, wenn es nicht ging. */
 	async abschliessen(was: Record<string, unknown>): Promise<boolean> {
-		void this.schicken();
+		// Ein Foto vom Telefon braucht manchmal ein paar Sekunden, bis es verkleinert und oben ist.
+		const dauert = this.#wartet.length > 0 ? setTimeout(() => this.#sagen('Wird noch gesichert …'), 1000) : undefined;
+		void this.schicken().then(() => clearTimeout(dauert));
 		let gut = false;
 		await this.#einreihen(async () => {
 			if (this.#ende) return;
+			if (this.#abgelehnt.length > 0 && was.art !== 'verwerfen') return this.#sagen('Ein Foto ließ sich nicht hochladen. Versuch es noch einmal oder nimm es weg.');
 			const alles_oben = this.#wartet.length === 0 || (was.art === 'verwerfen' && !was.nur_leer);
 			const e: Ergebnis = alles_oben ? await this.#wege.abschliessen(was) : { art: this.verbindung === 'abgemeldet' ? 'abgemeldet' : 'netz' };
 			if (e.art === 'abgelehnt') return this.#sagen(e.fehler);
@@ -221,7 +232,7 @@ export class Aufnahmeleitung {
 	}
 
 	#einreihen(tun: () => Promise<unknown>): Promise<unknown> {
-		this.#kette = this.#kette.then(() => (this.verbindung === 'beendet' ? undefined : tun())).catch((f) => console.error('Styr: Aufnahme.', f));
+		this.#kette = this.#kette.then(() => (this.#vorbei ? undefined : tun())).catch((f) => console.error('Styr: Aufnahme.', f));
 		return this.#kette;
 	}
 
@@ -251,16 +262,14 @@ export class Aufnahmeleitung {
 	}
 
 	#gescheitert(art: 'netz' | 'abgemeldet') {
-		if (this.verbindung === 'beendet') return;
+		if (this.#vorbei) return;
 		this.verbindung = art === 'netz' ? 'ohne_netz' : 'abgemeldet';
-		// Nur die Sitzung abgelaufen, oder hat sich jemand mit Absicht abgemeldet? Das weiß die Ablage.
-		if (art === 'abgemeldet') void this.#schlange.nachsehen();
 		this.#uhr_aus();
 		// Wer abgemeldet ist, bleibt es, bis jemand etwas tut.
 		this.#nochmal = art === 'netz' && !this.#zu ? setTimeout(() => this.wieder_da(), NOCHMAL_MS) : null;
 	}
 	#verbunden() {
-		if (this.verbindung === 'beendet') return;
+		if (this.#vorbei) return;
 		this.verbindung = 'gesichert';
 		this.#uhr_aus();
 	}
@@ -275,14 +284,31 @@ export class Aufnahmeleitung {
 	}
 
 	#leeren(): Promise<unknown> {
-		this.#schlange.weg(...this.#wartet);
+		this.#schlange.weg(...this.#wartet, ...this.#abgelehnt);
 		return this.#schlange.merken();
 	}
+	/** Das Rezept gibt es nicht mehr. Steht hier noch etwas Eigenes, entscheidet jemand, ob daraus ein neues wird. */
 	async #geloescht() {
-		if (this.#wartet.length > 0) this.#sagen('Diese Aufnahme wurde inzwischen gelöscht.');
+		if (hat_inhalt({ handlungen: this.#wartet, abgelehnt: this.#abgelehnt })) {
+			this.verbindung = 'geloescht';
+			return this.#uhr_aus();
+		}
 		await this.#leeren();
 		this.#ende = { ziel: null };
 		this.#weggehen();
+	}
+	/** Es soll kein neues werden. */
+	async wegwerfen() {
+		await this.#leeren();
+		this.#ende = { ziel: null };
+		this.#weggehen();
+	}
+	/** Was hier steht, samt Fotos, für ein neues Rezept (`aufnahme_behalten()` in lib/rezept_leitung.ts). Diese Seite tut danach nichts mehr. */
+	async herausgeben(): Promise<{ stand: Handlungen; fotos: ReadonlyMap<string, Foto> }> {
+		const { stand, fotos } = await this.#schlange.fertig_gelesen();
+		this.#zu = true;
+		this.#schlange.beenden();
+		return { stand, fotos };
 	}
 	/** Die Aufnahme ist zu Ende, vielleicht von jemand anderem. */
 	#weggehen() {
@@ -294,15 +320,20 @@ export class Aufnahmeleitung {
 	}
 
 	/** Mit dem Abmelden ist auch hier Schluss: Es bleibt nichts stehen und nichts geht mehr hinaus. */
-	#abgemeldet() {
+	beenden() {
 		if (this.#zu) return;
 		this.#zu = true;
 		this.#uhr_aus();
 		this.verbindung = 'beendet';
+		this.#schlange.beenden();
 		for (const b of Object.values(this.#bilder)) URL.revokeObjectURL(b);
 		this.#bilder = {};
 	}
 
+	/** Ein anderer Tab hat genommen, was hier noch wartet. */
+	neu_ablegen() {
+		this.#schlange.neu_ablegen();
+	}
 	/** Für den Moment, in dem die Seite geht. */
 	sofort_merken() {
 		void this.#schlange.sofort_merken();
@@ -312,9 +343,9 @@ export class Aufnahmeleitung {
 		this.#zu = true;
 		this.#uhr_aus();
 		if (this.#wartet.length > 0) await this.schicken();
-		await this.#schlange.merken();
+		const offen = await this.#schlange.schliessen(this.verbindung === 'geloescht');
 		if (this.#spaet && !this.#gesagt) this.#sagen(ZU_SPAET);
 		for (const b of Object.values(this.#bilder)) URL.revokeObjectURL(b);
-		return this.#wartet.length > 0;
+		return offen;
 	}
 }

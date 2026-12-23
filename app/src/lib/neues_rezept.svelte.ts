@@ -6,9 +6,11 @@
  * Sekunden. Ein Entwurf, in den nichts kam, verschwindet beim Verlassen.
  */
 import { goto } from '$app/navigation';
+import { page } from '$app/state';
 import { hinweis_zeigen } from './hinweis.svelte';
-import { am_netz, keine_verbindung, offline } from './netz';
+import { keine_verbindung, offline } from './netz';
 import { pfad } from './pfad';
+import { neues_rezept as anlegen } from './rezept_leitung';
 
 export const ist_link = (t: string) => /^(https?:\/\/|[\w-]+(\.[\w-]+)+\/)\S*$/i.test(t.trim());
 export const host = (t: string) => {
@@ -22,16 +24,16 @@ export const host = (t: string) => {
 let beginnt = false;
 
 export async function neues_rezept() {
-	if (beginnt) return;
+	const wer = page.data.benutzer?.id;
+	if (beginnt || !wer) return;
 	if (offline()) return keine_verbindung();
 	beginnt = true;
 	try {
-		const a = await fetch(pfad('/rezepte/neu'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
-		if (!a.ok) throw new Error(String(a.status));
-		const { id } = (await a.json()) as { id: string };
-		await goto(pfad(`/rezepte/${id}/bearbeiten`));
-	} catch (f) {
-		if (am_netz(f)) keine_verbindung();
+		const a = await anlegen(wer);
+		if (a.art === 'da') await goto(pfad(`/rezepte/${a.id}/bearbeiten`));
+		else if (a.art === 'netz') keine_verbindung();
+		// Die Seite gehört noch jemandem, der hier nicht mehr angemeldet ist.
+		else if (a.art === 'abgemeldet') location.assign(pfad('/rezepte'));
 		else hinweis_zeigen({ text: 'Das hat nicht geklappt.' });
 	} finally {
 		beginnt = false;

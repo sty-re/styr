@@ -14,23 +14,24 @@
 		rezept,
 		nur_aufnahmen = false,
 		nehmen
-	}: { wer: string; rezept: string; nur_aufnahmen?: boolean; nehmen: (id: string) => Promise<'da' | 'weg' | 'netz'> } = $props();
+	}: { wer: string; rezept: string; nur_aufnahmen?: boolean; nehmen: (a: Angebot) => Promise<'da' | 'weg' | 'netz'> } = $props();
 
 	let liegt = $state.raw<Angebot[]>([]);
 	let wegwerfen = $state<Angebot | null>(null);
 	export async function nachsehen() {
 		liegt = await angebote(wer, rezept, nur_aufnahmen);
 	}
+	const INZWISCHEN = 'Daran ging es inzwischen in einem anderen Tab weiter. Hier steht der jetzige Stand.';
 	async function uebernehmen(a: Angebot) {
-		const e = await nehmen(a.id);
-		if (e === 'weg') hinweis_zeigen({ text: 'Das ist schon übernommen, vielleicht in einem anderen Tab.' });
+		const e = await nehmen(a);
+		if (e === 'weg') hinweis_zeigen({ text: INZWISCHEN }, 5000);
 		else if (e === 'netz') hinweis_zeigen({ text: 'Dafür fehlt gerade die Verbindung. Die Änderungen bleiben hier liegen.' }, 5000);
 		await nachsehen();
 	}
 	async function weg() {
 		const a = wegwerfen!;
 		wegwerfen = null;
-		await verwerfen(wer, a.id);
+		if (!(await verwerfen(a))) hinweis_zeigen({ text: INZWISCHEN }, 5000);
 		await nachsehen();
 	}
 	const uhrzeit = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '2-digit' });

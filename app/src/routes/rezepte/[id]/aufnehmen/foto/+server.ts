@@ -8,8 +8,9 @@
 import { error, json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { SCHRITTBILD_HOECHSTGROESSE, schrittbild_speichern } from '#lib/server/schrittbilder';
-import { aufnahme_holen, aufnahme_nachricht, keine_aufnahme } from '#lib/server/aufnahme_weg';
+import { aufnahme_holen, aufnahme_nachricht } from '#lib/server/aufnahme_weg';
 import { bildtyp } from '#lib/server/bildtyp';
+import { rezept_weg } from '#lib/server/rezept_weg';
 import { als_antwort } from '#lib/server/fehler';
 import { ist_uuid } from '#lib/uuid';
 
@@ -27,11 +28,11 @@ export const POST: RequestHandler = async ({ params, request, locals, url }) => 
 	if (daten.byteLength > SCHRITTBILD_HOECHSTGROESSE) error(413, 'Das Bild ist zu groß.');
 	try {
 		const da = await aufnahme_holen(params.id);
-		if (!da) return keine_aufnahme(params.id);
+		if (!da) return rezept_weg(params.id);
 		// Nach „Verwerfen“ gibt es kein Rezept mehr, an dem es liegen könnte.
 		if (!(await schrittbild_speichern(params.id, daten, typ, id)) && 'sicht' in da) error(404, 'Diese Aufnahme gibt es nicht mehr.');
 		const a = await aufnahme_nachricht(params.id, { id, art: 'foto', bild: id, schritt, her_ms, von }, locals.benutzer.id);
-		if (!a) return keine_aufnahme(params.id);
+		if (!a) return rezept_weg(params.id);
 		return json(a, { headers: { 'cache-control': 'no-store' } });
 	} catch (f) {
 		return als_antwort(f);

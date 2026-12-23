@@ -5,11 +5,12 @@
  */
 import { error, json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
-import { aufnahme_holen, aufnahme_nachricht, keine_aufnahme, type Aufnahmeantwort } from '#lib/server/aufnahme_weg';
+import { aufnahme_holen, aufnahme_nachricht, type Aufnahmeantwort } from '#lib/server/aufnahme_weg';
+import { rezept_weg } from '#lib/server/rezept_weg';
 import { als_antwort } from '#lib/server/fehler';
 
 const antwort = (a: Aufnahmeantwort | null, rezeptId: string) =>
-	a ? json(a, { headers: { 'cache-control': 'no-store' } }) : keine_aufnahme(rezeptId);
+	a ? json(a, { headers: { 'cache-control': 'no-store' } }) : rezept_weg(rezeptId);
 
 export const GET: RequestHandler = async ({ params, locals }) => {
 	if (!locals.benutzer) error(401, 'Bitte anmelden.');

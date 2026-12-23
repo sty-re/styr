@@ -428,7 +428,13 @@ export async function titelbild_setzen(rezeptId: string, daten: Uint8Array, typ:
 	if (!bildId) throw WEG();
 	await rezept_aendern(rezeptId, wer, (d) => void (d.bildId = bildId));
 }
-export const titelbild_abnehmen = (rezeptId: string, wer: string | null) => rezept_aendern(rezeptId, wer, (d) => void (d.bildId = null));
+/** Nimmt das Titelbild weg, das jetzt da ist. Kommt inzwischen ein neues, bleibt das. */
+export async function titelbild_abnehmen(rezeptId: string, wer: string | null): Promise<void> {
+	const gesehen = (await dokument_lesen(rezeptId))?.dokument.bildId ?? null;
+	await rezept_aendern(rezeptId, wer, (d) => {
+		if (d.bildId === gesehen) d.bildId = null;
+	});
+}
 
 /** Legt das Foto ab und hängt es an den Schritt. */
 export async function schrittbild_setzen(rezeptId: string, k: string, daten: Uint8Array, typ: string, wer: string | null): Promise<void> {

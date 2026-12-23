@@ -8,8 +8,11 @@ Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
   Dazu aus der Prüfung des Editors, was auch hier zutraf:
   - Was ohne Netz wartet, liegt je Person und Tab getrennt in derselben
     Ablage wie der Editor, mit Fotos, und zählt genau einmal, auch wenn
-    nach „Fertig“ noch einmal dieselbe Handlung kommt. Eine abgelaufene Sitzung gilt
-    nicht mehr als Netzfehler, und Abmelden fragt vorher.
+    nach „Fertig“ noch einmal dieselbe Handlung kommt. Eine abgelaufene
+    Sitzung gilt nicht mehr als Netzfehler, und Abmelden fragt vorher.
+  - Löscht oder verwirft jemand den Entwurf, während hier noch etwas
+    wartet, lässt sich daraus wieder ein Rezept machen. Ein Foto, das der
+    Server nicht nimmt, bleibt im Gerät, bis es jemand entfernt.
   - Rückgängig nimmt nur zurück, was die Handlung geändert hat. Vorher
     gingen nach zwei Schritten zurück Änderungen aus dem Editor verloren.
   - Nachkochen dreht nichts zurück, was inzwischen jemand am Rezept
@@ -25,7 +28,7 @@ Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
     gerade am Telefon dazukam (`nur_leer`).
 
   Migration `0037_aufnahme` ist neu erzeugt, geprüft auf leerer Datenbank
-  und ab Stand 0033 mit alten Rezepten samt Umzug
+  und ab Stand 0033 und 0036 mit alten Rezepten samt Umzug
   ([aufnehmen.md](aufnehmen.md) › Zu mehreren und ohne Netz).
 
 - 2026-12-23: **Beim Kochen aufnehmen.** Jemand kocht nach Gefühl, und ein
@@ -41,6 +44,25 @@ Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
   `aufnahme.…`. Geprüft mit gespielter Waage und Telefon am Dev-Server,
   ohne Netz samt geschlossenem Tab, in Playwright auf iPhone, iPad und Mac
   ([aufnehmen.md](aufnehmen.md)).
+- 2026-12-23: **Rezepteditor: dritte Prüfung.** Styr läuft im Browser auch
+  über http, dort gibt es `crypto.randomUUID` nicht (`neue_id()` in
+  `lib/uuid.ts`). Dazu:
+  - Wird ein Rezept gelöscht, während noch jemand daran schreibt, geht
+    nichts verloren: Ein aufgeräumter leerer Entwurf entsteht von selbst
+    wieder, sonst fragen Editor und Übersicht, ob die Änderungen ein neues
+    Rezept werden sollen.
+  - Fotos hängen sofort am gewählten Schritt, „Fertig“ wartet auf
+    Verkleinern und Hochladen. Ein abgelehntes Foto übersteht auch einen
+    Streit um seinen Schritt.
+  - Eine Fassung nennt jedes Foto, auch wenn es mit einem gelöschten Rezept
+    verschwunden war. Übernimmt ohne Tab-Sperren ein zweiter Tab die
+    Änderungen eines noch offenen, legt jeder seine eigene Fassung an.
+  - Eine blockierte Ablage hält das Sichern nicht mehr auf. Ein altes
+    Angebot verwirft nichts, was seither dazukam. Abmelden beendet Editoren
+    in anderen Tabs.
+  - `/rezepte/<id>/bild` ist nur noch zum Lesen da.
+  - „45 Minuten backen, danach 10 Minuten ruhen lassen“ belegt den Ofen.
+
 - 2026-12-23: **Rezepteditor: eine Ablage, eine Leitung.** Nach der zweiten
   Prüfung vereinfacht, damit ganze Arten von Fehlern wegfallen. Was noch
   nicht gesichert ist, liegt zusammen mit seinen Fotos in einer Transaktion

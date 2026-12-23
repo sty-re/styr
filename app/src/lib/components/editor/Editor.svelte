@@ -14,6 +14,7 @@
 	import './editor.css';
 	import { onMount, tick, untrack } from 'svelte';
 	import { beforeNavigate, goto } from '$app/navigation';
+	import { bild_verkleinern } from '#lib/bild';
 	import type { Bekanntes } from '#lib/eingabe';
 	import { feld_beginnt, feld_geaendert, feld_kann } from '#lib/feld_verlauf';
 	import { hinweis_zeigen } from '#lib/hinweis.svelte';
@@ -36,7 +37,7 @@
 	} from '#lib/rezept_bearbeiten';
 	import { HOECHSTENS, neuer_schritt } from '#lib/rezept_dokument';
 	import { RezeptEditor, type Scheitern, type Stand } from '#lib/rezept_editor.svelte';
-	import { ablage_fuer, festhalten, leitung_fuer, nachholen, uebernehmen, verbindung_meldung } from '#lib/rezept_leitung';
+	import { ablage_fuer, bei_abmeldung, festhalten, leitung_fuer, nachholen, uebernehmen, verbindung_meldung, type Angebot } from '#lib/rezept_leitung';
 	import { Waagenblick } from '#lib/waage.svelte';
 	import type { Ablaufschritt } from '#lib/zeitplan';
 	import Aktionsblatt from '../Aktionsblatt.svelte';
@@ -57,6 +58,7 @@
 	import ZeitBlatt from './ZeitBlatt.svelte';
 	import Zeitplan from './Zeitplan.svelte';
 	import ZutatBlatt, { type Zutatwahl } from './ZutatBlatt.svelte';
+	import { neue_id } from '#lib/uuid';
 
 	let {
 		id,
@@ -86,10 +88,10 @@
 
 	/* Der Editor wird einmal je Rezept gebaut; die Seite setzt bei einem anderen neu an ({#key}). */
 	const sagen = (text: string) => hinweis_zeigen({ text }, 7000);
-	const bearbeitung = untrack(() => ({ wer, rezept: id, id: crypto.randomUUID() }));
+	const bearbeitung = untrack(() => ({ wer, rezept: id, id: neue_id() }));
 	/** Alles, was dieser Editor den Server fragt, geht hier entlang. */
 	const leitung = untrack(() => leitung_fuer(id, wer));
-	const editor = untrack(() => new RezeptEditor(stand, { leitung, ablage: ablage_fuer(bearbeitung), sagen }));
+	const editor = untrack(() => new RezeptEditor(stand, { leitung, ablage: ablage_fuer(bearbeitung), sagen, verkleinern: (b) => bild_verkleinern(b as File) }));
 	const warum = (a: Scheitern) =>
 		a.art === 'netz' ? 'Keine Verbindung. Später noch einmal versuchen.' : a.art === 'abgemeldet' ? 'Du bist nicht mehr angemeldet.' : a.art === 'fehlt' ? 'Dieses Rezept gibt es nicht mehr.' : a.fehler;
 	const blick = untrack(() => (waage ? new Waagenblick() : null));
@@ -97,7 +99,7 @@
 
 	/* --- Welche Seite -------------------------------------------------- */
 	type Seite = { art: 'titel' } | { art: 'schritt'; id: string; /** Wohin er käme, solange es ihn nicht gibt. */ stelle: number };
-	const neue_seite = (stelle: number): Seite => ({ art: 'schritt', id: crypto.randomUUID(), stelle });
+	const neue_seite = (stelle: number): Seite => ({ art: 'schritt', id: neue_id(), stelle });
 	const erste = (): Seite => (editor.dok.schritte[0] ? { art: 'schritt', id: editor.dok.schritte[0].id, stelle: 0 } : neue_seite(0));
 	let seite = $state.raw<Seite>(untrack(erste));
 	/** Ein leeres Rezept beginnt mit dem Namen über dem ersten Schritt. */
@@ -440,7 +442,10 @@
 			(anfang ? namensfeld : titelseite)?.fokus();
 			return;
 		}
-		if (await editor.veroeffentlichen()) return verlassen(`/rezepte/${id}`);
+		// Ein Foto vom Telefon braucht manchmal ein paar Sekunden, bis es verkleinert und oben ist.
+		const dauert = setTimeout(() => hinweis_zeigen({ text: 'Wird noch gesichert …' }), 1000);
+		const ging = await editor.veroeffentlichen().finally(() => clearTimeout(dauert));
+		if (ging) return verlassen(`/rezepte/${id}`);
 		nicht_fertig();
 	}
 	function nicht_fertig() {
@@ -465,8 +470,13 @@
 	}
 	let geloescht = false;
 
+	/* Solange weder der Server noch das Gerät die letzte Eingabe bestätigt hat, ginge sie mit der Seite verloren. */
 	let trotzdem = $state(false);
-	const ginge_verloren = () => !geloescht && !editor.sauber && !editor.ablage_geht;
+	const ginge_verloren = () => !geloescht && editor.zustand !== 'beendet' && !editor.sauber && !editor.gemerkt;
+	/* In einem anderen Tab abgemeldet: Auch hier steht dann nichts mehr. */
+	$effect(() => {
+		if (editor.zustand === 'beendet') location.assign(pfad('/anmelden'));
+	});
 
 	/* Über die Seitenleiste hinaus: Dann räumt das hier auf, ohne dass jemand wartet. */
 	beforeNavigate(({ type }) => {
@@ -480,7 +490,8 @@
 	});
 
 	onMount(() => {
-		const los = festhalten(bearbeitung);
+		const los = festhalten(bearbeitung, () => editor.merken());
+		const ohne_abmeldung = bei_abmeldung(wer, () => editor.beenden());
 		const zeit_da = () => {
 			if (document.visibilityState === 'hidden') {
 				schrittseite?.uebernehmen();
@@ -514,6 +525,7 @@
 
 		return () => {
 			quelle_live?.close();
+			ohne_abmeldung();
 			document.removeEventListener('visibilitychange', zeit_da);
 			window.removeEventListener('online', wieder_da);
 			window.removeEventListener('pagehide', weg);
@@ -541,10 +553,10 @@
 	/* --- Liegen geblieben ---------------------------------------------- */
 	let liegengeblieben: Liegengeblieben | undefined = $state();
 	const nach_angeboten_sehen = () => liegengeblieben?.nachsehen();
-	async function nehmen(angebot: string) {
+	async function nehmen(a: Angebot) {
 		schrittseite?.uebernehmen();
 		const war_leer = rezept_leer(editor.dok);
-		const e = await uebernehmen(wer, angebot, editor, sagen);
+		const e = await uebernehmen(a, editor, sagen);
 		if (e === 'da' && war_leer) von_vorn();
 		return e;
 	}
@@ -577,9 +589,13 @@
 			? `Rezept wird von ${holt} geholt …`
 			: editor.zustand === 'ohne_netz' || editor.zustand === 'abgemeldet'
 				? verbindung_meldung(editor.zustand, editor.ablage_geht)
-				: editor.zustand === 'abgelehnt' || editor.zustand === 'fehlt'
-					? (editor.fehler ?? '')
-					: ''
+				: editor.zustand === 'fehlt'
+					? editor.eigenes
+						? 'Das Rezept wurde gelöscht. Deine Änderungen als neues Rezept behalten?'
+						: 'Das Rezept wurde gelöscht.'
+					: editor.zustand === 'abgelehnt'
+						? (editor.fehler ?? '')
+						: ''
 	);
 </script>
 
@@ -655,6 +671,9 @@
 				<a href={pfad(`/anmelden?weiter=${encodeURIComponent(`/rezepte/${id}/bearbeiten`)}`)} data-sveltekit-reload target={editor.ablage_geht ? undefined : '_blank'}>Anmelden</a>
 			{/if}
 		</p>
+		{#if editor.zustand === 'fehlt' && editor.eigenes}
+			<div class="behalten"><button type="button" class="ed-aktion" onclick={() => editor.wiederherstellen()}>Behalten</button></div>
+		{/if}
 		<Liegengeblieben bind:this={liegengeblieben} {wer} rezept={id} {nehmen} />
 		<div class="inhalt">
 			{#snippet schritt()}
@@ -788,7 +807,7 @@
 	]}
 	onabbrechen={() => (zwei = null)}
 />
-<NichtVerlieren {ginge_verloren} bind:trotzdem />
+<NichtVerlieren {ginge_verloren} kommt_noch={() => editor.ablage_geht} bind:trotzdem />
 <Aktionsblatt
 	offen={loeschen}
 	nachricht={dok.titel ? `„${dok.titel}“ löschen? Das lässt sich nicht zurücknehmen.` : 'Entwurf löschen? Das lässt sich nicht zurücknehmen.'}
@@ -917,6 +936,11 @@
 
 	.inhalt {
 		container-type: inline-size;
+	}
+
+	.behalten {
+		margin-bottom: var(--raum-4);
+		border-bottom: 0.5px solid var(--linie-stark);
 	}
 
 	.meldung a {

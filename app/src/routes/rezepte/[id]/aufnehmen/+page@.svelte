@@ -14,8 +14,8 @@
 	import type { Handlungen } from '#lib/aufnahme_schlange';
 	import { hinweis_zeigen } from '#lib/hinweis.svelte';
 	import { keine_verbindung } from '#lib/netz';
-	import { neue_id } from '#lib/aufnahme_id';
-	import { ablage_fuer, aufnahmewege_fuer, festhalten, nachholen, uebernehmen, verbindung_meldung } from '#lib/rezept_leitung';
+	import { ablage_fuer, aufnahme_behalten, aufnahmewege_fuer, bei_abmeldung, festhalten, nachholen, uebernehmen, verbindung_meldung } from '#lib/rezept_leitung';
+	import { neue_id } from '#lib/uuid';
 	import { alle_zutaten } from '#lib/rezept_dokument';
 	import { schritt_von } from '#lib/aufnahme';
 	import { pfad } from '#lib/pfad';
@@ -45,7 +45,8 @@
 	const blick = new Waagenblick();
 
 	onMount(() => {
-		const los = festhalten(bearbeitung);
+		const los = festhalten(bearbeitung, () => leitung.neu_ablegen());
+		const ohne_abmeldung = bei_abmeldung(wer, () => leitung.beenden());
 		const schlafen = wach_halten();
 		const wiegt = () => data.waage && void blick.holen();
 		let quelle: EventSource | null = null;
@@ -84,6 +85,7 @@
 		window.addEventListener('online', online);
 		return () => {
 			quelle?.close();
+			ohne_abmeldung();
 			schlafen();
 			document.removeEventListener('visibilitychange', sichtbar);
 			window.removeEventListener('online', online);
@@ -116,6 +118,7 @@
 	async function verwerfen() {
 		frage = false;
 		beendet = true;
+		if (leitung.verbindung === 'geloescht') return leitung.wegwerfen();
 		beendet = await leitung.abschliessen({ art: 'verwerfen', ...(leer ? { nur_leer: true } : {}) });
 	}
 	/** Im Editor geht es mit demselben Entwurf weiter, und von dort zurück hierher. */
@@ -123,6 +126,18 @@
 		frage = false;
 		if (await leitung.alles_oben()) await goto(pfad(`/rezepte/${leitung.rezeptId}/bearbeiten`));
 		else if (leitung.verbindung !== 'abgemeldet') keine_verbindung();
+	}
+	/** Das Rezept ist gelöscht, aber hier steht noch etwas: Daraus wird wieder ein Entwurf, und die Aufnahme geht in ihm weiter. */
+	let behaelt = $state(false);
+	async function behalten() {
+		behaelt = true;
+		const war_fertig = durchsehen;
+		const { stand, fotos } = await leitung.herausgeben();
+		if (await aufnahme_behalten(bearbeitung, stand, fotos)) await goto(pfad(war_fertig ? `/rezepte/${bearbeitung.rezept}/bearbeiten` : `/rezepte/aufnehmen?rezept=${bearbeitung.rezept}`), { replace: true });
+		else {
+			sagen('Keine Verbindung. Deine Aufnahme liegt auf diesem Gerät und steht unter Rezepte, sobald sie wieder da ist.');
+			await goto(pfad('/rezepte'), { replace: true });
+		}
 	}
 	const spaeter = () => goto(pfad('/rezepte'));
 	/** Wo noch nichts steht, gibt es nichts zu fragen. */
@@ -151,15 +166,33 @@
 			{/if}
 		</span>
 	</header>
+	{#if leitung.verbindung === 'geloescht'}
+		<p class="meldung" role="status">Das Rezept wurde gelöscht. Deine Aufnahme als neues Rezept behalten?</p>
+		<div class="wahl">
+			<button type="button" class="auf-text" disabled={behaelt} onclick={behalten}>Behalten</button>
+			<button type="button" class="auf-text rot" disabled={behaelt} onclick={() => (frage = true)}>Verwerfen</button>
+		</div>
+	{/if}
+	{#each leitung.abgelehnt as f (f.id)}
+		<p class="meldung" role="status">Ein Foto ließ sich nicht hochladen. {f.grund}</p>
+		<div class="wahl">
+			<button type="button" class="auf-text" onclick={() => leitung.foto_nochmal(f.id)}>Noch einmal</button>
+			<button type="button" class="auf-text rot" onclick={() => leitung.foto_wegnehmen(f.id)}>Foto entfernen</button>
+		</div>
+	{/each}
 	{#if leitung.verbindung === 'abgemeldet' || (leitung.verbindung === 'ohne_netz' && !leitung.ablage_geht)}
 		<p class="meldung" role="status">
-			{verbindung_meldung(leitung.verbindung, leitung.ablage_geht)}
+			{verbindung_meldung(leitung.verbindung === 'abgemeldet' ? 'abgemeldet' : 'ohne_netz', leitung.ablage_geht)}
 			{#if leitung.verbindung === 'abgemeldet'}
 				<a href={pfad(`/anmelden?weiter=${encodeURIComponent(`/rezepte/${leitung.rezeptId}/aufnehmen`)}`)} data-sveltekit-reload target={leitung.ablage_geht ? undefined : '_blank'}>Anmelden</a>
 			{/if}
 		</p>
 	{/if}
-	<Liegengeblieben bind:this={liegengeblieben} {wer} rezept={leitung.rezeptId} nur_aufnahmen nehmen={(id) => uebernehmen(wer, id, null, sagen)} />
+	<Liegengeblieben bind:this={liegengeblieben} {wer} rezept={leitung.rezeptId} nur_aufnahmen nehmen={async (a) => {
+		const e = await uebernehmen(a, null, sagen);
+		leitung.holen();
+		return e;
+	}} />
 	{#if durchsehen}
 		<Durchsehen {leitung} {titel} bind:benennen onzutat={(id) => (zutat_id = id)} onschritt={(id) => (schritt_id = id)} />
 	{:else}
@@ -168,7 +201,7 @@
 </div>
 {/if}
 
-<NichtVerlieren ginge_verloren={() => leitung.wartet.length > 0 && !leitung.ablage_geht} />
+<NichtVerlieren ginge_verloren={() => !leitung.gemerkt} kommt_noch={() => leitung.ablage_geht} />
 <ZutatBlatt {zutat} suchen={wege.namen} vorschlaege={leitung.sicht.vorschlaege.slice(0, 6)} bekannte={data.bekannte} ontun={(h) => leitung.tun(h)} onschliessen={() => (zutat_id = null)} />
 <SchrittBlatt
 	{schritt}
@@ -182,7 +215,7 @@
 	offen={frage}
 	aktionen={[
 		{ text: 'Aufnahme löschen', zerstoerend: true, tun: verwerfen },
-		...(durchsehen ? [] : [{ text: 'Im Editor öffnen', tun: () => void bearbeiten() }]),
+		...(durchsehen || leitung.verbindung === 'geloescht' ? [] : [{ text: 'Im Editor öffnen', tun: () => void bearbeiten() }]),
 		{ text: 'Später weiter', tun: spaeter }
 	]}
 	abbrechen_text="Hier bleiben"
@@ -251,6 +284,12 @@
 	.meldung {
 		padding: var(--raum-2) 0;
 		font-size: 1.1rem;
+	}
+
+	.wahl {
+		display: flex;
+		gap: var(--raum-5);
+		border-bottom: 0.5px solid var(--linie-stark);
 	}
 
 	.meldung a {

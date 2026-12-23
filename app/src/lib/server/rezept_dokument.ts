@@ -26,6 +26,7 @@ import {
 	alle_zutaten,
 	dokument_pruefen,
 	grenzen_fuer,
+	neues_dokument,
 	type Anlass,
 	type Fassungsinhalt,
 	type Grenzen,
@@ -487,6 +488,23 @@ export async function rezept_anlegen(
 	});
 	melden('rezepte');
 	return id;
+}
+
+/**
+ * Legt ein gelöschtes Rezept unter seiner alten Id wieder an, leer und als
+ * Entwurf: Jemand hatte noch Änderungen daran. Gibt es es schon wieder,
+ * bleibt es, wie es ist. Die Version beginnt so hoch, dass kein Editor von
+ * früher zufällig dieselbe hat.
+ */
+export async function rezept_wieder_anlegen(id: string, wer: string, jetzt = Date.now()): Promise<Dokumentstand> {
+	const version = Math.floor((jetzt - Date.UTC(2026, 0, 1)) / 1000);
+	const neu = await db
+		.insert(rezept)
+		.values({ id, ...kopf(neues_dokument()), version, entwurf: true, angelegtVon: wer, geaendertVon: wer, geaendertAnlass: 'bearbeitet' })
+		.onConflictDoNothing()
+		.returning({ id: rezept.id });
+	if (neu.length > 0) melden('rezepte');
+	return (await dokument_lesen(id))!;
 }
 
 /**

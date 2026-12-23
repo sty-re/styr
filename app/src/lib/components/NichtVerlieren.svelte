@@ -7,15 +7,24 @@
 	import { beforeNavigate, goto } from '$app/navigation';
 	import Aktionsblatt from './Aktionsblatt.svelte';
 
-	let { ginge_verloren, trotzdem = $bindable(false) }: { ginge_verloren: () => boolean; /** Es ist gefragt und entschieden. */ trotzdem?: boolean } = $props();
+	let {
+		ginge_verloren,
+		kommt_noch,
+		trotzdem = $bindable(false)
+	}: { ginge_verloren: () => boolean; /** Meist fehlen dem Gerät nur ein paar Millisekunden. false: Es nimmt gerade nichts an. */ kommt_noch: () => boolean; /** Es ist gefragt und entschieden. */ trotzdem?: boolean } = $props();
 
 	let ziel = $state<URL | null>(null);
 	beforeNavigate(({ type, to, cancel }) => {
 		if (trotzdem || !ginge_verloren()) return;
 		// Beim Schließen fragt der Browser selbst.
 		cancel();
-		if (type !== 'leave' && to) ziel = to.url;
+		if (type !== 'leave' && to) void gleich_noch_einmal(to.url);
 	});
+	async function gleich_noch_einmal(wohin: URL) {
+		for (let i = 0; i < 20 && ginge_verloren() && kommt_noch(); i++) await new Promise((r) => setTimeout(r, 50));
+		if (ginge_verloren()) ziel = wohin;
+		else await goto(wohin, { refreshAll: true });
+	}
 	function verlassen() {
 		const wohin = ziel!;
 		ziel = null;

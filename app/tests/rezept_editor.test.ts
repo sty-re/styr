@@ -38,7 +38,7 @@ const text = (d: Rezeptdokument, i: number, t: string) => schritt_aendern(d, d.s
 const REZEPT = crypto.randomUUID();
 const ANNA = 'anna';
 /** Ein Editor in einem Tab, am echten Server aus Pappe (tests/browser_pappe.ts). */
-function aufbau(d = dok('Zwiebeln schneiden.', 'Anbraten.', 'Köcheln.'), { entwurf = false, mit_locks = true } = {}) {
+function aufbau(d = dok('Zwiebeln schneiden.', 'Anbraten.', 'Köcheln.'), { entwurf = false, mit_locks = true, verkleinern }: { entwurf?: boolean; mit_locks?: boolean; verkleinern?: (b: Blob) => Promise<Blob> } = {}) {
 	const server = new Server(REZEPT, d, entwurf);
 	const g = geraet(server, { mit_locks });
 	const tab = new Tab(g);
@@ -46,7 +46,7 @@ function aufbau(d = dok('Zwiebeln schneiden.', 'Anbraten.', 'Köcheln.'), { entw
 	const oeffnen = (in_tab = tab) => {
 		const b = { wer: ANNA, rezept: REZEPT, id: crypto.randomUUID() };
 		const los = in_tab.seite.festhalten(b);
-		const editor = new RezeptEditor(kopie(server.stand), { leitung: in_tab.seite.leitung_fuer(REZEPT, ANNA), ablage: in_tab.seite.ablage_fuer(b), sagen: (t) => gesagt.push(t) });
+		const editor = new RezeptEditor(kopie(server.stand), { leitung: in_tab.seite.leitung_fuer(REZEPT, ANNA), ablage: in_tab.seite.ablage_fuer(b), sagen: (t) => gesagt.push(t), verkleinern });
 		return { editor, zu: async () => (await editor.schliessen(), los()) };
 	};
 	const im_geraet = () => g.db.alles<Datensatz>('bearbeitungen');
@@ -292,6 +292,48 @@ describe('Nichts verschwindet spurlos', () => {
 		const [{ dokument }] = server.fassungen.values();
 		expect([dokument.schritte[0].text, dokument.schritte[0].bildId, server.ohne_bytes]).toEqual(['A', bild, []]);
 	});
+	it('legt einen aufgeräumten leeren Entwurf auch dann wieder an, wenn nur ein Foto dazukam', async () => {
+		const { editor, server, im_geraet } = aufbau(neues_dokument(), { entwurf: true });
+		server.loeschen();
+		editor.foto_setzen(null, new Blob(['x']));
+		await warten();
+		expect([server.stand.dokument.bildId, server.ohne_bytes, editor.zustand, editor.sauber, im_geraet()]).toEqual([editor.dok.bildId, [], 'gesichert', true, []]);
+	});
+	it('schickt für die Fassung auch ein Foto noch einmal, das mit dem gelöschten Rezept verschwunden ist', async () => {
+		const { editor, server, tab } = aufbau();
+		tab.statt = (weg) => (weg.includes('schrittbild') ? null : seite_html(504));
+		editor.aendern((d) => text(d, 0, 'A'));
+		editor.foto_setzen(editor.dok.schritte[0].id, new Blob(['x']));
+		const bild = editor.dok.schritte[0].bildId!;
+		await warten();
+		expect(server.fotos.has(bild)).toBe(true);
+		// Das Rezept geht, samt Foto. Ein anderer Tab legt es wieder an und schreibt hinein.
+		server.loeschen();
+		server.wieder_anlegen();
+		server.fremd(() => dok('Ganz anders.'));
+		tab.statt = null;
+		await warten(60_000);
+		const [{ dokument }] = server.fassungen.values();
+		expect([dokument.schritte[0].text, dokument.schritte[0].bildId, server.ohne_bytes]).toEqual(['A', bild, []]);
+	});
+	it('nennt in der Fassung auch das Foto, das schon oben war, während das nächste noch hochlädt', async () => {
+		const { editor, server, tab } = aufbau();
+		editor.foto_setzen(editor.dok.schritte[0].id, new Blob(['eins']));
+		editor.foto_setzen(editor.dok.schritte[1].id, new Blob(['zwei']));
+		const [eins, zwei] = editor.dok.schritte.map((s) => s.bildId);
+		tab.statt = (weg) => {
+			if (weg.includes(eins!) && !server.fotos.has(eins!)) {
+				// Nur das zweite Foto braucht lange. Inzwischen hat jemand anderes dieselben Schritte geändert.
+				tab.hin = 2500;
+				setTimeout(() => (tab.hin = 0), 2);
+				server.fremd((d) => ({ ...d, schritte: [neuer_schritt({ text: 'Fremd' })] }));
+			}
+			return null;
+		};
+		await warten(60_000);
+		const [{ dokument }] = server.fassungen.values();
+		expect([dokument.schritte.map((s) => s.bildId), server.ohne_bytes]).toEqual([[eins, zwei, null], []]);
+	});
 
 	it.each([
 		['noch nicht angekommen', true],
@@ -340,6 +382,54 @@ describe('Nichts verschwindet spurlos', () => {
 		await warten(30_000);
 		expect(texte(server.stand.dokument)).toEqual(['Zwiebeln schneiden.', 'Anbraten.', 'Lange köcheln.']);
 		expect(server.fassungen.size).toBe(0);
+	});
+	it('ein abgelehntes Foto übersteht Rückgängig und Wiederholen', async () => {
+		const { editor, server, tab, fotos_im_geraet } = aufbau();
+		tab.statt = (weg) => (weg.includes('schrittbild') ? seite_html(413) : null);
+		editor.foto_setzen(null, new Blob(['riesig']));
+		const bild = editor.dok.bildId!;
+		await warten();
+		editor.rueckgaengig();
+		await warten();
+		expect([editor.sauber, fotos_im_geraet()]).toEqual([true, 0]);
+		editor.wiederholen();
+		await warten();
+		expect(fotos_im_geraet()).toBe(1);
+		tab.statt = null;
+		editor.foto_nochmal(bild);
+		await warten();
+		expect([server.stand.dokument.bildId, server.ohne_bytes]).toEqual([bild, []]);
+	});
+	it('ein abgelehntes Foto übersteht auch einen Streit um seinen Schritt', async () => {
+		const { editor, server, tab, im_geraet, fotos_im_geraet } = aufbau();
+		tab.statt = (weg) => (weg.includes('schrittbild') ? seite_html(413) : null);
+		editor.foto_setzen(editor.dok.schritte[0].id, new Blob(['riesig']));
+		const bild = editor.dok.schritte[0].bildId!;
+		await warten();
+		server.fremd((d) => text(d, 0, 'Fremd'));
+		editor.aendern((d) => text(d, 0, 'Meins'));
+		await warten();
+		// Der Text wird eine Fassung. Das Foto kann dort nicht stehen, also bleibt es am Schritt und im Gerät.
+		expect([...server.fassungen.values()].map(({ dokument: f }) => [f.schritte[0].text, f.schritte[0].bildId])).toEqual([['Meins', null]]);
+		expect(editor.dok.schritte[0]).toMatchObject({ text: 'Fremd', bildId: bild });
+		expect([editor.foto(bild)?.zustand, im_geraet().length, fotos_im_geraet()]).toEqual(['fehler', 1, 1]);
+		tab.statt = null;
+		editor.foto_nochmal(bild);
+		await warten();
+		expect([server.stand.dokument.schritte[0].bildId, server.ohne_bytes, im_geraet()]).toEqual([bild, [], []]);
+	});
+	it('hat der andere dort selbst ein Foto gemacht, bekommt das abgelehnte einen eigenen Schritt', async () => {
+		const { editor, server, tab } = aufbau();
+		tab.statt = (weg) => (weg.includes('schrittbild') ? seite_html(413) : null);
+		editor.foto_setzen(editor.dok.schritte[0].id, new Blob(['riesig']));
+		const bild = editor.dok.schritte[0].bildId!;
+		await warten();
+		const fremdes = crypto.randomUUID();
+		server.fotos.set(fremdes, { bytes: new ArrayBuffer(1), wer: 'Clara' });
+		server.fremd((d) => schritt_aendern(d, d.schritte[0].id, { bildId: fremdes }));
+		editor.aendern((d) => text(d, 0, 'Meins'));
+		await warten();
+		expect(editor.dok.schritte.map((s) => s.bildId)).toEqual([fremdes, bild, null, null]);
 	});
 	it('ein abgelehntes Foto betrifft nur sich selbst, und es steht da, welches', async () => {
 		const { editor, server, tab, gesagt, im_geraet, fotos_im_geraet } = aufbau();
@@ -398,6 +488,31 @@ describe('Fertig', () => {
 		const mit = editor.veroeffentlichen();
 		await warten(20);
 		expect([await mit, server.veroeffentlicht[0].dokument.bildId, server.ohne_bytes]).toEqual([true, editor.dok.bildId, []]);
+	});
+});
+
+describe('Ein Foto vom Telefon braucht Zeit', () => {
+	/** Verkleinern dauert zwei Sekunden. */
+	const langsam = (b: Blob) => new Promise<Blob>((r) => setTimeout(() => r(b), 2000));
+	it('es hängt sofort am gewählten Schritt, und „Fertig“ wartet darauf', async () => {
+		const { editor, server } = aufbau(undefined, { entwurf: true, verkleinern: langsam });
+		editor.foto_setzen(editor.dok.schritte[0].id, new Blob(['gross']));
+		editor.foto_setzen(null, new Blob(['auch gross']));
+		const { bildId, schritte } = editor.dok;
+		expect([bildId, schritte[0].bildId].every(Boolean)).toBe(true);
+		const fertig = editor.veroeffentlichen();
+		await warten(1000);
+		expect([server.stand.entwurf, editor.gemerkt, editor.sauber]).toEqual([true, false, false]);
+		await warten(5000);
+		expect(await fertig).toBe(true);
+		expect(server.veroeffentlicht[0].dokument).toMatchObject({ bildId, schritte: [{ bildId: schritte[0].bildId }, {}, {}] });
+		expect(server.ohne_bytes).toEqual([]);
+	});
+	it('was kein Bild ist, verschwindet wieder, auch aus dem Verlauf', async () => {
+		const { editor, server, gesagt } = aufbau(undefined, { verkleinern: () => Promise.reject(new Error('kein Bild')) });
+		editor.foto_setzen(null, new Blob(['text']));
+		await warten();
+		expect([editor.dok.bildId, editor.kann_zurueck, editor.sauber, gesagt, server.stand.version]).toEqual([null, false, true, ['Dieses Bild lässt sich nicht lesen.'], 1]);
 	});
 });
 
@@ -550,6 +665,10 @@ describe('Platz und Hände aus dem Satz', () => {
 		expect(ab('Im Bräter schmoren.', 160)).toEqual(['ofen', true]);
 		expect(ab('Nach dem Backen mit Zucker bestreuen.')).toEqual([null, false]);
 		expect(ab('In den Ofen schieben.', 200)).toEqual(['ofen', true]);
+		// Der Ofen ist belegt, auch wenn danach noch etwas kommt.
+		expect(ab('45 Minuten backen, danach 10 Minuten ruhen lassen.')).toEqual(['ofen', true]);
+		expect(ab('Goldbraun backen und mit Zucker bestreuen.')).toEqual(['ofen', false]);
+		expect(ab('2 Stunden schmoren, dann ziehen lassen.', 150)).toEqual(['ofen', true]);
 	});
 	it('steht nach dem Import an den Schritten', () => {
 		const { schritte } = anleitung_lesen('Zwiebeln würfeln. Bei 180 °C Umluft 40 Minuten backen. 10 Minuten ruhen lassen.', []);

@@ -362,6 +362,9 @@ function zutat_eintragen(a: Aufnahme, id: string, neu: Zutatzeile, h: Wohin, t: 
 	if (l.phase === 'durchsehen' && l.art === 'neu' && neu.gemessen !== null) neu.menge = menge_glaetten(neu.gemessen);
 }
 
+/** Handlungen, die nur die laufende Aufnahme betreffen und am Rezept nichts hinzufügen. */
+export const OHNE_INHALT: readonly Handlung['art'][] = ['beenden', 'runden', 'schritt_fertig', 'schritt_beginnen'];
+
 /** Wozu ein Foto gehört, das jetzt gemacht wird. undefined: Es beginnt einen Schritt. */
 export const foto_schritt = ({ dokument: d, lage: l }: Aufnahme): Rezeptschritt | undefined =>
 	schritt_von(d, l.jetzt?.schritt) ??
@@ -383,6 +386,8 @@ export function anwenden(vorher: Aufnahme, h: Handlung, id: string, t: number): 
 	const { dokument: d, lage: l } = a;
 	const schritt = (x: string) => schritt_von(d, x) ?? geht_nicht('Diesen Schritt gibt es nicht mehr.');
 	let was = '';
+	// Kam mit einem behaltenen Rezept schon herein.
+	if (alle_zutaten(d).some((z) => z.id === zutat_id(id)) || d.schritte.some((s) => s.id === schritt_id(id) || (h.art === 'foto' && h.bild !== null && s.bildId === h.bild))) return { ...a, was };
 
 	switch (h.art) {
 		case 'wiegen': {

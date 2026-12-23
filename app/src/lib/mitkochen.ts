@@ -11,6 +11,7 @@
  * eigene Stand, sonst der gemeinsame.
  */
 import { pfad } from './pfad';
+import { neue_id } from './uuid';
 
 export type KochTimer = {
 	id: string;
@@ -57,7 +58,7 @@ export function mitkochen(o: {
 	/** Die Küchenwaage hat ein neues Gewicht (lib/waage.svelte.ts). Auch beim Öffnen des Kanals. */
 	waage?: () => void;
 }) {
-	const geraet = crypto.randomUUID();
+	const geraet = neue_id();
 	const adresse = pfad(`/rezepte/${o.rezeptId}/kochen`);
 	let sitzung: string | null = null;
 	let version: number | null = null;

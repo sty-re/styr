@@ -3,7 +3,6 @@
  * lib/aufnahme.ts und dazu Rückgängig und das Ende. Benutzt vom Endpunkt
  * `/rezepte/[id]/aufnehmen/stand`.
  */
-import { json } from '@sveltejs/kit';
 import { einheit_grundform } from '#lib/menge';
 import type { Handlung } from '#lib/aufnahme';
 import { HOECHSTENS } from '#lib/rezept_dokument';
@@ -22,8 +21,6 @@ import {
 	type Aufnahmesicht
 } from './aufnahme';
 import { Fachfehler } from './fehler';
-import { dokument_lesen } from './rezept_dokument';
-import { rezept_weg } from './rezept_weg';
 
 /** Weiter zurück reicht keine Uhr: Was länger im Gerät lag, zählt, als wäre es so lange her. */
 const HOECHSTENS_HER_MS = 48 * 3_600_000;
@@ -85,10 +82,6 @@ export function handlung_lesen(n: Roh): Handlung {
  */
 export type Aufnahmeantwort = { sicht: Aufnahmesicht; was?: string | null } | { ende: string | null; spaet?: boolean };
 
-/** Antwort, wenn die beiden unten nichts finden. Nur auf ein gelöschtes Rezept hin wirft ein Gerät weg, was bei ihm noch wartet. */
-export const keine_aufnahme = async (rezeptId: string) =>
-	(await dokument_lesen(rezeptId)) ? json({ fehler: 'Dieses Rezept wird nicht aufgenommen.' }, { status: 409 }) : rezept_weg(rezeptId);
-
 /** Was die Seite zeigt, oder dass es vorbei ist. null: Diese Aufnahme gab es nie, oder das ist lange her. */
 export async function aufnahme_holen(rezeptId: string): Promise<Aufnahmeantwort | null> {
 	const sicht = await aufnahme_sicht(rezeptId);
@@ -128,9 +121,8 @@ export async function aufnahme_nachricht(rezeptId: string, n: unknown, wer: stri
 	}
 	const h = handlung_lesen(r);
 	if (!(await aufnahme_lesen(rezeptId))) {
-		if (!wer || (await ziel_nach(rezeptId)) === undefined) return null;
-		const { ziel, spaet } = await aufnahme_nachtragen(rezeptId, h, r.id, oder(r.von, id) ?? r.id, wer, wann);
-		return { ende: ziel, ...(spaet ? { spaet } : {}) };
+		const e = wer && (await aufnahme_nachtragen(rezeptId, h, r.id, oder(r.von, id) ?? r.id, wer, wann));
+		return e ? { ende: e.ziel, ...(e.spaet ? { spaet: true } : {}) } : null;
 	}
 	await aufnahme_handeln(rezeptId, h, r.id, wann);
 	return aufnahme_holen(rezeptId);

@@ -134,8 +134,14 @@ diese Vorlage.
   verwirft nur, wenn am Server auch nichts steht.
 - **Nachzügler:** Was nach dem Beenden ankommt, gehört noch dazu. Kommt es
   nach „Fertig“, ändert sich das Rezept nicht mehr, und es liegt als
-  „Nicht übernommen“ unter Fassungen, eine je Bearbeitung. Nach
-  „Verwerfen“ ist es weg, das sagt die Seite.
+  „Nicht übernommen“ unter Fassungen, eine je Bearbeitung.
+- **Gelöscht oder verworfen, und hier wartet noch etwas:** Es bleibt liegen,
+  bis jemand entscheidet. „Behalten“ macht aus dem letzten bekannten Stand
+  und allem Wartenden wieder einen Entwurf unter derselben Id, auf der
+  offenen Seite geht die Aufnahme darin weiter, sonst steht die Frage unter
+  Rezepte. Was ein zweites Gerät danach noch schickt, kommt mit hinein.
+- **Ein Foto, das der Server nicht nimmt,** bleibt im Gerät, bis es jemand
+  noch einmal schickt oder entfernt. „Fertig“ wartet darauf.
 - **Zusammengeführte Lebensmittel** werden auch in dem ersetzt, was
   Rückgängig zurückholen könnte, und fallen aus den Vorschlägen.
 
@@ -147,6 +153,9 @@ entsteht, jeder Name zum Antippen. Unten Schritt fertig, die Kamera und
 „+“. Ab 900 px steht der Text links, die Zahl mit den Knöpfen rechts. Die
 Seite füllt den Bildschirm ohne Tab-Leiste und Rezeptspalte
 (`+page@.svelte`), das Display bleibt an (`lib/wach.ts`).
+
+Über http im Hausnetz geht alles ebenso, nur bleibt das Display nicht von
+selbst an.
 
 **Zum Editor und zurück:** Beim Durchsehen steht oben „Bearbeiten“, beim
 Kochen steht „Im Editor öffnen“ unter „Abbrechen“. Der Editor führt von

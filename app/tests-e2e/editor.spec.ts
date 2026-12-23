@@ -214,6 +214,12 @@ const im_geraet = (page: Page) =>
 			})
 	);
 
+/** Schließt einen Tab, der gerade kein Netz hat. Sonst schickte er beim Schließen noch etwas an `page.route` vorbei. */
+async function schliessen(page: Page) {
+	await page.context().setOffline(true);
+	await page.close();
+}
+
 test.describe('Mit abgefangenen Anfragen', () => {
 	// In WebKit gehen sie sonst durch den Service Worker, daran kommt `page.route` nicht heran.
 	test.use({ serviceWorkers: 'block' });
@@ -235,7 +241,8 @@ test.describe('Mit abgefangenen Anfragen', () => {
 		await zweiter.close();
 
 		// Der erste Tab geht zu, bevor er wieder ans Netz kam. Beim nächsten Öffnen von Styr geht sein Stand hoch.
-		await page.close();
+		await schliessen(page);
+		await context.setOffline(false);
 		const spaeter = await context.newPage();
 		beobachten(spaeter);
 		await oeffnen(spaeter, '/rezepte');
@@ -295,7 +302,8 @@ test.describe('Mit abgefangenen Anfragen', () => {
 		await expect(page.getByRole('img', { name: 'Foto zu Schritt 1' })).toBeVisible();
 		await expect(page.getByText('Ohne Verbindung. Dein Stand bleibt auf diesem Gerät.')).toBeVisible();
 		await expect.poll(() => im_geraet(page)).toEqual([id]);
-		await page.close();
+		await schliessen(page);
+		await context.setOffline(false);
 
 		const spaeter = await context.newPage();
 		beobachten(spaeter);
@@ -328,6 +336,142 @@ test.describe('Mit abgefangenen Anfragen', () => {
 		await expect(satz(page, 1)).toHaveValue('Nur auf dieser Seite.');
 		await page.unroute('**/dokument');
 		await expect.poll(async () => (await lesen(page, id)).dokument.schritte[0].text, { timeout: 15_000 }).toBe('Nur auf dieser Seite.');
+		await loeschen(page, id);
+	});
+});
+
+test.describe('Unter schlechten Umständen', () => {
+	test.use({ serviceWorkers: 'block' });
+
+	/** Jedes Bild zu lesen dauert zwei Sekunden, wie ein großes Foto auf einem älteren Telefon. */
+	const langsame_fotos = (page: Page) =>
+		page.addInitScript(() => {
+			const echt = window.createImageBitmap.bind(window) as (...a: unknown[]) => Promise<ImageBitmap>;
+			(window as any).createImageBitmap = async (...a: unknown[]) => {
+				await new Promise((r) => setTimeout(r, 2000));
+				return echt(...a);
+			};
+		});
+
+	test('Über http, ohne alles, was nur sichere Verbindungen haben: schreiben, fotografieren, fertig, kochen', async ({ page }) => {
+		test.slow();
+		await page.addInitScript(() => {
+			delete (Crypto.prototype as any).randomUUID;
+			for (const was of ['locks', 'clipboard', 'serviceWorker', 'mediaDevices', 'wakeLock', 'share', 'storage']) delete (Navigator.prototype as any)[was];
+			delete (window as any).caches;
+		});
+		const id = await neues_rezept(page);
+		const titel = testname('Heimnetz');
+		await page.getByRole('textbox', { name: 'Name des Rezepts' }).fill(titel);
+		await satz(page, 1).fill('200 g Mehl sieben.');
+		await satz(page, 1).press('Enter');
+		await satz(page, 2).fill('10 Minuten ruhen lassen.');
+		await page.locator('input[data-mediathek]').first().setInputFiles(FOTO);
+		await expect(page.getByRole('img', { name: 'Foto zu Schritt 2' })).toBeVisible();
+		await fertig(page).click();
+		await expect(page.getByRole('heading', { level: 1, name: titel, exact: true })).toBeVisible();
+		expect((await lesen(page, id)).dokument.schritte).toMatchObject([{ zutaten: [{ name: 'Mehl', menge: 200 }] }, { bildId: expect.any(String) }]);
+		await page.getByRole('button', { name: 'Kochen', exact: true }).click();
+		await page.getByRole('button', { name: 'Los geht’s' }).click();
+		await expect(page.getByText('Schritt 1 von 2')).toBeVisible();
+		await loeschen(page, id);
+	});
+
+	test('Ein langsames Foto bleibt an dem Schritt, für den es gewählt war, und „Fertig“ wartet darauf', async ({ page }) => {
+		test.slow();
+		await langsame_fotos(page);
+		const titel = testname('Langsam');
+		const id = await rezept(page, titel, [{ text: 'Eins.' }, { text: 'Zwei.' }]);
+		await page.locator('input[data-mediathek]').first().setInputFiles(FOTO);
+		await schritte(page).nth(1).click();
+		await expect(satz(page, 2)).toBeVisible();
+		// Das Titelbild gleich danach, und sofort „Fertig“.
+		await page.getByRole('button', { name: /Name und Titelbild/ }).click();
+		await page.locator('input[data-mediathek]').first().setInputFiles(FOTO);
+		await expect(page.getByRole('img', { name: 'Titelbild' })).toBeVisible();
+		await fertig(page).click();
+		await expect(page.getByRole('heading', { level: 1, name: titel, exact: true })).toBeVisible({ timeout: 20_000 });
+		const { dokument, entwurf } = (await (await page.request.get(`/rezepte/${id}/dokument`)).json()) as { entwurf: boolean; dokument: Dokument & { bildId: string | null } };
+		expect(entwurf).toBe(false);
+		expect(dokument.bildId).toEqual(expect.any(String));
+		expect(dokument.schritte.map((s) => !!s.bildId)).toEqual([true, false]);
+		await loeschen(page, id);
+	});
+
+	test('Wer schließt, bevor die letzte Eingabe irgendwo bestätigt ist, wird gefragt', async ({ page }) => {
+		await langsame_fotos(page);
+		const id = await rezept(page, testname('Schließen'), [{ text: 'Eins.' }]);
+		const fragen: string[] = [];
+		page.on('dialog', (d) => {
+			fragen.push(d.type());
+			void d.dismiss();
+		});
+		// Browser fragen nur, wo jemand etwas getan hat.
+		await satz(page, 1).click();
+		await page.locator('input[data-mediathek]').first().setInputFiles(FOTO);
+		await page.close({ runBeforeUnload: true });
+		await expect.poll(() => fragen).toEqual(['beforeunload']);
+		// Ist das Foto oben, geht es ohne Frage.
+		await expect.poll(async () => (await lesen(page, id)).dokument.schritte[0].bildId, { timeout: 15_000 }).toEqual(expect.any(String));
+		await loeschen(page, id);
+		expect(fragen).toHaveLength(1);
+	});
+
+	test('Ein anderer Tab räumt den leeren Entwurf weg, während hier ohne Netz geschrieben wird: Alles ist wieder da', async ({ page, context, erwartete_fehler }) => {
+		test.slow();
+		erwartete_fehler.push(/Failed to load resource|access control checks/);
+		const id = await neues_rezept(page);
+		const zweiter = await context.newPage();
+		beobachten(zweiter);
+		await oeffnen(zweiter, `/rezepte/${id}/bearbeiten`);
+		await page.route('**/dokument', (r) => r.abort());
+		const titel = testname('Gerettet');
+		await page.getByRole('textbox', { name: 'Name des Rezepts' }).fill(titel);
+		await satz(page, 1).fill('Ohne Netz geschrieben.');
+		await expect(page.getByText('Ohne Verbindung. Dein Stand bleibt auf diesem Gerät.')).toBeVisible();
+		await zweiter.getByRole('button', { name: 'Zurück: Rezepte' }).click();
+		await expect.poll(async () => (await zweiter.request.get(`/rezepte/${id}/dokument`)).status()).toBe(410);
+		await schliessen(page);
+		await context.setOffline(false);
+		await oeffnen(zweiter, '/heute');
+		await expect.poll(async () => (await lesen(zweiter, id)).dokument, { timeout: 15_000 }).toMatchObject({ titel, schritte: [{ text: 'Ohne Netz geschrieben.' }] });
+		await loeschen(zweiter, id);
+	});
+
+	test('Gelöscht, obwohl hier noch Änderungen lagen: Die Übersicht fragt, ob sie ein neues Rezept werden', async ({ page, context, erwartete_fehler }) => {
+		test.slow();
+		erwartete_fehler.push(/Failed to load resource|access control checks/);
+		const titel = testname('Gelöscht');
+		const id = await rezept(page, titel, [{ text: 'Eins.' }]);
+		await page.route('**/dokument', (r) => r.abort());
+		await satz(page, 1).fill('Zu schade zum Wegwerfen.');
+		await expect(page.getByText('Ohne Verbindung. Dein Stand bleibt auf diesem Gerät.')).toBeVisible();
+		await schliessen(page);
+		await context.setOffline(false);
+		const spaeter = await context.newPage();
+		beobachten(spaeter);
+		await spaeter.goto('/gesundheit');
+		expect(await spaeter.evaluate(async (weg) => (await fetch(weg, { method: 'DELETE' })).status, `/rezepte/${id}/dokument`)).toBe(200);
+		await oeffnen(spaeter, '/rezepte');
+		await expect(spaeter.getByText(`„${titel}“ wurde gelöscht. Deine Änderungen als neues Rezept behalten?`)).toBeVisible();
+		await spaeter.getByRole('button', { name: 'Behalten' }).click();
+		await expect(satz(spaeter, 1)).toHaveValue('Zu schade zum Wegwerfen.');
+		await expect.poll(async () => (await lesen(spaeter, id)).dokument).toMatchObject({ titel });
+		await loeschen(spaeter, id);
+	});
+
+	test('Hält ein Tab mit einer älteren Fassung die Ablage fest, wird trotzdem gesichert und fertig', async ({ page, context }) => {
+		test.slow();
+		const alt = await context.newPage();
+		await alt.goto('/gesundheit');
+		await alt.evaluate(() => new Promise<void>((r) => (indexedDB.open('styr-editor', 1).onsuccess = (e) => ((window as any).haelt = (e.target as IDBOpenDBRequest).result, r()))));
+		const titel = testname('Blockiert');
+		const id = await rezept(page, titel, [{ text: 'Eins.' }]);
+		await satz(page, 1).fill('Trotzdem gesichert.');
+		await expect.poll(async () => (await lesen(page, id)).dokument.schritte[0].text, { timeout: 15_000 }).toBe('Trotzdem gesichert.');
+		await fertig(page).click();
+		await expect(page.getByRole('heading', { level: 1, name: titel, exact: true })).toBeVisible({ timeout: 15_000 });
+		await alt.close();
 		await loeschen(page, id);
 	});
 });

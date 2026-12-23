@@ -4,12 +4,17 @@
  * unter „Entwürfe“. Mit `{ link }` kommt das Rezept von dieser Webseite
  * (lib/server/rezept_import.ts), `neu` sagt, ob es eben dazukam. Zurück
  * kommt die Id.
+ *
+ * Mit `{ id }` entsteht ein gelöschtes Rezept wieder, leer, für den Editor,
+ * der noch Änderungen daran hat (`rezept_wieder_anlegen()`). Zurück kommt
+ * sein Stand wie aus `../[id]/dokument`.
  */
 import { error, json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { DokumentFehler, neues_dokument } from '#lib/rezept_dokument';
 import { name_aufraeumen } from '#lib/eingabe';
-import { rezept_anlegen } from '#lib/server/rezept_dokument';
+import { rezept_anlegen, rezept_wieder_anlegen } from '#lib/server/rezept_dokument';
+import { ist_uuid } from '#lib/uuid';
 import { ImportFehler, ist_adresse, rezept_uebernehmen } from '#lib/server/rezept_import';
 
 async function aus_dem_netz(link: string, wer: string) {
@@ -31,6 +36,11 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 	if (!request.headers.get('content-type')?.startsWith('application/json')) error(415, 'Nur JSON.');
 	const n = await request.json().catch(() => null);
 	if (typeof n?.link === 'string') return aus_dem_netz(n.link, locals.benutzer.id);
+	if (typeof n?.id === 'string') {
+		if (!ist_uuid(n.id)) error(400, 'Unverständlich.');
+		const { version, entwurf, dokument, sicherungen } = await rezept_wieder_anlegen(n.id.toLowerCase(), locals.benutzer.id);
+		return json({ version, entwurf, dokument, sicherungen, von: null }, { status: 201 });
+	}
 	const titel = typeof n?.titel === 'string' ? name_aufraeumen(n.titel) : '';
 	try {
 		const id = await rezept_anlegen(neues_dokument(titel), { wer: locals.benutzer.id, entwurf: true });

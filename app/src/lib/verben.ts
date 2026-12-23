@@ -73,17 +73,22 @@ const AUCH_IM_OFEN = /^(?:braten|schmoren|garen|rösten|dämpfen)$/;
  * und der Hitze. „Bei 180 °C 40 Minuten backen“ gehört in den Ofen und
  * läuft allein, „Zwiebeln anbraten“ braucht die Hände. Sagt der Satz
  * nichts, bleibt beides leer.
+ *
+ * Den Ofen belegt ein Schritt auch, wenn danach noch etwas kommt: „45
+ * Minuten backen, danach 10 Minuten ruhen lassen“.
  */
 export function ablauf_ableiten(text: string, hitze: { grad: number | null; hitze: string | null } = { grad: null, hitze: null }): Ablauf {
 	const worte = text.match(/\p{L}+/gu) ?? [];
-	for (let i = worte.length - 1; i >= 0; i--) {
-		const klein = worte[i].toLocaleLowerCase('de');
+	const verben = worte.flatMap((wort, i): Ablauf[] => {
+		const klein = wort.toLocaleLowerCase('de');
 		// Großgeschrieben ist es ein Hauptwort („nach dem Backen“), außer am Anfang.
-		if (i > 0 && worte[i] !== klein) continue;
-		if ((klein === 'stellen' || klein === 'gestellt') && worte[i - 1]?.toLocaleLowerCase('de') === 'kalt') return KUEHL;
+		if (i > 0 && wort !== klein) return [];
+		if ((klein === 'stellen' || klein === 'gestellt') && worte[i - 1]?.toLocaleLowerCase('de') === 'kalt') return [KUEHL];
 		const a = ABLAUF.get(klein);
-		if (a) return hitze.grad !== null && AUCH_IM_OFEN.test(klein) ? OFEN : a;
-	}
+		return a ? [hitze.grad !== null && AUCH_IM_OFEN.test(klein) ? OFEN : a] : [];
+	});
+	const letztes = verben.at(-1);
+	if (letztes) return letztes.platz !== 'ofen' && verben.some((v) => v.platz === 'ofen') ? { ...letztes, platz: 'ofen' } : letztes;
 	if (hitze.grad !== null) return OFEN;
 	return hitze.hitze ? HERD : NICHTS;
 }

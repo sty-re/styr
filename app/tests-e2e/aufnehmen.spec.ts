@@ -144,3 +144,81 @@ test('Vom leeren Rezept im Editor zur Aufnahme, zurück in den Editor und fertig
 	await expect(page.getByRole('heading', { name: 'Entwürfe' })).toHaveCount(0);
 	await loeschen(page, id);
 });
+
+test.describe('Unter schlechten Umständen', () => {
+	// Sonst antwortet der Service Worker an den abgefangenen Anfragen vorbei.
+	test.use({ serviceWorkers: 'block' });
+	const knopf = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).filter({ visible: true });
+	const FOTO = { name: 'teig.png', mimeType: 'image/png', buffer: PIXEL };
+	const lesen = (page: Page, id: string) => page.evaluate(async (weg) => (await fetch(weg)).json(), `/rezepte/${id}/dokument`);
+	async function beginnen(page: Page): Promise<string> {
+		await oeffnen(page, '/rezepte/aufnehmen');
+		await page.waitForURL(/\/rezepte\/[0-9a-f-]+\/aufnehmen$/);
+		await bereit(page);
+		return page.url().split('/').at(-2)!;
+	}
+
+	test('Über http und mit einem langsamen Foto: Es bleibt an seinem Schritt, und „Fertig“ wartet', async ({ page }) => {
+		test.slow();
+		await page.addInitScript(() => {
+			delete (Crypto.prototype as any).randomUUID;
+			for (const was of ['locks', 'clipboard', 'serviceWorker', 'mediaDevices', 'wakeLock', 'share', 'storage']) delete (Navigator.prototype as any)[was];
+			delete (window as any).caches;
+			const echt = window.createImageBitmap.bind(window) as (...a: unknown[]) => Promise<ImageBitmap>;
+			(window as any).createImageBitmap = async (...a: unknown[]) => (await new Promise((r) => setTimeout(r, 3000)), echt(...a));
+		});
+		const id = await beginnen(page);
+		await knopf(page, 'Schneiden').click();
+		await expect(page.locator('.text')).toContainText('Alles schneiden.');
+		await page.locator('input[type=file]').setInputFiles(FOTO);
+		await expect(page.getByRole('button', { name: 'Schritt mit Foto' })).toBeVisible();
+		await knopf(page, 'Schritt fertig').click();
+		await knopf(page, 'Kneten').click();
+		await knopf(page, 'Beenden').click();
+		await knopf(page, 'Weiter').click();
+		await page.getByRole('textbox', { name: 'Name' }).fill('Heimnetz e2e');
+		await knopf(page, 'Fertig').click();
+		await expect(page.getByRole('heading', { level: 1, name: 'Heimnetz e2e' })).toBeVisible({ timeout: 20_000 });
+		expect((await lesen(page, id)).dokument.schritte.map((s: any) => [s.text, !!s.bildId])).toEqual([['Alles schneiden.', true], ['Alles kneten.', false]]);
+		await loeschen(page, id);
+	});
+
+	test('Ein Foto, das der Server nicht nimmt, bleibt da, bis es jemand entfernt', async ({ page, erwartete_fehler }) => {
+		erwartete_fehler.push(/413/);
+		const id = await beginnen(page);
+		await knopf(page, 'Schneiden').click();
+		await page.route('**/aufnehmen/foto?*', (r) => r.fulfill({ status: 413, body: '' }));
+		await page.locator('input[type=file]').setInputFiles(FOTO);
+		await expect(page.getByText('Ein Foto ließ sich nicht hochladen. Das ist zu groß.')).toBeVisible();
+		await page.unroute('**/aufnehmen/foto?*');
+		await still(page);
+		await knopf(page, 'Noch einmal').click();
+		await expect(page.getByText('Ein Foto ließ sich nicht hochladen.')).toBeHidden();
+		await expect.poll(async () => (await lesen(page, id)).dokument.schritte[0].bildId).toEqual(expect.any(String));
+		await loeschen(page, id);
+	});
+
+	test('Jemand löscht das Rezept, während hier ohne Netz weiter aufgenommen wird: „Behalten“ macht daraus wieder eins', async ({ page, context, erwartete_fehler }) => {
+		test.slow();
+		erwartete_fehler.push(/410|ERR_FAILED|Failed to load|Load failed|access control/);
+		const id = await beginnen(page);
+		await knopf(page, 'Schneiden').click();
+		await expect.poll(async () => (await lesen(page, id)).dokument.schritte.length).toBe(1);
+		await page.route('**/aufnehmen/stand', (r) => r.abort());
+		await knopf(page, 'Schritt fertig').click();
+		await knopf(page, 'Kneten').click();
+		await expect(page.getByRole('status', { name: 'Ohne Verbindung' })).toBeVisible();
+		const andere = await context.newPage();
+		await oeffnen(andere, '/rezepte');
+		await andere.evaluate((weg) => fetch(weg, { method: 'DELETE' }), `/rezepte/${id}/dokument`);
+		await andere.close();
+		await page.unroute('**/aufnehmen/stand');
+		await expect(page.getByText('Das Rezept wurde gelöscht. Deine Aufnahme als neues Rezept behalten?')).toBeVisible({ timeout: 15_000 });
+		await still(page);
+		await knopf(page, 'Behalten').click();
+		await expect(page.locator('.text')).toContainText('Alles kneten.', { timeout: 15_000 });
+		await expect(page.locator('.text')).toContainText('Alles schneiden.');
+		expect((await lesen(page, id)).dokument.schritte.map((s: any) => s.text)).toEqual(['Alles schneiden.', 'Alles kneten.']);
+		await loeschen(page, id);
+	});
+});

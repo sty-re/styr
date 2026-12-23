@@ -17,6 +17,7 @@ import { schritt_entfernen } from './rezept_bearbeiten';
 import { menge_umrechnen, text_umrechnen, zutat_umrechnen } from './portionen';
 import { alle_zutaten, type Rezeptdokument, type Rezeptschritt, type Zutatzeile } from './rezept_dokument';
 import { dauer_text } from './schritt_details';
+import { neue_id } from './uuid';
 
 /** Die Kopie, wie sie zu Beginn war, mit den Ids der Aufnahme. `faktor`: Portionen der Aufnahme je Portion des Rezepts. */
 export type Vorlage = { faktor: number; dokument: Rezeptdokument };
@@ -88,7 +89,7 @@ function stellen(original: Rezeptdokument, { dokument: d, lage }: Aufnahme, vorl
 	/** Eine Zutat aus der Aufnahme, wie sie ins Rezept kommt: geglättet und auf seine Portionen. */
 	const fuers_rezept = (z: Zutatzeile): Zutatzeile => {
 		const menge = z.gemessen !== null && z.gemessen === z.menge && gleiche_einheit(z.einheit, 'g') ? menge_glaetten(z.gemessen) : z.menge;
-		return { ...z, id: crypto.randomUUID(), gemessen: null, menge: menge === null ? null : menge_umrechnen(menge, z.einheit, 1 / faktor) };
+		return { ...z, id: neue_id(), gemessen: null, menge: menge === null ? null : menge_umrechnen(menge, z.einheit, 1 / faktor) };
 	};
 
 	const zutaten_vergleichen = (zutaten: Zutatzeile[], s: Rezeptschritt | undefined, ziel: string | null) => {
@@ -129,7 +130,7 @@ function stellen(original: Rezeptdokument, { dokument: d, lage }: Aufnahme, vorl
 			if (schritt_leer(s)) continue;
 			const neu: Rezeptschritt = {
 				...s,
-				id: crypto.randomUUID(),
+				id: neue_id(),
 				text: text_umrechnen(s.text, 1 / faktor),
 				nach: null,
 				dauer_s: s.dauer_s ?? zeit_glaetten(s.dauer_gemessen_s ?? 0),

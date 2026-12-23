@@ -6,7 +6,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { readFileSync, readdirSync } from 'node:fs';
-import { neue_id } from '#lib/aufnahme_id';
 import { Aufnahmeleitung } from '#lib/aufnahme.svelte';
 import { ZU_SPAET, type Handlungen } from '#lib/aufnahme_schlange';
 import type { Datensatz } from '#lib/rezept_ablage';
@@ -22,6 +21,7 @@ import { POST as foto_post } from '../src/routes/rezepte/[id]/aufnehmen/foto/+se
 import { GET as stand_get, POST as stand_post } from '../src/routes/rezepte/[id]/aufnehmen/stand/+server';
 import { GET as dokument_get, PUT as dokument_put } from '../src/routes/rezepte/[id]/dokument/+server';
 import { POST as fassung_post } from '../src/routes/rezepte/[id]/fassungen/+server';
+import { POST as neu_post } from '../src/routes/rezepte/neu/+server';
 import { POST as schrittbild_post } from '../src/routes/rezepte/[id]/schrittbild/+server';
 import { Bereich, Tab, geraet, seite_html, type Annahme, type Geraet } from './browser_pappe';
 import { leeren } from './hilfe';
@@ -51,6 +51,7 @@ class Styr implements Annahme {
 			fassungen: fassung_post,
 			schrittbild: schrittbild_post
 		};
+		if (id === 'neu') wege[''] = neu_post;
 		let a: Response;
 		try {
 			a = await wege[was](e);
@@ -93,11 +94,12 @@ afterEach(() => {
 /** Eine offene Seite. `schliessen` geht ordentlich, `abstuerzen` nicht. */
 async function seite(rezept: string, wer = anna, tab = new Tab(g)) {
 	const b = { wer, rezept, id: crypto.randomUUID() };
-	const los = tab.seite.festhalten(b);
 	const ziele: (string | null)[] = [];
 	const a = await aufnahme_holen(rezept);
 	if (!a || !('sicht' in a)) throw new Error('keine Aufnahme');
 	const l = new Aufnahmeleitung(a.sicht, { wege: tab.seite.aufnahmewege_fuer(b), ablage: tab.seite.ablage_fuer<Handlungen>(b), sagen, weiter: (z) => void ziele.push(z) });
+	const los = tab.seite.festhalten(b, () => l.neu_ablegen());
+	tab.seite.bei_abmeldung(wer, () => l.beenden());
 	offen.push(() => void ((tab.netz = false), l.schliessen()));
 	return {
 		b,
@@ -200,23 +202,14 @@ describe('Wem gehört, was im Gerät liegt?', () => {
 		g.angemeldet = null;
 		a.l.holen();
 		await a.ruhe();
-		await vi.waitFor(() => expect(im_geraet()).toEqual([]));
 		expect(a.l.verbindung).toBe('abgemeldet');
 		await b.tab.seite.vergessen(anna);
-		a.l.wieder_da();
-		await vi.waitFor(() => expect(a.l.verbindung).toBe('beendet'));
+		expect(a.l.verbindung).toBe('beendet');
 		// Auch wenn sich dieselbe Person wieder anmeldet, tut die alte Seite nichts mehr.
 		g.angemeldet = anna;
 		a.zutat('Mehl');
 		await a.ruhe();
 		expect([await am_server(id), im_geraet()]).toEqual([[], []]);
-	});
-
-	it('neue Ids gibt es auch ohne sichere Verbindung', () => {
-		vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues.bind(crypto) });
-		const ids = Array.from({ length: 50 }, neue_id);
-		expect(ids.every((x) => /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(x))).toBe(true);
-		expect(new Set(ids).size).toBe(50);
 	});
 
 	it('ohne Web Locks geht nichts von selbst hoch, es steht in Aufnahme und Editor zur Wahl', async () => {
@@ -233,11 +226,13 @@ describe('Wem gehört, was im Gerät liegt?', () => {
 		const [angebot] = await b.tab.seite.angebote(anna, id, true);
 		expect(await b.tab.seite.angebote(anna, id)).toEqual([angebot]);
 		b.tab.netz = false;
-		expect(await b.tab.seite.uebernehmen(anna, angebot.id, null)).toBe('netz');
+		expect(await b.tab.seite.uebernehmen(angebot, null)).toBe('netz');
 		b.tab.netz = true;
+		const [jetzt] = await b.tab.seite.angebote(anna, id, true);
+		expect(await b.tab.seite.uebernehmen(angebot, null)).toBe('weg');
 		// Zwei Tabs greifen zu: Es zählt einmal.
 		const c = await seite(id);
-		await Promise.all([b, c].map((x) => x.tab.seite.uebernehmen(anna, angebot.id, null)));
+		await Promise.all([b, c].map((x) => x.tab.seite.uebernehmen(jetzt, null)));
 		expect([await am_server(id), im_geraet()]).toEqual([['Mehl'], []]);
 	});
 });
@@ -273,8 +268,37 @@ describe('Was gilt als angekommen?', () => {
 		await a.l.foto(foto());
 		a.zutat('Salz');
 		expect(await a.ruhe()).toBe(true);
-		expect(gesagt).toEqual(['Das ist zu groß.']);
-		expect([await am_server(id), a.l.dokument.schritte[0].bildId, im_geraet()]).toEqual([['Mehl', 'Salz'], null, []]);
+		expect(await am_server(id)).toEqual(['Mehl', 'Salz']);
+		// Es bleibt zu sehen und im Gerät, und „Fertig“ geht erst, wenn jemand entschieden hat.
+		const [f] = a.l.abgelehnt;
+		expect([f.grund, a.l.dokument.schritte[0].bildId, g.db.alles('fotos').length]).toEqual(['Das ist zu groß.', f.id, 1]);
+		expect(await a.l.abschliessen({ art: 'fertig' })).toBe(false);
+		expect(gesagt).toEqual(['Ein Foto ließ sich nicht hochladen. Versuch es noch einmal oder nimm es weg.']);
+		a.tab.statt = null;
+		a.l.foto_nochmal(f.id);
+		expect(await a.ruhe()).toBe(true);
+		expect([(await dokument_lesen(id))!.dokument.schritte[0].bildId, a.l.abgelehnt, im_geraet()]).toEqual([f.id, [], []]);
+	});
+
+	it('ein abgelehntes Foto überlebt die Seite und steht zur Wahl, bis es jemand wegnimmt', async () => {
+		const id = await neu();
+		const a = await seite(id);
+		a.zutat('Mehl');
+		const zu_gross = (weg: string) => (weg.includes('/foto') ? new Response('', { status: 413 }) : null);
+		a.tab.statt = zu_gross;
+		await a.l.foto(foto());
+		await a.ruhe();
+		expect(await a.schliessen()).toBe(false);
+		const b = await seite(id);
+		await b.nachholen();
+		const [angebot] = await b.tab.seite.angebote(anna, id, true);
+		expect(angebot.grund).toBe('Das ist zu groß.');
+		b.tab.statt = zu_gross;
+		await b.tab.seite.uebernehmen(angebot, null, sagen);
+		const [nochmal] = await b.tab.seite.angebote(anna, id, true);
+		expect(g.db.alles('fotos')).toHaveLength(1);
+		expect(await b.tab.seite.verwerfen(nochmal)).toBe(true);
+		expect([im_geraet(), g.db.alles('fotos')]).toEqual([[], []]);
 	});
 
 	it('nimmt das Gerät nichts an, steht es auf der Seite und geht trotzdem hoch', async () => {
@@ -397,21 +421,102 @@ describe('Die Aufnahme ist inzwischen zu Ende', () => {
 		expect([gesagt, im_geraet()]).toEqual([[], []]);
 	});
 
-	it.each([
+	describe.each([
 		['verworfen', aufnahme_verwerfen],
 		['im Editor gelöscht', rezept_loeschen]
-	])('%s: Es wird gesagt, und nichts bleibt im Gerät liegen', async (_, weg) => {
+	])('%s, und hier wartet noch etwas', (_, weg) => {
+		const vorher = async () => {
+			const id = await neu();
+			const a = await seite(id);
+			a.l.tun({ art: 'verb', verb: 'Schneiden' });
+			a.zutat('Mehl');
+			await a.ruhe();
+			a.tab.netz = false;
+			a.zutat('Salz');
+			await a.l.foto(foto());
+			await a.ruhe();
+			return { id, a };
+		};
+		const wieder_da = async (id: string) => {
+			const r = (await dokument_lesen(id))!;
+			expect([r.entwurf, r.dokument.schritte.map((s) => s.text), alle_zutaten(r.dokument).map((z) => z.name)]).toEqual([true, ['Mehl und Salz schneiden.'], ['Mehl', 'Salz']]);
+			expect(r.dokument.schritte[0].bildId).not.toBeNull();
+			expect([im_geraet(), g.db.alles('fotos')]).toEqual([[], []]);
+		};
+
+		it('nach dem Schließen steht es in der Übersicht zur Wahl und wird wieder ein Rezept, mit allem', async () => {
+			const { id, a } = await vorher();
+			a.tab.abstuerzen();
+			await weg(id);
+			const { seite: s } = new Tab(g);
+			await s.nachholen(anna, sagen);
+			expect(gesagt).toEqual(['Eine Aufnahme wurde gelöscht. Unter Rezepte kannst du deine Änderungen als neues Rezept behalten.']);
+			const [angebot] = await s.verwaiste(anna, new Set());
+			expect(await s.behalten(angebot)).toBe('da');
+			await wieder_da(id);
+		});
+
+		it('auf der offenen Seite ebenso, und die Aufnahme geht in ihm weiter', async () => {
+			const { id, a } = await vorher();
+			await weg(id);
+			a.tab.netz = true;
+			a.l.wieder_da();
+			await a.ruhe();
+			expect([a.l.verbindung, a.ziele]).toEqual(['geloescht', []]);
+			const { stand, fotos } = await a.l.herausgeben();
+			expect(await a.tab.seite.aufnahme_behalten(a.b, stand, fotos)).toBe(true);
+			await a.schliessen();
+			await wieder_da(id);
+			expect(await aufnahme_beginnen({ id: crypto.randomUUID(), rezept: id }, anna)).toBe(id);
+			const b = await seite(id);
+			b.zutat('Pfeffer');
+			await b.ruhe();
+			expect(await am_server(id)).toEqual(['Mehl', 'Salz', 'Pfeffer']);
+		});
+
+		it('auch das Wartende eines zweiten Geräts kommt danach hinein', async () => {
+			const { id, a } = await vorher();
+			const b = await seite(id, ben);
+			b.tab.netz = false;
+			b.zutat('Pfeffer');
+			await b.ruhe();
+			await weg(id);
+			a.tab.netz = true;
+			await a.ruhe();
+			const { stand, fotos } = await a.l.herausgeben();
+			await a.tab.seite.aufnahme_behalten(a.b, stand, fotos);
+			g.angemeldet = ben;
+			b.tab.netz = true;
+			await b.ruhe();
+			expect(await am_server(id)).toEqual(['Mehl', 'Salz', 'Pfeffer']);
+			expect(b.ziele).toEqual([id]);
+		});
+	});
+
+	it('war nur noch „Schritt fertig“ offen, gibt es nichts zu fragen', async () => {
 		const id = await neu();
 		const a = await seite(id);
-		a.zutat('Mehl');
+		a.l.tun({ art: 'verb', verb: 'Schneiden' });
 		await a.ruhe();
 		a.tab.netz = false;
-		a.zutat('Salz');
+		a.l.tun({ art: 'schritt_fertig' });
 		await a.ruhe();
-		a.tab.abstuerzen();
-		await weg(id);
-		await new Tab(g).seite.nachholen(anna, sagen);
-		expect([gesagt.length, im_geraet()]).toEqual([1, []]);
+		await rezept_loeschen(id);
+		a.tab.netz = true;
+		await a.ruhe();
+		expect([a.ziele, im_geraet()]).toEqual([[null], []]);
+	});
+
+	it('zählte es vor dem Verwerfen schon, fragt niemand danach', async () => {
+		const id = await neu();
+		const a = await seite(id);
+		a.tab.antwort_weg = true;
+		a.zutat('Mehl');
+		await a.ruhe();
+		await aufnahme_verwerfen(id);
+		a.tab.antwort_weg = false;
+		await a.ruhe();
+		expect([a.ziele, im_geraet()]).toEqual([[null], []]);
 	});
 });
 

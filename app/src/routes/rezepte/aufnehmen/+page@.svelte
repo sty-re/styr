@@ -5,7 +5,7 @@
 	 */
 	import { afterNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { neue_id } from '#lib/aufnahme_id';
+	import { neue_id } from '#lib/uuid';
 	import { aufnahme_beginnen } from '#lib/rezept_leitung';
 	import { ohne_basis, pfad } from '#lib/pfad';
 	import '#lib/components/aufnahme/aufnahme.css';
