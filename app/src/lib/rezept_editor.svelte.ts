@@ -501,6 +501,12 @@ export class RezeptEditor {
 		for (let runde = 0; runde < RUNDEN && !this.#zu; runde++) {
 			const senden = this.#zu_senden();
 			if (this.#unterwegs.length === 0 && gleich(senden, this.#basis)) {
+				// Nur ein Foto wartet, und der leere Entwurf ist aufgeräumt: Ohne Text ginge nichts hinaus, das ihn wieder anlegt.
+				if (this.#foto_grund.art === 'fehlt' && this.#war_leer() && this.#foto_wartet()) {
+					const e = await this.#wieder_anlegen();
+					if (e) return this.#gescheitert(e);
+					continue;
+				}
 				this.#fertig_gesichert();
 				return true;
 			}
@@ -509,9 +515,10 @@ export class RezeptEditor {
 		return this.#zu ? false : this.#gescheitert({ art: 'netz' });
 	}
 
+	#foto_wartet = () => [...this.#fotos.values()].some((f) => f.zustand === 'wartet');
 	/** Der Text ist oben. Wartet noch ein Foto, geht es damit weiter. */
 	#fertig_gesichert() {
-		if ([...this.#fotos.values()].some((f) => f.zustand === 'wartet')) {
+		if (this.#foto_wartet()) {
 			this.#gescheitert(this.#foto_grund);
 			return;
 		}
@@ -559,6 +566,7 @@ export class RezeptEditor {
 		if (a.art !== 'stand') return a;
 		this.#unterwegs = [];
 		[this.#basis, this.#version, this.#entwurf] = [neues_dokument(), 0, true];
+		this.#foto_grund = { art: 'netz' };
 		// Mit dem Rezept sind auch seine Fotos weg. Was noch hier ist, geht wieder hoch.
 		for (const [id, f] of this.#fotos) if (f.bytes) this.#fotos.set(id, { ...f, zustand: 'laedt' });
 		const e = await this.#neuer_stand(a.stand);

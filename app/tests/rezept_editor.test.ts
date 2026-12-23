@@ -292,6 +292,13 @@ describe('Nichts verschwindet spurlos', () => {
 		const [{ dokument }] = server.fassungen.values();
 		expect([dokument.schritte[0].text, dokument.schritte[0].bildId, server.ohne_bytes]).toEqual(['A', bild, []]);
 	});
+	it('legt einen aufgeräumten leeren Entwurf auch dann wieder an, wenn nur ein Foto dazukam', async () => {
+		const { editor, server, im_geraet } = aufbau(neues_dokument(), { entwurf: true });
+		server.loeschen();
+		editor.foto_setzen(null, new Blob(['x']));
+		await warten();
+		expect([server.stand.dokument.bildId, server.ohne_bytes, editor.zustand, editor.sauber, im_geraet()]).toEqual([editor.dok.bildId, [], 'gesichert', true, []]);
+	});
 	it('schickt für die Fassung auch ein Foto noch einmal, das mit dem gelöschten Rezept verschwunden ist', async () => {
 		const { editor, server, tab } = aufbau();
 		tab.statt = (weg) => (weg.includes('schrittbild') ? null : seite_html(504));

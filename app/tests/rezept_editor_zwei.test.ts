@@ -43,7 +43,7 @@ const LAEUFE = Number(process.env.LAEUFE ?? 160);
 const AB = Number(process.env.AB ?? 0);
 const GRUPPEN = 8;
 /** Folgen, die beim Suchen einmal etwas gefunden haben. Sie laufen immer mit. */
-const FRUEHERE = [5227, 80413, 90423, 100657, 100737, 101298, 101416, 302813, 311230, 400695, 407748, 408743, 408847];
+const FRUEHERE = [5227, 80413, 90423, 100657, 100737, 101298, 101416, 302813, 311230, 400695, 407748, 408743, 408847, 503637];
 const SCHRITTE = 45;
 const REZEPT = '11111111-1111-4111-8111-111111111111';
 const PERSONEN = ['anna', 'ben'];
