@@ -44,6 +44,12 @@ Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
   `aufnahme.…`. Geprüft mit gespielter Waage und Telefon am Dev-Server,
   ohne Netz samt geschlossenem Tab, in Playwright auf iPhone, iPad und Mac
   ([aufnehmen.md](aufnehmen.md)).
+
+- 2026-12-23: **`latest` ist die letzte Veröffentlichung.** Bisher setzte
+  jeder Push auf main das Abbild `latest` neu, und wer mit der
+  Compose-Datei aktualisierte, bekam Unveröffentlichtes. Jetzt bewegen nur
+  noch Tags `v1.2.3` das `latest`, main baut das Abbild `main`.
+
 - 2026-12-23: **Rezepteditor: dritte Prüfung.** Styr läuft im Browser auch
   über http, dort gibt es `crypto.randomUUID` nicht (`neue_id()` in
   `lib/uuid.ts`). Dazu:
