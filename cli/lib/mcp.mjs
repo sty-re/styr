@@ -4,16 +4,19 @@
  * dem gespeicherten Schlüssel. So steht der in keiner Konfiguration eines
  * Assistenten.
  *
- * Eins kommt dazu: `bild` darf eine Adresse file:///… sein. base64 von
- * einem Foto kann kein Modell schreiben, und Styr sieht den Rechner nicht.
+ * Eins kommt dazu: Bilder und Firmware dürfen eine Adresse file:///… sein.
+ * base64 von einem Foto kann kein Modell schreiben, und Styr sieht den Rechner nicht.
  */
 import { readFile } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
-import { bild_als_base64 } from './bild.mjs';
+import { bild_als_base64, firmware_als_base64 } from './bild.mjs';
 import { Abbruch, AUFRUF } from './fehler.mjs';
 import { schicken } from './netz.mjs';
 import { zugang_lesen } from './zugang.mjs';
+
+/** Felder, die eine Datei vom eigenen Rechner nehmen. Beide prüfen den Inhalt: Ein Assistent soll keine beliebigen Dateien verschicken können. */
+const DATEIFELDER = { bild: bild_als_base64, abbild: firmware_als_base64 };
 
 const FASSUNG = 'io.modelcontextprotocol/protocolVersion';
 
@@ -39,12 +42,13 @@ export async function mcp(argv) {
 		if (n.id !== undefined) laufend.set(n.id, abbruch);
 		try {
 			const a = n.params?.arguments;
-			if (n.method === 'tools/call' && typeof a?.bild === 'string' && a.bild.startsWith('file:')) {
-				const pfad = fileURLToPath(a.bild);
+			for (const [feld, einpacken] of Object.entries(DATEIFELDER)) {
+				if (n.method !== 'tools/call' || typeof a?.[feld] !== 'string' || !a[feld].startsWith('file:')) continue;
+				const pfad = fileURLToPath(a[feld]);
 				const bytes = await readFile(pfad).catch((f) => {
 					throw new Abbruch(`${pfad} lässt sich nicht lesen (${f.code}).`);
 				});
-				a.bild = bild_als_base64(bytes, pfad);
+				a[feld] = einpacken(bytes, pfad);
 			}
 			const fassung = n.params?._meta?.[FASSUNG] ?? ausgehandelt;
 			const { status, daten } = await schicken(zugang.adresse, `/api/mcp${bereiche}`, {

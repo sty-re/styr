@@ -43,6 +43,8 @@ export type Befehl = {
 	idempotent: boolean;
 	/** Fragt etwas außerhalb von Styr (Webseite, Open Food Facts). */
 	aussenwelt: boolean;
+	/** Hängt an einem freiwilligen Dienst: ausgeschaltet fehlt der Befehl im Verzeichnis. */
+	an: () => boolean;
 	eingabe: JsonSchema;
 	/** Spalten, die die CLI bei Listen zeigt; ohne Angabe wählt sie selbst. */
 	spalten?: string[];
@@ -63,6 +65,8 @@ export function befehl<F extends Felder>(b: {
 	art: Befehl['art'];
 	idempotent?: boolean;
 	aussenwelt?: boolean;
+	/** Ohne Angabe immer. */
+	an?: () => boolean;
 	felder: F;
 	spalten?: string[];
 	deckt?: string[];
@@ -72,6 +76,7 @@ export function befehl<F extends Felder>(b: {
 	return {
 		geltungsbereich: 'alles',
 		aussenwelt: false,
+		an: () => true,
 		deckt: [],
 		...rest,
 		idempotent: b.idempotent ?? b.art === 'lesend',

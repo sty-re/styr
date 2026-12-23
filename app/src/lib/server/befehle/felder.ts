@@ -70,6 +70,16 @@ export const bild = () =>
 		contentMediaType: 'image/*'
 	});
 
+/** Eine Datei ohne Vorschau, die der Server selbst prüft. */
+export const datei = (description: string, hoechstens: number) =>
+	feld<string>({
+		type: 'string',
+		description,
+		contentEncoding: 'base64',
+		contentMediaType: 'application/octet-stream',
+		maxLength: Math.ceil(hoechstens / 3) * 4
+	});
+
 /** Darf fehlen. */
 export const frei = <T>(f: Feld<T, true>): Feld<T, false> => ({ schema: f.schema, pflicht: false });
 /** Darf fehlen oder `null` sein; `null` leert den Wert. */

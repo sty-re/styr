@@ -35,9 +35,8 @@ import {
 	angebot_verwerfen,
 	auftrag_anlegen,
 	auftrag_beenden,
-	gewicht_uebernehmen,
-	leergewicht_setzen,
-	WaagenFehler
+	gewogenes_uebernehmen,
+	leergewicht_setzen
 } from '#lib/server/waage';
 
 /**
@@ -254,8 +253,7 @@ export const actions: Actions = {
 		try {
 			return { auftrag: await auftrag_anlegen(id, locals.benutzer?.id ?? null) };
 		} catch (f) {
-			if (f instanceof WaagenFehler) return fail(400, { fehler: f.message });
-			throw f;
+			return als_fail(f);
 		}
 	},
 
@@ -290,24 +288,19 @@ export const actions: Actions = {
 		const angebot = String(d.get('angebot') ?? '');
 		if (!ist_uuid(vorratId) || !Number.isFinite(g) || leer === null) return fail(400);
 		try {
-			const r = await gewicht_uebernehmen({
-				vorratId,
-				brutto_g: g,
-				leergewicht_g: leer,
-				benutzerId: locals.benutzer?.id ?? null,
-				schluessel: auftrag ? `waage:${auftrag}` : angebot ? `waage:${angebot}` : undefined
-			});
-			const buchung = r.art === 'gebucht' && !r.doppelt ? r.buchung.id : null;
-			if (auftrag) auftrag_beenden(auftrag, 'uebernommen', buchung);
-			if (angebot) angebot_verwerfen(angebot);
 			return {
 				erfolg: true,
-				buchung,
-				nachher: r.art === 'gebucht' ? r.nachher : r.vorher
+				...(await gewogenes_uebernehmen({
+					vorratId,
+					brutto_g: g,
+					leergewicht_g: leer,
+					benutzerId: locals.benutzer?.id ?? null,
+					auftrag,
+					angebot
+				}))
 			};
 		} catch (f) {
-			if (f instanceof WaagenFehler) return fail(400, { fehler: f.message });
-			throw f;
+			return als_fail(f);
 		}
 	},
 

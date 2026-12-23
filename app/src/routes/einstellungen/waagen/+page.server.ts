@@ -13,10 +13,9 @@ import {
 	waage_entfernen,
 	waage_koppelcode,
 	waagen_an,
-	waagen_lesen,
 	WaagenFehler
 } from '#lib/server/waage_geraet';
-import { firmware_geaendert, verbundene_waagen } from '#lib/server/waage';
+import { firmware_geaendert, waagen_zeigen } from '#lib/server/waage';
 import { ca_lesen } from '#lib/server/waage_ca';
 
 /**
@@ -26,21 +25,8 @@ import { ca_lesen } from '#lib/server/waage_ca';
  */
 export const load: PageServerLoad = async () => {
 	if (!waagen_an()) redirect(303, '/einstellungen');
-	const jetzt = Date.now();
-	const da = verbundene_waagen();
 	return {
-		waagen: (await waagen_lesen()).map((w) => ({
-			id: w.id,
-			name: w.name,
-			gekoppelt: w.schluesselHash !== null,
-			verbunden: da.has(w.id),
-			zuletztGesehen: w.zuletztGesehen?.toISOString() ?? null,
-			akku: w.akku,
-			laedt: w.laedt,
-			fassung: w.fassung,
-			platine: w.platine ? (PLATINEN[w.platine] ?? w.platine) : null,
-			codeOffen: w.koppelBis !== null && w.koppelBis.getTime() > jetzt
-		})),
+		waagen: await waagen_zeigen(),
 		/* Derselbe Fingerabdruck, den die Waage beim Einrichten zeigt. */
 		fingerabdruck: (await ca_lesen(WAAGE_CA_DATEI))?.fingerabdruck ?? null,
 		firmware: (await firmware_alle()).map((f) => ({

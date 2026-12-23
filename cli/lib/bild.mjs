@@ -12,6 +12,12 @@ const ist_bild = (b) =>
 	ANFAENGE.some((a) => a.every((x, i) => b[i] === x)) ||
 	(b.subarray(0, 4).toString('latin1') === 'RIFF' && b.subarray(8, 12).toString('latin1') === 'WEBP');
 
+/** Firmware der Küchenwaage: ein Abbild für den ESP32 beginnt mit 0xE9. */
+export function firmware_als_base64(bytes, woher) {
+	if (bytes[0] !== 0xe9 || bytes.length > 4 * 1024 * 1024) throw new Abbruch(`${woher} ist keine Firmware für die Waage (.bin, höchstens 4 MB).`, AUFRUF);
+	return bytes.toString('base64');
+}
+
 /** Was kein Bild ist, verlässt den Rechner nicht. */
 export function bild_als_base64(bytes, woher) {
 	if (!ist_bild(bytes)) throw new Abbruch(`${woher === '-' ? 'Die Standardeingabe' : woher} ist kein Bild (JPEG, PNG, WebP oder GIF).`, AUFRUF);

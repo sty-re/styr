@@ -206,8 +206,3 @@ export async function koppelangaben(stationId: string, origin: string) {
 		bis: bis.toISOString()
 	};
 }
-
-/** Wirft, solange Scanstationen ausgeschaltet sind. */
-export function stationen_verlangen(): void {
-	if (!stationen_an()) throw new StationsFehler('Scanstationen sind ausgeschaltet (STATIONEN).', 404);
-}

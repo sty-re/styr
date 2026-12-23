@@ -23,6 +23,7 @@ import { befehle as liste } from './liste';
 import { befehle as rezepte } from './rezepte';
 import { befehle as scan } from './scan';
 import { befehle as vorrat } from './vorrat';
+import { befehle as waage } from './waage';
 
 export type { Befehl, Ergebnis, Zugriff } from './befehl';
 
@@ -36,6 +37,7 @@ export const BEFEHLE: readonly Befehl[] = [
 	...lebensmittel,
 	...scan,
 	...codes,
+	...waage,
 	...einstellungen
 ];
 const nach_name = new Map(BEFEHLE.map((b) => [b.name, b]));
@@ -45,7 +47,7 @@ export const gruppe_von = (b: Befehl) => b.name.slice(0, b.name.indexOf('.'));
 export const GRUPPEN = [...new Set(BEFEHLE.map(gruppe_von))];
 
 /** Was ein Schlüssel mit diesem Bereich darf, in fester Reihenfolge. */
-export const befehle_fuer = (bereich: ApiBereich) => BEFEHLE.filter((b) => bereich_reicht(bereich, b.geltungsbereich));
+export const befehle_fuer = (bereich: ApiBereich) => BEFEHLE.filter((b) => b.an() && bereich_reicht(bereich, b.geltungsbereich));
 
 /** Ein Befehl, wie ihn `GET /api/v1/befehle` beschreibt. */
 export const befehl_zeigen = (b: Befehl) => ({
@@ -88,6 +90,7 @@ function passt_nicht(f: unknown): boolean {
 export async function ausfuehren(name: string, eingabe: unknown, z: Zugriff): Promise<Ergebnis> {
 	const b = nach_name.get(name);
 	if (!b) throw new Fachfehler(`Den Befehl „${name}“ gibt es nicht.`, 404);
+	if (!b.an()) throw new Fachfehler(`„${name}“ ist in diesem Styr ausgeschaltet.`, 404);
 	if (!bereich_reicht(z.bereich, b.geltungsbereich)) {
 		throw new Fachfehler(`„${name}“ braucht einen Schlüssel mit Bereich „${b.geltungsbereich}“, dieser hat „${z.bereich}“.`, 403);
 	}

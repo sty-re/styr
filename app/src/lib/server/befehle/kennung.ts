@@ -5,7 +5,7 @@
  */
 import { eq, or, sql, type SQL } from 'drizzle-orm';
 import { db } from '../db';
-import { benutzer, einkaufsposten, lebensmittel, rezept, station, vorrat } from '../db/schema';
+import { benutzer, einkaufsposten, lebensmittel, rezept, station, vorrat, waage } from '../db/schema';
 import { Fachfehler } from '../fehler';
 import { lagerorte_lesen } from '../lagerorte';
 import { menge_zeigen } from '#lib/menge';
@@ -104,6 +104,11 @@ export async function station_id(k: string): Promise<string> {
 		k,
 		await db.select({ id: station.id, name: station.name }).from(station).where(gleich(sql`${station.name}`, k))
 	);
+}
+
+export async function waage_id(k: string): Promise<string> {
+	if (ist_uuid(k)) return k;
+	return einer('Die Waage', k, await db.select({ id: waage.id, name: waage.name }).from(waage).where(gleich(sql`${waage.name}`, k)));
 }
 
 /** Lagerort: Schlüssel oder Name. */

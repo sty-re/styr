@@ -76,7 +76,10 @@ const text_lesen = (pfad) => bytes_lesen(pfad).toString('utf8').replace(/^\uFEFF
 
 function wert_lesen(name, schema, roh) {
 	const feld = `--${strich(name)}`;
-	if (schema.contentEncoding === 'base64') return bild_als_base64(bytes_lesen(roh), roh);
+	if (schema.contentEncoding === 'base64') {
+		const bytes = bytes_lesen(roh);
+		return schema.contentMediaType === 'application/octet-stream' ? bytes.toString('base64') : bild_als_base64(bytes, roh);
+	}
 	if (roh === '' && ist(schema, 'null')) return null;
 	if (ist(schema, 'number') || ist(schema, 'integer')) {
 		const n = Number(roh.trim().replace(',', '.'));

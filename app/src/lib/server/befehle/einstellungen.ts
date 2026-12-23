@@ -39,7 +39,7 @@ import {
 	schritte_setzen
 } from '../profil';
 import { push_bereit } from '../push';
-import { koppelangaben, station_anlegen, station_entfernen, stationen_verlangen, stationen_zeigen } from '../station_geraet';
+import { koppelangaben, station_anlegen, station_entfernen, stationen_an, stationen_zeigen } from '../station_geraet';
 import { pleje_stand, trennen, verbinden } from '../verbund';
 import { AKZENTE } from '#lib/akzente';
 
@@ -376,46 +376,42 @@ const lagerorte = [
 const stationen = [
 	befehl({
 		name: 'stationen.liste',
+		an: stationen_an,
 		beschreibung: 'Die Scanstationen und ob sie gekoppelt sind.',
 		art: 'lesend',
 		felder: {},
 		spalten: ['name', 'ort', 'gekoppelt', 'zuletztGesehen', 'id'],
-		tun: async () => {
-			stationen_verlangen();
-			return { stationen: await stationen_zeigen() };
-		}
+		tun: async () => ({ stationen: await stationen_zeigen() })
 	}),
 	befehl({
 		name: 'stationen.anlegen',
+		an: stationen_an,
 		beschreibung: 'Legt eine Scanstation an. Gekoppelt wird sie mit stationen.koppeln.',
 		art: 'schreibend',
 		felder: { name: text('Name, etwa „Keller“', { hoechstens: 40 }), ort: frei(ORT) },
 		deckt: ['/einstellungen/stationen?/anlegen'],
 		tun: async (e, z) => {
-			stationen_verlangen();
 			const s = await station_anlegen(e.name, e.ort === undefined ? await erster_ort() : await ort_schluessel(e.ort), person(z).id);
 			return { station: { id: s.id, name: s.name, ort: s.ort } };
 		}
 	}),
 	befehl({
 		name: 'stationen.koppeln',
+		an: stationen_an,
 		beschreibung: 'Erzeugt einen Koppelcode, zehn Minuten und einmal gültig. Das Gerät öffnet damit „adresse“.',
 		art: 'schreibend',
 		felder: { station: kennung('Station') },
 		deckt: ['/einstellungen/stationen?/koppeln'],
-		tun: async (e, z) => {
-			stationen_verlangen();
-			return koppelangaben(await station_id(e.station), z.url.origin);
-		}
+		tun: async (e, z) => koppelangaben(await station_id(e.station), z.url.origin)
 	}),
 	befehl({
 		name: 'stationen.entfernen',
+		an: stationen_an,
 		beschreibung: 'Entfernt eine Scanstation; ihr Gerät ist sofort draußen.',
 		art: 'zerstoerend',
 		felder: { station: kennung('Station') },
 		deckt: ['/einstellungen/stationen?/entfernen'],
 		tun: async (e) => {
-			stationen_verlangen();
 			if (!(await station_entfernen(await station_id(e.station)))) throw new Fachfehler('Diese Station gibt es nicht.', 404);
 			return { entfernt: true };
 		}

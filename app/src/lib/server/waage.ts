@@ -46,7 +46,7 @@ import { geraet_beenden, geraet_beginnen, geraet_handlung, neueste_sitzung } fro
 import { melden, zuhoeren } from './live';
 import { fuers_log } from './log';
 import { buchen, vorrat_geaendert, type Gebucht } from './vorrat';
-import { firmware_alle, waage_zustand } from './waage_geraet';
+import { firmware_alle, waage_zustand, PLATINEN, waagen_lesen, WaagenFehler } from './waage_geraet';
 import { ist_uuid } from '#lib/uuid';
 
 /** Auf diese Größe verkleinert Styr die Schrittfotos, wenn die Waage nichts anderes verlangt. */
@@ -382,7 +382,7 @@ async function handeln(g: Geraet, n: Record<string, unknown>, id: string, jetzt:
 
 /* --- Vorrat: Auftrag, Angebot, Übernehmen ---------------------------- */
 
-export class WaagenFehler extends Error {}
+export { WaagenFehler };
 
 /** Gramm je Einheit der Zeile: 1 für g, 1000 für kg, sonst null. */
 const gramm_je = (einheit: string) => ziel_gramm(1, einheit);
@@ -523,6 +523,44 @@ export const verbundene_waagen = () => new Set(verbunden().map((g) => g.id));
 export function firmware_geaendert() {
 	fassungen_bereit = undefined;
 	return stand_auffrischen();
+}
+
+/** Alle Waagen, wie Einstellungen und Befehle sie zeigen: ohne Hashes. */
+export async function waagen_zeigen(jetzt = Date.now()) {
+	const da = verbundene_waagen();
+	return (await waagen_lesen()).map((w) => ({
+		id: w.id,
+		name: w.name,
+		gekoppelt: w.schluesselHash !== null,
+		verbunden: da.has(w.id),
+		zuletztGesehen: w.zuletztGesehen?.toISOString() ?? null,
+		akku: w.akku,
+		laedt: w.laedt,
+		fassung: w.fassung,
+		platine: w.platine ? (PLATINEN[w.platine] ?? w.platine) : null,
+		codeOffen: w.koppelBis !== null && w.koppelBis.getTime() > jetzt
+	}));
+}
+
+/**
+ * „Übernehmen“ am Telefon oder als Befehl: `gewicht_uebernehmen()` und
+ * danach Auftrag oder Angebot schließen. Mit Auftrag bucht derselbe
+ * Auftrag nur einmal, auch wenn der Knopf an der Waage schneller war.
+ */
+export async function gewogenes_uebernehmen(e: {
+	vorratId: string;
+	brutto_g: number;
+	leergewicht_g: number;
+	benutzerId: string | null;
+	auftrag?: string | null;
+	angebot?: string | null;
+}): Promise<{ buchung: string | null; nachher: number }> {
+	const { auftrag: a, angebot: o, ...rest } = e;
+	const r = await gewicht_uebernehmen({ ...rest, schluessel: a ? `waage:${a}` : o ? `waage:${o}` : undefined });
+	const buchung = r.art === 'gebucht' && !r.doppelt ? r.buchung.id : null;
+	if (a) auftrag_beenden(a, 'uebernommen', buchung);
+	if (o) angebot_verwerfen(o);
+	return { buchung, nachher: r.art === 'gebucht' ? r.nachher : r.vorher };
 }
 
 /** Nur für die Tests. */

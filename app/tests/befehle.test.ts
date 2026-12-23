@@ -12,6 +12,8 @@ import { alles_vergessen } from '#lib/server/kochen';
 import { BEFEHLE, befehle_fuer, bremse_leeren } from '#lib/server/befehle';
 import { bild_auspacken, pruefen } from '#lib/server/befehle/felder';
 import { person_entfernen } from '#lib/server/personen';
+import { waage_vergessen } from '#lib/server/waage';
+import { waagen_setzen } from '#lib/server/waage_geraet';
 import { handle } from '../src/hooks.server';
 import { GET as verzeichnis } from '../src/routes/api/v1/befehle/+server';
 import { POST as ausfuehren } from '../src/routes/api/v1/befehle/[name]/+server';
@@ -19,6 +21,8 @@ import { leeren } from './hilfe';
 
 beforeEach(async () => {
 	alles_vergessen();
+	waage_vergessen();
+	waagen_setzen(true);
 	bremse_leeren();
 	await leeren();
 });
@@ -44,6 +48,8 @@ const AUSNAHMEN: Record<string, string> = {
 	'/verbinden?/ablehnen': 'Lehnt „styr anmelden“ ab: soll ein Mensch im Browser tun',
 	'POST /anmelden/cli': 'Anfang von „styr anmelden“: hat noch keinen Schlüssel',
 	'POST /anmelden/cli/abholen': 'Ende von „styr anmelden“: hat noch keinen Schlüssel',
+	'POST /waage/v1/koppeln': 'Die Waage selbst: löst ihren Koppelcode ein',
+	'POST /waage/v1/melden': 'Die Waage selbst: meldet Gewicht und Knopf',
 	'POST /api/v1/befehle/[name]': 'Führt die Befehle selbst aus',
 	'POST /api/mcp': 'Führt die Befehle selbst aus'
 };
@@ -286,6 +292,22 @@ describe('Ausführen', () => {
 		await geht(t, 'scan.zuordnen', { produkt_id: erster.ergebnis.produkt.id, je_scan: '1 Dose', neuer_name: 'Mais', buchen: true, richtung: 'ein' });
 		const zweiter = await geht(t, 'scan.buchen', { code: '4006381333931', richtung: 'ein' });
 		expect(zweiter.ergebnis.buchung).toMatchObject({ name: 'Mais', jetzt: 2 });
+	});
+
+	it('Waage: Auftrag, Leergewicht und Übernehmen buchen den Unterschied; ausgeschaltet gibt es sie nicht', async () => {
+		await geht(t, 'vorrat.eintragen', { eingabe: '500 g Mehl' });
+		expect((await befehl(t, 'waage.leergewicht', { g: 50 })).status).toBe(409);
+		await geht(t, 'waage.auftrag', { vorrat: 'Mehl' });
+		await geht(t, 'waage.leergewicht', { g: 50 });
+		expect((await befehl(t, 'waage.uebernehmen')).daten.fehler).toMatch(/wiegt keine Waage/);
+		const r = await geht(t, 'waage.uebernehmen', { g: 350 });
+		expect(r).toEqual({ buchung_id: expect.any(String), nachher: 300 });
+		expect((await geht(t, 'waage.zeigen')).auftrag).toBeNull();
+
+		waagen_setzen(false);
+		const v = await anfrage('/api/v1/befehle', t);
+		expect(v.daten.befehle.some((b: { gruppe: string }) => b.gruppe === 'waage')).toBe(false);
+		expect((await befehl(t, 'waage.zeigen')).status).toBe(404);
 	});
 
 	it('meldet Unpassendes als 400 mit einem Satz, nicht als 500', async () => {

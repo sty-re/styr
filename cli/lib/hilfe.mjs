@@ -37,7 +37,7 @@ export function gruppe_hilfe(befehle, gruppe) {
 
 function art(s) {
 	if (s.writeOnly) return 'geheim';
-	if (s.contentEncoding) return 'bilddatei';
+	if (s.contentEncoding) return s.contentMediaType === 'application/octet-stream' ? 'datei' : 'bilddatei';
 	if (s.enum) return s.enum.filter((x) => x !== null).join('|');
 	const t = [s.type].flat()[0];
 	if (s.format === 'date') return 'JJJJ-MM-TT';
