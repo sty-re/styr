@@ -27,6 +27,7 @@ class Recorder {
 	mimeType = 'audio/webm';
 	ondataavailable?: (e: { data: Blob }) => void;
 	onstop?: () => void;
+	onerror?: () => void;
 	constructor() {
 		if (kaputt) throw new DOMException('nein', 'NotSupportedError');
 		recorder.push(this);
@@ -96,6 +97,7 @@ async function holen() {
 	await vi.advanceTimersByTimeAsync(10);
 	return f;
 }
+const frei_spur = () => spuren.every((s) => !s.an);
 const frei = () => spuren.every((s) => !s.an) && recorder.every((r) => r.state === 'inactive');
 
 describe('Mikrofon', () => {
@@ -142,6 +144,36 @@ describe('Mikrofon', () => {
 		erlauben();
 		expect(await los).toBeNull();
 		expect([m.zustand, frei()]).toEqual(['aus', true]);
+	});
+
+	it('scheitert der Recorder unterwegs, ist das Mikrofon sofort frei, und niemand wartet ewig', async () => {
+		await hoert();
+		recorder.at(-1)!.onerror!();
+		expect([m.zustand, frei_spur(), unterbrochen.mock.calls]).toEqual(['aus', true, [[expect.stringMatching(/brach ab/)]]]);
+		// Er hört von selbst auf, ohne Fehler zu melden.
+		await hoert();
+		recorder.at(-1)!.onstop!();
+		expect([m.zustand, frei_spur()]).toEqual(['aus', true]);
+		// Aufhören wirft, und danach kommt nie ein Ende.
+		for (const stop of [() => { throw new DOMException('x', 'InvalidStateError'); }, () => {}]) {
+			await hoert();
+			recorder.at(-1)!.stop = stop;
+			const f = m.fertig();
+			expect(frei_spur()).toBe(true);
+			await vi.advanceTimersByTimeAsync(5000);
+			expect(await f).toBe('stumm');
+			expect(m.zustand).toBe('aus');
+		}
+		await hoert();
+		recorder.at(-1)!.stop = () => { throw new DOMException('x', 'InvalidStateError'); };
+		m.abbrechen();
+		expect(frei_spur()).toBe(true);
+	});
+
+	it('in einer verdeckten Seite fragt es gar nicht erst', async () => {
+		seite.visibilityState = 'hidden';
+		expect(await m.beginnen()).toBeNull();
+		expect(m.zustand).toBe('aus');
 	});
 
 	it('nach der Höchstdauer hört es nicht mehr zu und wartet auf „Fertig“', async () => {
@@ -217,6 +249,21 @@ describe('Halten', () => {
 		weg();
 		expect(getan).toEqual(['an', 'ab', 'an', 'ab']);
 	});
+	it('wird die Seite vor Ablauf der Haltezeit ausgeblendet, beginnt nichts', () => {
+		for (const weg of [() => zeigen('hidden'), () => window.dispatchEvent(new Event('pagehide'))]) {
+			druecken('pointerdown', knopf);
+			vi.advanceTimersByTime(HALTEN_MS / 2);
+			weg();
+			vi.advanceTimersByTime(2000);
+			zeigen('visible');
+		}
+		expect(getan).toEqual([]);
+		druecken('pointerdown', knopf);
+		vi.advanceTimersByTime(2000);
+		zeigen('hidden');
+		expect(getan).toEqual(['an', 'ab']);
+	});
+
 	it('Antippen und Tastatur bleiben ein Klick, ein zweiter Finger beendet nichts', () => {
 		druecken('pointerdown', knopf);
 		druecken('pointerup', window);

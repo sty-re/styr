@@ -2,7 +2,8 @@
  * Einen Knopf gedrückt halten, um zu sprechen. Antippen bleibt ein
  * gewöhnlicher Klick. Sobald das Halten erkannt ist, folgt auf `beginnen`
  * **immer** genau eins von beiden: `loslassen`, oder `abbrechen`, wenn das
- * System den Finger übernimmt oder der Knopf verschwindet.
+ * System den Finger übernimmt, die Seite verschwindet oder der Knopf. Wird
+ * sie schon vorher ausgeblendet, beginnt es gar nicht.
  *
  * Der Knopf muss im Dokument bleiben, solange der Finger darauf liegt:
  * Safari meldet das Loslassen sonst niemandem. Unsichtbar darf er werden.
@@ -40,6 +41,8 @@ export function halten(o: Halten): (knopf: HTMLElement) => { destroy: () => void
 			}, HALTEN_MS);
 		};
 		const hoch = (e: PointerEvent) => void (e.pointerId === finger && ende(e.type === 'pointerup'));
+		const verdeckt = () => void (document.visibilityState === 'hidden' && ende(false));
+		const weg = () => ende(false);
 		const klick = (e: MouseEvent) => {
 			// Tastatur und VoiceOver klicken ohne Drücken (detail 0).
 			if (klick_gehoert_dazu && e.detail !== 0) {
@@ -55,6 +58,8 @@ export function halten(o: Halten): (knopf: HTMLElement) => { destroy: () => void
 		knopf.addEventListener('contextmenu', menue);
 		window.addEventListener('pointerup', hoch);
 		window.addEventListener('pointercancel', hoch);
+		document.addEventListener('visibilitychange', verdeckt);
+		window.addEventListener('pagehide', weg);
 		const destroy = () => {
 			ende(false);
 			knopf.removeEventListener('pointerdown', runter);
@@ -62,6 +67,8 @@ export function halten(o: Halten): (knopf: HTMLElement) => { destroy: () => void
 			knopf.removeEventListener('contextmenu', menue);
 			window.removeEventListener('pointerup', hoch);
 			window.removeEventListener('pointercancel', hoch);
+			document.removeEventListener('visibilitychange', verdeckt);
+			window.removeEventListener('pagehide', weg);
 		};
 		return { destroy };
 	};
