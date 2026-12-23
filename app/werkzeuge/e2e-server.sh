@@ -8,16 +8,19 @@
 #
 # Playwright startet das über `webServer` in playwright.config.ts und
 # beendet es danach; pglite-server räumt den Dev-Server mit ab.
+#
+# Andere Ports, etwa neben einem zweiten Lauf: E2E_PORT und E2E_DB_PORT.
 set -e
 cd "$(dirname "$0")/.."
 
-export DATABASE_URL=postgres://postgres:postgres@127.0.0.1:54339/postgres
+export E2E_PORT="${E2E_PORT:-5177}" E2E_DB_PORT="${E2E_DB_PORT:-54339}"
+export DATABASE_URL="postgres://postgres:postgres@127.0.0.1:$E2E_DB_PORT/postgres"
 export DB_VERBINDUNGEN=1
 export OIDC_ISSUER=https://auth.invalid/
 export OIDC_CLIENT_ID=e2e
 export OIDC_CLIENT_SECRET=e2e
 export SCHEIN_BENUTZER=ben
-export ORIGIN=http://127.0.0.1:5177
+export ORIGIN="http://127.0.0.1:$E2E_PORT"
 export TESTDATEN_FOTOS=aus
 export STATIONEN=an
 export WAAGEN=an
@@ -32,8 +35,8 @@ export VAPID_PUBLIC_KEY= VAPID_PRIVATE_KEY= HA_TOKEN= METRIK_URL=
 if [ "$1" = "innen" ]; then
 	npm run db:migrate
 	npm run db:testdaten
-	exec npx vite dev --port 5177 --strictPort
+	exec npx vite dev --port "$E2E_PORT" --strictPort
 fi
 
-exec npx pglite-server --db=memory:// --port=54339 --host=127.0.0.1 \
+exec npx pglite-server --db=memory:// --port="$E2E_DB_PORT" --host=127.0.0.1 \
 	--run="sh werkzeuge/e2e-server.sh innen"

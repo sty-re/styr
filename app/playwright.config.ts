@@ -17,7 +17,7 @@ import { defineConfig, devices } from '@playwright/test';
  * eine Verbindung an. Tests, die etwas ändern, räumen es selbst wieder
  * weg, damit die Testdaten für den nächsten gleich aussehen.
  */
-const PORT = 5177;
+const PORT = Number(process.env.E2E_PORT ?? 5177);
 
 /**
  * Playwrights WebKit für Windows stürzt beim Seitenwechsel mit View
