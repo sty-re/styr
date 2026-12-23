@@ -2,6 +2,20 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2026-12-23: **Befehle, MCP und die CLI `styr`.** Alles, was die
+  Oberfläche kann, geht jetzt auch über ein Verzeichnis von Befehlen
+  (`lib/server/befehle/`): im Terminal mit `styr` (Ordner `cli/`), für
+  Assistenten über MCP unter `/api/mcp`, sonst über `/api/v1/befehle`.
+  Neuer Bereich `alles` für Schlüssel, der als die Person handelt. Ein
+  Schlüssel, der über einen anderen entsteht, endet mit ihm. `styr
+  anmelden` lässt sich im Browser unter `/verbinden` bestätigen. Logik,
+  die nur in Formularaktionen oder in `/api/v1/` stand, liegt jetzt in
+  Modulen (`plan.ts`, `bestand.ts`, `rezepte.ts`, `scannen.ts`,
+  `mitteilungen.ts`, `tagesueberblick.ts`). Ein Test schlägt fehl, wenn
+  eine neue Aktion keinen Befehl hat. Keine Migration. Geprüft gegen den
+  Dev-Server und den gebauten Server, MCP mit den offiziellen Clients in
+  beiden Protokollfassungen. Doku: [mcp-cli.md](mcp-cli.md).
+
 - 2026-12-23: **Küchenwaage auf dem Stand von main, mit Schalter.**
   `WAAGEN=an` schaltet die Waagen ein, Standard ist aus (`waagen_an()` in
   `lib/server/waage_geraet.ts`). Ohne gibt es Einstellungen › Waagen, „Mit
