@@ -4,6 +4,7 @@
  */
 import { error, json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
+import { portionen_lesen } from '#lib/server/kochen';
 import { verbrauch_abbuchen, verbrauch_oeffnen, verbrauch_zurueck } from '#lib/server/verbrauch';
 import { ist_uuid } from '#lib/uuid';
 
@@ -20,8 +21,7 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 
 	const ich = locals.benutzer.id;
 	if (n.art === 'oeffnen') {
-		const portionen = Number.isInteger(n.portionen) && n.portionen >= 1 && n.portionen <= 99 ? n.portionen : null;
-		return json(await verbrauch_oeffnen(params.id, ich, n.neu === true, Date.now(), portionen));
+		return json(await verbrauch_oeffnen(params.id, ich, n.neu === true, Date.now(), portionen_lesen(n.portionen)));
 	}
 
 	if (typeof n.id !== 'string' || !ist_uuid(n.id)) error(400, 'Unverständlich.');

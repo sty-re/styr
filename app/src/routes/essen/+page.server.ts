@@ -31,6 +31,7 @@ export const load: PageServerLoad = async ({ url }) => {
 			rezeptId: essensplan.rezeptId,
 			freitext: essensplan.freitext,
 			portionen: essensplan.portionen,
+			im_rezept: rezept.portionen,
 			titel: rezept.titel,
 			hatBild: sql<boolean>`${rezeptBild.id} is not null`
 		})
@@ -128,6 +129,26 @@ export const actions: Actions = {
 		await db
 			.update(essensplan)
 			.set({ datum: tag_verschieben(e.datum, um) })
+			.where(eq(essensplan.id, id));
+		melden('essensplan');
+		return { erfolg: true };
+	},
+
+	/** Für wie viele, je Eintrag (2026-12-23). So viele wie im Rezept heißt: keine eigene Angabe. */
+	portionen: async ({ request }) => {
+		const daten = await request.formData();
+		const id = String(daten.get('id') ?? '');
+		const portionen = Number(daten.get('portionen'));
+		if (!ist_uuid(id) || !Number.isInteger(portionen) || portionen < 1 || portionen > 99) return fail(400);
+		const [e] = await db
+			.select({ im_rezept: rezept.portionen })
+			.from(essensplan)
+			.innerJoin(rezept, eq(rezept.id, essensplan.rezeptId))
+			.where(eq(essensplan.id, id));
+		if (!e) return fail(404);
+		await db
+			.update(essensplan)
+			.set({ portionen: portionen === e.im_rezept ? null : portionen })
 			.where(eq(essensplan.id, id));
 		melden('essensplan');
 		return { erfolg: true };
