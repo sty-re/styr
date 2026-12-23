@@ -22,7 +22,9 @@ export async function schicken(adresse, pfad, { schluessel, koerper, kopf = {}, 
 	} catch (f) {
 		if (f?.name === 'AbortError') throw f;
 		const grund = f?.name === 'TimeoutError' ? 'antwortet nicht' : `ist nicht erreichbar (${f?.cause?.code ?? f?.cause?.message ?? f.message})`;
-		throw new Abbruch(`${adresse} ${grund}.`, NETZ);
+		// Kein stiller Rückfall auf http: Wer das will, schreibt es hin.
+		const tipp = adresse.startsWith('https://') ? ' Läuft Styr dort ohne Verschlüsselung, http:// ausschreiben.' : '';
+		throw new Abbruch(`${adresse} ${grund}.${tipp}`, NETZ);
 	}
 	if (r.status >= 300 && r.status < 400) {
 		const ziel = r.headers.get('location');

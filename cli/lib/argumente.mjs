@@ -1,6 +1,7 @@
 /** Von den Wörtern im Terminal zur Eingabe eines Befehls, geführt vom JSON-Schema des Servers. */
 import { readFileSync } from 'node:fs';
 import { Abbruch, AUFRUF } from './fehler.mjs';
+import { melden } from './ausgabe.mjs';
 import { bild_als_base64 } from './bild.mjs';
 
 const falsch = (satz) => new Abbruch(satz, AUFRUF);
@@ -106,10 +107,10 @@ function wert_lesen(name, schema, roh) {
 
 /** Fragt ein Geheimnis ab, ohne es zu zeigen. */
 function geheim_fragen(name, beschreibung) {
-	const { stdin, stderr } = process;
+	const { stdin } = process;
 	if (!stdin.isTTY) throw falsch(`„${name}“ ist geheim und kommt aus einer Datei oder der Standardeingabe: --${strich(name)}-datei -`);
 	return new Promise((fertig, abbrechen) => {
-		stderr.write(`${beschreibung}: `);
+		melden(`${beschreibung}: `, '');
 		stdin.setRawMode(true);
 		stdin.setEncoding('utf8');
 		stdin.resume();
@@ -118,7 +119,7 @@ function geheim_fragen(name, beschreibung) {
 			stdin.setRawMode(false);
 			stdin.pause();
 			stdin.off('data', taste);
-			stderr.write('\n');
+			melden('');
 			f();
 		};
 		const taste = (stueck) => {

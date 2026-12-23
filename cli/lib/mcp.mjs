@@ -4,19 +4,16 @@
  * dem gespeicherten Schlüssel. So steht der in keiner Konfiguration eines
  * Assistenten.
  *
- * Eins kommt dazu: Bilder und Firmware dürfen eine Adresse file:///… sein.
- * base64 von einem Foto kann kein Modell schreiben, und Styr sieht den Rechner nicht.
+ * Eins kommt dazu: Bilder und Firmware dürfen eine Adresse file:///… sein,
+ * wenn `--dateien <ordner>` den Ordner freigibt (dateien.mjs). base64 von
+ * einem Foto kann kein Modell schreiben, und Styr sieht den Rechner nicht.
  */
-import { readFile } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
-import { fileURLToPath } from 'node:url';
-import { bild_als_base64, firmware_als_base64 } from './bild.mjs';
+import { melden } from './ausgabe.mjs';
+import { dateien_einsetzen, ordner_freigeben } from './dateien.mjs';
 import { Abbruch, AUFRUF } from './fehler.mjs';
-import { schicken } from './netz.mjs';
+import { aufrufen, schicken } from './netz.mjs';
 import { zugang_lesen } from './zugang.mjs';
-
-/** Felder, die eine Datei vom eigenen Rechner nehmen. Beide prüfen den Inhalt: Ein Assistent soll keine beliebigen Dateien verschicken können. */
-const DATEIFELDER = { bild: bild_als_base64, abbild: firmware_als_base64 };
 
 const FASSUNG = 'io.modelcontextprotocol/protocolVersion';
 
@@ -24,13 +21,25 @@ const FASSUNG = 'io.modelcontextprotocol/protocolVersion';
 const kopfwert = (t) => (/^[\x21-\x7e]([\x20-\x7e]*[\x21-\x7e])?$/.test(t) && !/^=\?base64\?.*\?=$/.test(t) ? t : `=?base64?${Buffer.from(t).toString('base64')}?=`);
 
 export async function mcp(argv) {
-	let bereiche = '';
+	let bereiche = null;
+	let ordner = null;
 	for (let i = 0; i < argv.length; i++) {
 		const [k, v] = argv[i].split(/=(.*)/s);
-		if (k !== '--bereiche') throw new Abbruch('Aufruf: styr mcp [--bereiche liste,rezepte]', AUFRUF);
-		bereiche = `?bereiche=${encodeURIComponent(v ?? argv[++i] ?? '')}`;
+		const wert = v ?? argv[++i];
+		if (!wert || !['--bereiche', '--dateien'].includes(k)) {
+			throw new Abbruch('Aufruf: styr mcp [--bereiche liste,rezepte] [--dateien <ordner>]', AUFRUF);
+		}
+		if (k === '--bereiche') bereiche = wert;
+		else ordner = await ordner_freigeben(wert);
 	}
 	const zugang = zugang_lesen();
+	const pfad = `/api/mcp${bereiche === null ? '' : `?bereiche=${encodeURIComponent(bereiche)}`}`;
+	/** Was dieser Schlüssel in den gewählten Bereichen darf, erst gefragt, wenn eine Datei im Spiel ist. */
+	const werkzeuge = async () => {
+		const { befehle } = await aufrufen(zugang, '/api/v1/befehle');
+		const nur = bereiche?.split(',').map((b) => b.trim().toLowerCase());
+		return nur ? befehle.filter((b) => nur.includes(b.gruppe)) : befehle;
+	};
 	/** Beim Handschlag (bis 2025-11-25) steht die Fassung nur in der ersten Antwort. */
 	let ausgehandelt = null;
 	const laufend = new Map();
@@ -41,17 +50,9 @@ export async function mcp(argv) {
 		const abbruch = new AbortController();
 		if (n.id !== undefined) laufend.set(n.id, abbruch);
 		try {
-			const a = n.params?.arguments;
-			for (const [feld, einpacken] of Object.entries(DATEIFELDER)) {
-				if (n.method !== 'tools/call' || typeof a?.[feld] !== 'string' || !a[feld].startsWith('file:')) continue;
-				const pfad = fileURLToPath(a[feld]);
-				const bytes = await readFile(pfad).catch((f) => {
-					throw new Abbruch(`${pfad} lässt sich nicht lesen (${f.code}).`);
-				});
-				a[feld] = einpacken(bytes, pfad);
-			}
+			if (n.method === 'tools/call') await dateien_einsetzen(n.params, ordner, werkzeuge);
 			const fassung = n.params?._meta?.[FASSUNG] ?? ausgehandelt;
-			const { status, daten } = await schicken(zugang.adresse, `/api/mcp${bereiche}`, {
+			const { status, daten } = await schicken(zugang.adresse, pfad, {
 				schluessel: zugang.schluessel,
 				koerper: n,
 				signal: abbruch.signal,
@@ -69,7 +70,7 @@ export async function mcp(argv) {
 			else fehler(n.id, -32603, daten?.fehler ?? `Styr antwortet mit HTTP ${status}.`);
 		} catch (f) {
 			if (f?.name === 'AbortError' || n.id === undefined) return;
-			if (!(f instanceof Abbruch)) process.stderr.write(`styr mcp: ${f?.stack ?? f}\n`);
+			if (!(f instanceof Abbruch)) melden(`styr mcp: ${f?.stack ?? f}`);
 			fehler(n.id, -32603, f.message);
 		} finally {
 			laufend.delete(n.id);
@@ -86,14 +87,20 @@ export async function mcp(argv) {
 			fehler(undefined, -32700, 'Kein gültiges JSON.');
 			continue;
 		}
-		if (n?.method === 'notifications/cancelled') {
+		// `null`, Zahlen und Listen sind gültiges JSON, aber keine Nachricht. Danach geht es normal weiter.
+		if (typeof n !== 'object' || n === null || Array.isArray(n) || typeof n.method !== 'string') {
+			const id = typeof n?.id === 'string' || Number.isInteger(n?.id) ? n.id : undefined;
+			fehler(id, -32600, 'Erwartet wird eine JSON-RPC-Anfrage.');
+			continue;
+		}
+		if (n.method === 'notifications/cancelled') {
 			laufend.get(n.params?.requestId)?.abort();
 			continue;
 		}
 		const lauf = weiterreichen(n).finally(() => offen.delete(lauf));
 		offen.add(lauf);
 		// Erst nach dem Handschlag steht fest, welche Fassung der Rest benutzt.
-		if (n?.method === 'initialize') await lauf;
+		if (n.method === 'initialize') await lauf;
 	}
 	await Promise.all(offen);
 }

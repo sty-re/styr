@@ -4,9 +4,10 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { adressen } from '../lib/anmelden.mjs';
+import { adresse_lesen, unverschluesselt } from '../lib/anmelden.mjs';
 import { befehl_finden, eingabe_lesen, optionen_trennen } from '../lib/argumente.mjs';
-import { ergebnis_zeigen, tabelle } from '../lib/ausgabe.mjs';
+import { als_json, ergebnis_zeigen, melden, tabelle, zeile } from '../lib/ausgabe.mjs';
+import { befehl_hilfe, gruppe_hilfe, hilfe } from '../lib/hilfe.mjs';
 
 const text = { type: 'string' };
 const b = (name, properties = {}, required = []) => ({ name, gruppe: name.split('.')[0], eingabe: { type: 'object', properties, required } });
@@ -74,9 +75,39 @@ test('zeigt Tabellen ohne Steuerzeichen und kürzt nie die ID', () => {
 	assert.doesNotMatch(ergebnis_zeigen({ anleitung: 'a\n\x1b]0;x\x07b' }), /\x1b/);
 });
 
-test('ergänzt https, http nur im eigenen Netz', () => {
-	assert.deepEqual(adressen('styr.example.net/'), ['https://styr.example.net']);
-	assert.deepEqual(adressen('192.168.1.20:3000'), ['https://192.168.1.20:3000', 'http://192.168.1.20:3000']);
-	assert.deepEqual(adressen('http://styr.example.net'), ['http://styr.example.net']);
-	assert.throws(() => adressen('https://'), { code: 2 });
+test('nimmt immer https, http nur ausgeschrieben, und warnt dann', () => {
+	for (const roh of ['styr.example.net/', 'localhost.example.org', '10.example.org', '192.168.1.20:3000', '[2001:db8::1]']) {
+		assert.match(adresse_lesen(roh), /^https:/);
+	}
+	assert.equal(adresse_lesen('http://styr.example.net/'), 'http://styr.example.net');
+	assert.throws(() => adresse_lesen('https://'), { code: 2 });
+	for (const a of ['http://localhost.example.org', 'http://10.example.org', 'http://192.168.1.20', 'http://[2001:db8::1]']) assert.ok(unverschluesselt(a), a);
+	for (const a of ['https://styr.example.net', 'http://localhost:3000', 'http://127.0.0.1', 'http://[::1]:3000']) assert.ok(!unverschluesselt(a), a);
+});
+
+test('schreibt nichts vom Server mit Steuerzeichen ins Terminal, auch keine Feldnamen und Hilfetexte', () => {
+	const boese = '\x1b[2J\x9b31m\u202eneg';
+	const b = { name: `x.${boese}`, gruppe: 'x', beschreibung: boese, zerstoerend: true, eingabe: { type: 'object', properties: { [boese]: { type: 'string', enum: [boese], description: boese } }, required: [] } };
+	const alles = [befehl_hilfe(b), gruppe_hilfe([b], 'x'), hilfe([b]), ergebnis_zeigen({ [boese]: boese, liste: [{ [boese]: 1 }] })];
+	const geschrieben = [];
+	const { stdout, stderr } = process;
+	const echt = [stdout.write, stderr.write];
+	stdout.write = stderr.write = (t) => geschrieben.push(t) > 0;
+	try {
+		for (const t of alles) (zeile(t), melden(t));
+	} finally {
+		[stdout.write, stderr.write] = echt;
+	}
+	assert.equal(geschrieben.length, 8);
+	for (const t of geschrieben) assert.doesNotMatch(t, /[\x00-\x09\x0b-\x1f\x7f-\x9f\u202e]/);
+	// JSON bleibt dasselbe, nur ohne die Zeichen selbst.
+	assert.doesNotMatch(als_json({ [boese]: boese }), /[\x1b\x9b\u202e]/);
+	assert.deepEqual(JSON.parse(als_json({ [boese]: boese })), { [boese]: boese });
+});
+
+test('zeigt Geheimes in der Hilfe nie als Argument', () => {
+	const h = befehl_hilfe(b('profil.passwort_aendern', { alt: { type: 'string', writeOnly: true }, neu: { type: 'string', writeOnly: true } }, ['alt', 'neu']));
+	assert.doesNotMatch(h, /<alt>|<neu>|--alt <|--neu </);
+	assert.match(h, /verdeckt abgefragt/);
+	assert.match(h, /--alt-datei -/);
 });

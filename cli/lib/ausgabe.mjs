@@ -1,17 +1,28 @@
 /** Ergebnisse für Menschen: Werte als Zeilen, Listen als schlichte Tabelle. */
 
 /**
- * Ohne Steuerzeichen: Ein Posten auf der Liste kann von jemand anderem
- * stammen und soll das Terminal nicht umfärben oder Eingaben vortäuschen.
+ * Steuerzeichen und Zeichen, die die Leserichtung drehen. Ein Posten auf der
+ * Liste kann von jemand anderem stammen, und auch Feldnamen und Hilfetexte
+ * kommen vom Server: Nichts davon soll das Terminal umfärben, leeren oder
+ * Eingaben vortäuschen.
  */
-export const sauber = (t) => String(t).replace(/[\x00-\x09\x0b-\x1f\x7f-\x9f]/g, ' ');
+const STEUER = /[\x00-\x09\x0b-\x1f\x7f-\x9f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/g;
+export const sauber = (t) => String(t).replace(STEUER, ' ');
+
+/** Der einzige Weg ins Terminal, außer für Bytes (`--ausgabe -`) und MCP. */
+export const zeile = (t) => void process.stdout.write(`${sauber(t)}\n`);
+/** Hinweise, Fragen und Fehler: nie in die Ausgabe, die jemand weiterverarbeitet. */
+export const melden = (t, ende = '\n') => void process.stderr.write(`${sauber(t)}${ende}`);
+/** JSON bleibt gültig und dasselbe, nur geschrieben mit \u… statt mit dem Zeichen selbst. */
+export const als_json = (x, einzug = 2) =>
+	JSON.stringify(x, null, einzug).replace(STEUER, (z) => (z === '\t' ? z : `\\u${z.charCodeAt(0).toString(16).padStart(4, '0')}`));
 
 const ist_objekt = (x) => typeof x === 'object' && x !== null && !Array.isArray(x);
 const ist_bild = (x) => ist_objekt(x) && typeof x.base64 === 'string';
 const leer = (x) => x === null || x === undefined || x === '';
 /** Passt in eine Zeile oder Zelle: Text, Zahl oder eine Liste davon. */
 const ist_wert = (x) => (Array.isArray(x) ? x.every((y) => typeof y !== 'object') : typeof x !== 'object');
-const titel = (k) => k.replaceAll('_', ' ').replace(/([a-zäöü])([A-Z])/g, (_, a, b) => `${a} ${b.toLowerCase()}`);
+const titel = (k) => sauber(k).replace(/\s*\n\s*/g, ' ').replaceAll('_', ' ').replace(/([a-zäöü])([A-Z])/g, (_, a, b) => `${a} ${b.toLowerCase()}`);
 
 function wert(x) {
 	if (leer(x)) return '';

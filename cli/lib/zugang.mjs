@@ -38,7 +38,10 @@ export function zugang_gespeichert() {
 
 export function zugang_lesen() {
 	const { STYR_ADRESSE: adresse, STYR_SCHLUESSEL: schluessel } = process.env;
-	if (adresse && schluessel) return { adresse: adresse.replace(/\/+$/, ''), schluessel };
+	if (adresse && schluessel) {
+		if (!/^https?:\/\//.test(adresse)) throw new Abbruch('STYR_ADRESSE braucht https:// (oder http://) davor.', ANMELDUNG);
+		return { adresse: adresse.replace(/\/+$/, ''), schluessel };
+	}
 	const z = zugang_gespeichert();
 	if (!z) throw new Abbruch('Noch nicht angemeldet. Zuerst: styr anmelden <adresse>', ANMELDUNG);
 	return z;

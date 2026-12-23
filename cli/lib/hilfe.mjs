@@ -13,7 +13,7 @@ export function hilfe(befehle) {
 		['styr anmelden <adresse>', 'Dieses Terminal mit Styr verbinden, bestätigt im Browser'],
 		['styr status', 'Mit welchem Styr und als wer'],
 		['styr abmelden', 'Schlüssel widerrufen und vergessen'],
-		['styr mcp', 'MCP-Server für Assistenten (stdio)'],
+		['styr mcp [--dateien <ordner>]', 'MCP-Server für Assistenten (stdio), Dateien nur aus diesem Ordner'],
 		['styr hilfe <bereich> [befehl]', 'Mehr dazu']
 	]);
 	const optionen = paare([
@@ -36,7 +36,8 @@ export function gruppe_hilfe(befehle, gruppe) {
 }
 
 function art(s) {
-	if (s.writeOnly) return 'geheim';
+	// Ein Geheimnis steht nie hinter dem Namen, also auch nicht in der Hilfe.
+	if (s.writeOnly) return '';
 	if (s.contentEncoding) return s.contentMediaType === 'application/octet-stream' ? 'datei' : 'bilddatei';
 	if (s.enum) return s.enum.filter((x) => x !== null).join('|');
 	const t = [s.type].flat()[0];
@@ -49,12 +50,17 @@ export function befehl_hilfe(b) {
 	const felder = Object.entries(b.eingabe.properties ?? {});
 	const pflicht = new Set(b.eingabe.required ?? []);
 	const [gruppe, name] = b.name.split('.');
-	const aufruf = ['styr', gruppe, strich(name), ...felder.filter(([n]) => pflicht.has(n)).map(([n]) => `<${strich(n)}>`)].join(' ');
-	const teile = [sauber(b.beschreibung), `Aufruf: ${aufruf}${felder.length > pflicht.size ? ' [optionen]' : ''}`];
+	const aufruf = ['styr', gruppe, strich(name), ...felder.filter(([n, s]) => pflicht.has(n) && !s.writeOnly).map(([n]) => `<${strich(n)}>`)].join(' ');
+	const geheim = felder.filter(([, s]) => s.writeOnly);
+	const teile = [sauber(b.beschreibung), `Aufruf: ${aufruf}${felder.some(([n, s]) => !pflicht.has(n) || s.writeOnly) ? ' [optionen]' : ''}`];
 	if (felder.length > 0) {
 		teile.push(
-			paare(felder.map(([n, s]) => [`--${strich(n)}${art(s) ? ` <${art(s)}>` : ''}`, `${sauber(s.description ?? '')}${pflicht.has(n) ? ' (nötig)' : ''}`]))
+			paare(felder.map(([n, s]) => [`--${strich(n)}${art(s) ? ` <${art(s)}>` : ''}`, `${sauber(s.description ?? '')}${s.writeOnly ? (pflicht.has(n) ? ' (nötig, wird verdeckt abgefragt)' : ' (wird verdeckt abgefragt)') : pflicht.has(n) ? ' (nötig)' : ''}`]))
 		);
+		if (geheim.length > 0) {
+			const n = strich(geheim[0][0]);
+			teile.push(`Geheimes nimmt styr nie als Argument. Ohne Terminal: --${n}-datei <pfad>, oder --${n}-datei - für die Standardeingabe${geheim.length > 1 ? ', mehrere zusammen mit --eingabe-json -' : ''}.`);
+		}
 		teile.push('Jedes Feld geht auch aus einer Datei oder der Standardeingabe: --feld-datei <pfad|->.');
 	}
 	return teile.join('\n\n');

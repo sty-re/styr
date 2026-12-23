@@ -8,14 +8,12 @@ import { writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline/promises';
 import { abmelden, anmelden, status } from './lib/anmelden.mjs';
 import { befehl_finden, eingabe_lesen, optionen_trennen } from './lib/argumente.mjs';
-import { ergebnis_zeigen, sauber } from './lib/ausgabe.mjs';
+import { als_json, ergebnis_zeigen, melden, sauber, zeile } from './lib/ausgabe.mjs';
 import { Abbruch, AUFRUF } from './lib/fehler.mjs';
 import { befehl_hilfe, gruppe_hilfe, hilfe } from './lib/hilfe.mjs';
 import { mcp } from './lib/mcp.mjs';
 import { aufrufen } from './lib/netz.mjs';
 import { zugang_lesen } from './lib/zugang.mjs';
-
-const zeile = (text) => process.stdout.write(`${text}\n`);
 
 async function verzeichnis() {
 	const zugang = zugang_lesen();
@@ -26,7 +24,7 @@ async function verzeichnis() {
 async function bestaetigt(befehl, optionen) {
 	if (!befehl.zerstoerend || optionen.ja || !process.stdin.isTTY || !process.stderr.isTTY) return true;
 	const frage = createInterface({ input: process.stdin, output: process.stderr });
-	const antwort = await frage.question(`${befehl.beschreibung}\nWirklich? [j/N] `);
+	const antwort = await frage.question(`${sauber(befehl.beschreibung)}\nWirklich? [j/N] `);
 	frage.close();
 	return /^(j|ja|y|yes)$/i.test(antwort.trim());
 }
@@ -71,9 +69,9 @@ async function hauptprogramm(argv) {
 		const bytes = Buffer.from(bild.base64, 'base64');
 		if (optionen.ausgabe === '-') return void process.stdout.write(bytes);
 		writeFileSync(optionen.ausgabe, bytes);
-		return void process.stderr.write(`${optionen.ausgabe} (${bild.typ}, ${bytes.length} Bytes)\n`);
+		return melden(`${optionen.ausgabe} (${bild.typ}, ${bytes.length} Bytes)`);
 	}
-	zeile(optionen.json ? JSON.stringify(ergebnis, null, 2) : ergebnis_zeigen(ergebnis, befehl.spalten));
+	zeile(optionen.json ? als_json(ergebnis) : ergebnis_zeigen(ergebnis, befehl.spalten));
 }
 
 // `styr … | head` schließt die Leitung früh; das ist kein Fehler.
@@ -84,10 +82,10 @@ try {
 } catch (f) {
 	const json = process.argv.includes('--json');
 	if (!(f instanceof Abbruch)) {
-		process.stderr.write(`styr: ${f?.stack ?? f}\n`);
+		melden(`styr: ${f?.stack ?? f}`);
 		process.exitCode = 5;
 	} else {
-		process.stderr.write(json ? `${JSON.stringify({ ...f.daten, fehler: f.message })}\n` : `styr: ${sauber(f.message)}\n`);
+		melden(json ? als_json({ ...f.daten, fehler: f.message }, 0) : `styr: ${f.message}`);
 		process.exitCode = f.code;
 	}
 }
