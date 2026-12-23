@@ -5,7 +5,8 @@
 	 */
 	import { afterNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { anfragen_fuer } from '#lib/geraet';
+	import { neue_id } from '#lib/aufnahme_id';
+	import { aufnahme_beginnen } from '#lib/rezept_leitung';
 	import { ohne_basis, pfad } from '#lib/pfad';
 	import '#lib/components/aufnahme/aufnahme.css';
 	import type { PageData } from './$types';
@@ -15,23 +16,15 @@
 	let fehler = $state<string | null>(null);
 	let abgemeldet = $state(false);
 	/** Bleibt beim zweiten Versuch dieselbe: Kam nur die Antwort nicht an, entsteht nichts doppelt. */
-	const id = crypto.randomUUID();
+	const id = neue_id();
 	const oeffnen = (rezept: string) => goto(pfad(`/rezepte/${rezept}/aufnehmen`), { replace: true });
 
 	async function beginnen() {
 		fehler = null;
-		const a = await anfragen_fuer(page.data.benutzer?.id ?? '', '/rezepte/aufnehmen')('', {
-			method: 'POST',
-			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify({ id, ...(data.rezept ? { rezept: data.rezept } : {}) })
-		});
-		abgemeldet = 'art' in a && a.art === 'abgemeldet';
-		if ('art' in a) fehler = { netz: 'Keine Verbindung.', abgemeldet: 'Du bist nicht mehr angemeldet.', fehlt: 'Dieses Rezept gibt es nicht mehr.', abgelehnt: '' }[a.art] || (a as { fehler: string }).fehler;
-		else {
-			const k = a.inhalt as { rezept?: string; fehler?: string };
-			if (k.rezept) return void oeffnen(k.rezept);
-			fehler = k.fehler ?? 'Das hat nicht geklappt.';
-		}
+		const a = await aufnahme_beginnen(page.data.benutzer?.id ?? '', { id, ...(data.rezept ? { rezept: data.rezept } : {}) });
+		if (a.art === 'da') return void oeffnen(a.rezept);
+		abgemeldet = a.art === 'abgemeldet';
+		fehler = a.art === 'abgelehnt' ? a.fehler : { netz: 'Keine Verbindung.', abgemeldet: 'Du bist nicht mehr angemeldet.', fehlt: 'Dieses Rezept gibt es nicht mehr.' }[a.art];
 	}
 	// Erst, wenn diese Seite steht: Ein Seitenwechsel mitten im Seitenwechsel verträgt nicht jeder Browser.
 	afterNavigate(() => {

@@ -32,7 +32,7 @@ export const PATCH: RequestHandler = async ({ params, request, locals }) => {
 	const { name } = await koerper(request);
 	if (name !== null && typeof name !== 'string') error(400, 'Unverständlich.');
 	if (!(await fassung_benennen(params.id, params.fassung, name))) error(404, FEHLT);
-	return new Response(null, { status: 204 });
+	return json({ erfolg: true });
 };
 
 export const POST: RequestHandler = async ({ params, request, locals }) => {
@@ -42,8 +42,8 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 	try {
 		const e = await fassung_zurueckholen(params.id, params.fassung, version as number, locals.benutzer.id);
 		if (e.art === 'fehlt') error(404, FEHLT);
-		const { version: v, entwurf, dokument } = e.stand;
-		return json({ version: v, entwurf, dokument }, { status: e.art === 'veraltet' ? 409 : 200, headers: { 'cache-control': 'no-store' } });
+		const { version: v, entwurf, dokument, sicherungen } = e.stand;
+		return json({ version: v, entwurf, dokument, sicherungen }, { status: e.art === 'veraltet' ? 409 : 200, headers: { 'cache-control': 'no-store' } });
 	} catch (f) {
 		if (f instanceof DokumentFehler) return json({ fehler: f.message }, { status: 400 });
 		throw f;

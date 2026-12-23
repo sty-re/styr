@@ -22,6 +22,7 @@ import type { PgTable } from 'drizzle-orm/pg-core';
 import { isDeepStrictEqual } from 'node:util';
 import {
 	DokumentFehler,
+	alle_fotos,
 	alle_zutaten,
 	dokument_pruefen,
 	grenzen_fuer,
@@ -37,7 +38,7 @@ import { ist_freitext } from '#lib/rezept_lesen';
 import { rezept_leer } from '#lib/rezept_bearbeiten';
 import { ist_uuid } from '#lib/uuid';
 import { db } from './db';
-import { aufnahme, aufnahmeHandlung, benutzer, lebensmittel, rezept, rezeptBild, rezeptFassung, rezeptSchritt, rezeptSchrittBild, rezeptZutat } from './db/schema';
+import { aufnahme, aufnahmeHandlung, benutzer, lebensmittel, rezept, rezeptFassung, rezeptSchritt, rezeptSchrittBild, rezeptZutat } from './db/schema';
 import { lebensmittel_finden } from './lebensmittel';
 import { melden } from './live';
 import { fotos_aufraeumen } from './schrittbilder';
@@ -48,6 +49,8 @@ const FASSUNG_NACH_MS = 30 * 60_000;
 export const HOECHSTENS_TIEF = 5;
 /** So viele Schritte darf ein Rezept mit den Rezepten haben, die in ihm stecken. */
 const HOECHSTENS_ENTFALTET = 500;
+/** So viele Sicherungen merkt sich ein Rezept. Mehr macht der Editor nicht, ohne zwischendurch eine Antwort zu bekommen. */
+const SICHERUNGEN_GEMERKT = 20;
 /** Ein nicht übernommener Stand soll nie an seiner Länge scheitern: Er läge sonst nirgends. */
 const FASSUNG_GRENZEN: Grenzen = { schritte: 1000, zutaten: 2000, text: 20_000 };
 
@@ -60,6 +63,8 @@ export type Dokumentstand = {
 	geaendertVon: string | null;
 	geaendertAnlass: string | null;
 	dokument: Rezeptdokument;
+	/** Die letzten Sicherungen, die der Editor nummeriert hat, siehe `rezept.sicherungen`. */
+	sicherungen: { id: string; version: number }[];
 	/** Bild-Id → Format. Die Waage kann nur JPEG. */
 	bildtypen: Record<string, string>;
 };
@@ -103,9 +108,11 @@ export async function dokumente_lesen(ids: string[] | null, q: Abfrage = db): Pr
 					portionen: r.portionen,
 					dauer_minuten: r.dauerMinuten,
 					quelle: r.quelle,
+					bildId: r.bildId,
 					schritte: [],
 					zutaten: []
 				},
+				sicherungen: r.sicherungen,
 				bildtypen: {}
 			}
 		])
@@ -204,7 +211,7 @@ async function fremde_ids_ablehnen(tx: Abfrage, id: string, d: Rezeptdokument) {
 
 /** Ein Foto, das es hier nicht (mehr) gibt oder das zu einem anderen Rezept gehört, fällt weg. */
 async function fotos_pruefen(tx: Abfrage, id: string, d: Rezeptdokument): Promise<Rezeptdokument> {
-	const ids = d.schritte.flatMap((s) => s.bildId ?? []);
+	const ids = alle_fotos(d);
 	if (ids.length === 0) return d;
 	const eigene = new Set(
 		(
@@ -214,7 +221,8 @@ async function fotos_pruefen(tx: Abfrage, id: string, d: Rezeptdokument): Promis
 				.where(and(inArray(rezeptSchrittBild.id, ids), eq(rezeptSchrittBild.rezeptId, id)))
 		).map((b) => b.id)
 	);
-	return { ...d, schritte: d.schritte.map((s) => (s.bildId && !eigene.has(s.bildId) ? { ...s, bildId: null } : s)) };
+	const da = (b: string | null) => (b && eigene.has(b) ? b : null);
+	return { ...d, bildId: da(d.bildId), schritte: d.schritte.map((s) => (s.bildId && !eigene.has(s.bildId) ? { ...s, bildId: null } : s)) };
 }
 
 /**
@@ -335,7 +343,8 @@ const kopf = (d: Rezeptdokument) => ({
 	beschreibung: d.beschreibung,
 	portionen: d.portionen,
 	dauerMinuten: d.dauer_minuten,
-	quelle: d.quelle
+	quelle: d.quelle,
+	bildId: d.bildId
 });
 
 /** Derselbe Inhalt? Namen zählen nur, wo kein Lebensmittel dahintersteht. */
@@ -354,6 +363,11 @@ export type Gesichert =
  * Sichert ein Rezept im Ganzen. Wirft `DokumentFehler` mit einem Satz,
  * wenn das Dokument nicht stimmt. Ändert es nichts, bleibt auch die
  * Version. `fertig` macht aus einem Entwurf ein Rezept.
+ *
+ * `sicherung` ist die Id, die der Editor dieser Anfrage gibt. Sie steht
+ * danach in `sicherungen`. Mit `neue_version` zählt die Version auch ohne
+ * Änderung weiter: Dann kann eine frühere Anfrage, von der der Editor nicht
+ * weiß, wo sie blieb, nicht nachträglich ankommen.
  */
 export async function dokument_sichern(
 	id: string,
@@ -364,18 +378,25 @@ export async function dokument_sichern(
 	{
 		fertig = false,
 		jetzt = Date.now(),
-		dazu
+		dazu,
+		sicherung,
+		neue_version = false,
+		wie
 	}: {
 		fertig?: boolean;
 		jetzt?: number;
-		/** Läuft in derselben Transaktion nach dem Schreiben, auch wenn sich am Rezept nichts geändert hat. `version` gilt danach. */
-		dazu?: (tx: Abfrage, version: number) => Promise<void>;
+		/** Läuft in derselben Transaktion nach dem Schreiben, auch wenn sich am Rezept nichts geändert hat. */
+		dazu?: (tx: Abfrage) => Promise<void>;
+		sicherung?: string;
+		neue_version?: boolean;
+		/** Ein früherer Stand dieses Rezepts: So groß darf es wieder werden. */
+		wie?: Rezeptdokument;
 	} = {}
 ): Promise<Gesichert> {
 	const vorab = await dokument_lesen(id);
 	if (!vorab) return { art: 'fehlt' };
 	if (vorab.version !== version) return { art: 'veraltet', stand: vorab };
-	const geprueft = dokument_pruefen(dokument, grenzen_fuer(vorab.dokument));
+	const geprueft = dokument_pruefen(dokument, grenzen_fuer(vorab.dokument, wie ?? null), vorab.dokument.bildId);
 	const entwurf = vorab.entwurf && !fertig;
 	if (!entwurf && !geprueft.titel) throw new DokumentFehler('Ohne Namen geht es nicht.');
 	const zugeordnet = await lebensmittel_zuordnen(geprueft, vorab.dokument);
@@ -389,9 +410,15 @@ export async function dokument_sichern(
 
 		await fremde_ids_ablehnen(tx, id, zugeordnet);
 		const neu = await fotos_pruefen(tx, id, zugeordnet);
+		const gezaehlt = {
+			version: version + 1,
+			...(sicherung ? { sicherungen: [...bisher.sicherungen, { id: sicherung, version: version + 1 }].slice(-SICHERUNGEN_GEMERKT) } : {})
+		};
 		if (entwurf === bisher.entwurf && gleicher_inhalt(neu, bisher.dokument)) {
-			await dazu?.(tx, version);
-			return { art: 'gesichert', stand: bisher };
+			await dazu?.(tx);
+			if (!neue_version) return { art: 'gesichert', stand: bisher };
+			await tx.update(rezept).set({ ...gezaehlt, geaendertAm: bisher.geaendertAm }).where(eq(rezept.id, id));
+			return { art: 'gesichert', stand: (await dokument_lesen(id, tx))! };
 		}
 		await unterrezepte_pruefen(tx, id, neu, bisher.dokument);
 
@@ -403,9 +430,9 @@ export async function dokument_sichern(
 		await zeilen_schreiben(tx, id, neu);
 		await tx
 			.update(rezept)
-			.set({ ...kopf(neu), version: version + 1, entwurf, geaendertAm: new Date(jetzt), geaendertVon: wer, geaendertAnlass: anlass })
+			.set({ ...kopf(neu), ...gezaehlt, entwurf, geaendertAm: new Date(jetzt), geaendertVon: wer, geaendertAnlass: anlass })
 			.where(eq(rezept.id, id));
-		await dazu?.(tx, version + 1);
+		await dazu?.(tx);
 		await fotos_aufraeumen(id, tx, jetzt);
 		geaendert = true;
 		return { art: 'gesichert', stand: (await dokument_lesen(id, tx))! };
@@ -440,6 +467,8 @@ export async function rezept_anlegen(
 			.insert(rezept)
 			.values({
 				...kopf(zugeordnet),
+				// Das Foto gibt es noch nicht, es kommt mit `dazu`.
+				bildId: null,
 				entwurf: o.entwurf ?? false,
 				varianteVon: o.varianteVon,
 				angelegtVon: o.wer,
@@ -452,6 +481,7 @@ export async function rezept_anlegen(
 		const d = await fotos_pruefen(tx, r.id, zugeordnet);
 		await unterrezepte_pruefen(tx, r.id, d, o.vorlage ?? null);
 		await zeilen_schreiben(tx, r.id, d);
+		if (d.bildId) await tx.update(rezept).set({ bildId: d.bildId }).where(eq(rezept.id, r.id));
 		await o.danach?.(tx, r.id);
 		return r.id;
 	});
@@ -507,7 +537,7 @@ export async function leeren_entwurf_loeschen(id: string, auch_aufnahme = false)
 			? sql`exists (select 1 from ${aufnahmeHandlung} where ${aufnahmeHandlung.handlung} = ${rezeptSchrittBild.id}::text)`
 			: sql`false`;
 		const zwischenstand = auch_aufnahme ? and(eq(rezeptFassung.anlass, 'aufnahme'), isNull(rezeptFassung.name))! : sql`false`;
-		for (const [t, ohne] of [[rezeptBild, sql`false`], [rezeptSchrittBild, zurueckgenommen], [rezeptFassung, zwischenstand]] as const) {
+		for (const [t, ohne] of [[rezeptSchrittBild, zurueckgenommen], [rezeptFassung, zwischenstand]] as const) {
 			if ((await tx.select({ id: t.id }).from(t).where(and(eq(t.rezeptId, id), not(ohne))).limit(1)).length > 0) return false;
 		}
 		await zeilen_loeschen(tx, id);
@@ -573,12 +603,13 @@ export function fassungen_lesen(rezeptId: string) {
  * verloren gegangen oder inzwischen mehr getippt: Es bleibt eine Fassung.
  */
 export async function fassung_behalten(rezeptId: string, id: string, dokument: unknown, wer: string, name: string): Promise<boolean> {
-	const inhalt = dokument_pruefen(dokument, FASSUNG_GRENZEN);
+	const geprueft = dokument_pruefen(dokument, FASSUNG_GRENZEN);
 	if (!ist_uuid(id)) throw new DokumentFehler('Die Fassung hat keine gültige Id.');
 	if (!ist_uuid(rezeptId)) return false;
 	return db.transaction(async (tx) => {
 		const [r] = await tx.select({ id: rezept.id }).from(rezept).where(eq(rezept.id, rezeptId)).for('update');
 		if (!r) return false;
+		const inhalt = await fotos_pruefen(tx, rezeptId, geprueft);
 		const [schon] = await tx.select().from(rezeptFassung).where(eq(rezeptFassung.id, id));
 		if (schon) {
 			if (schon.rezeptId !== rezeptId || schon.angelegtVon !== wer) throw new DokumentFehler('Diese Fassung gehört zu etwas anderem.');
@@ -651,7 +682,7 @@ export async function fassung_zurueckholen(
 	const schritte = inhalt.schritte.map((s) =>
 		s.unterrezept && !da.includes(s.unterrezept.id) ? { ...s, unterrezept: null, text: s.text || 'Gelöschtes Rezept' } : s
 	);
-	return dokument_sichern(rezeptId, { ...inhalt, schritte }, version, wer, 'zurueckgeholt', { jetzt });
+	return dokument_sichern(rezeptId, { ...inhalt, schritte }, version, wer, 'zurueckgeholt', { jetzt, wie: inhalt });
 }
 
 /** Eine Kopie zum Abwandeln. null, wenn es das Rezept nicht gibt. */
@@ -674,10 +705,11 @@ export async function kopie_anlegen(
 		return neu.get(id)!;
 	};
 	const zutat = (z: Zutatzeile) => ({ ...z, id: andere(z.id) });
-	const fotos = [...new Set(d.schritte.flatMap((s) => s.bildId ?? []))];
+	const fotos = alle_fotos(d);
 	const id = await rezept_anlegen(
 		{
 			...d,
+			bildId: d.bildId && andere(d.bildId),
 			schritte: d.schritte.map((s) => ({
 				...s,
 				id: andere(s.id),
@@ -696,8 +728,6 @@ export async function kopie_anlegen(
 				for (const b of fotos)
 					await tx.execute(sql`insert into rezept_schritt_bild (id, rezept_id, daten, typ, groesse)
 						select ${andere(b)}::uuid, ${id}::uuid, daten, typ, groesse from rezept_schritt_bild where id = ${b}::uuid`);
-				await tx.execute(sql`insert into rezept_bild (rezept_id, daten, typ, groesse)
-					select ${id}::uuid, daten, typ, groesse from rezept_bild where rezept_id = ${rezeptId}::uuid`);
 			}
 		}
 	);

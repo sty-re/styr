@@ -422,6 +422,14 @@ export async function zutat_entfernen(rezeptId: string, k: string, wer: string |
 
 /* --- Fotos und Fassungen ------------------------------------------------ */
 
+/** Legt das Foto ab und macht es zum Titelbild. Das bisherige bleibt, solange eine Fassung es nennt. */
+export async function titelbild_setzen(rezeptId: string, daten: Uint8Array, typ: string, wer: string | null): Promise<void> {
+	const bildId = ist_uuid(rezeptId) ? await schrittbild_speichern(rezeptId, daten, typ) : null;
+	if (!bildId) throw WEG();
+	await rezept_aendern(rezeptId, wer, (d) => void (d.bildId = bildId));
+}
+export const titelbild_abnehmen = (rezeptId: string, wer: string | null) => rezept_aendern(rezeptId, wer, (d) => void (d.bildId = null));
+
 /** Legt das Foto ab und hängt es an den Schritt. */
 export async function schrittbild_setzen(rezeptId: string, k: string, daten: Uint8Array, typ: string, wer: string | null): Promise<void> {
 	const id = eigener_schritt(await gelesen(rezeptId), k);

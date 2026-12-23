@@ -257,8 +257,15 @@
     {
       "idx": 36,
       "version": "7",
-      "when": 1797999346468,
-      "tag": "0036_aufnahme",
+      "when": 1797999288070,
+      "tag": "0036_rezept_titelbild",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1798007272204,
+      "tag": "0037_aufnahme",
       "breakpoints": true
     }
   ]

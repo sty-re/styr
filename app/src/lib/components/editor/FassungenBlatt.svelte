@@ -5,43 +5,32 @@
 	 * Fassung, es geht also nichts verloren.
 	 */
 	import { hinweis_zeigen } from '#lib/hinweis.svelte';
-	import { am_netz, keine_verbindung } from '#lib/netz';
-	import { pfad } from '#lib/pfad';
+	import { keine_verbindung } from '#lib/netz';
 	import type { Rezeptdokument } from '#lib/rezept_dokument';
-	import type { RezeptEditor, Stand } from '#lib/rezept_editor.svelte';
-	import { schritte_vergleichen, zutaten_vergleichen, worte_vergleichen, type Angabe, type Wortteil } from '#lib/rezept_unterschied';
+	import type { RezeptEditor, Scheitern } from '#lib/rezept_editor.svelte';
+	import type { Editorleitung, Fassungszeile } from '#lib/rezept_leitung';
+	import { kopf_vergleichen, schritte_vergleichen, zutaten_vergleichen, worte_vergleichen, type Angabe, type Wortteil } from '#lib/rezept_unterschied';
 	import Blatt from '../Blatt.svelte';
 	import Symbol from '../Symbol.svelte';
 
 	let {
 		editor,
-		rezeptId,
+		leitung,
 		offen,
 		titel_von,
 		onschliessen
-	}: { editor: RezeptEditor; rezeptId: string; offen: boolean; titel_von: (id: string) => string; onschliessen: () => void } = $props();
+	}: { editor: RezeptEditor; leitung: Editorleitung; offen: boolean; titel_von: (id: string) => string; onschliessen: () => void } = $props();
 
-	type Zeile = { id: string; nr: number; name: string | null; anlass: string; angelegtAm: string; von: string | null };
-	let liste = $state<Zeile[] | null>(null);
-	let gewaehlt = $state<Zeile | null>(null);
+	let liste = $state<Fassungszeile[] | null>(null);
+	let gewaehlt = $state<Fassungszeile | null>(null);
 	let inhalt = $state<Rezeptdokument | null>(null);
 	let holt = $state(false);
 
-	const adresse = $derived(pfad(`/rezepte/${rezeptId}/fassungen`));
-
-	/** Holt oder schickt etwas. null: ging nicht, steht dann schon unten. */
-	async function fragen(weg: string, init?: RequestInit): Promise<Response | null> {
-		try {
-			const a = await fetch(`${adresse}${weg}`, init);
-			if (a.ok || a.status === 409) return a;
-			hinweis_zeigen({ text: 'Das hat nicht geklappt.' });
-		} catch (f) {
-			if (am_netz(f)) keine_verbindung();
-			else hinweis_zeigen({ text: 'Das hat nicht geklappt.' });
-		}
-		return null;
+	/** Ging es nicht, steht unten, warum. */
+	function gescheitert(a: Scheitern) {
+		if (a.art === 'netz') keine_verbindung();
+		else hinweis_zeigen({ text: a.art === 'abgemeldet' ? 'Du bist nicht mehr angemeldet.' : a.art === 'fehlt' ? 'Dieses Rezept gibt es nicht mehr.' : a.fehler });
 	}
-	const json = (method: string, koerper: object): RequestInit => ({ method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(koerper) });
 
 	$effect(() => {
 		if (!offen) return;
@@ -49,26 +38,29 @@
 		inhalt = null;
 		// Erst sichern: Sonst fehlte der Stand, den diese Bearbeitung ablöst.
 		void editor.sichern().then(async () => {
-			const a = await fragen('');
-			if (a) liste = await a.json();
-			else onschliessen();
+			const a = await leitung.fassungen();
+			if (a.art === 'da') liste = a.liste;
+			else {
+				gescheitert(a);
+				onschliessen();
+			}
 		});
 	});
 
-	async function ansehen(z: Zeile) {
-		const a = await fragen(`/${z.id}`);
-		if (!a) return;
-		inhalt = await a.json();
+	async function ansehen(z: Fassungszeile) {
+		const a = await leitung.fassung(z.id);
+		if (a.art !== 'da') return gescheitert(a);
+		inhalt = a.inhalt;
 		gewaehlt = z;
 	}
 
 	async function benennen(name: string) {
 		if (!gewaehlt || name.trim() === (gewaehlt.name ?? '')) return;
 		const z = gewaehlt;
-		if (await fragen(`/${z.id}`, json('PATCH', { name }))) {
-			z.name = name.trim() || null;
-			liste = liste?.map((x) => (x.id === z.id ? { ...x, name: z.name } : x)) ?? null;
-		}
+		const a = await leitung.benennen(z.id, name);
+		if (a.art !== 'da') return gescheitert(a);
+		z.name = name.trim() || null;
+		liste = liste?.map((x) => (x.id === z.id ? { ...x, name: z.name } : x)) ?? null;
 	}
 
 	async function zurueckholen() {
@@ -76,35 +68,29 @@
 		holt = true;
 		try {
 			// Auch die Fotos: Das Zurückholen ersetzt den Stand, zu dem sie gehören.
-			if (!(await editor.alles_oben())) return keine_verbindung();
-			const a = await fragen(`/${gewaehlt.id}`, json('POST', { version: editor.version }));
-			if (!a) return;
-			const stand = (await a.json()) as Stand;
-			if (a.status === 409) {
+			if (!(await editor.alles_oben())) return hinweis_zeigen({ text: 'Erst muss gesichert sein, was jetzt dasteht. Das ging gerade nicht.' });
+			const a = await leitung.zurueckholen(gewaehlt.id, editor.version);
+			if (a.art === 'veraltet') {
 				await editor.holen();
 				hinweis_zeigen({ text: 'Das Rezept hat sich gerade geändert. Bitte noch einmal.' });
-				return;
-			}
-			editor.ersetzen(stand);
-			onschliessen();
-			hinweis_zeigen({ text: 'Die Fassung gilt wieder.', rueckgaengig: editor.rueckgaengig });
+			} else if (a.art === 'gesichert') {
+				editor.ersetzen(a.stand);
+				onschliessen();
+				hinweis_zeigen({ text: 'Die Fassung gilt wieder.', rueckgaengig: editor.rueckgaengig });
+			} else gescheitert(a);
 		} finally {
 			holt = false;
 		}
 	}
 
 	const format = new Intl.DateTimeFormat('de-DE', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
-	const wann = (z: Zeile) => format.format(new Date(z.angelegtAm));
+	const wann = (z: Fassungszeile) => format.format(new Date(z.angelegtAm));
 	const ANLASS: Record<string, string> = { gekocht: 'gekocht', aufnahme: 'aufgenommen', zurueckgeholt: 'zurückgeholt' };
-	const unten = (z: Zeile) => [z.name ? wann(z) : null, z.von, ANLASS[z.anlass]].filter(Boolean).join(', ');
+	const unten = (z: Fassungszeile) => [z.name ? wann(z) : null, z.von, ANLASS[z.anlass]].filter(Boolean).join(', ');
 
 	const vergleich = $derived(inhalt ? schritte_vergleichen(editor.dok, inhalt) : []);
 	const lose = $derived(inhalt ? zutaten_vergleichen(editor.dok.zutaten, inhalt.zutaten).filter((z) => z.heute !== z.damals) : []);
-	const portionen = $derived<Angabe[]>(
-		inhalt && inhalt.portionen !== editor.dok.portionen
-			? [{ name: 'Portionen', heute: String(editor.dok.portionen), damals: String(inhalt.portionen) }]
-			: []
-	);
+	const kopf = $derived<Angabe[]>(inhalt ? kopf_vergleichen(editor.dok, inhalt) : []);
 </script>
 
 {#snippet worte(teile: Wortteil[])}
@@ -138,7 +124,8 @@
 				onblur={(e) => benennen(e.currentTarget.value)} onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
 		</label>
 		{#if inhalt.titel !== editor.dok.titel}<p class="titel">{@render worte(worte_vergleichen(editor.dok.titel, inhalt.titel))}</p>{/if}
-		{@render angaben([...portionen, ...lose])}
+		{#if (inhalt.beschreibung ?? '') !== (editor.dok.beschreibung ?? '')}<p class="beschreibung">{@render worte(worte_vergleichen(editor.dok.beschreibung ?? '', inhalt.beschreibung ?? ''))}</p>{/if}
+		{@render angaben([...kopf, ...lose])}
 		<ol>
 			{#each vergleich as v (v.id)}
 				<li class={v.art}>
@@ -181,6 +168,13 @@
 		padding: var(--raum-3) 0;
 		font-size: 1.6rem;
 		font-weight: 700;
+	}
+
+	.beschreibung {
+		padding-bottom: var(--raum-3);
+		font-size: 1.06rem;
+		line-height: 1.4;
+		overflow-wrap: anywhere;
 	}
 
 	ol {

@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { db } from '#lib/server/db';
-import { benutzer, lebensmittel, rezept, rezeptBild, rezeptSchritt, rezeptSchrittBild, rezeptZutat } from '#lib/server/db/schema';
+import { benutzer, lebensmittel, rezept, rezeptSchritt, rezeptSchrittBild, rezeptZutat } from '#lib/server/db/schema';
 import { DokumentFehler, neue_zutat, neuer_schritt, type Rezeptdokument } from '#lib/rezept_dokument';
 import {
 	dokument_lesen,
@@ -17,7 +17,7 @@ import { schrittbild_speichern } from '#lib/server/schrittbilder';
 import { kochbare_rezepte } from '#lib/server/kochbar';
 import { rezepte_mit_gedaechtnis } from '#lib/server/gedaechtnis';
 import { heute_als_text } from '#lib/termine';
-import { aktion, leeren } from './hilfe';
+import { aktion, leeren, titelbild_geben } from './hilfe';
 import { POST as neu } from '../src/routes/rezepte/neu/+server';
 import { PUT } from '../src/routes/rezepte/[id]/dokument/+server';
 import { load as uebersicht } from '../src/routes/rezepte/+page.server';
@@ -46,6 +46,7 @@ const voll = (titel = 'Brot'): Rezeptdokument => {
 		portionen: 4,
 		dauer_minuten: null,
 		quelle: 'Heft',
+		bildId: null,
 		schritte: [kneten, vorheizen, backen],
 		zutaten: [neue_zutat({ name: 'Salz, Pfeffer', skaliert: false }), neue_zutat({ name: 'Hefe', menge: 1, einheit: 'Packungen', ersatz: 'Sauerteig' })]
 	};
@@ -165,7 +166,7 @@ describe('Fassungen', () => {
 	it('eine Variante hat eigene Ids und Fotos', async () => {
 		const id = await anlegen();
 		const foto = (await schrittbild_speichern(id, new Uint8Array([7]), 'image/jpeg'))!;
-		await db.insert(rezeptBild).values({ rezeptId: id, daten: new Uint8Array([8]), groesse: 1 });
+		await titelbild_geben(id);
 		await aendern(id, (d) => void (d.schritte[2].bildId = foto));
 		const vorher = (await lesen(id)).dokument;
 
@@ -174,7 +175,9 @@ describe('Fassungen', () => {
 		expect(kopie).toMatchObject({ varianteVon: id, dokument: { titel: 'Brot (Variante)' } });
 		expect(kopie.dokument.schritte[2].nach).toEqual([kopie.dokument.schritte[0].id, kopie.dokument.schritte[1].id]);
 		expect(kopie.dokument.schritte[2].bildId).not.toBe(foto);
-		expect(await db.select().from(rezeptBild)).toHaveLength(2);
+		expect(kopie.dokument.bildId).toEqual(expect.any(String));
+		expect(kopie.dokument.bildId).not.toBe(vorher.bildId);
+		expect(await db.select().from(rezeptSchrittBild)).toHaveLength(4);
 		await rezept_loeschen(v);
 		expect((await lesen(id)).dokument).toEqual(vorher);
 	});

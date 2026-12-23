@@ -11,17 +11,19 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { Aufnahmeleitung } from '#lib/aufnahme.svelte';
-	import { leitung_fuer, schlange_fuer } from '#lib/aufnahme_schlange';
-	import { festhalten } from '#lib/geraet';
+	import type { Handlungen } from '#lib/aufnahme_schlange';
 	import { hinweis_zeigen } from '#lib/hinweis.svelte';
 	import { keine_verbindung } from '#lib/netz';
-	import { nachholen } from '#lib/rezept_leitung';
+	import { neue_id } from '#lib/aufnahme_id';
+	import { ablage_fuer, aufnahmewege_fuer, festhalten, nachholen, uebernehmen, verbindung_meldung } from '#lib/rezept_leitung';
 	import { alle_zutaten } from '#lib/rezept_dokument';
 	import { schritt_von } from '#lib/aufnahme';
 	import { pfad } from '#lib/pfad';
 	import { wach_halten } from '#lib/wach';
 	import { Waagenblick } from '#lib/waage.svelte';
 	import Aktionsblatt from '#lib/components/Aktionsblatt.svelte';
+	import Liegengeblieben from '#lib/components/Liegengeblieben.svelte';
+	import NichtVerlieren from '#lib/components/NichtVerlieren.svelte';
 	import Symbol from '#lib/components/Symbol.svelte';
 	import Kueche from '#lib/components/aufnahme/Kueche.svelte';
 	import Durchsehen from '#lib/components/aufnahme/Durchsehen.svelte';
@@ -35,9 +37,11 @@
 	// Ab hier führt die Leitung, nicht mehr die Seitendaten.
 	const wer = untrack(() => page.data.benutzer?.id ?? '');
 	const sagen = (text: string) => hinweis_zeigen({ text }, 6000);
-	const bearbeitung = untrack(() => ({ wer, rezept: data.sicht.rezeptId, id: crypto.randomUUID() }));
+	const bearbeitung = untrack(() => ({ wer, rezept: data.sicht.rezeptId, id: neue_id() }));
 	const weiter = (rezept: string | null) => void goto(pfad(rezept ? `/rezepte/${rezept}` : '/rezepte'), { replace: true, refreshAll: true });
-	const leitung = untrack(() => new Aufnahmeleitung(data.sicht, { leitung: leitung_fuer(bearbeitung), schlange: schlange_fuer(bearbeitung), sagen, weiter }));
+	const wege = untrack(() => aufnahmewege_fuer(bearbeitung));
+	const leitung = untrack(() => new Aufnahmeleitung(data.sicht, { wege, ablage: ablage_fuer<Handlungen>(bearbeitung), sagen, weiter }));
+	let liegengeblieben: Liegengeblieben | undefined = $state();
 	const blick = new Waagenblick();
 
 	onMount(() => {
@@ -60,18 +64,22 @@
 		// iOS kappt den Kanal im Hintergrund ohnehin, wie in lib/live.ts.
 		const sichtbar = () => {
 			if (document.visibilityState === 'hidden') {
+				leitung.sofort_merken();
 				quelle?.close();
 				quelle = null;
 				return;
 			}
 			kanal();
 			leitung.wieder_da();
+			void liegengeblieben?.nachsehen();
 		};
 		const online = () => leitung.wieder_da();
 		kanal();
 		wiegt();
 		// Vom letzten Mal lag vielleicht noch etwas im Gerät. Es kommt wie von einem anderen Gerät hier an.
-		void nachholen(wer, sagen);
+		void nachholen(wer, sagen).then(() => liegengeblieben?.nachsehen());
+		const weg = () => leitung.sofort_merken();
+		window.addEventListener('pagehide', weg);
 		document.addEventListener('visibilitychange', sichtbar);
 		window.addEventListener('online', online);
 		return () => {
@@ -79,11 +87,17 @@
 			schlafen();
 			document.removeEventListener('visibilitychange', sichtbar);
 			window.removeEventListener('online', online);
+			window.removeEventListener('pagehide', weg);
 			void leitung.schliessen().then((offen) => {
 				los();
 				if (offen) void nachholen(wer, sagen);
 			});
 		};
+	});
+
+	$effect(() => {
+		// In einem anderen Tab abgemeldet: Hier steht nichts mehr, das jemand anderes lesen könnte.
+		if (leitung.verbindung === 'beendet') window.location.replace(pfad('/anmelden'));
 	});
 
 	const d = $derived(leitung.dokument);
@@ -112,18 +126,19 @@
 	}
 	const spaeter = () => goto(pfad('/rezepte'));
 	/** Wo noch nichts steht, gibt es nichts zu fragen. */
-	const abbrechen = () => (leer && leitung.lage.art === 'neu' && leitung.verbindung === 'da' ? void verwerfen() : (frage = true));
+	const abbrechen = () => (leer && leitung.lage.art === 'neu' && leitung.verbindung === 'gesichert' ? void verwerfen() : (frage = true));
 </script>
 
 <svelte:head><title>{titel} aufnehmen – Styr</title></svelte:head>
 
+{#if leitung.verbindung !== 'beendet'}
 <div class="aufnehmen" class:durchsehen>
 	<header>
 		<button type="button" class="kopf" onclick={() => (durchsehen && benennen ? (benennen = false) : abbrechen())} disabled={beendet}>
 			<Symbol name="winkel-links" groesse="1.4em" /><span>{durchsehen && benennen ? 'Zurück' : 'Abbrechen'}</span>
 		</button>
 		<span class="rechts">
-			{#if leitung.verbindung === 'ohne_netz' && leitung.gemerkt}<span class="ohne" role="status" aria-label="Ohne Verbindung"><Symbol name="ohne-netz" groesse="1.35em" /></span>{/if}
+			{#if leitung.verbindung === 'ohne_netz' && leitung.ablage_geht}<span class="ohne" role="status" aria-label="Ohne Verbindung"><Symbol name="ohne-netz" groesse="1.35em" /></span>{/if}
 			{#if !(durchsehen && benennen)}
 				<button type="button" class="kopf" aria-label="Rückgängig" title="Rückgängig" disabled={!leitung.zurueck} onclick={() => leitung.nimm_zurueck()}>
 					<Symbol name="zurueck" groesse="1.5em" />
@@ -136,23 +151,25 @@
 			{/if}
 		</span>
 	</header>
-	{#if leitung.verbindung === 'abgemeldet' || !leitung.gemerkt}
+	{#if leitung.verbindung === 'abgemeldet' || (leitung.verbindung === 'ohne_netz' && !leitung.ablage_geht)}
 		<p class="meldung" role="status">
-			{leitung.verbindung === 'abgemeldet' ? 'Du bist nicht mehr angemeldet.' : ''}
-			{leitung.gemerkt ? 'Alles bleibt auf diesem Gerät.' : 'Was noch nicht gesichert ist, steht nur auf dieser Seite. Lass sie offen.'}
+			{verbindung_meldung(leitung.verbindung, leitung.ablage_geht)}
 			{#if leitung.verbindung === 'abgemeldet'}
-				<a href={pfad(`/anmelden?weiter=${encodeURIComponent(`/rezepte/${leitung.rezeptId}/aufnehmen`)}`)} data-sveltekit-reload target={leitung.gemerkt ? undefined : '_blank'}>Anmelden</a>
+				<a href={pfad(`/anmelden?weiter=${encodeURIComponent(`/rezepte/${leitung.rezeptId}/aufnehmen`)}`)} data-sveltekit-reload target={leitung.ablage_geht ? undefined : '_blank'}>Anmelden</a>
 			{/if}
 		</p>
 	{/if}
+	<Liegengeblieben bind:this={liegengeblieben} {wer} rezept={leitung.rezeptId} nur_aufnahmen nehmen={(id) => uebernehmen(wer, id, null, sagen)} />
 	{#if durchsehen}
 		<Durchsehen {leitung} {titel} bind:benennen onzutat={(id) => (zutat_id = id)} onschritt={(id) => (schritt_id = id)} />
 	{:else}
-		<Kueche {leitung} {titel} {blick} waage={data.waage} bekannte={data.bekannte} onzutat={(id) => (zutat_id = id)} onschritt={(id) => (schritt_id = id)} />
+		<Kueche {leitung} suchen={wege.namen} {titel} {blick} waage={data.waage} bekannte={data.bekannte} onzutat={(id) => (zutat_id = id)} onschritt={(id) => (schritt_id = id)} />
 	{/if}
 </div>
+{/if}
 
-<ZutatBlatt {zutat} rezeptId={leitung.rezeptId} vorschlaege={leitung.sicht.vorschlaege.slice(0, 6)} bekannte={data.bekannte} ontun={(h) => leitung.tun(h)} onschliessen={() => (zutat_id = null)} />
+<NichtVerlieren ginge_verloren={() => leitung.wartet.length > 0 && !leitung.ablage_geht} />
+<ZutatBlatt {zutat} suchen={wege.namen} vorschlaege={leitung.sicht.vorschlaege.slice(0, 6)} bekannte={data.bekannte} ontun={(h) => leitung.tun(h)} onschliessen={() => (zutat_id = null)} />
 <SchrittBlatt
 	{schritt}
 	laeuft={!!schritt && (leitung.lage.jetzt?.schritt === schritt.id || leitung.lage.nebenbei.some((x) => x.schritt === schritt.id))}

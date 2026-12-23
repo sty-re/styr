@@ -2,11 +2,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { db } from '#lib/server/db';
-import { rezept, rezeptBild, vorrat } from '#lib/server/db/schema';
+import { rezept, vorrat } from '#lib/server/db/schema';
 import { aufzaehlen } from '#lib/aufzaehlen';
 import { zaehler, zaehler_namen } from '#lib/server/zaehler';
 import { heute_als_text, tag_verschieben } from '#lib/termine';
-import { aktion, leeren } from './hilfe';
+import { aktion, leeren, titelbild_geben } from './hilfe';
 import { rezepte_anlegen } from './daten';
 import { load } from '../src/routes/heute/+page.server';
 import { actions as essen } from '../src/routes/essen/+page.server';
@@ -70,8 +70,7 @@ describe('Foto des Rezepts', () => {
 		await aktion(essen, 'planen', { datum, rezept_id: r.id });
 		return r.id;
 	};
-	const bild = (rezeptId: string) =>
-		db.insert(rezeptBild).values({ rezeptId, daten: new Uint8Array([1]), typ: 'image/jpeg', groesse: 1 });
+	const bild = (rezeptId: string) => titelbild_geben(rezeptId);
 
 	it('nimmt das erste von heute mit Bild, nie das von morgen', async () => {
 		await rezepte_anlegen();

@@ -1,7 +1,7 @@
 import { asc, eq, sql } from 'drizzle-orm';
 import type { LayoutServerLoad } from './$types';
 import { db } from '#lib/server/db';
-import { rezept, rezeptBild } from '#lib/server/db/schema';
+import { rezept } from '#lib/server/db/schema';
 import { kochbare_rezepte } from '#lib/server/kochbar';
 import { entwurf_wege } from '#lib/server/aufnahme';
 
@@ -17,10 +17,9 @@ export const load: LayoutServerLoad = async () => {
 			id: rezept.id,
 			titel: rezept.titel,
 			entwurf: rezept.entwurf,
-			hatBild: sql<boolean>`${rezeptBild.id} is not null`
+			hatBild: sql<boolean>`${rezept.bildId} is not null`
 		})
 		.from(rezept)
-		.leftJoin(rezeptBild, eq(rezeptBild.rezeptId, rezept.id))
 		.orderBy(asc(rezept.titel));
 
 	const stand = new Map((await kochbare_rezepte()).map((k) => [k.rezeptId, k]));

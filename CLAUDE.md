@@ -112,6 +112,8 @@ eine auf (PGlite hat nur eine Verbindung). Alte Rezepte mit `anleitung` ziehen b
 mit einem neuen Dokument, die Handgriffe dafür stehen in
 `lib/rezept_bearbeiten.ts`. Daran vorbei gibt es kein Rückgängig und kein
 Sichern ([docs/oberflaeche-rezepteditor.md](docs/oberflaeche-rezepteditor.md)).
+Was der Editor den Server fragt, geht durch `lib/rezept_leitung.ts`, nie
+mit einem eigenen `fetch`: Dort hängen Person, Kennzeichen und 401 daran.
 Wo ein Schritt läuft und ob von allein, sagt überall `ablauf_ableiten()`
 in `lib/verben.ts`.
 
@@ -129,8 +131,9 @@ Standard Petrol mit dem Schlüssel `petrol`). Die Palette steht einmal in
 `app/src/lib/akzente.ts` – Hex-Werte nicht in Komponenten schreiben,
 immer `var(--akzent)` und `var(--akzent-leise)`.
 
-Rezeptbilder liegen **in der Datenbank** (`rezept_bild`, `bytea`; die
-Fotos zu einzelnen Schritten in `rezept_schritt_bild`),
+Rezeptbilder liegen **in der Datenbank** (`rezept_schritt_bild`, `bytea`,
+Titelbild und Schritte; welches wo hingehört, steht im Dokument als
+`bildId`),
 nicht im Dateisystem – damit sie im täglichen Dump stecken. Der
 Browser verkleinert sie vorher auf 1600 px. Begründung in
 [docs/architektur.md](docs/architektur.md).

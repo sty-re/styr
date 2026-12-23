@@ -3,25 +3,31 @@
  * am Werk sind oder die Sitzung nicht mehr gilt.
  */
 import { beforeEach, describe, expect, it } from 'vitest';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db';
-import { benutzer, lebensmittel, rezept } from '#lib/server/db/schema';
+import { benutzer, gekocht, lebensmittel, rezept, rezeptSchrittBild } from '#lib/server/db/schema';
 import { neue_zutat, neuer_schritt, neues_dokument, type Rezeptdokument } from '#lib/rezept_dokument';
 import {
 	dokument_lesen,
 	dokument_sichern,
 	fassung_behalten,
 	fassung_lesen,
+	fassung_zurueckholen,
 	fassungen_lesen,
 	leeren_entwurf_loeschen,
 	rezept_anlegen,
 	variante_anlegen,
 	zeilen_schreiben
 } from '#lib/server/rezept_dokument';
-import { schrittbild_speichern } from '#lib/server/schrittbilder';
+import { fotos_aufraeumen, schrittbild_speichern } from '#lib/server/schrittbilder';
+import { titelbild_abnehmen, titelbild_setzen } from '#lib/server/rezept_handgriffe';
+import { verbrauch_oeffnen } from '#lib/server/verbrauch';
 import { sitzung_anlegen } from '#lib/server/auth';
 import { lebensmittel_zusammenfuehren } from '#lib/server/zusammenfuehren';
 import { handle } from '../src/hooks.server';
+import { load as rezeptseite } from '../src/routes/rezepte/[id]/+page.server';
+import { DELETE, GET, PUT } from '../src/routes/rezepte/[id]/dokument/+server';
+import { GET as bild_holen } from '../src/routes/rezepte/[id]/bild/+server';
 import { POST as kochen } from '../src/routes/rezepte/[id]/kochen/+server';
 import { leeren } from './hilfe';
 
@@ -70,6 +76,95 @@ describe('Ohne gültige Sitzung', () => {
 		const { id: cookie } = await sitzung_anlegen(anna);
 		const mit = async (wer: string) => ((await fragen({ accept: 'application/json', 'x-styr-person': wer }, { cookie })) as Response).status;
 		expect([await mit(anna), await mit(crypto.randomUUID())]).toEqual([200, 401]);
+	});
+	it('jede Antwort auf eine Anfrage mit Person trägt das Kennzeichen, auch ein Nein', async () => {
+		const { id: cookie } = await sitzung_anlegen(anna);
+		const kopf = { accept: 'application/json', 'x-styr-person': anna };
+		const marke = async (c: string) => ((await fragen(kopf, { cookie: c })) as Response).headers.get('x-styr');
+		expect([await marke(cookie), await marke('')]).toEqual(['1', '1']);
+		expect(((await fragen({ accept: 'application/json' }, { cookie })) as Response).headers.get('x-styr')).toBeNull();
+	});
+});
+
+/** Ruft den Endpunkt so auf, wie es der Editor tut. */
+const dokument_weg = async (handler: any, id: string, koerper?: object) => {
+	const request = new Request('http://styr.test/', { method: koerper ? 'PUT' : 'GET', headers: { 'content-type': 'application/json' }, ...(koerper ? { body: JSON.stringify(koerper) } : {}) });
+	const a: Response = await handler({ params: { id }, locals: { benutzer: { id: anna } }, url: new URL(request.url), request });
+	return { status: a.status, ...(await a.json()) };
+};
+
+describe('Was mit einer Anfrage wurde', () => {
+	it('steht im Stand: Die letzten Sicherungen des Editors mit ihrer Version', async () => {
+		const id = await entwurf();
+		const [erste, zweite] = [crypto.randomUUID(), crypto.randomUUID()];
+		await dokument_weg(PUT, id, { id: erste, version: 1, dokument: dok('A') });
+		// Jemand anderes ohne Id, etwa ein Assistent.
+		await dokument_sichern(id, dok('B'), 2, anna, 'bearbeitet');
+		const a = await dokument_weg(PUT, id, { id: zweite, version: 1, dokument: dok('C') });
+		expect(a).toMatchObject({ status: 409, version: 3, dokument: { titel: 'B' }, sicherungen: [{ id: erste, version: 2 }] });
+	});
+	it('lässt sich entscheiden: Eine neue Version ohne Änderung, und die alte Anfrage kommt zu spät', async () => {
+		const id = await entwurf(dok('A'));
+		const { dokument, geaendertAm } = await lesen(id);
+		expect(await dokument_sichern(id, dokument, 1, anna, 'bearbeitet')).toMatchObject({ stand: { version: 1 } });
+		expect(await dokument_sichern(id, dokument, 1, anna, 'bearbeitet', { neue_version: true })).toMatchObject({ art: 'gesichert', stand: { version: 2, geaendertAm } });
+		expect(await dokument_sichern(id, dok('Verspätet'), 1, anna, 'bearbeitet')).toMatchObject({ art: 'veraltet', stand: { dokument: { titel: 'A' } } });
+	});
+	it('ein gelöschtes Rezept hat eine eigene Antwort, die es beim Namen nennt', async () => {
+		const id = await entwurf(dok('A'));
+		expect(await dokument_weg(DELETE, id)).toEqual({ status: 200, erfolg: true });
+		const weg = { status: 410, art: 'rezept_weg', rezept: id };
+		expect(await dokument_weg(GET, id)).toMatchObject(weg);
+		expect(await dokument_weg(PUT, id, { version: 1, dokument: dok('B') })).toMatchObject(weg);
+	});
+});
+
+describe('Das Titelbild gehört zum Dokument', () => {
+	const foto = async (id: string, byte: number) => (await schrittbild_speichern(id, new Uint8Array([byte]), 'image/jpeg'))!;
+	const gezeigt = async (id: string) => new Uint8Array(await (await (bild_holen as any)({ params: { id }, request: new Request('http://styr.test/'), setHeaders: () => {} })).arrayBuffer());
+
+	it('ein alter Tab löscht das neue nicht', async () => {
+		const id = await entwurf(dok('A'));
+		await titelbild_setzen(id, new Uint8Array([1]), 'image/jpeg', anna);
+		const alter_tab = await lesen(id);
+		await titelbild_setzen(id, new Uint8Array([2]), 'image/jpeg', anna);
+		expect(await dokument_sichern(id, { ...alter_tab.dokument, bildId: null }, alter_tab.version, anna, 'bearbeitet')).toMatchObject({ art: 'veraltet' });
+		expect(await gezeigt(id)).toEqual(new Uint8Array([2]));
+	});
+	it('kommt mit einer Fassung zurück, und solange eine es nennt, bleiben seine Bytes', async () => {
+		const id = await entwurf(dok('A', 'Kochen.'));
+		await titelbild_setzen(id, new Uint8Array([1]), 'image/jpeg', anna);
+		const spaeter = Date.now() + 3_600_000;
+		const s = await lesen(id);
+		await dokument_sichern(id, { ...s.dokument, bildId: null }, s.version, anna, 'bearbeitet', { jetzt: spaeter });
+		await expect(gezeigt(id)).rejects.toMatchObject({ status: 404 });
+		await fotos_aufraeumen(id, db, spaeter + 48 * 3_600_000);
+		const [f] = await fassungen_lesen(id);
+		await fassung_zurueckholen(id, f.id, s.version + 1, anna);
+		expect(await gezeigt(id)).toEqual(new Uint8Array([1]));
+		// Das jetzige räumt niemand weg, auch ohne Fassung.
+		await db.execute(sql`delete from rezept_fassung`);
+		await fotos_aufraeumen(id, db, spaeter + 48 * 3_600_000);
+		expect(await gezeigt(id)).toEqual(new Uint8Array([1]));
+	});
+	it('bleibt, wenn jemand ein Dokument ohne das Feld schickt, und geht mit null', async () => {
+		const id = await entwurf(dok('A'));
+		await titelbild_setzen(id, new Uint8Array([1]), 'image/jpeg', anna);
+		const { version, dokument } = await lesen(id);
+		const { bildId, ...ohne } = dokument;
+		const e = await dokument_sichern(id, { ...ohne, titel: 'B' }, version, anna, 'bearbeitet');
+		expect(e).toMatchObject({ stand: { dokument: { titel: 'B', bildId } } });
+		await titelbild_abnehmen(id, anna);
+		expect((await lesen(id)).dokument.bildId).toBeNull();
+	});
+	it('das eines anderen Rezepts und eins, das es nicht gibt, fallen weg, auch in einer Fassung', async () => {
+		const [id, anderes] = [await entwurf(dok('A')), await entwurf(dok('B'))];
+		const fremdes = await foto(anderes, 1);
+		expect(await dokument_sichern(id, { ...dok('C'), bildId: fremdes }, 1, anna, 'bearbeitet')).toMatchObject({ stand: { dokument: { bildId: null } } });
+		const f = crypto.randomUUID();
+		await fassung_behalten(id, f, { ...dok('D'), bildId: crypto.randomUUID() }, anna, 'x');
+		expect((await fassung_lesen(id, f))!.bildId).toBeNull();
+		expect(await db.select().from(rezeptSchrittBild)).toHaveLength(1);
 	});
 });
 
@@ -133,6 +228,12 @@ describe('Ein Entwurf', () => {
 			} as never);
 		await expect(anfrage(id)).rejects.toMatchObject({ status: 404 });
 	});
+	it('öffnet statt der Rezeptseite den Editor und wird nicht verbraucht', async () => {
+		const id = await entwurf(dok('Halb', 'Kochen.'));
+		await expect(rezeptseite({ params: { id }, url: new URL('http://styr.test/') } as never)).rejects.toMatchObject({ status: 303, location: `/rezepte/${id}/bearbeiten` });
+		expect(await verbrauch_oeffnen(id, anna, true)).toEqual({ art: 'nichts' });
+		expect(await db.select().from(gekocht)).toEqual([]);
+	});
 	it('kommt nicht als Rezept in ein anderes, was schon drinsteckt, bleibt', async () => {
 		const halb = await entwurf(dok('Halb', 'Kochen.'));
 		const id = await rezept_anlegen(dok('Ganz', 'Kochen.'), { wer: anna });
@@ -158,4 +259,10 @@ it('ein umgezogenes Rezept mit mehr Schritten als erlaubt lässt sich weiter bea
 	const jetzt = await lesen(id);
 	const mehr = { ...jetzt.dokument, schritte: [...jetzt.dokument.schritte, neuer_schritt({ text: 'Mehr.' })] };
 	await expect(dokument_sichern(id, mehr, jetzt.version, anna, 'bearbeitet')).rejects.toThrow('Schritte');
+	// Gekürzt, und der lange Stand lässt sich trotzdem zurückholen.
+	const spaeter = Date.now() + 3_600_000;
+	await dokument_sichern(id, { ...jetzt.dokument, schritte: jetzt.dokument.schritte.slice(0, 5) }, jetzt.version, anna, 'bearbeitet', { jetzt: spaeter });
+	const [f] = await fassungen_lesen(id);
+	const e = await fassung_zurueckholen(id, f.id, jetzt.version + 1, anna);
+	expect(e.art === 'gesichert' && e.stand.dokument.schritte.length).toBe(520);
 });

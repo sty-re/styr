@@ -3,6 +3,7 @@
  * lib/aufnahme.ts und dazu Rückgängig und das Ende. Benutzt vom Endpunkt
  * `/rezepte/[id]/aufnehmen/stand`.
  */
+import { json } from '@sveltejs/kit';
 import { einheit_grundform } from '#lib/menge';
 import type { Handlung } from '#lib/aufnahme';
 import { HOECHSTENS } from '#lib/rezept_dokument';
@@ -21,8 +22,10 @@ import {
 	type Aufnahmesicht
 } from './aufnahme';
 import { Fachfehler } from './fehler';
+import { dokument_lesen } from './rezept_dokument';
+import { rezept_weg } from './rezept_weg';
 
-/** So lange darf eine Handlung im Gerät gewartet haben. */
+/** Weiter zurück reicht keine Uhr: Was länger im Gerät lag, zählt, als wäre es so lange her. */
 const HOECHSTENS_HER_MS = 48 * 3_600_000;
 
 type Roh = Record<string, unknown>;
@@ -82,6 +85,10 @@ export function handlung_lesen(n: Roh): Handlung {
  */
 export type Aufnahmeantwort = { sicht: Aufnahmesicht; was?: string | null } | { ende: string | null; spaet?: boolean };
 
+/** Antwort, wenn die beiden unten nichts finden. Nur auf ein gelöschtes Rezept hin wirft ein Gerät weg, was bei ihm noch wartet. */
+export const keine_aufnahme = async (rezeptId: string) =>
+	(await dokument_lesen(rezeptId)) ? json({ fehler: 'Dieses Rezept wird nicht aufgenommen.' }, { status: 409 }) : rezept_weg(rezeptId);
+
 /** Was die Seite zeigt, oder dass es vorbei ist. null: Diese Aufnahme gab es nie, oder das ist lange her. */
 export async function aufnahme_holen(rezeptId: string): Promise<Aufnahmeantwort | null> {
 	const sicht = await aufnahme_sicht(rezeptId);
@@ -99,7 +106,7 @@ export async function aufnahme_nachricht(rezeptId: string, n: unknown, wer: stri
 	if (!n || typeof n !== 'object' || Array.isArray(n)) return falsch();
 	const r = n as Roh;
 	if (!handlungs_id(r.id)) return falsch();
-	const wann = jetzt - (oder(r.her_ms, (x) => zahl(x, 0, HOECHSTENS_HER_MS)) ?? 0);
+	const wann = jetzt - Math.min(oder(r.her_ms, (x) => zahl(x, 0, Number.MAX_SAFE_INTEGER)) ?? 0, HOECHSTENS_HER_MS);
 	switch (r.art) {
 		case 'zurueck': {
 			if (!(await aufnahme_lesen(rezeptId))) return aufnahme_holen(rezeptId);

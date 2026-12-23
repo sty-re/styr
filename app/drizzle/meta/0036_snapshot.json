@@ -1,5 +1,5 @@
 {
-  "id": "f2a18aa7-57c8-4849-8ef6-26de4e68f033",
+  "id": "a38c8709-bbdc-4c43-bfcf-24b73d1bf0b4",
   "prevId": "6d6f8a66-f6f0-447e-82ea-122614fda891",
   "version": "7",
   "dialect": "postgresql",
@@ -184,25 +184,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "lage": {
-          "name": "lage",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "vorlage": {
-          "name": "vorlage",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "zuletzt_am": {
-          "name": "zuletzt_am",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
         "begonnen_von": {
           "name": "begonnen_von",
           "type": "uuid",
@@ -284,108 +265,6 @@
           "value": "\"aufnahme\".\"art\" in ('neu', 'nachkochen')"
         }
       },
-      "isRLSEnabled": false
-    },
-    "public.aufnahme_handlung": {
-      "name": "aufnahme_handlung",
-      "schema": "",
-      "columns": {
-        "nr": {
-          "name": "nr",
-          "type": "bigint",
-          "primaryKey": true,
-          "notNull": true,
-          "identity": {
-            "type": "always",
-            "name": "aufnahme_handlung_nr_seq",
-            "schema": "public",
-            "increment": "1",
-            "startWith": "1",
-            "minValue": "1",
-            "maxValue": "9223372036854775807",
-            "cache": "1",
-            "cycle": false
-          }
-        },
-        "aufnahme_id": {
-          "name": "aufnahme_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "handlung": {
-          "name": "handlung",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "was": {
-          "name": "was",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "gewogen": {
-          "name": "gewogen",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "vorher": {
-          "name": "vorher",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "nachher": {
-          "name": "nachher",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "aufnahme_handlung_idx": {
-          "name": "aufnahme_handlung_idx",
-          "columns": [
-            {
-              "expression": "aufnahme_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "handlung",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "aufnahme_handlung_aufnahme_id_aufnahme_id_fk": {
-          "name": "aufnahme_handlung_aufnahme_id_aufnahme_id_fk",
-          "tableFrom": "aufnahme_handlung",
-          "tableTo": "aufnahme",
-          "columnsFrom": [
-            "aufnahme_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.benutzer": {
@@ -1893,12 +1772,25 @@
           "primaryKey": false,
           "notNull": false
         },
+        "bild_id": {
+          "name": "bild_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "version": {
           "name": "version",
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
           "default": 1
+        },
+        "sicherungen": {
+          "name": "sicherungen",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
         },
         "entwurf": {
           "name": "entwurf",
@@ -1948,6 +1840,19 @@
       },
       "indexes": {},
       "foreignKeys": {
+        "rezept_bild_id_rezept_schritt_bild_id_fk": {
+          "name": "rezept_bild_id_rezept_schritt_bild_id_fk",
+          "tableFrom": "rezept",
+          "tableTo": "rezept_schritt_bild",
+          "columnsFrom": [
+            "bild_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
         "rezept_variante_von_rezept_id_fk": {
           "name": "rezept_variante_von_rezept_id_fk",
           "tableFrom": "rezept",
@@ -1997,80 +1902,6 @@
           "value": "\"rezept\".\"variante_von\" <> \"rezept\".\"id\""
         }
       },
-      "isRLSEnabled": false
-    },
-    "public.rezept_bild": {
-      "name": "rezept_bild",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "rezept_id": {
-          "name": "rezept_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "daten": {
-          "name": "daten",
-          "type": "bytea",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "typ": {
-          "name": "typ",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'image/jpeg'"
-        },
-        "groesse": {
-          "name": "groesse",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "angelegt_am": {
-          "name": "angelegt_am",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "rezept_bild_rezept_id_rezept_id_fk": {
-          "name": "rezept_bild_rezept_id_rezept_id_fk",
-          "tableFrom": "rezept_bild",
-          "tableTo": "rezept",
-          "columnsFrom": [
-            "rezept_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "rezept_bild_rezept_id_unique": {
-          "name": "rezept_bild_rezept_id_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "rezept_id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.rezept_fassung": {

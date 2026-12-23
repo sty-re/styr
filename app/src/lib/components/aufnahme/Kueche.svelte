@@ -12,6 +12,7 @@
 	import { hinweis_zeigen } from '#lib/hinweis.svelte';
 	import { pfad } from '#lib/pfad';
 	import { uhr } from '#lib/uhr';
+	import type { Aufnahmewege } from '#lib/aufnahme_schlange';
 	import type { Waagenblick } from '#lib/waage.svelte';
 	import Symbol from '../Symbol.svelte';
 	import DazuBlatt from './DazuBlatt.svelte';
@@ -22,6 +23,7 @@
 		blick,
 		waage,
 		bekannte,
+		suchen,
 		onzutat,
 		onschritt
 	}: {
@@ -30,6 +32,7 @@
 		blick: Waagenblick;
 		waage: boolean;
 		bekannte: readonly Bekanntes[];
+		suchen: Aufnahmewege['namen'];
 		onzutat: (id: string) => void;
 		onschritt: (id: string) => void;
 	} = $props();
@@ -68,7 +71,7 @@
 		if (!datei) return;
 		verarbeitet = true;
 		try {
-			await leitung.foto(await bild_verkleinern(datei));
+			await leitung.foto(datei, (x) => bild_verkleinern(x as File));
 		} catch {
 			hinweis_zeigen({ text: 'Dieses Bild lässt sich nicht lesen.' });
 		} finally {
@@ -168,7 +171,7 @@
 
 <DazuBlatt
 	offen={dazu}
-	rezeptId={leitung.rezeptId}
+	{suchen}
 	verben={leitung.sicht.verben}
 	vorschlaege={leitung.sicht.vorschlaege}
 	{bekannte}

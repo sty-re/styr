@@ -12,7 +12,7 @@
  * Zutaten, die kein Satz nennt, bleiben Zutaten ohne Schritt. Ein Foto,
  * zu dem es keinen Schritt gibt, bleibt liegen und steht im Log.
  */
-import { and, asc, eq, isNotNull, sql } from 'drizzle-orm';
+import { and, asc, eq, isNotNull, ne, sql } from 'drizzle-orm';
 import { anleitung_lesen } from '#lib/anleitung';
 import type { Rezeptdokument } from '#lib/rezept_dokument';
 import { db } from './db';
@@ -32,7 +32,8 @@ async function umziehen(id: string): Promise<{ fotos_ohne: string[] } | null> {
 		const fotos = await tx
 			.select({ id: rezeptSchrittBild.id, nr: rezeptSchrittBild.nr, schritt_text: rezeptSchrittBild.schrittText })
 			.from(rezeptSchrittBild)
-			.where(eq(rezeptSchrittBild.rezeptId, id))
+			// Das Titelbild gehört zu keinem Schritt.
+			.where(and(eq(rezeptSchrittBild.rezeptId, id), stand.dokument.bildId ? ne(rezeptSchrittBild.id, stand.dokument.bildId) : undefined))
 			.orderBy(asc(rezeptSchrittBild.nr), asc(rezeptSchrittBild.angelegtAm));
 
 		const { schritte, zutaten, fotos_ohne } = anleitung_lesen(r.anleitung, stand.dokument.zutaten, fotos);

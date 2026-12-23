@@ -5,15 +5,15 @@
  */
 import { error, json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
-import { aufnahme_holen, aufnahme_nachricht, type Aufnahmeantwort } from '#lib/server/aufnahme_weg';
+import { aufnahme_holen, aufnahme_nachricht, keine_aufnahme, type Aufnahmeantwort } from '#lib/server/aufnahme_weg';
 import { als_antwort } from '#lib/server/fehler';
 
-const antwort = (a: Aufnahmeantwort | null) =>
-	a ? json(a, { headers: { 'cache-control': 'no-store' } }) : json({ fehler: 'Diese Aufnahme gibt es nicht mehr.' }, { status: 404 });
+const antwort = (a: Aufnahmeantwort | null, rezeptId: string) =>
+	a ? json(a, { headers: { 'cache-control': 'no-store' } }) : keine_aufnahme(rezeptId);
 
 export const GET: RequestHandler = async ({ params, locals }) => {
 	if (!locals.benutzer) error(401, 'Bitte anmelden.');
-	return antwort(await aufnahme_holen(params.id));
+	return antwort(await aufnahme_holen(params.id), params.id);
 };
 
 export const POST: RequestHandler = async ({ params, request, locals }) => {
@@ -21,7 +21,7 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 	// Nur JSON: Ein fremdes Formular kann das nicht schicken (CSRF).
 	if (!request.headers.get('content-type')?.startsWith('application/json')) error(415, 'Nur JSON.');
 	try {
-		return antwort(await aufnahme_nachricht(params.id, await request.json().catch(() => null), locals.benutzer.id));
+		return antwort(await aufnahme_nachricht(params.id, await request.json().catch(() => null), locals.benutzer.id), params.id);
 	} catch (f) {
 		return als_antwort(f);
 	}

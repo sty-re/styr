@@ -2,7 +2,7 @@ import { fail } from '@sveltejs/kit';
 import { and, asc, eq, gte, lte, sql } from 'drizzle-orm';
 import type { Actions, PageServerLoad } from './$types';
 import { db } from '#lib/server/db';
-import { essensplan, rezept, rezeptBild } from '#lib/server/db/schema';
+import { essensplan, rezept } from '#lib/server/db/schema';
 import { ab_heute, abschnitt_anfang, heute_als_text, tag_gueltig, woche_ab } from '#lib/termine';
 import { ablauf_hinweise, bedarf_fuer, fehlendes } from '#lib/server/essensplan';
 import { als_fail } from '#lib/server/fehler';
@@ -33,11 +33,10 @@ export const load: PageServerLoad = async ({ url }) => {
 			portionen: essensplan.portionen,
 			im_rezept: rezept.portionen,
 			titel: rezept.titel,
-			hatBild: sql<boolean>`${rezeptBild.id} is not null`
+			hatBild: sql<boolean>`${rezept.bildId} is not null`
 		})
 		.from(essensplan)
 		.leftJoin(rezept, eq(rezept.id, essensplan.rezeptId))
-		.leftJoin(rezeptBild, eq(rezeptBild.rezeptId, essensplan.rezeptId))
 		.where(and(gte(essensplan.datum, tage[0]), lte(essensplan.datum, tage[6])))
 		.orderBy(asc(essensplan.datum), asc(essensplan.position), asc(essensplan.angelegtAm));
 

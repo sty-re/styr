@@ -362,6 +362,13 @@ function zutat_eintragen(a: Aufnahme, id: string, neu: Zutatzeile, h: Wohin, t: 
 	if (l.phase === 'durchsehen' && l.art === 'neu' && neu.gemessen !== null) neu.menge = menge_glaetten(neu.gemessen);
 }
 
+/** Wozu ein Foto gehört, das jetzt gemacht wird. undefined: Es beginnt einen Schritt. */
+export const foto_schritt = ({ dokument: d, lage: l }: Aufnahme): Rezeptschritt | undefined =>
+	schritt_von(d, l.jetzt?.schritt) ??
+	d.schritte.findLast(fertig) ??
+	schritt_von(d, l.nebenbei.at(-1)?.schritt) ??
+	(l.phase === 'durchsehen' ? d.schritte.at(-1) : undefined);
+
 /* --- Eine Handlung ---------------------------------------------------- */
 
 const zutat_text = (z: Zutatzeile) => [menge_im_satz(z), z.name].filter(Boolean).join(' ');
@@ -502,10 +509,8 @@ export function anwenden(vorher: Aufnahme, h: Handlung, id: string, t: number): 
 			break;
 		}
 		case 'foto': {
-			// Ohne Angabe gehört es zu dem, was gerade geschieht oder eben fertig wurde.
-			const s = h.schritt
-				? schritt(h.schritt)
-				: (schritt_von(d, l.jetzt?.schritt) ?? d.schritte.findLast(fertig) ?? schritt_von(d, l.nebenbei.at(-1)?.schritt) ?? (l.phase === 'durchsehen' ? d.schritte.at(-1) : undefined) ?? anlegen(a, schritt_id(id)));
+			// Ohne Angabe gehört es zu dem, was gerade geschieht oder eben fertig wurde. Ist sein Schritt inzwischen gelöscht, ebenso.
+			const s = schritt_von(d, h.schritt) ?? foto_schritt(a) ?? anlegen(a, schritt_id(id));
 			s.bildId = h.bild;
 			was = 'Foto';
 			break;

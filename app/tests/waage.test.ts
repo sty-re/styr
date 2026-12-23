@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { isRedirect } from '@sveltejs/kit';
 import { db } from '#lib/server/db';
-import { benutzer, gekocht, lebensmittel, rezept, rezeptBild, vorrat, vorratBuchung, waage } from '#lib/server/db/schema';
+import { benutzer, gekocht, lebensmittel, rezept, vorrat, vorratBuchung, waage } from '#lib/server/db/schema';
 import { KOPPEL_MS } from '#lib/server/station_geraet';
 import {
 	bremse_vergessen,
@@ -33,7 +33,7 @@ import { actions as waagen_seite, load as waagen_laden } from '../src/routes/ein
 import { load as einstellungen_laden } from '../src/routes/einstellungen/+page.server';
 import { actions as vorrat_seite, load as vorrat_laden } from '../src/routes/vorrat/+page.server';
 import { dokument_lesen } from '#lib/server/rezept_dokument';
-import { leeren, rezept_aus_text } from './hilfe';
+import { leeren, rezept_aus_text, titelbild_geben } from './hilfe';
 import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -383,7 +383,7 @@ describe('Entdecken an der Waage', () => {
 				{ titel: 'Linsensuppe', portionen: 2 }
 			])
 			.returning();
-		const [foto] = await db.insert(rezeptBild).values({ rezeptId: rs[1].id, daten: new Uint8Array([1]), typ: 'image/jpeg', groesse: 1 }).returning();
+		const foto = await titelbild_geben(rs[1].id);
 
 		const erste = await liste_holen('?ab=0&anzahl=2');
 		expect(erste.body).toEqual({

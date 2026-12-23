@@ -197,8 +197,8 @@ function stellen(original: Rezeptdokument, { dokument: d, lage }: Aufnahme, vorl
 	}
 }
 
-/** Was im Editor am Entwurf geschah und in keiner Zeile steht: Name, Quelle, Hitze, Platz, Überschriften, Reihenfolge, worauf ein Schritt wartet. */
-function uebriges(original: Rezeptdokument, d: Rezeptdokument, vorlage: Vorlage, herkunft: Record<string, string>): Rezeptdokument {
+/** Was im Editor am Entwurf geschah und in keiner Zeile steht: Name, Titelbild, Quelle, Hitze, Platz, Überschriften, Reihenfolge, worauf ein Schritt wartet. */
+function uebriges(original: Rezeptdokument, d: Rezeptdokument, vorlage: Vorlage, herkunft: Record<string, string>, fotos: ReadonlyMap<string, string>): Rezeptdokument {
 	const von = vorlage.dokument;
 	const portionen = d.portionen === von.portionen ? original.portionen : Math.max(1, Math.round(d.portionen / vorlage.faktor));
 	/** Nur der Rahmen, mit den Ids des Rezepts. Alles mit eigener Zeile ist leer. */
@@ -210,9 +210,9 @@ function uebriges(original: Rezeptdokument, d: Rezeptdokument, vorlage: Vorlage,
 			return id ? [{ ...s, id, text: '', dauer_s: null, dauer_gemessen_s: null, bildId: null, unterrezept: null, zutaten: [], nach: s.nach?.flatMap((n) => ids(n) ?? []) ?? null }] : [];
 		})
 	});
-	const alt = rahmen({ ...von, portionen: original.portionen }, (id) => herkunft[id]);
+	const alt = rahmen({ ...von, portionen: original.portionen, bildId: von.bildId && (herkunft[von.bildId] ?? null) }, (id) => herkunft[id]);
 	// Mit einem anderen Verb kommen Platz und „läuft allein“ zusammen mit dem Text, oder gar nicht.
-	const jetzt = rahmen({ ...d, portionen, schritte: d.schritte.map((s) => {
+	const jetzt = rahmen({ ...d, portionen, bildId: d.bildId && (fotos.get(d.bildId) ?? null), schritte: d.schritte.map((s) => {
 		const v = schritt_im(von, s.id);
 		return v && v.text !== s.text ? { ...s, platz: v.platz, laeuft_allein: v.laeuft_allein } : s;
 	}) }, (id) => herkunft[id]);
@@ -241,7 +241,7 @@ export function abweichungen_uebernehmen(
 	ohne: ReadonlySet<string>,
 	fotos: ReadonlyMap<string, string> = new Map()
 ): Rezeptdokument {
-	const d = uebriges(original, a.dokument, vorlage, a.lage.herkunft);
+	const d = uebriges(original, a.dokument, vorlage, a.lage.herkunft, fotos);
 	for (const x of stellen(original, a, vorlage, fotos)) if (!ohne.has(x.a.id)) x.tun(d);
 	return d;
 }

@@ -1,13 +1,14 @@
 import { error, json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { SCHRITTBILD_HOECHSTGROESSE, schrittbild_speichern } from '#lib/server/schrittbilder';
+import { rezept_weg } from '#lib/server/rezept_weg';
 import { bildtyp } from '#lib/server/bildtyp';
 import { ist_uuid } from '#lib/uuid';
 
 /**
- * Foto für einen Schritt: rohe Bytes wie beim Rezeptbild (`../bild`),
+ * Ein Foto des Rezepts, für einen Schritt oder als Titelbild: rohe Bytes,
  * der Browser hat vorher verkleinert. Die Antwort nennt die Id, das
- * Rezeptdokument trägt sie danach am Schritt (`../dokument`). Mit
+ * Rezeptdokument trägt sie danach (`../dokument`). Mit
  * `?id=<uuid>` vergibt sie der Editor; ein zweites Mal schadet nicht.
  */
 export const POST: RequestHandler = async ({ params, request, locals, url }) => {
@@ -24,6 +25,6 @@ export const POST: RequestHandler = async ({ params, request, locals, url }) => 
 	const eigene = url.searchParams.get('id')?.toLowerCase();
 	if (eigene && !ist_uuid(eigene)) error(400, 'Unverständlich.');
 	const id = await schrittbild_speichern(params.id, daten, typ, eigene);
-	if (!id) error(404, 'Dieses Rezept gibt es nicht mehr.');
+	if (!id) return rezept_weg(params.id);
 	return json({ erfolg: true, id });
 };

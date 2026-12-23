@@ -1,6 +1,7 @@
 /**
- * Fotos zu den Schritten. Hochgeladen wird erst das Foto, danach nennt
- * das Rezeptdokument seine Id am Schritt (lib/server/rezept_dokument.ts).
+ * Die Fotos der Rezepte, Titelbild und Schritte. Hochgeladen wird erst das
+ * Foto, danach nennt das Rezeptdokument seine Id
+ * (lib/server/rezept_dokument.ts).
  */
 import { and, eq, isNull, lt, sql } from 'drizzle-orm';
 import { db } from './db';
@@ -34,7 +35,7 @@ export async function schrittbild_speichern(
 }
 
 /**
- * Löscht Fotos dieses Rezepts, die weder ein Schritt noch eine Fassung
+ * Löscht Fotos dieses Rezepts, die weder das Rezept noch eine Fassung
  * nennt. Nie eins, das der Umzug nicht zuordnen konnte (`nr`).
  */
 export async function fotos_aufraeumen(rezeptId: string, q: Abfrage = db, jetzt = Date.now()): Promise<number> {
@@ -45,6 +46,7 @@ export async function fotos_aufraeumen(rezeptId: string, q: Abfrage = db, jetzt 
 				eq(rezeptSchrittBild.rezeptId, rezeptId),
 				isNull(rezeptSchrittBild.nr),
 				lt(rezeptSchrittBild.angelegtAm, new Date(jetzt - FRIST_MS)),
+				sql`not exists (select 1 from rezept r where r.bild_id = ${rezeptSchrittBild.id})`,
 				sql`not exists (select 1 from rezept_schritt s where s.bild_id = ${rezeptSchrittBild.id})`,
 				sql`not exists (
 					select 1 from rezept_fassung f

@@ -17,12 +17,13 @@ vor. Es geht mit der Küchenwaage und genauso ohne, auch bei `WAAGEN=aus`.
 | Woraus geraten wird | `app/src/lib/server/aufnahme_wissen.ts` |
 | Nachrichten vom Telefon prüfen | `app/src/lib/server/aufnahme_weg.ts` |
 | Feld `aufnahme` im Stand der Waage, Meldungen `aufnahme_…` | `app/src/lib/server/waage_aufnahme.ts` |
-| Tabellen `aufnahme`, `aufnahme_handlung` | Migrationen 0034 und 0036 |
+| Tabellen `aufnahme`, `aufnahme_handlung` | Migrationen 0034 und 0037 |
 | Seite, Blätter | `app/src/routes/rezepte/[id]/aufnehmen/`, `app/src/lib/components/aufnahme/` |
 | Eine Aufnahme am Telefon | `app/src/lib/aufnahme.svelte.ts` |
-| Schlange ohne Netz | `app/src/lib/aufnahme_schlange.ts`, gemeinsam mit dem Editor `geraet.ts` und `rezept_leitung.ts` |
+| Was noch nicht oben ist | `app/src/lib/aufnahme_schlange.ts` |
+| Ablage, Leitung, Nachholen, Abmelden | wie der Editor: `app/src/lib/rezept_ablage.ts`, `rezept_leitung.ts` |
 | Befehle | `app/src/lib/server/befehle/aufnahme.ts` |
-| Tests | `tests/aufnahme_kern`, `tests/aufnahme`, `tests/aufnahme_gleichzeitig`, `tests/aufnahme_leitung`, `tests/befehle_aufnahme`, `tests-e2e/aufnehmen` |
+| Tests | `tests/aufnahme_kern`, `tests/aufnahme`, `tests/aufnahme_gleichzeitig`, `tests/aufnahme_leitung`, `tests/befehle_aufnahme`, `tests/rezept_editor_zwei` (Zufallsfolgen mit dem Editor), `tests-e2e/aufnehmen` |
 
 Die Seiten und das Protokoll der Waage stehen in `docs/schnittstelle.md`
 › Aufnehmen im Repo `styr-waage`. Wer dort etwas ändert, ändert zuerst
@@ -103,17 +104,26 @@ diese Vorlage.
 - **Eine offene Seite ist eine Bearbeitung**, wie im Rezepteditor
   ([oberflaeche-rezepteditor.md](oberflaeche-rezepteditor.md) › Sichern):
   Person, Rezept, eigene Kennung. Was sie noch nicht losgeworden ist,
-  liegt darunter in IndexedDB, Fotos eingeschlossen. Zwei Tabs und zwei
-  Personen am selben Gerät schicken nur Eigenes.
+  liegt als ein Datensatz in derselben Ablage, nur mit Handlungen statt
+  einem Dokument, Fotos eingeschlossen. Zwei Tabs und zwei Personen am
+  selben Gerät schicken nur Eigenes.
 - **Der Reihe nach, mit der Zeit von damals.** Angekommen ist eine
   Handlung erst, wenn der Server den Stand der Aufnahme zurückgibt. Was
   ein geschlossener oder abgestürzter Tab zurückließ, holt `nachholen()`
-  zusammen mit dem Editor nach. Beginnen, Fertig und Übernehmen brauchen
-  Netz.
+  zusammen mit dem Editor nach. Ohne Web Locks (http) steht es in der
+  Aufnahme und im Editor zur Wahl, statt von selbst hochzugehen.
+  Beginnen, Fertig und Übernehmen brauchen Netz.
+- **Genau einmal:** `aufnahme_handlung` hängt am Rezept und bleibt auch nach
+  „Fertig“. Ging nur die Antwort verloren und dieselbe Handlung kommt noch
+  einmal, zählt sie nicht wieder.
+- **Ein Foto** gehört zu dem Schritt, der bei der Auswahl dran war, und
+  steht sofort da. Es hat seinen Platz in der Reihe, auch wenn es noch
+  verkleinert wird: „Schritt fertig“, „Beenden“ und „Fertig“ warten auf es.
+  Ist sein Schritt inzwischen gelöscht, bekommt es der jetzige.
 - **Sitzung abgelaufen:** Die Seite sagt es, behält alles und führt zur
   Anmeldung und zurück. Meldet sich jemand anderes an, bleibt es liegen,
   bis die Person wieder da ist. **Abmelden** fragt, wenn noch etwas
-  wartet, und löscht es dann.
+  wartet, löscht es dann und beendet die Aufnahme auch in anderen Tabs.
 - **Der Editor am selben Entwurf** darf mitschreiben. Beides bleibt, und
   Waage und Telefon zeigen es sofort. Eine dort eingetragene Menge oder
   Zeit rundet das Beenden nicht. Fertig wird der Entwurf nur in der

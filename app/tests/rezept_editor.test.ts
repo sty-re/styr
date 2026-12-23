@@ -16,6 +16,7 @@ import {
 	schritt_entfernen,
 	schritt_teilen,
 	schritt_verbinden,
+	schritt_verdoppeln,
 	schritt_verschieben,
 	verb_setzen,
 	zeit_setzen,
@@ -23,26 +24,48 @@ import {
 	zwei_fotos
 } from '#lib/rezept_bearbeiten';
 import { neue_zutat, neuer_schritt, neues_dokument, vorgaenger, type Rezeptdokument } from '#lib/rezept_dokument';
+import { kopf_vergleichen } from '#lib/rezept_unterschied';
 import { ablauf_ableiten, eigene_verben, kurz_verb, verb_finden } from '#lib/verben';
 import { zeitplan, zeitplan_mit_rezepten } from '#lib/zeitplan';
 import { anleitung_lesen } from '#lib/anleitung';
-import { Pappserver, Schublade, kopie } from './editor_hilfe';
+import type { Datensatz } from '#lib/rezept_ablage';
+import { Bereich, Server, Tab, geraet, kopie, seite_html } from './browser_pappe';
 
 const dok = (...texte: string[]): Rezeptdokument => ({ ...neues_dokument('Suppe'), schritte: texte.map((text) => neuer_schritt({ text })) });
 const texte = (d: Rezeptdokument) => d.schritte.map((s) => s.text);
 const text = (d: Rezeptdokument, i: number, t: string) => schritt_aendern(d, d.schritte[i].id, { text: t });
 
-function aufbau(d = dok('Zwiebeln schneiden.', 'Anbraten.', 'Köcheln.')) {
-	const server = new Pappserver(d);
-	const ablage = new Schublade();
+const REZEPT = crypto.randomUUID();
+const ANNA = 'anna';
+/** Ein Editor in einem Tab, am echten Server aus Pappe (tests/browser_pappe.ts). */
+function aufbau(d = dok('Zwiebeln schneiden.', 'Anbraten.', 'Köcheln.'), { entwurf = false, mit_locks = true } = {}) {
+	const server = new Server(REZEPT, d, entwurf);
+	const g = geraet(server, { mit_locks });
+	const tab = new Tab(g);
 	const gesagt: string[] = [];
-	const editor = new RezeptEditor(kopie(server.stand), { leitung: server, ablage, sagen: (t) => gesagt.push(t) });
-	return { server, ablage, editor, gesagt };
+	const oeffnen = (in_tab = tab) => {
+		const b = { wer: ANNA, rezept: REZEPT, id: crypto.randomUUID() };
+		const los = in_tab.seite.festhalten(b);
+		const editor = new RezeptEditor(kopie(server.stand), { leitung: in_tab.seite.leitung_fuer(REZEPT, ANNA), ablage: in_tab.seite.ablage_fuer(b), sagen: (t) => gesagt.push(t) });
+		return { editor, zu: async () => (await editor.schliessen(), los()) };
+	};
+	const im_geraet = () => g.db.alles<Datensatz>('bearbeitungen');
+	return { server, g, tab, oeffnen, ...oeffnen(), gesagt, im_geraet, fotos_im_geraet: () => g.db.alles('fotos').length };
 }
 
+// netz.ts braucht SvelteKit im Browser. Hier zählt nur, was davon die Leitung benutzt.
+vi.mock('#lib/netz', () => ({ offline: () => false, am_netz: (f: unknown) => f instanceof TypeError }));
+vi.mock('#lib/pfad', () => ({ pfad: (p: string) => p }));
+
 vi.setConfig({ testTimeout: 3000 });
-beforeEach(() => vi.useFakeTimers());
-afterEach(() => vi.useRealTimers());
+beforeEach(() => {
+	vi.useFakeTimers();
+	vi.stubGlobal('IDBKeyRange', Bereich);
+});
+afterEach(() => {
+	vi.useRealTimers();
+	vi.unstubAllGlobals();
+});
 const warten = (ms = SICHERN_NACH_MS + 50) => vi.advanceTimersByTimeAsync(ms);
 
 describe('Verlauf', () => {
@@ -91,19 +114,21 @@ describe('Verlauf', () => {
 
 describe('Sichern', () => {
 	it('schickt nie zwei Anfragen zugleich und am Ende den letzten Stand', async () => {
-		const { editor, server, ablage } = aufbau();
-		server.hin = 2000;
+		const { editor, server, tab, im_geraet } = aufbau();
+		tab.hin = 2000;
 		editor.aendern((d) => text(d, 0, 'A'));
 		await warten();
 		editor.aendern((d) => text(d, 0, 'AB'));
 		await warten();
 		editor.aendern((d) => text(d, 0, 'ABC'));
-		expect(ablage.inhalt).not.toBeNull();
+		expect(im_geraet()).toHaveLength(1);
 		await warten(10_000);
-		expect(server.hoechstens).toBe(1);
+		// Zwei Anfragen, die zweite kannte die Antwort der ersten.
+		expect(server.stand.version).toBe(3);
+		expect(server.anfragen).toHaveLength(2);
 		expect(server.stand.dokument.schritte[0].text).toBe('ABC');
 		expect(editor.zustand).toBe('gesichert');
-		expect(ablage.inhalt).toBeNull();
+		expect(im_geraet()).toEqual([]);
 	});
 	it('nimmt beim Tippen das Leerzeichen am Ende nicht weg', async () => {
 		const { editor } = aufbau();
@@ -120,13 +145,12 @@ describe('Sichern', () => {
 		expect(texte(editor.dok)).toEqual(['Zwiebeln schneiden.']);
 	});
 	it('sagt, warum der Server ablehnt, und versucht es nach der nächsten Änderung wieder', async () => {
-		const { editor, server } = aufbau();
-		const echt = server.sichern.bind(server);
-		server.sichern = async () => ({ art: 'abgelehnt', fehler: 'So nicht.' }) as never;
+		const { editor, tab } = aufbau();
+		tab.statt = () => new Response('{"fehler":"So nicht."}', { status: 400, headers: { 'x-styr': '1' } });
 		editor.aendern((d) => text(d, 0, 'A'));
 		await warten(60_000);
 		expect([editor.zustand, editor.fehler]).toEqual(['abgelehnt', 'So nicht.']);
-		server.sichern = echt;
+		tab.statt = null;
 		editor.aendern((d) => text(d, 0, 'AB'));
 		await warten();
 		expect(editor.zustand).toBe('gesichert');
@@ -152,8 +176,8 @@ describe('Jemand anderes war schneller', () => {
 		editor.aendern((d) => text(d, 0, 'Zwiebeln würfeln.'));
 		await warten();
 		expect(texte(editor.dok)[0]).toBe('Zwiebeln hacken.');
-		expect(texte([...server.fassungen.values()][0])[0]).toBe('Zwiebeln würfeln.');
-		expect(gesagt).toEqual(['Anna hat gerade dasselbe geändert. Dein Stand liegt unter Fassungen.']);
+		expect(texte([...server.fassungen.values()][0].dokument)[0]).toBe('Zwiebeln würfeln.');
+		expect(gesagt).toEqual(['Clara hat gerade dasselbe geändert. Dein Stand liegt unter Fassungen.']);
 		expect([editor.zustand, editor.kann_zurueck]).toEqual(['gesichert', false]);
 	});
 	it('erkennt Streit auch beim Löschen, Umsortieren und bei Zutaten', () => {
@@ -176,106 +200,208 @@ describe('Jemand anderes war schneller', () => {
 	});
 });
 
-describe('Ohne Netz', () => {
-	it('bleibt im Gerät und geht hoch, sobald das Netz da ist', async () => {
-		const { editor, server, ablage } = aufbau();
-		server.netz = false;
+describe('Im Gerät', () => {
+	it('liegt gleich nach jeder Änderung, lange vor der Anfrage', async () => {
+		const { editor, server, im_geraet } = aufbau();
+		editor.aendern((d) => text(d, 0, 'A'));
+		expect(editor.gemerkt).toBe(false);
+		await warten(5);
+		expect([editor.gemerkt, im_geraet()[0].stand.dokument.schritte[0].text, server.anfragen]).toEqual([true, 'A', []]);
+	});
+	it('geht hoch, sobald das Netz da ist', async () => {
+		const { editor, server, tab, im_geraet } = aufbau();
+		tab.netz = false;
 		editor.aendern((d) => text(d, 0, 'A'));
 		await warten();
 		expect(editor.zustand).toBe('ohne_netz');
-		expect(texte(ablage.inhalt!.dokument)[0]).toBe('A');
-		server.netz = true;
+		expect(im_geraet()).toHaveLength(1);
+		tab.netz = true;
 		await warten(30_000);
 		expect(texte(server.stand.dokument)[0]).toBe('A');
-		expect([editor.zustand, ablage.inhalt]).toEqual(['gesichert', null]);
+		expect([editor.zustand, im_geraet()]).toEqual(['gesichert', []]);
 	});
-	it('holt nach einem Neustart nach und führt dabei zusammen', async () => {
-		const { editor, server, ablage } = aufbau();
-		server.netz = false;
+	it('hält Text und Foto in einem Zug: Passt eins nicht hinein, gilt beides nicht als gemerkt', async () => {
+		const { editor, tab, g, im_geraet } = aufbau();
+		tab.netz = false;
+		editor.aendern((d) => text(d, 0, 'A'));
+		await warten(5);
+		g.db.platz = 20_000;
+		editor.foto_setzen(null, new Blob([new Uint8Array(50_000)]));
+		await warten();
+		expect([editor.gemerkt, editor.ablage_geht, editor.sauber]).toEqual([false, false, false]);
+		// Was vorher dalag, ist noch ganz da.
+		expect(im_geraet()[0].stand.dokument).toMatchObject({ bildId: null, schritte: [{ text: 'A' }, {}, {}] });
+		g.db.platz = Infinity;
+		editor.aendern((d) => text(d, 0, 'AB'));
+		await warten(5);
+		expect([editor.gemerkt, editor.ablage_geht]).toEqual([true, true]);
+	});
+	it('sagt, wenn der Browser gar nichts ablegt', async () => {
+		const { editor, tab, g } = aufbau();
+		[tab.netz, g.db.gesperrt] = [false, true];
+		editor.foto_setzen(null, new Blob(['x']));
+		await warten();
+		expect([editor.zustand, editor.ablage_geht, editor.gemerkt]).toEqual(['ohne_netz', false, false]);
+		// Ist es oben, gibt es nichts mehr zu fragen.
+		tab.netz = true;
+		await warten(30_000);
+		expect([editor.sauber, editor.gemerkt]).toEqual([true, true]);
+	});
+	it('sichert ein Foto erst im Dokument, wenn es oben ist, und bis dahin bleibt das alte', async () => {
+		const { editor, server, tab, im_geraet, fotos_im_geraet } = aufbau();
+		editor.foto_setzen(null, new Blob(['alt']));
+		await warten();
+		const altes = server.stand.dokument.bildId;
+		expect(altes).toBe(editor.dok.bildId);
+		tab.statt = (weg) => (weg.includes('schrittbild') ? seite_html(502) : null);
+		editor.foto_setzen(null, new Blob(['neu']));
 		editor.aendern((d) => text(d, 0, 'A'));
 		await warten();
-		editor.schliessen();
-		server.netz = true;
-		server.fremd((d) => text(d, 1, 'B'));
-		const neu = new RezeptEditor(kopie(server.stand), { leitung: server, ablage, gemerkt: ablage.inhalt });
-		expect(texte(neu.dok)).toEqual(['A', 'Anbraten.', 'Köcheln.']);
-		void neu.sichern();
-		await warten();
-		expect(texte(server.stand.dokument)).toEqual(['A', 'B', 'Köcheln.']);
-		expect(ablage.inhalt).toBeNull();
-	});
-	it('schickt beim Nachholen nichts, was schon angekommen ist', async () => {
-		const { editor, server, ablage } = aufbau();
-		editor.aendern((d) => text(d, 0, 'A'));
-		editor.merken();
-		const gemerkt = kopie(ablage.inhalt!);
-		await warten();
-		const anfragen = server.anfragen;
-		const neu = new RezeptEditor(kopie(server.stand), { leitung: server, ablage, gemerkt });
-		const e = neu.aufholen();
-		await warten();
-		expect(await e).toEqual({ oben: true, neu: false });
-		expect(server.anfragen).toBe(anfragen);
-	});
-	it('sichert ein Foto erst am Schritt, wenn es oben ist', async () => {
-		const { editor, server, ablage } = aufbau();
-		server.netz = false;
-		editor.foto_setzen(editor.dok.schritte[0].id, new Blob(['x']));
-		const id = editor.dok.schritte[0].bildId!;
-		await warten();
-		expect(editor.foto(id)?.zustand).toBe('wartet');
-		editor.schliessen();
-		server.netz = true;
-		const neu = new RezeptEditor(kopie(server.stand), { leitung: server, ablage, gemerkt: ablage.inhalt });
-		await neu.fotos_laden();
-		void neu.wieder_da();
-		await warten();
-		expect(server.fotos).toEqual([id]);
-		expect(server.stand.dokument.schritte[0].bildId).toBe(id);
-		expect([ablage.inhalt, ablage.bilder.size]).toEqual([null, 0]);
+		expect(server.stand.dokument).toMatchObject({ bildId: altes, schritte: [{ text: 'A' }, {}, {}] });
+		expect([editor.foto(editor.dok.bildId)?.zustand, fotos_im_geraet()]).toEqual(['wartet', 1]);
+		tab.statt = null;
+		await warten(30_000);
+		expect(server.stand.dokument.bildId).toBe(editor.dok.bildId);
+		expect([server.ohne_bytes, im_geraet(), fotos_im_geraet()]).toEqual([[], [], 0]);
 	});
 });
 
-/* Die Funde aus der Prüfung vom 2026-12-23, jeder einzeln. Dasselbe in zufälliger Folge: rezept_editor_zwei.test.ts. */
+/* Die Funde aus den Prüfungen vom 2026-12-23, jeder einzeln. Dasselbe in zufälliger Folge: rezept_editor_zwei.test.ts. */
 describe('Nichts verschwindet spurlos', () => {
 	it('nimmt in die Fassung auf, was während des Streits getippt wurde', async () => {
-		const { editor, server } = aufbau();
+		const { editor, server, tab } = aufbau();
 		server.fremd((d) => text(d, 0, 'Zwiebeln hacken.'));
-		server.hin = 1000;
+		tab.hin = 1000;
 		editor.aendern((d) => text(d, 0, 'A'));
 		await warten();
 		editor.aendern((d) => text(d, 0, 'A und mehr'));
 		await warten(1000);
 		editor.aendern((d) => text(d, 0, 'A und noch mehr'));
 		await warten(20_000);
-		expect([...server.fassungen.values()].map((f) => f.schritte[0].text)).toEqual(['A und noch mehr']);
+		expect([...server.fassungen.values()].map((f) => f.dokument.schritte[0].text)).toEqual(['A und noch mehr']);
 		expect(texte(editor.dok)[0]).toBe('Zwiebeln hacken.');
 	});
-	it('nennt in der Fassung ein Foto, das noch unterwegs ist', async () => {
-		const { editor, server } = aufbau();
+	it('nennt in der Fassung ein Foto, das noch unterwegs ist, und schickt es nach', async () => {
+		const { editor, server, tab } = aufbau();
 		server.fremd((d) => text(d, 0, 'Zwiebeln hacken.'));
-		server.hin = 3000;
+		tab.hin = 3000;
 		editor.aendern((d) => text(d, 0, 'A'));
 		editor.foto_setzen(editor.dok.schritte[0].id, new Blob(['x']));
 		const bild = editor.dok.schritte[0].bildId;
 		await warten(60_000);
-		const [fassung] = server.fassungen.values();
-		expect([fassung.schritte[0].text, fassung.schritte[0].bildId]).toEqual(['A', bild]);
-		expect(server.fotos).toEqual([bild]);
+		const [{ dokument }] = server.fassungen.values();
+		expect([dokument.schritte[0].text, dokument.schritte[0].bildId, server.ohne_bytes]).toEqual(['A', bild, []]);
 	});
-	it('macht mit „Fertig“ aus einem fremden Stand kein fertiges Rezept', async () => {
-		const server = new Pappserver(dok('A'), true);
-		const editor = new RezeptEditor(kopie(server.stand), { leitung: server, ablage: new Schublade() });
+
+	it.each([
+		['noch nicht angekommen', true],
+		['schon angekommen, nur die Antwort fehlt', false]
+	])('Zurückgenommen, während die Anfrage %s ist: Es gilt, was dasteht', async (_, kommt_spaet) => {
+		const { editor, server, tab, im_geraet } = aufbau();
+		// Der Editor hat aufgegeben, die Anfrage kommt vielleicht noch an.
+		let verspaetet = () => {};
+		tab.statt = (weg, init) => {
+			if (init.method !== 'PUT') return null;
+			verspaetet = () => void server.annehmen(weg, init, ANNA);
+			if (!kommt_spaet) verspaetet();
+			return seite_html(504);
+		};
+		editor.aendern((d) => text(d, 0, 'B'));
+		await warten();
+		tab.statt = null;
+		editor.rueckgaengig();
+		await warten(5);
+		// Dasselbe wie die Basis, aber niemand weiß, was oben gilt: Es bleibt im Gerät.
+		expect([editor.sauber, im_geraet().length]).toEqual([false, 1]);
+		await warten(30_000);
+		verspaetet();
+		expect(texte(server.stand.dokument)[0]).toBe('Zwiebeln schneiden.');
+		expect([editor.sauber, texte(editor.dok)[0], im_geraet()]).toEqual([true, 'Zwiebeln schneiden.', []]);
+	});
+	it('zieht auch eine Kopie mit, wenn ihr Lebensmittel in einem anderen aufgegangen ist', () => {
+		const kraut = neue_zutat({ name: 'Blaukraut', lebensmittelId: crypto.randomUUID(), menge: 1 });
+		const b = dok('A');
+		b.schritte[0].zutaten = [kraut];
+		const v = schritt_verdoppeln(b, b.schritte[0].id)!;
+		const rotkohl = { ...kraut, lebensmittelId: crypto.randomUUID(), name: 'Rotkohl' };
+		const f = { ...b, schritte: [{ ...b.schritte[0], zutaten: [rotkohl] }] };
+		const e = zusammenfuehren(b, v.dokument, f);
+		expect(e.streit).toBe(false);
+		expect(e.dokument.schritte.map((s) => [s.zutaten[0].lebensmittelId, s.zutaten[0].name])).toEqual(Array(2).fill([rotkohl.lebensmittelId, 'Rotkohl']));
+	});
+	it('erkennt die eigene Änderung auch, wenn danach noch jemand anderes gesichert hat', async () => {
+		const { editor, server, tab } = aufbau();
+		tab.antwort_weg = true;
+		editor.aendern((d) => text(d, 0, 'B'));
+		await warten();
+		server.fremd((d) => text(d, 2, 'Lange köcheln.'));
+		editor.rueckgaengig();
+		tab.antwort_weg = false;
+		await warten(30_000);
+		expect(texte(server.stand.dokument)).toEqual(['Zwiebeln schneiden.', 'Anbraten.', 'Lange köcheln.']);
+		expect(server.fassungen.size).toBe(0);
+	});
+	it('ein abgelehntes Foto betrifft nur sich selbst, und es steht da, welches', async () => {
+		const { editor, server, tab, gesagt, im_geraet, fotos_im_geraet } = aufbau();
+		editor.foto_setzen(editor.dok.schritte[1].id, new Blob(['gut']));
+		editor.foto_setzen(null, new Blob(['riesig']));
+		const [gutes, riesig] = [editor.dok.schritte[1].bildId, editor.dok.bildId];
+		tab.statt = (weg) => (weg.includes(riesig!) ? seite_html(413) : null);
+		editor.aendern((d) => text(d, 0, 'A'));
+		await warten(3000);
+		expect(server.stand.dokument).toMatchObject({ bildId: null, schritte: [{ text: 'A' }, { bildId: gutes }, {}] });
+		expect(gesagt).toEqual(['Das Titelbild ließ sich nicht hochladen: Das ist zu groß.']);
+		expect([editor.foto(riesig)?.zustand, im_geraet().length, fotos_im_geraet()]).toEqual(['fehler', 1, 2]);
+		// Weggenommen ist die Sache erledigt.
+		editor.aendern((d) => ({ ...d, bildId: null }));
+		await warten();
+		expect([editor.sauber, im_geraet().length]).toEqual([true, 0]);
+	});
+});
+
+describe('Fertig', () => {
+	it('macht aus einem fremden Stand kein fertiges Rezept', async () => {
+		const { editor, server } = aufbau(dok('A'), { entwurf: true });
 		server.fremd((d) => text(d, 0, 'Fremd'));
 		editor.aendern((d) => text(d, 0, 'Meins'));
-		const fertig = editor.sichern(true);
+		const fertig = editor.veroeffentlichen();
 		await warten();
 		expect([await fertig, server.stand.entwurf, editor.entwurf]).toEqual([false, true, true]);
 		// Jetzt steht der fremde Stand da. Wer noch einmal tippt, meint den.
-		const nochmal = editor.sichern(true);
+		const nochmal = editor.veroeffentlichen();
 		await warten();
 		expect([await nochmal, server.stand.entwurf]).toEqual([true, false]);
 	});
+	it('zeigt erst, was jemand anderes dazugeschrieben hat, auch ohne Streit', async () => {
+		const { editor, server, gesagt } = aufbau(undefined, { entwurf: true });
+		server.fremd((d) => text(d, 2, 'Ungesehen.'));
+		editor.aendern((d) => text(d, 0, 'Meins.'));
+		const fertig = editor.veroeffentlichen();
+		await warten();
+		expect([await fertig, server.stand.entwurf]).toEqual([false, true]);
+		expect(texte(editor.dok)).toEqual(['Meins.', 'Anbraten.', 'Ungesehen.']);
+		expect(gesagt).toEqual(['Clara hat inzwischen etwas geändert. Sieh es dir an und tippe noch einmal auf „Fertig“.']);
+		// Eigenes geht trotzdem gleich hoch, nur eben als Entwurf.
+		expect(texte(server.stand.dokument)[0]).toBe('Meins.');
+		void editor.veroeffentlichen();
+		await warten();
+		expect(server.veroeffentlicht.map((v) => texte(v.dokument))).toEqual([['Meins.', 'Anbraten.', 'Ungesehen.']]);
+	});
+	it('nimmt alle Fotos mit und wird ohne sie nicht fertig', async () => {
+		const { editor, server, tab } = aufbau(dok('A'), { entwurf: true });
+		editor.foto_setzen(null, new Blob(['x']));
+		tab.statt = (weg) => (weg.includes('schrittbild') ? seite_html(503) : null);
+		const ohne = editor.veroeffentlichen();
+		await warten(1);
+		expect([await ohne, server.stand.entwurf]).toEqual([false, true]);
+		tab.statt = null;
+		const mit = editor.veroeffentlichen();
+		await warten(20);
+		expect([await mit, server.veroeffentlicht[0].dokument.bildId, server.ohne_bytes]).toEqual([true, editor.dok.bildId, []]);
+	});
+});
+
+describe('Rückgängig', () => {
 	it('nimmt mit Rückgängig nur Eigenes zurück', async () => {
 		const { editor, server } = aufbau();
 		const neu = neuer_schritt({ text: 'Neu.' });
@@ -291,13 +417,6 @@ describe('Nichts verschwindet spurlos', () => {
 		editor.aendern((d) => text(d, 0, 'Zwiebeln würfeln.'));
 		editor.rueckgaengig();
 		expect(texte(editor.dok)).toEqual(['Zwiebeln schneiden.', 'Anbraten.', 'Köcheln.', 'Neu, mit Pfeffer.']);
-	});
-	it('sagt, wenn der Stand nicht ins Gerät passt', async () => {
-		const { editor, server, ablage } = aufbau();
-		[server.netz, ablage.voll] = [false, true];
-		editor.aendern((d) => text(d, 0, 'A'));
-		await warten();
-		expect([editor.zustand, editor.gemerkt]).toEqual(['ohne_netz', false]);
 	});
 	it('nimmt eine umgehängte Zutat an, ohne sie für einen Streit zu halten', () => {
 		const alt = neue_zutat({ name: 'Möhren', lebensmittelId: crypto.randomUUID(), menge: 2 });
@@ -403,6 +522,17 @@ describe('Handgriffe', () => {
 		expect(vorgaenger(neu.schritte)).toEqual([[], [], [0, 1]]);
 		expect(zeitplan(neu.schritte).gesamt_s).toBe(3900);
 	});
+});
+
+it('eine Fassung zeigt auch, was sich an Quelle, Portionen und Titelbild unterscheidet', () => {
+	const heute = { ...dok('A'), quelle: 'Oma', bildId: null };
+	const damals = { ...heute, portionen: 2, quelle: null, bildId: crypto.randomUUID() };
+	expect(kopf_vergleichen(heute, damals)).toEqual([
+		{ name: 'Portionen', heute: '4', damals: '2' },
+		{ name: 'Quelle', heute: 'Oma', damals: null },
+		{ name: 'Titelbild', heute: null, damals: 'ein anderes' }
+	]);
+	expect(kopf_vergleichen(heute, heute)).toEqual([]);
 });
 
 describe('Platz und Hände aus dem Satz', () => {

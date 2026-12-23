@@ -45,7 +45,7 @@ import { falten, name_aufraeumen } from '#lib/eingabe';
 import { namen_vorschlagen, verben_vorschlagen } from '#lib/namensvorschlag';
 import { text_umrechnen, zutat_umrechnen } from '#lib/portionen';
 import { gleich, zusammenfuehren } from '#lib/rezept_abgleich';
-import { alle_zutaten, neues_dokument, type Rezeptdokument } from '#lib/rezept_dokument';
+import { alle_fotos, alle_zutaten, neues_dokument, type Rezeptdokument } from '#lib/rezept_dokument';
 import { ist_freitext } from '#lib/rezept_lesen';
 import { kurz_verb } from '#lib/verben';
 import { ist_uuid } from '#lib/uuid';
@@ -178,11 +178,11 @@ export async function entwurf_wege<R extends { id: string }>(entwuerfe: R[]): Pr
 }
 
 /** Was Rückgängig als Nächstes zurücknimmt und was dann dasteht, oder null. */
-async function letzte_handlung(a: Pick<Stand, 'id' | 'dokument'>) {
+async function letzte_handlung(a: Pick<Stand, 'rezeptId' | 'dokument'>) {
 	const [h] = await db
 		.select()
 		.from(aufnahmeHandlung)
-		.where(and(eq(aufnahmeHandlung.aufnahmeId, a.id), isNotNull(aufnahmeHandlung.vorher)))
+		.where(and(eq(aufnahmeHandlung.rezeptId, a.rezeptId), isNotNull(aufnahmeHandlung.vorher)))
 		.orderBy(desc(aufnahmeHandlung.nr))
 		.limit(1);
 	if (!h?.vorher || !h.nachher) return null;
@@ -191,7 +191,7 @@ async function letzte_handlung(a: Pick<Stand, 'id' | 'dokument'>) {
 	return e.streit ? null : { ...h, vorher: h.vorher, dokument: e.dokument };
 }
 
-export const kann_zurueck = async (a: Pick<Stand, 'id' | 'dokument'>) => (await letzte_handlung(a)) !== null;
+export const kann_zurueck = async (a: Pick<Stand, 'rezeptId' | 'dokument'>) => (await letzte_handlung(a)) !== null;
 
 /* --- Der Reihe nach --------------------------------------------------- */
 
@@ -379,7 +379,7 @@ export async function aufnahme_handeln(rezeptId: string, roh: Handlung, id: stri
 		const [schon] = await db
 			.select({ nr: aufnahmeHandlung.nr })
 			.from(aufnahmeHandlung)
-			.where(and(eq(aufnahmeHandlung.aufnahmeId, a.id), eq(aufnahmeHandlung.handlung, id)));
+			.where(and(eq(aufnahmeHandlung.rezeptId, a.rezeptId), eq(aufnahmeHandlung.handlung, id)));
 		if (schon) return null;
 		let e: ReturnType<typeof anwenden>;
 		try {
@@ -399,7 +399,7 @@ export async function aufnahme_handeln(rezeptId: string, roh: Handlung, id: stri
 			dazu: async (tx) => {
 				const { dokument: nachher } = (await dokument_lesen(rezeptId, tx))!;
 				await tx.insert(aufnahmeHandlung).values({
-					aufnahmeId: a.id,
+					rezeptId: a.rezeptId,
 					handlung: id,
 					was,
 					gewogen: h.art === 'wiegen' ? h.g : null,
@@ -409,7 +409,7 @@ export async function aufnahme_handeln(rezeptId: string, roh: Handlung, id: stri
 				const [alt] = await tx
 					.select({ nr: aufnahmeHandlung.nr })
 					.from(aufnahmeHandlung)
-					.where(and(eq(aufnahmeHandlung.aufnahmeId, a.id), isNotNull(aufnahmeHandlung.vorher)))
+					.where(and(eq(aufnahmeHandlung.rezeptId, a.rezeptId), isNotNull(aufnahmeHandlung.vorher)))
 					.orderBy(desc(aufnahmeHandlung.nr))
 					.offset(ZURUECK_HOECHSTENS)
 					.limit(1);
@@ -417,7 +417,7 @@ export async function aufnahme_handeln(rezeptId: string, roh: Handlung, id: stri
 					await tx
 						.update(aufnahmeHandlung)
 						.set({ vorher: null, nachher: null })
-						.where(and(eq(aufnahmeHandlung.aufnahmeId, a.id), lt(aufnahmeHandlung.nr, alt.nr + 1)));
+						.where(and(eq(aufnahmeHandlung.rezeptId, a.rezeptId), lt(aufnahmeHandlung.nr, alt.nr + 1)));
 			}
 		};
 	});
@@ -434,7 +434,7 @@ export async function aufnahme_zurueck(rezeptId: string, id: string, jetzt = Dat
 		const [schon] = await db
 			.select({ was: aufnahmeHandlung.was })
 			.from(aufnahmeHandlung)
-			.where(and(eq(aufnahmeHandlung.aufnahmeId, a.id), eq(aufnahmeHandlung.handlung, id)));
+			.where(and(eq(aufnahmeHandlung.rezeptId, a.rezeptId), eq(aufnahmeHandlung.handlung, id)));
 		if (schon) {
 			was = schon.was;
 			return null;
@@ -449,7 +449,7 @@ export async function aufnahme_zurueck(rezeptId: string, id: string, jetzt = Dat
 			neu: { dokument: h.dokument, lage: { ...vorher.lage, tara } },
 			dazu: async (tx) => {
 				await tx.update(aufnahmeHandlung).set({ vorher: null, nachher: null }).where(eq(aufnahmeHandlung.nr, h.nr));
-				await tx.insert(aufnahmeHandlung).values({ aufnahmeId: a.id, handlung: id, was: h.was });
+				await tx.insert(aufnahmeHandlung).values({ rezeptId: a.rezeptId, handlung: id, was: h.was });
 			}
 		};
 	});
@@ -487,6 +487,8 @@ export function aufnahme_fertig(
 				jetzt,
 				dazu: async (tx) => {
 					await tx.delete(aufnahme).where(eq(aufnahme.id, stand.id));
+					// Welche Handlungen schon zählten, bleibt: Eine Antwort ging vielleicht verloren, und dann kommt dieselbe noch einmal.
+					await tx.update(aufnahmeHandlung).set({ vorher: null, nachher: null }).where(eq(aufnahmeHandlung.rezeptId, rezeptId));
 					// Zwischenstände einer Aufnahme sind keine Fassungen, zu denen jemand zurückwill. Was im Editor geschrieben wurde, schon.
 					await tx.delete(rezeptFassung).where(and(eq(rezeptFassung.rezeptId, rezeptId), eq(rezeptFassung.anlass, 'aufnahme'), isNull(rezeptFassung.name)));
 				}
@@ -525,11 +527,12 @@ export function aufnahme_uebernehmen(rezeptId: string, ohne: readonly string[], 
 			if (!original || !a.vorlage) throw new Fachfehler('Das nachgekochte Rezept gibt es nicht mehr. Die Aufnahme lässt sich als eigenes Rezept sichern.', 409);
 			const beendet = a.lage.phase === 'laeuft' ? anwenden(a, { art: 'beenden' }, crypto.randomUUID(), jetzt) : a;
 			// Neue Fotos gehören noch der Aufnahme. Das Rezept bekommt eigene; bricht es hier ab, räumt Styr sie nach einem Tag weg.
-			const fotos = new Map<string, string>(beendet.dokument.schritte.flatMap((s) => (s.bildId && !a.lage.herkunft[s.bildId] ? [[s.bildId, crypto.randomUUID()] as const] : [])));
+			const alle = alle_fotos(beendet.dokument);
+			const fotos = new Map<string, string>(alle.flatMap((b) => (a.lage.herkunft[b] ? [] : [[b, crypto.randomUUID()] as const])));
 			for (const [alt, neu] of fotos)
 				await db.execute(sql`insert into rezept_schritt_bild (id, rezept_id, daten, typ, groesse)
 					select ${neu}::uuid, ${original.id}::uuid, daten, typ, groesse from rezept_schritt_bild where id = ${alt}::uuid`);
-			for (const s of beendet.dokument.schritte) if (s.bildId && a.lage.herkunft[s.bildId]) fotos.set(s.bildId, a.lage.herkunft[s.bildId]);
+			for (const b of alle) if (a.lage.herkunft[b]) fotos.set(b, a.lage.herkunft[b]);
 			const d = abweichungen_uebernehmen(original.dokument, beendet, a.vorlage, new Set(ohne), fotos);
 			try {
 				const g = await dokument_sichern(original.id, d, original.version, wer, 'aufnahme', {
@@ -604,11 +607,13 @@ export function aufnahme_nachtragen(rezeptId: string, h: Handlung, id: string, v
 		if (OHNE_NACHTRAG.includes(h.art)) return { ziel, spaet: false };
 		// Verworfen, oder die Werte sind in ein anderes Rezept übernommen: Dort passt es nicht mehr hin.
 		if (ziel !== rezeptId) return { ziel, spaet: true };
+		const [schon] = await db
+			.select({ was: aufnahmeHandlung.was })
+			.from(aufnahmeHandlung)
+			.where(and(eq(aufnahmeHandlung.rezeptId, rezeptId), eq(aufnahmeHandlung.handlung, id)));
+		if (schon) return { ziel, spaet: schon.was === NICHT_UEBERNOMMEN };
 		const { dokument } = (await dokument_lesen(rezeptId))!;
-		const schon = (d: Rezeptdokument) => [...d.schritte, ...alle_zutaten(d)].some((x) => x.id === zutat_id(id) || x.id === schritt_id(id)) || d.schritte.some((s) => s.bildId === id);
-		if (schon(dokument)) return { ziel, spaet: false };
 		const basis = (await fassung_lesen(rezeptId, von)) ?? dokument;
-		if (schon(basis)) return { ziel, spaet: true };
 		let neu: Rezeptdokument;
 		try {
 			neu = anwenden({ dokument: basis, lage: { ...neue_lage('neu'), phase: 'durchsehen' } }, h, id, jetzt).dokument;
@@ -618,6 +623,7 @@ export function aufnahme_nachtragen(rezeptId: string, h: Handlung, id: string, v
 		}
 		if (gleich(neu, basis)) return { ziel, spaet: false };
 		await fassung_behalten(rezeptId, von, abschluss(neu), wer, NICHT_UEBERNOMMEN);
+		await db.insert(aufnahmeHandlung).values({ rezeptId, handlung: id, was: NICHT_UEBERNOMMEN });
 		return { ziel, spaet: true };
 	});
 }

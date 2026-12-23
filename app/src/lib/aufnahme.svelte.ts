@@ -4,16 +4,17 @@
  * letzte Stand vom Server und darauf, was noch wartet: Ohne Netz läuft es
  * weiter, und mit Netz springt nichts.
  *
- * Eine offene Seite ist eine **Bearbeitung** wie im Rezepteditor, mit einer
- * eigenen Schlange im Gerät (lib/aufnahme_schlange.ts). Sie schickt nur, was
- * auf ihr geschah. Was sie zurücklässt, holt `nachholen()` nach.
+ * Eine offene Seite ist eine **Bearbeitung** wie im Rezepteditor. Was von
+ * ihr noch nicht oben ist, steht in lib/aufnahme_schlange.ts.
  *
  * Alle Anfragen gehen durch eine Kette. So kann eine Antwort nie einen
- * älteren Stand bringen als die davor. Leitung und Schlange kommen hinein,
- * damit sich alles ohne Browser prüfen lässt.
+ * älteren Stand bringen als die davor. Wege und Ablage kommen hinein, damit
+ * sich alles ohne Browser prüfen lässt.
  */
-import { anwenden, AufnahmeFehler, type Aufnahme, type Handlung } from './aufnahme';
-import { ZU_SPAET, type Aufnahmeleitung_, type Ergebnis, type Schlange, type Wartend } from './aufnahme_schlange';
+import { anwenden, AufnahmeFehler, foto_schritt, type Aufnahme, type Handlung } from './aufnahme';
+import { neue_id } from './aufnahme_id';
+import { Schlange, ZU_SPAET, type Aufnahmewege, type Ergebnis, type Handlungen, type Wartend } from './aufnahme_schlange';
+import type { Ablage, Foto } from './rezept_editor.svelte';
 import type { Aufnahmesicht } from './server/aufnahme';
 import type { Aufnahmeantwort } from './server/aufnahme_weg';
 
@@ -29,28 +30,27 @@ const als_aufnahme = (s: Aufnahmesicht, jetzt: number): Aufnahme => ({
 	}
 });
 
-export type Verbindung = 'da' | 'ohne_netz' | 'abgemeldet';
+/** `beendet`: Diese Person hat sich hier abgemeldet, vielleicht in einem anderen Tab. */
+export type Verbindung = 'gesichert' | 'ohne_netz' | 'abgemeldet' | 'beendet';
 
 export class Aufnahmeleitung {
 	readonly rezeptId: string;
 	#sicht = $state.raw<Aufnahmesicht>()!;
 	#stand = $state.raw<Aufnahme>()!;
-	#wartet = $state.raw<Wartend[]>([]);
+	#wartet = $state.raw<readonly Wartend[]>([]);
 	/** Fotos, die noch unterwegs sind oder gerade von hier kamen. */
 	#bilder = $state.raw<Record<string, string>>({});
-	verbindung = $state<Verbindung>('da');
-	/** false: Was wartet, passt nicht ins Gerät und hängt an der offenen Seite. */
-	gemerkt = $state(true);
+	verbindung = $state<Verbindung>('gesichert');
+	/** false: Das Gerät nimmt nichts an. Was nicht oben ist, hängt an der offenen Seite. */
+	ablage_geht = $state(true);
 
-	#leitung: Aufnahmeleitung_;
+	#wege: Aufnahmewege;
 	#schlange: Schlange;
 	#sagen: (text: string) => void;
 	/** Die Aufnahme ist zu Ende. Weiter geht es beim Rezept mit dieser Id, oder bei allen. */
 	#weiter: (rezept: string | null) => void;
 
 	#kette: Promise<unknown> = Promise.resolve();
-	/** Schreibt ins Gerät, der Reihe nach. */
-	#ablegen: Promise<unknown> = Promise.resolve();
 	#holen_wartet = false;
 	#nochmal: ReturnType<typeof setTimeout> | null = null;
 	#zu = false;
@@ -59,10 +59,18 @@ export class Aufnahmeleitung {
 	#spaet = false;
 	#gesagt = false;
 
-	constructor(sicht: Aufnahmesicht, o: { leitung: Aufnahmeleitung_; schlange: Schlange; sagen: (text: string) => void; weiter: (rezept: string | null) => void }) {
+	constructor(sicht: Aufnahmesicht, o: { wege: Aufnahmewege; ablage: Ablage<Handlungen>; sagen: (text: string) => void; weiter: (rezept: string | null) => void }) {
 		this.rezeptId = sicht.rezeptId;
-		this.#leitung = o.leitung;
-		this.#schlange = o.schlange;
+		this.#wege = o.wege;
+		this.#schlange = new Schlange({
+			...o,
+			angekommen: (a, w) => this.#angekommen(a, w),
+			beendet: () => this.#abgemeldet(),
+			geaendert: () => {
+				this.#wartet = this.#schlange.wartet;
+				this.ablage_geht = this.#schlange.ablage_geht;
+			}
+		});
 		this.#sagen = o.sagen;
 		this.#weiter = o.weiter;
 		this.#uebernehmen(sicht);
@@ -95,8 +103,9 @@ export class Aufnahmeleitung {
 	get sicht() {
 		return this.#sicht;
 	}
+	/** Was noch nicht oben ist. */
 	get wartet() {
-		return this.#wartet.length;
+		return this.#wartet;
 	}
 	/** Das Foto, solange es nur hier ist. */
 	bild(id: string): string | null {
@@ -112,7 +121,8 @@ export class Aufnahmeleitung {
 
 	/** Eine Handlung: gilt sofort. Gibt false zurück, wenn sie gerade nicht geht. */
 	tun(h: Handlung): boolean {
-		const [id, wann] = [crypto.randomUUID(), Date.now()];
+		if (this.verbindung === 'beendet') return false;
+		const [id, wann] = [neue_id(), Date.now()];
 		try {
 			anwenden(this.gezeigt, h, id, wann);
 		} catch (f) {
@@ -124,25 +134,33 @@ export class Aufnahmeleitung {
 		return true;
 	}
 
-	async foto(bild: Blob, schritt?: string) {
-		const [id, wann] = [crypto.randomUUID(), Date.now()];
-		const daten = await bild.arrayBuffer();
-		this.#bilder = { ...this.#bilder, [id]: URL.createObjectURL(bild) };
-		this.#anhaengen({ id, wann, handlung: { art: 'foto', bild: id, schritt }, foto: { daten, typ: bild.type || 'image/jpeg' } });
+	/**
+	 * Ein Foto gehört zu dem Schritt, der bei der Auswahl dran war, und steht
+	 * sofort da. `kleiner` macht es fertig, das dauert am Telefon. Alles, was
+	 * danach geschieht, auch „Beenden“ und „Fertig“, wartet hinter ihm. Wirft,
+	 * wenn sich das Bild nicht lesen lässt.
+	 */
+	async foto(datei: Blob, kleiner: (datei: Blob) => Promise<Blob> = async (x) => x) {
+		if (this.verbindung === 'beendet') return;
+		const [id, wann] = [neue_id(), Date.now()];
+		const lesen = async (): Promise<Foto> => {
+			const bild = await kleiner(datei);
+			return { bytes: await bild.arrayBuffer(), typ: bild.type || 'image/jpeg' };
+		};
+		this.#bilder = { ...this.#bilder, [id]: URL.createObjectURL(datei) };
+		const fertig = this.#schlange.dazu({ id, wann, handlung: { art: 'foto', bild: id, schritt: foto_schritt(this.gezeigt)?.id } }, lesen());
+		void this.schicken();
+		await fertig;
 	}
 
 	nimm_zurueck() {
 		// Was noch nie unterwegs war, war nie da.
 		const letzte = this.#wartet.at(-1);
-		if (letzte && !letzte.versucht && letzte.handlung.art !== 'zurueck') {
-			this.#wartet = this.#wartet.slice(0, -1);
-			this.#ablegen = this.#ablegen.then(() => this.#schlange.vergessen(letzte));
-			return;
-		}
+		if (letzte && !letzte.versucht && letzte.handlung.art !== 'zurueck') return this.#schlange.weg(letzte);
 		const ziel = this.#noch.at(-1)?.id ?? this.#sicht.zurueck?.id;
 		if (!ziel) return;
-		if (this.verbindung !== 'da' && this.#noch.length === 0) return this.#sagen('Keine Verbindung. Zurücknehmen geht danach wieder.');
-		this.#anhaengen({ id: crypto.randomUUID(), wann: Date.now(), handlung: { art: 'zurueck', ziel } });
+		if (this.verbindung !== 'gesichert' && this.#noch.length === 0) return this.#sagen('Keine Verbindung. Zurücknehmen geht danach wieder.');
+		this.#anhaengen({ id: neue_id(), wann: Date.now(), handlung: { art: 'zurueck', ziel } });
 	}
 
 	/** Fertig, übernehmen oder verwerfen. Erst geht, was noch wartet. Gibt false zurück, wenn es nicht ging. */
@@ -152,7 +170,7 @@ export class Aufnahmeleitung {
 		await this.#einreihen(async () => {
 			if (this.#ende) return;
 			const alles_oben = this.#wartet.length === 0 || (was.art === 'verwerfen' && !was.nur_leer);
-			const e: Ergebnis = alles_oben ? await this.#leitung.abschliessen(was) : { art: this.verbindung === 'abgemeldet' ? 'abgemeldet' : 'netz' };
+			const e: Ergebnis = alles_oben ? await this.#wege.abschliessen(was) : { art: this.verbindung === 'abgemeldet' ? 'abgemeldet' : 'netz' };
 			if (e.art === 'abgelehnt') return this.#sagen(e.fehler);
 			if (e.art === 'netz' || e.art === 'abgemeldet') {
 				this.#gescheitert(e.art);
@@ -160,10 +178,12 @@ export class Aufnahmeleitung {
 				return;
 			}
 			gut = e.art === 'fehlt' || 'ende' in e.antwort;
-			if (gut) await this.#leeren();
+			if (e.art === 'fehlt' || (gut && was.art === 'verwerfen')) await this.#leeren();
 			if (e.art === 'fehlt') this.#ende = { ziel: null };
 			else this.#antwort(e.antwort);
-			this.#weggehen();
+			// Was dazukam, während die Anfrage lief, geht erst noch hinaus.
+			if (this.#ende && this.#wartet.length > 0) void this.schicken();
+			else this.#weggehen();
 		});
 		return gut;
 	}
@@ -183,8 +203,8 @@ export class Aufnahmeleitung {
 		void this.#einreihen(async () => {
 			this.#holen_wartet = false;
 			if (this.#ende) return;
-			const e = await this.#leitung.lesen();
-			if (e.art === 'gut') {
+			const e = await this.#wege.lesen();
+			if (e.art === 'da') {
 				this.#antwort(e.antwort);
 				this.#verbunden();
 				// Zu Ende, und hier wartet noch etwas: Das geht erst noch hinaus.
@@ -196,48 +216,33 @@ export class Aufnahmeleitung {
 	}
 
 	#anhaengen(w: Wartend) {
-		this.#wartet = [...this.#wartet, w];
-		this.#ablegen = this.#ablegen.then(async () => {
-			this.gemerkt = await this.#schlange.merken(w);
-		});
+		void this.#schlange.dazu(w);
 		void this.schicken();
 	}
 
 	#einreihen(tun: () => Promise<unknown>): Promise<unknown> {
-		this.#kette = this.#kette.then(tun).catch((f) => console.error('Styr: Aufnahme.', f));
+		this.#kette = this.#kette.then(() => (this.verbindung === 'beendet' ? undefined : tun())).catch((f) => console.error('Styr: Aufnahme.', f));
 		return this.#kette;
 	}
 
 	/** Schickt, was wartet. */
 	schicken(): Promise<unknown> {
 		return this.#einreihen(async () => {
-			while (this.#wartet.length > 0) {
-				// Erst im Gerät, dann unterwegs: Geht die Seite dazwischen zu, holt es der nächste Besuch nach.
-				await this.#ablegen;
-				const w = this.#wartet[0];
-				if (!w) break;
-				w.versucht = true;
-				const e = await this.#leitung.senden(w);
-				if (e.art === 'netz' || e.art === 'abgemeldet') return this.#gescheitert(e.art);
-				if (e.art === 'fehlt') return this.#geloescht();
-				await this.#schlange.vergessen(w);
-				// Hat der Server es abgelehnt, hat auch das Zurücknehmen danach nichts zu tun.
-				const danach = this.#wartet[1];
-				const mit = e.art === 'abgelehnt' && danach?.handlung.art === 'zurueck' && danach.handlung.ziel === w.id ? danach : null;
-				if (mit) await this.#ablegen.then(() => this.#schlange.vergessen(mit));
-				this.#wartet = this.#wartet.filter((x) => x !== w && x !== mit);
-				if (e.art === 'abgelehnt') this.#sagen(e.fehler);
-				else {
-					if (w.handlung.art === 'zurueck' && 'sicht' in e.antwort)
-						this.#sagen(e.antwort.was ? `Zurückgenommen: ${e.antwort.was}` : 'Inzwischen hat sich etwas geändert. Nichts zurückgenommen.');
-					this.#antwort(e.antwort);
-				}
+			if (this.#wartet.length > 0) {
+				const e = await this.#schlange.schicken();
+				if (e?.art === 'netz' || e?.art === 'abgemeldet') return this.#gescheitert(e.art);
+				if (e?.art === 'fehlt') return this.#geloescht();
 				this.#verbunden();
 			}
 			this.#weggehen();
 		});
 	}
 
+	#angekommen(a: Aufnahmeantwort, w: Wartend) {
+		if (w.handlung.art === 'zurueck' && 'sicht' in a) this.#sagen(a.was ? `Zurückgenommen: ${a.was}` : 'Inzwischen hat sich etwas geändert. Nichts zurückgenommen.');
+		this.#antwort(a);
+		this.#verbunden();
+	}
 	#antwort(a: Aufnahmeantwort) {
 		if ('ende' in a) {
 			this.#ende = { ziel: a.ende };
@@ -246,13 +251,20 @@ export class Aufnahmeleitung {
 	}
 
 	#gescheitert(art: 'netz' | 'abgemeldet') {
+		if (this.verbindung === 'beendet') return;
 		this.verbindung = art === 'netz' ? 'ohne_netz' : 'abgemeldet';
-		if (this.#nochmal) clearTimeout(this.#nochmal);
+		// Nur die Sitzung abgelaufen, oder hat sich jemand mit Absicht abgemeldet? Das weiß die Ablage.
+		if (art === 'abgemeldet') void this.#schlange.nachsehen();
+		this.#uhr_aus();
 		// Wer abgemeldet ist, bleibt es, bis jemand etwas tut.
 		this.#nochmal = art === 'netz' && !this.#zu ? setTimeout(() => this.wieder_da(), NOCHMAL_MS) : null;
 	}
 	#verbunden() {
-		this.verbindung = 'da';
+		if (this.verbindung === 'beendet') return;
+		this.verbindung = 'gesichert';
+		this.#uhr_aus();
+	}
+	#uhr_aus() {
 		if (this.#nochmal) clearTimeout(this.#nochmal);
 		this.#nochmal = null;
 	}
@@ -262,10 +274,9 @@ export class Aufnahmeleitung {
 		else this.holen();
 	}
 
-	async #leeren() {
-		await this.#ablegen;
-		for (const w of this.#wartet) await this.#schlange.vergessen(w);
-		this.#wartet = [];
+	#leeren(): Promise<unknown> {
+		this.#schlange.weg(...this.#wartet);
+		return this.#schlange.merken();
 	}
 	async #geloescht() {
 		if (this.#wartet.length > 0) this.#sagen('Diese Aufnahme wurde inzwischen gelöscht.');
@@ -282,11 +293,26 @@ export class Aufnahmeleitung {
 		this.#weiter(this.#ende.ziel);
 	}
 
+	/** Mit dem Abmelden ist auch hier Schluss: Es bleibt nichts stehen und nichts geht mehr hinaus. */
+	#abgemeldet() {
+		if (this.#zu) return;
+		this.#zu = true;
+		this.#uhr_aus();
+		this.verbindung = 'beendet';
+		for (const b of Object.values(this.#bilder)) URL.revokeObjectURL(b);
+		this.#bilder = {};
+	}
+
+	/** Für den Moment, in dem die Seite geht. */
+	sofort_merken() {
+		void this.#schlange.sofort_merken();
+	}
 	/** Die Seite geht. Was noch wartet, geht hinaus, solange das geht. true: Etwas liegt noch im Gerät. */
 	async schliessen(): Promise<boolean> {
 		this.#zu = true;
-		if (this.#nochmal) clearTimeout(this.#nochmal);
+		this.#uhr_aus();
 		if (this.#wartet.length > 0) await this.schicken();
+		await this.#schlange.merken();
 		if (this.#spaet && !this.#gesagt) this.#sagen(ZU_SPAET);
 		for (const b of Object.values(this.#bilder)) URL.revokeObjectURL(b);
 		return this.#wartet.length > 0;

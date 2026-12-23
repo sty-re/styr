@@ -1,21 +1,22 @@
 <script lang="ts">
 	/** Eine Zutat der Aufnahme benennen, ihre Menge berichtigen oder sie löschen. */
+	import type { Aufnahmewege } from '#lib/aufnahme_schlange';
 	import { hineingekommen, menge_im_satz, ohne_namen, type Handlung } from '#lib/aufnahme';
 	import { menge_zerlegen, treffer_finden, type Bekanntes } from '#lib/eingabe';
-	import { pfad } from '#lib/pfad';
 	import type { Zutatzeile } from '#lib/rezept_dokument';
 	import Blatt from '../Blatt.svelte';
 
 	let {
 		zutat,
-		rezeptId,
+		suchen,
 		vorschlaege,
 		bekannte,
 		ontun,
 		onschliessen
 	}: {
 		zutat: Zutatzeile | null;
-		rezeptId: string;
+		/** Namen vom Server zu einem Wort (`q`) oder Gewicht (`g`). Ohne Netz keine. */
+		suchen: Aufnahmewege['namen'];
 		/** Ohne Netz, solange nichts nach dem Gewicht geraten ist. */
 		vorschlaege: string[];
 		bekannte: readonly Bekanntes[];
@@ -44,11 +45,9 @@
 		geraten = [];
 		if (g === null) return;
 		const ab = new AbortController();
-		fetch(pfad(`/rezepte/${rezeptId}/aufnehmen/namen?g=${g}`), { signal: ab.signal })
-			.then(async (a) => {
-				if (a.ok) geraten = ((await a.json()) as { namen: string[] }).namen.slice(0, 6);
-			})
-			.catch(() => {});
+		void suchen({ g: String(g) }, ab.signal).then((namen) => {
+			if (!ab.signal.aborted) geraten = namen.slice(0, 6);
+		});
 		return () => ab.abort();
 	});
 

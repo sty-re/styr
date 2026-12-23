@@ -155,6 +155,15 @@ describe('Kochmodus und Waage zeigen dasselbe', () => {
 		]);
 		expect((await rezept_entfalten(id, 8))!.schritte[0].text).toBe('3 l Brühe und 2 g Safran dazu.');
 	});
+	it('eine feste und eine mitrechnende Menge derselben Zutat verwechselt der Satz nicht', async () => {
+		const id = await rezept('Kuchen', [
+			neuer_schritt({ text: 'Form mit 10 g Butter fetten.', zutaten: [g('Butter', 10, { skaliert: false })] }),
+			neuer_schritt({ text: '10 g Butter schmelzen.', zutaten: [g('Butter', 10)] }),
+			neuer_schritt({ text: 'Mit den 10 g Butter bestreichen.' })
+		]);
+		// Wo keine Zutat am Schritt steht, gilt die feste aus dem Rezept.
+		expect((await rezept_entfalten(id, 8))!.schritte.map((s) => s.text)).toEqual(['Form mit 10 g Butter fetten.', '20 g Butter schmelzen.', 'Mit den 10 g Butter bestreichen.']);
+	});
 	it('„etwas Mehl“ neben 500 g Mehl verdeckt nicht, dass Mehl fehlt', async () => {
 		const id = await rezept('Brot', [
 			neuer_schritt({ text: 'Kneten.', zutaten: [g('Mehl', 500)] }),

@@ -3,14 +3,14 @@
 	 * „Und jetzt?“: eine Zutat tippen oder sagen, was getan wird. Ein Feld
 	 * oben, darunter die Verben; sobald jemand tippt, stehen dort Namen.
 	 */
+	import type { Aufnahmewege } from '#lib/aufnahme_schlange';
 	import { eingabe_zerlegen, einheit_lesen, treffer_finden, type Bekanntes } from '#lib/eingabe';
 	import type { Handlung } from '#lib/aufnahme';
-	import { pfad } from '#lib/pfad';
 	import Blatt from '../Blatt.svelte';
 
 	let {
 		offen,
-		rezeptId,
+		suchen,
 		verben,
 		vorschlaege,
 		bekannte,
@@ -20,7 +20,8 @@
 		onschliessen
 	}: {
 		offen: boolean;
-		rezeptId: string;
+		/** Namen vom Server zu einem Wort (`q`) oder Gewicht (`g`). Ohne Netz keine. */
+		suchen: Aufnahmewege['namen'];
 		verben: string[];
 		/** Zutaten, die jetzt passen könnten. */
 		vorschlaege: string[];
@@ -62,17 +63,13 @@
 	$effect(() => {
 		const menge = nur_menge ?? zerlegt;
 		const g = menge.menge !== null && menge.einheit === 'g' ? menge.menge : menge.einheit === 'kg' ? menge.menge! * 1000 : null;
-		const q = new URLSearchParams(suche ? { q: suche } : g ? { g: String(g) } : {});
+		const frage: Record<string, string> | null = suche ? { q: suche } : g ? { g: String(g) } : null;
 		gefunden = [];
-		if (!offen || !wert.trim() || [...q].length === 0) return;
+		if (!offen || !wert.trim() || !frage) return;
 		const ab = new AbortController();
 		const warten = setTimeout(async () => {
-			try {
-				const a = await fetch(pfad(`/rezepte/${rezeptId}/aufnehmen/namen?${q}`), { signal: ab.signal });
-				if (a.ok) gefunden = ((await a.json()) as { namen: string[] }).namen.slice(0, 6);
-			} catch {
-				/* ohne Netz reicht, was da ist */
-			}
+			const namen = await suchen(frage, ab.signal);
+			if (!ab.signal.aborted) gefunden = namen.slice(0, 6);
 		}, 150);
 		return () => {
 			clearTimeout(warten);

@@ -30,6 +30,8 @@ import {
 	schritt_hinzufuegen,
 	schrittbild_abnehmen,
 	schrittbild_setzen,
+	titelbild_abnehmen,
+	titelbild_setzen,
 	schritte_ordnen,
 	zutat_aendern,
 	zutat_entfernen,
@@ -39,11 +41,8 @@ import { ist_adresse, rezept_uebernehmen } from '../rezept_import';
 import { rezept_entfalten } from '../rezept_entfalten';
 import {
 	fassung_zeigen,
-	REZEPTBILD_HOECHSTENS,
 	rezept_lesen,
-	rezeptbild_entfernen,
 	rezeptbild_lesen,
-	rezeptbild_setzen,
 	rezepte_lesen,
 	zeitplan_lesen
 } from '../rezepte';
@@ -229,7 +228,7 @@ const ganzes = [
 			dauer_minuten: frei(ganzzahl('Gesamtdauer, nur wenn die Schritte keine Zeiten haben', { von: 1, bis: 43_200 })),
 			entwurf: frei(ja_nein('Noch nicht fertig: lässt sich nicht planen und kochen, bis rezepte.fertig kommt. Standard nur ohne Zutaten und Schritte'))
 		},
-		deckt: ['/rezepte?/anlegen', 'POST /rezepte/neu'],
+		deckt: ['POST /rezepte/neu'],
 		tun: async ({ entwurf, ...e }, z) => {
 			const leer = !e.schritte && !e.zutaten && !e.anleitung;
 			return zeigen(await rezept_erzaehlen({ ...e, titel: name_aufraeumen(e.titel) }, person(z).id, entwurf ?? leer));
@@ -243,7 +242,7 @@ const ganzes = [
 		idempotent: true,
 		aussenwelt: true,
 		felder: { adresse: text('Adresse der Seite mit dem Rezept', { hoechstens: 2000 }) },
-		deckt: ['/rezepte?/anlegen'],
+		deckt: ['POST /rezepte/neu'],
 		tun: async (e, z) => {
 			const url = ist_adresse(e.adresse.trim());
 			if (!url) throw new Fachfehler('Das ist keine Adresse einer Webseite.');
@@ -498,9 +497,9 @@ const fotos = [
 		idempotent: true,
 		felder: { rezept: REZEPT, bild: bild() },
 		deckt: ['POST /rezepte/[id]/bild'],
-		tun: async (e) => {
-			const { daten, typ } = bild_auspacken(e.bild, REZEPTBILD_HOECHSTENS);
-			await rezeptbild_setzen(await rezept_id(e.rezept), daten, typ);
+		tun: async (e, z) => {
+			const { daten, typ } = bild_auspacken(e.bild, SCHRITTBILD_HOECHSTGROESSE);
+			await titelbild_setzen(await rezept_id(e.rezept), daten, typ, person(z).id);
 			return { gesetzt: true, groesse: daten.byteLength, typ };
 		},
 		anzeige: () => 'Das Titelbild ist gesetzt.'
@@ -512,8 +511,8 @@ const fotos = [
 		idempotent: true,
 		felder: { rezept: REZEPT },
 		deckt: ['DELETE /rezepte/[id]/bild'],
-		tun: async (e) => {
-			await rezeptbild_entfernen(await rezept_id(e.rezept));
+		tun: async (e, z) => {
+			await titelbild_abnehmen(await rezept_id(e.rezept), person(z).id);
 			return { entfernt: true };
 		},
 		anzeige: () => 'Das Titelbild ist weg.'

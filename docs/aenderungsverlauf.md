@@ -6,8 +6,9 @@ Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
   Rezept führt „Aufnehmen“ zur Aufnahme, aus der Aufnahme „Bearbeiten“ in
   den Editor und zurück. Beide dürfen zugleich am selben Entwurf arbeiten.
   Dazu aus der Prüfung des Editors, was auch hier zutraf:
-  - Was ohne Netz wartet, liegt je Person und Tab getrennt im Gerät, mit
-    Fotos, und wird genau einmal nachgeholt. Eine abgelaufene Sitzung gilt
+  - Was ohne Netz wartet, liegt je Person und Tab getrennt in derselben
+    Ablage wie der Editor, mit Fotos, und zählt genau einmal, auch wenn
+    nach „Fertig“ noch einmal dieselbe Handlung kommt. Eine abgelaufene Sitzung gilt
     nicht mehr als Netzfehler, und Abmelden fragt vorher.
   - Rückgängig nimmt nur zurück, was die Handlung geändert hat. Vorher
     gingen nach zwei Schritten zurück Änderungen aus dem Editor verloren.
@@ -15,12 +16,15 @@ Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
     geändert hat. Übernehmen geht ganz oder gar nicht.
   - Was erst nach dem Beenden ankommt, gehört noch dazu, nach „Fertig“
     liegt es unter Fassungen.
+  - Ein Foto wird nicht mehr von „Beenden“ oder „Fertig“ überholt, solange
+    das Telefon es noch verkleinert.
+  - Abmelden beendet eine offene Aufnahme auch in anderen Tabs.
   - Zweimal Rückgängig hintereinander nannte der Waage das falsche
     Gewicht.
   - Beenden einer leeren Aufnahme an der Waage verwirft nichts, was
     gerade am Telefon dazukam (`nur_leer`).
 
-  Migration `0036_aufnahme` ist neu erzeugt, geprüft auf leerer Datenbank
+  Migration `0037_aufnahme` ist neu erzeugt, geprüft auf leerer Datenbank
   und ab Stand 0033 mit alten Rezepten samt Umzug
   ([aufnehmen.md](aufnehmen.md) › Zu mehreren und ohne Netz).
 
@@ -31,12 +35,31 @@ Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
   nachkochen; was anders war, wird übernommen, als Variante gesichert oder
   verworfen. Es geht ohne Waage und ohne Netz, zu mehreren zugleich und
   über einen Neustart hinweg (`lib/aufnahme.ts`, `lib/server/aufnahme.ts`,
-  Migration `0036_aufnahme`). Für die Küchenwaage trägt der Stand das Feld
+  Migration `0037_aufnahme`). Für die Küchenwaage trägt der Stand das Feld
   `aufnahme`, dazu Meldungen `aufnahme_…` und `GET /waage/v1/namen`; eine
   ältere Firmware merkt nichts. Dazu Befehle
   `aufnahme.…`. Geprüft mit gespielter Waage und Telefon am Dev-Server,
   ohne Netz samt geschlossenem Tab, in Playwright auf iPhone, iPad und Mac
   ([aufnehmen.md](aufnehmen.md)).
+- 2026-12-23: **Rezepteditor: eine Ablage, eine Leitung.** Nach der zweiten
+  Prüfung vereinfacht, damit ganze Arten von Fehlern wegfallen. Was noch
+  nicht gesichert ist, liegt zusammen mit seinen Fotos in einer Transaktion
+  in IndexedDB. Jede Anfrage geht durch `lib/rezept_leitung.ts`, und nur
+  eine Antwort, die Styr als seine kennzeichnet, zählt. Bleibt sie aus,
+  gilt nichts als gesichert, bis geklärt ist, was daraus wurde
+  ([oberflaeche-rezepteditor.md](oberflaeche-rezepteditor.md) › Sichern).
+  Dazu:
+  - Das Titelbild ist ein Feld im Rezeptdokument, seine Bytes liegen bei den
+    anderen Fotos (Migration `0036_rezept_titelbild`). Es hat damit Version,
+    Fassungen und Varianten. Die Adressen der Bilder bleiben.
+  - „Fertig“ veröffentlicht nur, was auf dem Schirm stand.
+  - Ohne Web Locks (http) bietet der Editor liegen gebliebene Änderungen an,
+    statt sie einem anderen Tab wegzunehmen.
+  - Die Seite eines Entwurfs führt in den Editor, und verbraucht wird er
+    nicht. Eine Fassung zeigt auch Beschreibung, Quelle und Fotos im
+    Vergleich.
+  - `rezepte?/anlegen` ist weg, der Import läuft über `POST /rezepte/neu`
+    mit `{ link }`.
 
 - 2026-12-23: **Rezepteditor: Nichts geht verloren.** Nach einer Prüfung
   neu gedacht, was im Gerät liegt und wann es als gesichert gilt: je
