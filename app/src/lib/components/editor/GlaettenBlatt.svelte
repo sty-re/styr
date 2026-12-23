@@ -55,6 +55,9 @@
 	/** Nur, was zum Satz passt, wie er jetzt dasteht: Vielleicht hat ihn inzwischen jemand geändert. */
 	const gezeigt = $derived((vorschlaege ?? []).filter((v) => editor.dok.schritte.some((s) => s.id === v.id && s.text === v.alt)));
 
+	/** Der Punkt am Ende zählt nicht als Unterschied, sonst stünde das letzte Wort zweimal da. */
+	const mit_ende = (v: Vorschlag) => (/[.!?]$/.test(v.alt) ? v.alt : v.alt + (v.neu.match(/[.!?]$/)?.[0] ?? ''));
+
 	function nehmen(welche: Vorschlag[]) {
 		editor.gruppe_beenden();
 		editor.aendern((d) => vorschlaege_annehmen(d, welche));
@@ -67,7 +70,7 @@
 <Blatt {offen} titel="Sätze glätten" {onschliessen}>
 	{#snippet links()}<button type="button" class="kopfknopf" onclick={onschliessen}>Schließen</button>{/snippet}
 	{#snippet rechts()}
-		{#if gezeigt.length > 1}<button type="button" class="kopfknopf fett" onclick={() => nehmen(gezeigt)}>Alle übernehmen</button>{/if}
+		{#if gezeigt.length > 1}<button type="button" class="kopfknopf fett" aria-label="Alle übernehmen" onclick={() => nehmen(gezeigt)}>Alle</button>{/if}
 	{/snippet}
 	{#if laeuft}
 		<p class="lage" role="status">Sätze werden gelesen …</p>
@@ -91,7 +94,7 @@
 			{#each gezeigt as v (v.id)}
 				<li>
 					<p class="satz">
-						{#each worte_vergleichen(v.alt, v.neu) as t, i (i)}{#if i > 0}{' '}{/if}{#if t.art === 'weg'}<del>{t.text}</del>{:else if t.art === 'dazu'}<ins>{t.text}</ins>{:else}{t.text}{/if}{/each}
+						{#each worte_vergleichen(mit_ende(v), v.neu) as t, i (i)}{#if i > 0}{' '}{/if}{#if t.art === 'weg'}<del>{t.text}</del>{:else if t.art === 'dazu'}<ins>{t.text}</ins>{:else}{t.text}{/if}{/each}
 					</p>
 					<button type="button" class="ed-aktion" aria-label="Schritt {stelle_von(editor.dok, v.id) + 1} übernehmen" onclick={() => nehmen([v])}>Übernehmen</button>
 				</li>

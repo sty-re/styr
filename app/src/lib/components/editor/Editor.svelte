@@ -1149,6 +1149,10 @@
 		font-size: var(--hinweis);
 	}
 
+	.liest {
+		max-width: 40rem;
+	}
+
 	.liest p {
 		flex: 1 1 auto;
 		font-size: 1.12rem;

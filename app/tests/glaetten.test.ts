@@ -38,10 +38,11 @@ describe('Sagt dasselbe', () => {
 it('Vorschläge gelten nur für den Satz, zu dem sie gemacht sind, und ändern sonst nichts', () => {
 	const a = neuer_schritt({ text: 'Tomaten dazu tun, 45 Minuten köcheln', dauer_s: 2700, platz: 'herd', zutaten: [neue_zutat({ name: 'Tomaten', menge: 800, einheit: 'g' })] });
 	const b = neuer_schritt({ text: 'Umrühren.' });
-	const d = { ...neues_dokument('Soße'), schritte: [a, b] };
-	const e = vorschlaege_pruefen(d, new Map([[a.id, 'Tomaten dazugeben, 45 Minuten köcheln.'], [b.id, '10 Minuten umrühren.'], ['fremd', 'Hallo.']]));
+	const c = neuer_schritt({ text: 'Servieren' });
+	const d = { ...neues_dokument('Soße'), schritte: [a, b, c] };
+	const e = vorschlaege_pruefen(d, new Map([[a.id, 'Tomaten dazugeben, 45 Minuten köcheln.'], [b.id, '10 Minuten umrühren.'], [c.id, 'Servieren.'], ['fremd', 'Hallo.']]));
 	expect(e).toEqual({ vorschlaege: [{ id: a.id, alt: a.text, neu: 'Tomaten dazugeben, 45 Minuten köcheln.' }], verworfen: 1 });
 	expect(vorschlaege_annehmen(d, e.vorschlaege).schritte[0]).toEqual({ ...a, text: 'Tomaten dazugeben, 45 Minuten köcheln.' });
-	const inzwischen = { ...d, schritte: [{ ...a, text: 'Etwas Eigenes.' }, b] };
+	const inzwischen = { ...d, schritte: [{ ...a, text: 'Etwas Eigenes.' }, b, c] };
 	expect(vorschlaege_annehmen(inzwischen, e.vorschlaege)).toEqual(inzwischen);
 });

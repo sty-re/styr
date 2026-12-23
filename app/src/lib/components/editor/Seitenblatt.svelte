@@ -131,15 +131,15 @@
 		cursor: pointer;
 	}
 
-	/* Umgekehrt zur Fläche: Die Seiten sind meistens weiß. */
+	/* Immer dunkel, auch im dunklen Aussehen: Die Seiten sind meistens weiß. */
 	li button span {
 		display: grid;
 		place-items: center;
 		width: 28px;
 		height: 28px;
 		border-radius: 50%;
-		background: var(--text);
-		color: var(--flaeche);
+		background: rgb(0 0 0 / 0.7);
+		color: rgb(255 255 255);
 	}
 
 	.wohin {

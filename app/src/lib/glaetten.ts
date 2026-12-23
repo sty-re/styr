@@ -54,6 +54,8 @@ export function sagt_dasselbe(alt: string, neu: string, zutaten: readonly { id: 
 /** Welche Schritte sich glätten lassen. Ein eingesetztes Rezept hat keinen eigenen Satz. */
 export const glaettbar = (d: Pick<Rezeptdokument, 'schritte'>): Rezeptschritt[] => d.schritte.filter((s) => s.text.trim() && !s.unterrezept);
 
+const ohne_ende = (t: string) => t.trim().replace(/[.!?]+$/, '');
+
 /** Aus dem, was das Modell geschrieben hat, die brauchbaren Vorschläge. `verworfen` zählt, was etwas anderes sagte. */
 export function vorschlaege_pruefen(d: Pick<Rezeptdokument, 'schritte' | 'zutaten'>, neue: ReadonlyMap<string, string>): { vorschlaege: Vorschlag[]; verworfen: number } {
 	const zutaten = alle_zutaten(d);
@@ -61,7 +63,8 @@ export function vorschlaege_pruefen(d: Pick<Rezeptdokument, 'schritte' | 'zutate
 	let verworfen = 0;
 	for (const s of glaettbar(d)) {
 		const neu = neue.get(s.id)?.trim();
-		if (!neu || neu === s.text.trim()) continue;
+		// Nur ein Punkt am Ende ist keinen Vorschlag wert.
+		if (!neu || ohne_ende(neu) === ohne_ende(s.text)) continue;
 		if (sagt_dasselbe(s.text, neu, zutaten)) vorschlaege.push({ id: s.id, alt: s.text, neu });
 		else verworfen++;
 	}
