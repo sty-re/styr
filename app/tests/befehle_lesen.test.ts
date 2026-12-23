@@ -1,0 +1,77 @@
+/** Lesen lassen über CLI und MCP (befehle/lesen.ts), gegen den nachgebauten Anbieter. */
+import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { schluessel_anlegen } from '#lib/server/api_schluessel';
+import { befehle_fuer, bremse_leeren } from '#lib/server/befehle';
+import { ki_bremse_leeren } from '#lib/server/ki';
+import { ki_setzen } from '#lib/server/ki_konfig';
+import type { Benutzer } from '#lib/server/db/schema';
+import { anfrage, befehl, geht, gezeigt, person, PNG } from './befehle_weg';
+import { leeren } from './hilfe';
+import { PFANNKUCHEN, anbieter_starten, antworten, json } from './ki_anbieter';
+
+let a: Awaited<ReturnType<typeof anbieter_starten>>;
+let t: string;
+let anna: Benutzer;
+beforeAll(async () => void (a = await anbieter_starten()));
+afterAll(() => (ki_setzen(undefined), a.beenden()));
+beforeEach(async () => {
+	vi.spyOn(console, 'log').mockImplementation(() => {});
+	vi.spyOn(console, 'error').mockImplementation(() => {});
+	bremse_leeren();
+	ki_bremse_leeren();
+	a.leeren();
+	await leeren();
+	anna = await person('anna');
+	t = (await schluessel_anlegen(anna.id, 'CLI', 'alles')).klartext;
+	ki_setzen(a.konfig('claude'));
+	a.macht((_, r) => json(r, antworten.claude(JSON.stringify(PFANNKUCHEN))));
+});
+const LESEN = ['rezepte.aus_fotos', 'rezepte.aus_text', 'rezepte.glaetten', 'sprache.verstehen'];
+
+it('gibt es nur, wo es eingerichtet ist, und styr.info sagt es', async () => {
+	const da = () => befehle_fuer({ bereich: 'alles', benutzer: anna }).map((b) => b.name).filter((n) => LESEN.includes(n));
+	expect(da()).toEqual(LESEN);
+	expect((await geht(t, 'styr.info')).funktionen).toMatchObject({ rezepte_lesen: true, sprache: true });
+	ki_setzen({ lesen: null, sprache: a.konfig('claude').sprache });
+	expect(da()).toEqual(['sprache.verstehen']);
+	ki_setzen({ lesen: null, sprache: null });
+	expect(da()).toEqual([]);
+	expect((await befehl(t, 'rezepte.aus_text', { text: 'x' })).status).toBe(404);
+	expect((await geht(t, 'styr.info')).funktionen).toMatchObject({ rezepte_lesen: false, sprache: false });
+	const { daten } = await anfrage('/api/v1/befehle', t);
+	expect(JSON.stringify(daten)).not.toMatch(/aus_fotos|sprache\./);
+});
+
+it('macht aus Fotos einen Entwurf und sagt, was jemand nachsehen soll', async () => {
+	const foto = PNG.toString('base64');
+	const { rezept: r, fraglich } = await geht(t, 'rezepte.aus_fotos', { fotos: [foto, foto], titel: 'omas Pfannkuchen' });
+	expect(r).toMatchObject({ name: 'Omas Pfannkuchen', portionen: 2, entwurf: true });
+	expect(fraglich.map((f: { was: string }) => f.was)).toEqual(['Zutat: 0,25 l Milch', 'Schritt 3: Bei mittlerer Hitze in Butter goldbraun backen.']);
+	expect(gezeigt['rezepte.aus_fotos']).toMatch(/Bitte nachsehen/);
+	// Wer die Stelle ändert, hat sie angesehen. Wer das Dokument ohne das Feld schickt, nimmt keinen Vermerk weg.
+	await geht(t, 'rezepte.zutat_aendern', { rezept: r.id, zutat: 'Milch', menge: 0.5 });
+	const { version, dokument } = await geht(t, 'rezepte.dokument_lesen', { rezept: r.id });
+	expect(dokument.fraglich).toEqual([fraglich[1].id]);
+	const { fraglich: _, ...ohne } = dokument;
+	expect((await geht(t, 'rezepte.dokument_sichern', { rezept: r.id, version, dokument: { ...ohne, beschreibung: 'Lecker' } })).dokument.fraglich).toEqual([fraglich[1].id]);
+	expect((await befehl(t, 'rezepte.aus_fotos', { fotos: Array(6).fill(foto) })).status).toBe(400);
+	expect((await befehl(t, 'rezepte.aus_fotos', { fotos: [Buffer.from('kein Bild').toString('base64')] })).status).toBe(415);
+});
+
+it('glättet erst mit „uebernehmen“', async () => {
+	await geht(t, 'rezepte.anlegen', { titel: 'Soße', schritte: [{ text: 'Die Tomaten dann dazu tun, 45 Minuten köcheln' }, { text: 'Umrühren' }] });
+	a.macht((_, r) => json(r, antworten.claude(JSON.stringify({ saetze: [{ nr: 1, text: 'Tomaten dazugeben, 45 Minuten köcheln.' }, { nr: 2, text: 'Umrühren und salzen, 5 Minuten.' }] }))));
+	const texte = async () => (await geht(t, 'rezepte.zeigen', { rezept: 'Soße' })).rezept.schritte.map((s: { text: string }) => s.text);
+	expect(await geht(t, 'rezepte.glaetten', { rezept: 'Soße' })).toMatchObject({ uebernommen: false, vorschlaege: [{ nr: 1 }] });
+	expect((await texte())[0]).toBe('Die Tomaten dann dazu tun, 45 Minuten köcheln');
+	await geht(t, 'rezepte.glaetten', { rezept: 'Soße', uebernehmen: true });
+	expect(await texte()).toEqual(['Tomaten dazugeben, 45 Minuten köcheln.', 'Umrühren']);
+});
+
+it('schreibt eine Aufnahme auf, und ein Fehler des Anbieters kommt als Satz an', async () => {
+	a.macht((_, r) => json(r, { text: 'Zwiebeln schneiden.' }));
+	const ton = Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 1]).toString('base64');
+	expect(await geht(t, 'sprache.verstehen', { aufnahme: ton })).toEqual({ text: 'Zwiebeln schneiden.' });
+	a.macht((_, r) => json(r, {}, 401));
+	expect(await befehl(t, 'rezepte.aus_text', { text: 'Mehl' })).toMatchObject({ status: 502, daten: { fehler: expect.stringMatching(/nimmt den Schlüssel nicht an/) } });
+});
