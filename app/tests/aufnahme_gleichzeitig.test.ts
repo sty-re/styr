@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { db } from '#lib/server/db';
 import { aufnahme, benutzer, lebensmittel, rezept } from '#lib/server/db/schema';
-import { aufnahme_beginnen, aufnahme_fertig, aufnahme_lesen, aufnahme_uebernehmen, aufnahme_vergessen, vorschlaege } from '#lib/server/aufnahme';
+import { aufnahme_beginnen, aufnahme_fertig, aufnahme_lesen, aufnahme_vergessen, vorschlaege } from '#lib/server/aufnahme';
 import { aufnahme_holen, aufnahme_nachricht } from '#lib/server/aufnahme_weg';
 import { alles_vergessen } from '#lib/server/kochen';
 import { dokument_lesen, dokument_sichern, fassung_behalten, fassung_lesen, fassungen_lesen, leeren_entwurf_loeschen, rezept_anlegen } from '#lib/server/rezept_dokument';
@@ -40,6 +40,12 @@ afterEach(() => waage_vergessen());
 const neu = (rezept?: string, wer = anna) => aufnahme_beginnen({ id: uuid(), rezept }, wer);
 async function tun(id: string, n: Record<string, unknown>, jetzt = Date.now(), wer = anna) {
 	return (await aufnahme_nachricht(id, { id: uuid(), ...n }, wer, jetzt)) as any;
+}
+/** Nimmt, was gerade gezeigt wird, ganz oder nur die genannten Zeilen. */
+async function uebernehmen(id: string, nur?: string[], sicht?: any) {
+	sicht ??= ((await aufnahme_holen(id)) as any).sicht;
+	const zeilen = sicht.abweichungen.filter((x: any) => !nur || nur.includes(x.name));
+	return tun(id, { art: 'uebernehmen', mit: zeilen.map((x: any) => x.id), stand: sicht.abweichungen_stand });
 }
 const lesen = async (id: string) => (await dokument_lesen(id))!;
 /** Jemand sichert im Editor. */
@@ -168,7 +174,7 @@ describe('Nachkochen', () => {
 		await editor(original, (d) => void ((d.schritte[1].text = 'Teig über Nacht ruhen lassen.'), (d.portionen = 4), (d.schritte[2].grad = 230)));
 		const { sicht } = await tun(id, { art: 'beenden' });
 		expect(sicht.abweichungen.map((x: any) => x.name)).toEqual(['Mehl']);
-		await tun(id, { art: 'uebernehmen' });
+		await uebernehmen(id);
 		expect((await lesen(original)).dokument.schritte).toMatchObject([
 			{ zutaten: [{ menge: 620 }] },
 			{ text: 'Teig über Nacht ruhen lassen.' },
@@ -176,7 +182,7 @@ describe('Nachkochen', () => {
 		]);
 	});
 
-	it('nimmt mit, was am Entwurf im Editor geändert wurde', async () => {
+	it('zeigt auch, was am Entwurf im Editor geändert wurde, und nimmt nur, was gewählt ist', async () => {
 		const original = await rezept_anlegen(teig(), { wer: anna });
 		const id = await neu(original);
 		await tun(id, { art: 'wiegen', g: 500, name: 'Mehl' });
@@ -188,11 +194,98 @@ describe('Nachkochen', () => {
 			d.schritte.splice(1, 0, ...d.schritte.splice(2, 1));
 		});
 		const a = (await aufnahme_holen(id)) as any;
-		expect(a.sicht.abweichungen.map((x: any) => [x.name, x.alt, x.neu])).toEqual([['Mehl', '500 g', '550 g']]);
-		await tun(id, { art: 'uebernehmen' });
+		expect(a.sicht.abweichungen.map((x: any) => [x.name, x.alt, x.neu])).toEqual([
+			['Name', 'Teig', 'Fladenteig'],
+			['Reihenfolge der Schritte', 'alte', 'neue'],
+			['Mehl', '500 g', '550 g'],
+			['Hitze', '220 °C', '250 °C']
+		]);
+		await uebernehmen(id, ['Reihenfolge der Schritte', 'Mehl', 'Hitze']);
 		const d = (await lesen(original)).dokument;
-		expect([d.titel, d.schritte.map((s) => [s.text, s.grad])]).toEqual(['Fladenteig', [['Mehl kneten.', null], ['Teig backen.', 250], ['Teig ruhen lassen.', null]]]);
+		expect([d.titel, d.schritte.map((s) => [s.text, s.grad])]).toEqual(['Teig', [['Mehl kneten.', null], ['Teig backen.', 250], ['Teig ruhen lassen.', null]]]);
 		expect(d.schritte[0].zutaten[0].menge).toBe(550);
+	});
+
+	it('vergleicht mit dem, womit gekocht wurde, auch wenn am Rezept inzwischen eine andere Einheit steht', async () => {
+		const original = await rezept_anlegen(teig(), { wer: anna });
+		const id = await neu(original);
+		await tun(id, { art: 'wiegen', g: 700, name: 'Mehl' });
+		await editor(original, (d) => void Object.assign(d.schritte[0].zutaten[0], { menge: 3, einheit: 'EL' }));
+		const { sicht } = await tun(id, { art: 'beenden' });
+		expect(sicht.abweichungen.map((x: any) => [x.name, x.alt, x.neu])).toEqual([['Mehl', '3 EL', '700 g']]);
+		await uebernehmen(id);
+		expect((await lesen(original)).dokument.schritte[0].zutaten[0]).toMatchObject({ menge: 700, einheit: 'g' });
+	});
+
+	it('rechnet auch ein Rezept im Rezept auf die Portionen um, und zurück', async () => {
+		const teil = await rezept_anlegen(teig(), { wer: anna });
+		const original = await rezept_anlegen({ ...neues_dokument('Pizza'), schritte: [neuer_schritt({ unterrezept: { id: teil, faktor: 1 } }), neuer_schritt({ text: '200 g Käse streuen.' })] }, { wer: anna });
+		const id = await aufnahme_beginnen({ id: uuid(), rezept: original, portionen: 8 }, anna);
+		expect((await lesen(id)).dokument.schritte).toMatchObject([{ unterrezept: { faktor: 2 } }, { text: '400 g Käse streuen.' }]);
+		expect((await tun(id, { art: 'beenden' })).sicht.abweichungen).toEqual([]);
+		await editor(id, (d) => void (d.schritte[0].unterrezept = { id: teil, faktor: 3 }));
+		await uebernehmen(id);
+		expect((await lesen(original)).dokument.schritte[0].unterrezept).toEqual({ id: teil, faktor: 1.5 });
+	});
+
+	it('übernimmt nur, was jemand so gesehen hat', async () => {
+		const original = await rezept_anlegen(teig(), { wer: anna });
+		const id = await neu(original);
+		await tun(id, { art: 'wiegen', g: 700, name: 'Mehl' });
+		await expect(uebernehmen(id)).rejects.toThrow('Unverständlich');
+		await expect(tun(id, { art: 'uebernehmen', mit: [], stand: '1' })).rejects.toMatchObject({ status: 409 });
+		let { sicht } = await tun(id, { art: 'beenden' });
+		await editor(original, (d) => void (d.schritte[1].text = 'Teig über Nacht ruhen lassen.'));
+		await expect(uebernehmen(id, undefined, sicht)).rejects.toMatchObject({ status: 409, message: 'Inzwischen hat sich etwas geändert. Bitte noch einmal ansehen.' });
+		({ sicht } = (await aufnahme_holen(id)) as any);
+		await editor(id, (d) => void (d.schritte[2].grad = 250));
+		await expect(uebernehmen(id, undefined, sicht)).rejects.toMatchObject({ status: 409 });
+		expect((await lesen(original)).dokument.schritte.map((s) => [s.zutaten[0]?.menge, s.grad])).toEqual([[500, null], [undefined, null], [undefined, 220]]);
+		await uebernehmen(id);
+		expect((await lesen(original)).dokument.schritte.map((s) => [s.zutaten[0]?.menge, s.grad])).toEqual([[700, null], [undefined, null], [undefined, 250]]);
+	});
+
+	it('„Fertig“ ohne Abweichung sieht selbst noch einmal nach', async () => {
+		const original = await rezept_anlegen(teig(), { wer: anna });
+		const id = await neu(original);
+		// So sah es am Telefon aus, bevor die Antwort auf „Beenden“ da war.
+		await tun(id, { art: 'wiegen', g: 700, name: 'Mehl' });
+		expect((await tun(id, { art: 'verwerfen', nur_gleich: true })).sicht.lage.phase).toBe('laeuft');
+		await tun(id, { art: 'beenden' });
+		expect((await tun(id, { art: 'verwerfen', nur_gleich: true })).sicht.abweichungen).toHaveLength(1);
+		await editor(id, (d) => void (d.schritte[0].zutaten[0].gemessen = 500));
+		expect(await tun(id, { art: 'verwerfen', nur_gleich: true })).toEqual({ ende: original });
+		expect(await dokument_lesen(id)).toBeNull();
+		// Und nur der Titel anders, ist auch anders.
+		const zwei = await neu(original);
+		await editor(zwei, (d) => void (d.titel = 'Fladenteig'));
+		await tun(zwei, { art: 'beenden' });
+		expect((await tun(zwei, { art: 'verwerfen', nur_gleich: true })).sicht.abweichungen).toMatchObject([{ name: 'Name', neu: 'Fladenteig' }]);
+		await tun(zwei, { art: 'fertig' });
+		expect((await lesen(zwei)).dokument.titel).toBe('Fladenteig');
+	});
+
+	it('jedes Übernehmen hält den Stand davor fest, auch zweimal in einer halben Stunde', async () => {
+		const original = await rezept_anlegen(teig(), { wer: anna });
+		for (const g of [700, 900]) {
+			const id = await neu(original);
+			await tun(id, { art: 'wiegen', g, name: 'Mehl' });
+			await tun(id, { art: 'beenden' });
+			await uebernehmen(id);
+		}
+		const mengen = await Promise.all((await fassungen_lesen(original)).map(async (f) => (await fassung_lesen(original, f.id))!.schritte[0].zutaten[0].menge));
+		expect(mengen).toEqual([700, 500]);
+	});
+
+	it('eine eingetragene Zeit gilt, auch wenn die Uhr noch läuft', async () => {
+		const original = await rezept_anlegen(teig(), { wer: anna });
+		const id = await neu(original);
+		const [erster] = (await lesen(id)).dokument.schritte;
+		await tun(id, { art: 'zeit', schritt: erster.id, sekunden: 900 });
+		const { sicht } = await tun(id, { art: 'beenden' });
+		expect(sicht.abweichungen.map((x: any) => [x.name, x.alt, x.neu])).toEqual([['Zeit', '10 Min.', '15 Min.']]);
+		await tun(id, { art: 'fertig' });
+		expect((await lesen(id)).dokument.schritte[0].dauer_s).toBe(900);
 	});
 });
 
@@ -217,11 +310,13 @@ describe('Ende und eine andere Änderung zugleich', () => {
 			const original = await rezept_anlegen(teig(), { wer: anna });
 			const id = await neu(original);
 			await tun(id, { art: 'wiegen', g: 620, name: 'Mehl' });
-			const uebernehmen = aufnahme_uebernehmen(id, [], anna);
+			const { sicht } = await tun(id, { art: 'beenden' });
+			const lauf = uebernehmen(id, undefined, sicht).then(() => true, () => false);
 			for (let i = 0; i < n; i++) await db.execute('select 1');
 			const e = await editor(id, (d) => void (d.schritte[1].text = 'Von Ben.')).catch(() => null);
-			await uebernehmen;
-			expect(await dokument_lesen(id)).toBeNull();
+			// Bens Satz hatte niemand gesehen: Dann ist nichts übernommen, und er steht noch im Entwurf.
+			if (await lauf) expect([await dokument_lesen(id), e?.art], `nach ${n}`).not.toEqual([null, 'gesichert']);
+			else await uebernehmen(id);
 			const d = (await lesen(original)).dokument;
 			expect(d.schritte[0].zutaten[0].menge).toBe(620);
 			if (e?.art === 'gesichert') expect(d.schritte[1].text, `nach ${n}`).toBe('Von Ben.');
@@ -254,11 +349,15 @@ describe('Nachzügler', () => {
 		await tun(id, { art: 'verb', verb: 'Kneten' });
 		await tun(id, { art: 'fertig', titel: 'Teig' });
 		aufnahme_vergessen();
-		const von = uuid();
-		const mehl = { id: uuid(), art: 'wiegen', g: 500, name: 'Mehl', von };
-		expect(await aufnahme_nachricht(id, mehl, ben)).toMatchObject({ ende: id, spaet: true });
-		await aufnahme_nachricht(id, mehl, ben);
-		await aufnahme_nachricht(id, { id: uuid(), art: 'zutat_dazu', name: 'Salz', von }, ben);
+		// Einzeln sagt der Server nur, dass es vorbei ist. Danach kommt alles zusammen.
+		const mehl = uuid();
+		expect(await aufnahme_nachricht(id, { id: mehl, art: 'wiegen', g: 500, name: 'Mehl' }, ben)).toEqual({ ende: id });
+		expect(await fassungen_lesen(id)).toEqual([]);
+		const basis = (await lesen(id)).dokument;
+		const mit = (...namen: string[]) => ({ ...basis, schritte: [{ ...basis.schritte[0], zutaten: namen.map((name) => neue_zutat({ name })) }] });
+		const nachtrag = { art: 'nachtrag', basis, fassung: mehl };
+		for (let i = 0; i < 2; i++) expect(await tun(id, { ...nachtrag, dokument: mit('Mehl'), ids: [mehl] }, undefined, ben)).toEqual({ ende: id, spaet: true });
+		expect(await tun(id, { ...nachtrag, dokument: mit('Mehl', 'Salz'), ids: [mehl, uuid()] }, undefined, ben)).toEqual({ ende: id, spaet: true });
 		expect((await lesen(id)).dokument.schritte[0].zutaten).toEqual([]);
 		const fassungen = await fassungen_lesen(id);
 		expect(fassungen.map((f) => f.name)).toEqual(['Nicht übernommen']);

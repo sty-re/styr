@@ -14,7 +14,9 @@ describe('Glätten', () => {
 		[503, 500], [788, 800], [152, 150], [7, 7], [23, 23], [48, 50], [128, 125], [333, 330], [1480, 1500], [1254, 1250], [3, 3], [96, 100]
 	])('%d g wird %d g', (g, glatt) => expect(menge_glaetten(g)).toBe(glatt));
 	it.each([
-		[47 * 60 + 30, 45 * 60], [8 * 60 + 12, 8 * 60], [14 * 60 + 10, 15 * 60], [13 * 60, 13 * 60], [62 * 60, 3600], [45, 50], [12, null]
+		[47 * 60 + 30, 45 * 60], [8 * 60 + 12, 8 * 60], [14 * 60 + 10, 15 * 60], [13 * 60, 13 * 60], [62 * 60, 3600], [12, null],
+		// Nie mehr als sechs Prozent daneben. Passt kein Vielfaches, bleibt es genau.
+		[100, 100], [149, 150], [150, 150], [45, 45], [47, 45], [23, 23]
 	])('%d Sekunden werden %s', (s, glatt) => expect(zeit_glaetten(s)).toBe(glatt));
 });
 
@@ -255,10 +257,10 @@ describe('Nachkochen', () => {
 			['menge', 'Tomate', '3', '4'],
 			['zeit', 'Zeit', '', '5 Min.']
 		]);
-		const neu = abweichungen_uebernehmen(r, a, vorlage, new Set([v[4].id, v[3].id]));
+		const neu = abweichungen_uebernehmen(r, a, vorlage, new Set(v.slice(0, 3).map((x) => x.id)));
 		expect(neu.schritte[0]).toMatchObject({ dauer_s: 900, zutaten: [{ menge: 0.6 }, { menge: 7 }, { name: 'Salz', menge: 12, gemessen: null }] });
 		expect(neu.schritte[2]).toMatchObject({ dauer_s: null, zutaten: [{ menge: 3 }] });
-		expect(abweichungen_uebernehmen(r, a, vorlage, new Set(v.map((x) => x.id)))).toEqual(r);
+		expect(abweichungen_uebernehmen(r, a, vorlage, new Set())).toEqual(r);
 	});
 
 	it('Vermerke „bitte nachsehen“ bleiben, bis jemand die Stelle ändert oder am Entwurf bestätigt', () => {
@@ -276,10 +278,11 @@ describe('Nachkochen', () => {
 		expect(a.dokument.fraglich).toEqual([mehl.id, hefe.id]);
 		const am_entwurf_bestaetigt = { ...a, dokument: { ...a.dokument, fraglich: [mehl.id] } };
 		// Die andere Menge kommt ins Rezept, die Hefe hat jemand bestätigt: beides angesehen. Der neue Satz bleibt draußen, im Rezept steht weiter der fragliche.
-		const ohne = new Set([`text:${r.schritte[1].id}`]);
-		expect(abweichungen_uebernehmen(r, am_entwurf_bestaetigt, vorlage, ohne).fraglich).toEqual([r.schritte[1].id]);
-		expect(abweichungen_uebernehmen(r, am_entwurf_bestaetigt, vorlage, new Set()).fraglich).toEqual([]);
-		expect(abweichungen_uebernehmen(r, a, vorlage, new Set([...ohne, `menge:${mehl.id}`])).fraglich).toEqual([mehl.id, hefe.id, r.schritte[1].id]);
+		const [menge, text] = [`menge:${mehl.id}`, `text:${r.schritte[1].id}`];
+		const danach = (x: Aufnahme, ...mit: string[]) => abweichungen_uebernehmen(r, x, vorlage, new Set(mit)).fraglich;
+		expect(danach(am_entwurf_bestaetigt, menge)).toEqual([r.schritte[1].id]);
+		expect(danach(am_entwurf_bestaetigt, menge, text)).toEqual([]);
+		expect(danach(a)).toEqual([mehl.id, hefe.id, r.schritte[1].id]);
 	});
 
 	it('Vermerke an neuen Schritten und Zutaten kommen mit, unter der neuen Id', () => {
@@ -287,10 +290,10 @@ describe('Nachkochen', () => {
 		const neu = neuer_schritt({ text: 'Mit Kümmel bestreuen.', zutaten: [neue_zutat({ name: 'Kümmel', menge: 1, einheit: 'TL' })] });
 		const lose = neue_zutat({ name: 'Mohn' });
 		const a = { ...start, dokument: { ...start.dokument, schritte: [...start.dokument.schritte, neu], zutaten: [...start.dokument.zutaten, lose], fraglich: [neu.id, neu.zutaten[0].id, lose.id] } };
-		const d = abweichungen_uebernehmen(r, a, vorlage, new Set());
+		const d = abweichungen_uebernehmen(r, a, vorlage, new Set([`schritt_neu:${neu.id}`, `zutat_neu:${lose.id}`]));
 		const schritt = d.schritte.find((s) => s.text === neu.text)!;
 		expect(d.fraglich.toSorted()).toEqual([schritt.id, schritt.zutaten[0].id, d.zutaten.find((z) => z.name === 'Mohn')!.id].toSorted());
-		expect(abweichungen_uebernehmen(r, a, vorlage, new Set([`schritt_neu:${neu.id}`, `zutat_neu:${lose.id}`])).fraglich).toEqual([]);
+		expect(abweichungen_uebernehmen(r, a, vorlage, new Set()).fraglich).toEqual([]);
 	});
 
 	it('rechnet auf die Portionen des Rezepts zurück und fügt neue Schritte an ihrer Stelle ein', () => {
@@ -309,7 +312,7 @@ describe('Nachkochen', () => {
 			],
 			start
 		);
-		const neu = abweichungen_uebernehmen(r, a, vorlage, new Set());
+		const neu = abweichungen_uebernehmen(r, a, vorlage, new Set(vergleichen(r, a, vorlage).map((x) => x.id)));
 		expect(neu.schritte.map((s) => s.text)).toEqual(['Mehl und Hefe kneten.', 'Zucker mischen.', 'Teig ruhen lassen.', 'Tomaten schneiden.']);
 		expect(neu.schritte[0].zutaten[0].menge).toBe(0.6);
 		expect(neu.schritte[1].zutaten[0].menge).toBe(20);

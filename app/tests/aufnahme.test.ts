@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { db } from '#lib/server/db';
 import { aufnahme, benutzer, lebensmittel, rezept, rezeptFassung, rezeptSchrittBild, vorrat, vorratCharge } from '#lib/server/db/schema';
-import { aufnahme_lesen, aufnahme_vergessen, laufende_aufnahme } from '#lib/server/aufnahme';
+import { aufnahme_beginnen, aufnahme_lesen, aufnahme_vergessen, laufende_aufnahme } from '#lib/server/aufnahme';
 import { aufnahme_holen, aufnahme_nachricht } from '#lib/server/aufnahme_weg';
 import { meldung, stand, waage_sicht, waage_verbinden, waage_vergessen } from '#lib/server/waage';
 import { waage_anlegen, waagen_setzen } from '#lib/server/waage_geraet';
@@ -349,6 +349,20 @@ describe('Verlässlich', () => {
 		expect((await telefon(id, { art: 'zurueck' }))!.dokument.schritte.flatMap((x) => x.zutaten)).toEqual([]);
 	});
 
+	it('hält vor dem Glätten genau eine Fassung fest, und sie bleibt nach „Fertig“', async () => {
+		const id = await neu();
+		await telefon(id, { art: 'satz', text: 'Die Tomaten dann dazu tun.' });
+		await telefon(id, { art: 'satz', text: 'So dann noch umrühren und mehr.' });
+		const texte = async () => (await aufnahme_lesen(id))!.dokument.schritte.map((s) => s.text);
+		const alt = await texte();
+		const [eins, zwei] = (await aufnahme_lesen(id))!.dokument.schritte;
+		await telefon(id, { art: 'saetze', saetze: [{ schritt: eins.id, alt: eins.text, neu: 'Tomaten dazugeben.' }] });
+		await telefon(id, { art: 'saetze', saetze: [{ schritt: zwei.id, alt: zwei.text, neu: 'Umrühren und mehr.' }] });
+		await aufnahme_nachricht(id, { id: uuid(), art: 'fertig', titel: 'Soße' }, anna.id);
+		const fassungen = await db.select().from(rezeptFassung).where(eq(rezeptFassung.rezeptId, id));
+		expect(fassungen.map((f) => [f.name, f.inhalt.schritte.map((s) => s.text)])).toEqual([['Vor dem Glätten', alt]]);
+	});
+
 	it('lehnt Unverständliches ab', async () => {
 		const id = await neu();
 		const senden = (body: unknown) =>
@@ -356,6 +370,60 @@ describe('Verlässlich', () => {
 		for (const n of [{}, { id: uuid(), art: 'tanzen' }, { id: uuid(), art: 'wiegen', g: 'viel' }, { id: 'x', art: 'beenden' }, { id: uuid(), art: 'benennen', zutat: 'y', name: 'Mehl' }, { id: uuid(), art: 'satz', text: 'Rühren', zutaten: 'Mehl' }, { id: uuid(), art: 'saetze', saetze: [null] }])
 			expect((await senden(n)).status).toBe(400);
 		expect((await senden({ id: uuid(), art: 'benennen', zutat: uuid(), name: 'Mehl' })).status).toBe(409);
+	});
+});
+
+describe('Was die Waage nicht darf', () => {
+	it('macht aus einem Entwurf vom Editor keine Aufnahme und löscht ihn nicht', async () => {
+		const entwurf = await rezept_anlegen({ ...neues_dokument('Sonntagsbrot'), schritte: [neuer_schritt({ text: 'Teig kneten.' })] }, { wer: anna.id, entwurf: true });
+		expect((await meldung(w, { art: 'aufnahme_beginnen', id: hex(), rezept: entwurf })).status).toBe(409);
+		expect(await db.select().from(aufnahme)).toEqual([]);
+		// Am Telefon begonnen, steigt sie ein, löschen darf sie ihn trotzdem nicht.
+		await aufnahme_beginnen({ id: uuid(), rezept: entwurf }, anna.id);
+		expect((await meldung(w, { art: 'aufnahme_beginnen', id: hex(), rezept: entwurf })).status).toBe(200);
+		expect((await waage('verwerfen')).status).toBe(409);
+		expect((await dokument_lesen(entwurf))!.dokument.titel).toBe('Sonntagsbrot');
+	});
+
+	it('ein falsch getyptes Feld gilt nie als fehlend', async () => {
+		await meldung(w, { art: 'aufnahme_beginnen', id: hex() });
+		await waage('wiegen', { g: 500, name: 'Mehl' });
+		const davor = await stand();
+		const s = davor.aufnahme!.schritt!.id;
+		for (const [art, felder] of [
+			['verwerfen', { nur_leer: 'true' }], ['verwerfen', { nur_leer: 1 }], ['verwerfen', { nur_leer: null }], ['wiegen', { g: 5, name: 7 }], ['wiegen', { g: 5, name: 'x'.repeat(121) }],
+			['wiegen', { g: 5, dazu: 'ja' }], ['wiegen', { g: 5, schritt: 'zwei' }], ['wiegen', { g: 5, tara_nr: '1' }], ['zutat', { name: 'Öl', menge: '2' }], ['zutat', { name: 'Öl', menge: 2, einheit: 4 }],
+			['schritt_fertig', { schritt: 3 }], ['loeschen', { schritt: s, zutat: 'x' }], ['fertig', { runden: 'nein' }], ['fertig', { titel: 5 }]
+		] as const)
+			expect((await waage(art, felder)).status, `${art} ${JSON.stringify(felder)}`).toBe(400);
+		for (const n of [{ art: 'gewicht', g: 5, stabil: 'ja' }, { art: 'gewicht', g: 5, ueberlast: 0 }, { art: 'angebot', id: hex(), g: 5, auftrag: 7 }, { art: 'zustand', akku: '80' }, { art: 'aufnahme_beginnen', id: hex(), rezept: 5 }])
+			expect((await meldung(w, n)).status, JSON.stringify(n)).toBe(400);
+		expect((await stand()).aufnahme).toMatchObject({ zutaten: davor.aufnahme!.zutaten });
+		const id = davor.aufnahme!.rezept;
+		for (const n of [{ art: 'verwerfen', nur_leer: 'true' }, { art: 'verwerfen', nur_gleich: 1 }, { art: 'wiegen', g: 5, dazu: 1 }, { art: 'wiegen', g: 5, tara_nr: 'x' }, { art: 'runden' }, { art: 'zurueck', ziel: 5 }, { art: 'uebernehmen', stand: '1' }])
+			await expect(telefon(id, n), JSON.stringify(n)).rejects.toThrow('Unverständlich.');
+		expect(await dokument_lesen(id)).not.toBeNull();
+	});
+
+	it('dasselbe Gewicht zählt einmal, gleich ob an der Waage oder am Telefon bestätigt', async () => {
+		await meldung(w, { art: 'aufnahme_beginnen', id: hex() });
+		await legen(503);
+		const id = (await stand()).aufnahme!.rezept;
+		const { tara_nr } = waage_sicht().aufnahme!;
+		expect((await stand()).aufnahme!.tara.nr).toBe(tara_nr);
+		const erste = hex();
+		expect((await waage('wiegen', { g: 503, name: 'Mehl', tara_nr }, erste)).status).toBe(200);
+		await expect(telefon(id, { art: 'wiegen', g: 503, name: 'Mehl', tara_nr })).rejects.toMatchObject({ status: 409, message: 'Das ist schon eingetragen.' });
+		// Dieselbe Meldung noch einmal ist keine zweite.
+		waage_vergessen();
+		abmelden = waage_verbinden(w, () => {});
+		expect((await waage('wiegen', { g: 503, name: 'Mehl', tara_nr }, erste)).status).toBe(200);
+		const zweite = (await stand()).aufnahme!.tara.nr;
+		await telefon(id, { art: 'wiegen', g: 7, name: 'Hefe', tara_nr: zweite });
+		expect((await waage('wiegen', { g: 7, name: 'Hefe', tara_nr: zweite })).status).toBe(409);
+		// Ohne die Nummer wie bisher.
+		await waage('wiegen', { g: 10, name: 'Salz' });
+		expect((await stand()).aufnahme!.zutaten.map((z) => [z.name, z.menge])).toEqual([['Mehl', 503], ['Hefe', 7], ['Salz', 10]]);
 	});
 });
 
@@ -396,7 +464,8 @@ describe('Nachkochen', () => {
 		const sicht = (await aufnahme_holen(s.rezept)) as any;
 		const v = sicht.sicht.abweichungen as { id: string; name: string; alt: string; neu: string }[];
 		expect(v.map((x) => [x.name, x.alt, x.neu])).toEqual([['Mehl', '500 g', '620 g'], ['Zeit', '', '10 Min.'], ['Zeit', '10 Min.', '20 Min.']]);
-		expect(await aufnahme_nachricht(s.rezept, { id: uuid(), art: 'uebernehmen', ohne: [v[1].id] }, anna.id)).toEqual({ ende: original });
+		const mit = [v[0].id, v[2].id];
+		expect(await aufnahme_nachricht(s.rezept, { id: uuid(), art: 'uebernehmen', mit, stand: sicht.sicht.abweichungen_stand }, anna.id)).toEqual({ ende: original });
 		const nachher = (await dokument_lesen(original))!;
 		expect(nachher.dokument).toMatchObject({ titel: 'Pizzateig', schritte: [{ dauer_s: null, zutaten: [{ menge: 620, gemessen: null }, { menge: 10 }] }, { dauer_s: 1200 }] });
 		expect(await fassungen_lesen(original)).toHaveLength(1);
@@ -413,7 +482,8 @@ describe('Nachkochen', () => {
 		const foto = uuid();
 		await db.insert(rezeptSchrittBild).values({ id: foto, rezeptId: id, daten: new Uint8Array([1, 2, 3]), groesse: 3 });
 		await telefon(id, { art: 'foto', bild: foto });
-		await aufnahme_nachricht(id, { id: uuid(), art: 'uebernehmen' }, anna.id);
+		const sicht = (await telefon(id, { art: 'beenden' }))!;
+		await aufnahme_nachricht(id, { id: uuid(), art: 'uebernehmen', mit: sicht.abweichungen.map((x) => x.id), stand: sicht.abweichungen_stand }, anna.id);
 		const bild = (await dokument_lesen(original))!.dokument.schritte[0].bildId!;
 		expect(bild).not.toBe(foto);
 		expect(await db.select({ r: rezeptSchrittBild.rezeptId, id: rezeptSchrittBild.id }).from(rezeptSchrittBild)).toEqual([{ r: original, id: bild }]);

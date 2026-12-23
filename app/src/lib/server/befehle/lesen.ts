@@ -13,7 +13,7 @@ import { saetze_glaetten } from '../saetze_glaetten';
 import { ki_bremsen } from '../ki';
 import { lesen_an, sprache_an } from '../ki_konfig';
 import { FOTO_HOECHSTGROESSE, FOTOS_HOECHSTENS, TEXT_HOECHSTENS, rezept_aus_text, rezept_von_fotos } from '../ki_rezept';
-import { VOR_DEM_GLAETTEN, dokument_lesen, fassung_behalten, rezept_anlegen } from '../rezept_dokument';
+import { VOR_DEM_GLAETTEN, dokument_lesen, rezept_anlegen } from '../rezept_dokument';
 import { rezept_aendern } from '../rezept_handgriffe';
 import { AUFNAHME_HOECHSTGROESSE, sprache_bremsen, verstehen } from '../sprache';
 import { gelesenes_einsetzen, type Gelesen } from '#lib/gelesen';
@@ -102,9 +102,7 @@ export const befehle = [
 			ki_bremsen(wer);
 			const { vorschlaege } = await saetze_glaetten(stand.dokument);
 			const einsetzen = e.uebernehmen === true && vorschlaege.length > 0;
-			// Auch wenn das Rezept eben erst entstand und sonst noch keine Fassung hat.
-			if (einsetzen) await fassung_behalten(id, crypto.randomUUID(), stand.dokument, wer, VOR_DEM_GLAETTEN);
-			if (einsetzen) await rezept_aendern(id, wer, (d) => void Object.assign(d, vorschlaege_annehmen(d, vorschlaege)));
+			if (einsetzen) await rezept_aendern(id, wer, (d) => void Object.assign(d, vorschlaege_annehmen(d, vorschlaege)), { immer_fassung: VOR_DEM_GLAETTEN });
 			const nr = new Map(stand.dokument.schritte.map((s, i) => [s.id, i + 1]));
 			return { uebernommen: einsetzen, vorschlaege: vorschlaege.map((v) => ({ schritt_id: v.id, nr: nr.get(v.id)!, alt: v.alt, neu: v.neu })) };
 		},

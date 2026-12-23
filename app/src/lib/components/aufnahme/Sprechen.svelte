@@ -7,7 +7,7 @@
 	 */
 	import { onDestroy } from 'svelte';
 	import type { Aufnahmeleitung } from '#lib/aufnahme.svelte';
-	import { gesprochenes_deuten } from '#lib/gesprochen_deuten';
+	import { gesprochenes_deuten, type Umgebung } from '#lib/gesprochen_deuten';
 	import { hinweis_zeigen } from '#lib/hinweis.svelte';
 	import type { Hinweise } from '#lib/ki_hinweise.svelte';
 	import { Mikrofon } from '#lib/mikrofon.svelte';
@@ -32,8 +32,8 @@
 		/** Ein Modell kann zerlegen, was der eigene Leser nicht versteht. */
 		lesen: boolean;
 		bekannte: readonly string[];
-		/** Was gerade ruhig auf der Waage liegt, in g. */
-		liegt: number | null;
+		/** Was gerade ruhig auf der Waage liegt. */
+		liegt: Umgebung['liegt'];
 		/** Das Gewicht ist eingetragen. */
 		ongewogen: () => void;
 		/** Es wird gesprochen oder aufgeschrieben. */
@@ -78,7 +78,7 @@
 		if (ton === 'stumm') return sagen('Darauf war nichts zu hören.');
 		await aufschreiben(ton, gewicht);
 	}
-	async function aufschreiben(ton: Blob, gewicht: number | null) {
+	async function aufschreiben(ton: Blob, gewicht: Umgebung['liegt']) {
 		const weg = (schreibt = new AbortController());
 		try {
 			const a = await wege.verstehen(ton, weg.signal);

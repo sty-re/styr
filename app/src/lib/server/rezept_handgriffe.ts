@@ -60,11 +60,11 @@ async function versuchen(rezeptId: string, sichern: (stand: Dokumentstand) => Pr
 }
 
 /** Ein Handgriff: `wie` ändert das Dokument, das es bekommt. */
-export const rezept_aendern = (rezeptId: string, wer: string | null, wie: (d: Rezeptdokument) => void, { fertig = false } = {}) =>
+export const rezept_aendern = (rezeptId: string, wer: string | null, wie: (d: Rezeptdokument) => void, { fertig = false, immer_fassung }: { fertig?: boolean; immer_fassung?: string } = {}) =>
 	versuchen(rezeptId, (stand) => {
 		const vorher = structuredClone(stand.dokument);
 		wie(stand.dokument);
-		return dokument_sichern(rezeptId, geaendertes_bestaetigen(vorher, stand.dokument), stand.version, wer, 'bearbeitet', { fertig });
+		return dokument_sichern(rezeptId, geaendertes_bestaetigen(vorher, stand.dokument), stand.version, wer, 'bearbeitet', { fertig, immer_fassung });
 	});
 
 /* --- Finden ----------------------------------------------------------- */

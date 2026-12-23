@@ -24,7 +24,7 @@ vor. Es geht mit der Küchenwaage und genauso ohne, auch bei `WAAGEN=aus`.
 | Ablage, Leitung, Nachholen, Abmelden | wie der Editor: `app/src/lib/rezept_ablage.ts`, `rezept_leitung.ts` |
 | Sprechen: Baustein, Deuten, Zerlegen | `app/src/lib/components/aufnahme/Sprechen.svelte`, `lib/gesprochen_deuten.ts`, `lib/server/gesprochen.ts` |
 | Befehle | `app/src/lib/server/befehle/aufnahme.ts` |
-| Tests | `tests/aufnahme_kern`, `tests/aufnahme`, `tests/aufnahme_gleichzeitig`, `tests/aufnahme_leitung`, `tests/befehle_aufnahme`, `tests/gesprochen_deuten`, `tests/rezept_editor_zwei` (Zufallsfolgen mit dem Editor), `tests-e2e/aufnehmen` |
+| Tests | `tests/aufnahme_kern`, `tests/aufnahme`, `tests/aufnahme_gleichzeitig`, `tests/aufnahme_leitung`, `tests/aufnahme_vergleich`, `tests/befehle_aufnahme`, `tests/gesprochen_deuten`, `tests/aufnahme_zwei` (Zufallsfolgen mit zwei Telefonen und Waage, auch nachgekocht), `tests/rezept_editor_zwei` (mit dem Editor), `tests-e2e/aufnehmen` |
 
 Die Seiten und das Protokoll der Waage stehen in `docs/schnittstelle.md`
 › Aufnehmen im Repo `styr-waage`. Wer dort etwas ändert, ändert zuerst
@@ -75,16 +75,43 @@ diese Vorlage.
   Einen selbst geschriebenen Satz fasst Styr nicht an.
 - **Geglättet wird erst beim Beenden**, je Zeile oder für alles umkehrbar:
   die rundeste Zahl, die höchstens 3 % (unter 100 g 5 %) daneben liegt,
-  bei Zeiten 6 %. 7 g Salz bleiben 7 g. Was jemand von Hand berichtigt
+  bei Zeiten 6 %. Liegt keine so nah, bleibt das Gemessene: 7 g Salz
+  bleiben 7 g, 1:40 bleibt 1:40. Was jemand von Hand berichtigt
   hat, rundet Styr nicht. Unter 20 Sekunden bekommt ein Schritt keine Zeit.
 - **Nachkochen arbeitet auf einer Kopie.** Das Rezept selbst ändert sich
-  erst mit „Übernehmen“, dann nur um die gewählten Abweichungen und mit
-  einer Fassung davor. Verglichen wird mit dem Rezept, wie es dann ist.
-  5 % mehr oder weniger, eine Minute oder 10 % der Zeit gelten nicht als
-  anders. Andere Portionen rechnet Styr zurück.
-  Hat inzwischen jemand das Rezept geändert, gilt das weiter: Verglichen
-  wird mit der Kopie von damals (`vorlage`), und nur was beim Kochen anders
-  war, kommt dazu. Was jemand am Entwurf im Editor ändert, kommt mit.
+  erst mit „Übernehmen“, dann nur um die gewählten Abweichungen und immer
+  mit einer Fassung davor. 5 % mehr oder weniger, eine Minute oder 10 %
+  der Zeit gelten nicht als anders. Andere Portionen rechnet Styr zurück.
+- **Verglichen wird mit dem, womit gekocht wurde**, der Kopie vom Beginn
+  (`vorlage`), in ihrer Einheit. Hat inzwischen jemand das Rezept geändert,
+  gilt das weiter: Es steht in der Zeile als das Alte, und nur was gewählt
+  ist, ändert sich. Ist dort gelöscht, woran eine Abweichung hängt, kommt
+  es als neuer Eintrag zurück, wenn jemand sie wählt.
+- **Jede Abweichung ist eine Zeile**, auch was jemand an der Kopie im
+  Editor ändert: Name, Hitze, Foto, Reihenfolge, Zeitplan, eine Zutat in
+  einem anderen Schritt. Sobald es eine gibt, geht auch „Als Variante“.
+- **Vermerke „bitte nachsehen“** gehen am Rezept nur, wo eine gewählte Zeile
+  die Stelle ändert oder jemand sie in der Kopie bestätigt hat. Ist die
+  Änderung abgewählt, bleibt der Vermerk. Neue Einträge bringen ihren mit.
+- **Übernommen wird nur, was jemand gesehen hat.** Zum Vergleich gehört ein
+  Stand (`abweichungen_stand`), und `uebernehmen` schickt ihn mit den
+  gewählten Zeilen (`{ mit, stand }`). Haben sich Rezept oder Kopie seither
+  geändert, kommt 409, und der Vergleich steht neu da. „Fertig“ ohne
+  Abweichung heißt `verwerfen` mit `nur_gleich`: Der Server sieht selbst
+  noch einmal nach. Am Telefon gibt es den Vergleich erst, wenn der Server
+  alles hat, was dort geschah.
+- **Eine eingetragene Zeit geht der Uhr vor**, auch bei einem Schritt, der
+  noch läuft (`von_hand` in der Lage).
+- **Dasselbe Gewicht zählt einmal.** Telefon und Waage zeigen es beide, und
+  beide können es bestätigen. Mit dem Gewicht kommt `tara_nr`, die Nummer
+  der Null, auf die es sich bezieht. Hat inzwischen jemand eingetragen, ist
+  sie eine andere: 409 „Das ist schon eingetragen.“ Ohne das Feld wird
+  eingetragen wie bisher.
+- **Die Waage beginnt nur Neues oder ein fertiges Rezept.** Einen Entwurf
+  aus dem Editor macht sie nicht zur Aufnahme (409). Läuft in ihm schon
+  eine, steigt sie ein, löschen kann sie ihn nicht (`aus_entwurf`).
+- **Ein falsches Feld gilt nie als fehlend**, weder von der Waage noch vom
+  Telefon: 400. Sonst hieße ein falsch geschriebenes `nur_leer` löschen.
 - **Gesichert wird im Namen dessen, der begonnen hat.** Wechseln Waage und
   Telefon sich ab, entstünde sonst jedes Mal eine Fassung. Zwischenstände
   einer Aufnahme werden mit „Fertig“ gelöscht, was unter „Nicht
@@ -134,13 +161,17 @@ diese Vorlage.
   bis dahin gesichert war, ist dabei. „Abbrechen“ in einer leeren Aufnahme
   verwirft nur, wenn am Server auch nichts steht.
 - **Nachzügler:** Was nach dem Beenden ankommt, gehört noch dazu. Kommt es
-  nach „Fertig“, ändert sich das Rezept nicht mehr, und es liegt als
-  „Nicht übernommen“ unter Fassungen, eine je Bearbeitung.
+  nach „Fertig“, ändert sich das Rezept nicht mehr. Das Telefon spielt dann
+  alles Wartende auf dem Stand ab, den es kannte, mit den laufenden
+  Schritten von damals, und schickt das Ergebnis zusammen (`nachtrag`). Es
+  liegt als eine Fassung „Nicht übernommen“ am Rezept. Einzeln fände die
+  Milch den Schritt nicht, den sie begonnen hat.
 - **Gelöscht oder verworfen, und hier wartet noch etwas:** Es bleibt liegen,
   bis jemand entscheidet. „Behalten“ macht aus dem letzten bekannten Stand
   und allem Wartenden wieder einen Entwurf unter derselben Id, auf der
   offenen Seite geht die Aufnahme darin weiter, sonst steht die Frage unter
-  Rezepte. Was ein zweites Gerät danach noch schickt, kommt mit hinein.
+  Rezepte. Was ein zweites Gerät danach noch schickt, kommt mit hinein, und
+  als Fassung daneben, wenn es dem widerspricht.
 - **Ein Foto, das der Server nicht nimmt,** bleibt im Gerät, bis es jemand
   noch einmal schickt oder entfernt. „Fertig“ wartet darauf.
 - **Zusammengeführte Lebensmittel** werden auch in dem ersetzt, was
@@ -185,7 +216,8 @@ ist, steht in [ki.md](ki.md) › Entscheidungen.
 **Sätze glätten** steht beim Durchsehen unter Name und Portionen, wenn
 `KI_ANBIETER` gesetzt ist. Es ist dasselbe Blatt wie im Editor. Übernommenes
 wird eine Handlung `saetze`; hat inzwischen jemand den Satz geändert, bleibt
-seiner. War beim Lesen etwas unsicher, weist „Fertig“ einmal darauf hin, wie
+seiner. Den Stand davor hält der Server als Fassung „Vor dem Glätten“ fest,
+auch über „Fertig“ hinaus. War beim Lesen etwas unsicher, weist „Fertig“ einmal darauf hin, wie
 im Editor.
 
 ## Die Seite

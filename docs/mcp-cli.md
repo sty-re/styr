@@ -105,10 +105,12 @@ die CLI. Ein Proxy davor braucht dann dieselbe Frist.
 `aufnahme.…` nimmt ein Rezept beim Kochen auf, wie Waage und Telefon
 ([aufnehmen.md](aufnehmen.md)). Ohne `aufnahme` ist die gemeint, die gerade
 läuft. Beim Nachkochen nennt `aufnahme.zeigen` nach dem Beenden die
-Abweichungen mit ihren Ids, `aufnahme.uebernehmen` lässt mit `ohne` welche
-weg. `aufnahme.sagen` nimmt einen Satz, wie ihn jemand beim Kochen sagen
-würde („zwei Esslöffel Olivenöl, jetzt anbraten“), und geht auch ohne
-Modell. Löschen und Beenden kann es nicht.
+Abweichungen mit ihren Ids und einen `stand`. `aufnahme.uebernehmen`
+braucht ihn und nimmt alle oder die in `mit`. Hat sich Rezept oder
+Aufnahme seither geändert, kommt 409: noch einmal ansehen.
+`aufnahme.sagen` nimmt einen Satz, wie ihn jemand beim Kochen sagen würde
+(„zwei Esslöffel Olivenöl, jetzt anbraten“), und geht auch ohne Modell.
+Löschen und Beenden kann es nicht.
 
 ## Rechte
 

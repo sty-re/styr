@@ -95,9 +95,11 @@ function faktor(einheit: string): number {
 	return 60;
 }
 
-/** 600 → „10 Min.“, 5400 → „1 Std. 30 Min.“, 30 → „30 Sek.“ */
+/** 600 → „10 Min.“, 5400 → „1 Std. 30 Min.“, 30 → „30 Sek.“, 100 → „1 Min. 40 Sek.“ Ab zehn Minuten zählen Sekunden nicht mehr. */
 export function dauer_text(sekunden: number): string {
-	if (sekunden < 60) return `${Math.round(sekunden)} Sek.`;
+	sekunden = Math.round(sekunden);
+	if (sekunden < 60) return `${sekunden} Sek.`;
+	if (sekunden < 600 && sekunden % 60 > 0) return `${Math.floor(sekunden / 60)} Min. ${sekunden % 60} Sek.`;
 	const minuten = Math.round(sekunden / 60);
 	if (minuten < 60) return `${minuten} Min.`;
 	const h = Math.floor(minuten / 60);

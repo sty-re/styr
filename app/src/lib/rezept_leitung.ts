@@ -24,7 +24,7 @@
  * etwas offen ist. Editoren in anderen Tabs erfahren es sofort und hören auf
  * (`bei_abmeldung()`).
  */
-import { als_gemerkt, Schlange, ZU_SPAET, type Aufnahmewege, type Ergebnis, type Handlungen } from './aufnahme_schlange';
+import { als_aufnahme, als_gemerkt, Schlange, ZU_SPAET, type Aufnahmewege, type Ergebnis, type Handlungen } from './aufnahme_schlange';
 import type { Gelesen } from './gelesen';
 import type { Art, Hinweise } from './ki_hinweise.svelte';
 import type { Vorschlag } from './saetze_glaetten';
@@ -244,7 +244,7 @@ export function seite_im(browser: Browser) {
 	}
 
 	/** Dasselbe für eine Aufnahme (lib/aufnahme.svelte.ts). */
-	function aufnahmewege_fuer({ rezept, wer, id: von }: Bearbeitung): Aufnahmewege {
+	function aufnahmewege_fuer({ rezept, wer }: Pick<Bearbeitung, 'rezept' | 'wer'>): Aufnahmewege {
 		const fragen = fragen_fuer(wer, rezept);
 		const kern = { offen: true };
 		const antwort = (a: { status: number; inhalt: any } | Scheitern): Ergebnis => {
@@ -253,16 +253,17 @@ export function seite_im(browser: Browser) {
 			return a.status === 409 && typeof a.inhalt?.fehler === 'string' ? { art: 'abgelehnt', fehler: a.inhalt.fehler } : { art: 'netz' };
 		};
 		const hier = `/rezepte/${rezept}/aufnehmen`;
-		const post = async (n: object) => antwort(await fragen(`${hier}/stand`, mit('POST', { von, ...n }), kern));
+		const post = async (n: object) => antwort(await fragen(`${hier}/stand`, mit('POST', n), kern));
 		return {
 			lesen: async () => antwort(await fragen(`${hier}/stand`, {}, kern)),
 			async senden(w, foto) {
 				const her_ms = Math.max(0, browser.jetzt() - w.wann);
 				const h = w.handlung;
 				if (!foto || h.art !== 'foto') return post({ id: w.id, her_ms, ...h });
-				const q = new URLSearchParams({ id: w.id, von, her_ms: String(her_ms), ...(h.schritt ? { schritt: h.schritt } : {}) });
+				const q = new URLSearchParams({ id: w.id, her_ms: String(her_ms), ...(h.schritt ? { schritt: h.schritt } : {}) });
 				return antwort(await fragen(`${hier}/foto?${q}`, { method: 'POST', headers: { 'content-type': foto.typ }, body: foto.bytes }, { geduld: FOTO_GEDULD_MS, offen: true }));
 			},
+			nachtragen: (n) => post({ id: neue_id(), art: 'nachtrag', ...n }),
 			abschliessen: (was) => post({ id: neue_id(), ...was }),
 			async namen(frage, signal) {
 				const a = await fragen(`${hier}/namen?${new URLSearchParams(frage)}`, { signal });
@@ -429,13 +430,17 @@ export function seite_im(browser: Browser) {
 	/** Schickt Handlungen, die ihre Seite zurückließ. Der Rest bleibt liegen. */
 	async function handlungen_schicken({ datensatz, fotos, ablage }: Uebernommen<Handlungen>, sagen: Sagen): Promise<'da' | 'netz' | 'abgemeldet' | 'geloescht'> {
 		let spaet = false;
+		let { basis } = datensatz.stand;
 		const schlange = new Schlange({
 			wege: aufnahmewege_fuer(datensatz),
 			ablage,
-			basis: () => datensatz.stand.basis,
+			basis: () => basis,
 			gemerkt: { stand: datensatz.stand, fotos },
 			sagen: (text) => sagen(`${name(datensatz)}: ${text}`),
-			angekommen: (a) => 'ende' in a && a.spaet && (spaet = true)
+			angekommen: (a) => {
+				if ('sicht' in a) basis = als_aufnahme(a.sicht, browser.jetzt());
+				else if (a.spaet) spaet = true;
+			}
 		});
 		const e = await schlange.schicken();
 		const haengt = schlange.abgelehnt[0]?.grund;

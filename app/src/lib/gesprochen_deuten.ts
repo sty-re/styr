@@ -23,8 +23,8 @@ import { kennt_verb, kurz_verb, VERBEN, verb_des_satzes } from './verben';
 import { zahlen_aus_worten } from './zahlworte';
 
 export type Umgebung = {
-	/** Was ruhig auf der Waage liegt, in g. */
-	liegt: number | null;
+	/** Was ruhig auf der Waage liegt, in g, mit der Nummer der Null, zu der es gehört. */
+	liegt: { g: number; tara_nr?: number } | null;
 	/** Namen der Lebensmittel, die Styr kennt. */
 	bekannte: readonly string[];
 };
@@ -152,7 +152,7 @@ function deuten(roh: string, a: Aufnahme, k: Umgebung, bekannte: ReadonlySet<str
 	const dazu = t.match(/^(?:(?:dazu|da\s+rein)\s+(?:kommt|kommen)?\s*)?(.+?)((?:\s+(?:kommt|kommen))?\s+(?:dazu|rein|hinein|hinzu|drauf))?$/iu)!;
 	const zutaten = zutaten_lesen(dazu[1]);
 	if (zutaten) {
-		if (zutaten.length === 1 && zutaten[0].menge === null && k.liegt !== null) return { handlungen: [{ art: 'wiegen', g: k.liegt, name: zutaten[0].name }] };
+		if (zutaten.length === 1 && zutaten[0].menge === null && k.liegt !== null) return { handlungen: [{ art: 'wiegen', ...k.liegt, name: zutaten[0].name }] };
 		// „Die Tomaten dazu“, und sie stehen schon da: Gemeint sind dieselben.
 		const da = new Set((jetzt?.zutaten ?? []).map((z) => falten(z.name)));
 		const neue = zutaten.filter((z) => z.menge !== null || !da.has(falten(z.name)));
@@ -196,9 +196,9 @@ function meint(s: Rezeptschritt, was: string): boolean {
 }
 
 /** „Das waren 300 g Linsen“, „nein, 400“: Es geht um die Zutat von eben. null: Es ist doch etwas Neues. */
-function berichtigen(z: Zutat, letzte: Zutatzeile | undefined, nein: boolean, liegt: number | null): Handlung[] | null {
+function berichtigen(z: Zutat, letzte: Zutatzeile | undefined, nein: boolean, liegt: Umgebung['liegt']): Handlung[] | null {
 	const neu = (): Handlung[] | null => (z.name ? [{ art: 'zutat_dazu', name: z.name, menge: z.menge, einheit: z.einheit }] : null);
-	if (!nein && z.name && z.menge === null && liegt !== null) return [{ art: 'wiegen', g: liegt, name: z.name }];
+	if (!nein && z.name && z.menge === null && liegt !== null) return [{ art: 'wiegen', ...liegt, name: z.name }];
 	if (!letzte) return neu();
 	const menge: Handlung = { art: 'menge_aendern', zutat: letzte.id, menge: z.menge, einheit: z.einheit ?? letzte.einheit };
 	if (!z.name) return z.menge === null ? null : [menge];

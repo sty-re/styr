@@ -8,7 +8,7 @@ import { zahlen_aus_worten } from '#lib/zahlworte';
 const bekannte = ['Olivenöl', 'Zwiebeln', 'Linsen', 'Mehl', 'Knoblauch', 'Salz'];
 const neu = (): Aufnahme => ({ dokument: neues_dokument(), lage: neue_lage('neu') });
 const nach = (a: Aufnahme, ...h: Handlung[]) => h.reduce((x, y, i) => anwenden(x, y, crypto.randomUUID(), i * 60_000), a);
-const deuten = (t: string, a = neu(), liegt: number | null = null) => gesprochenes_deuten(t, a, { liegt, bekannte });
+const deuten = (t: string, a = neu(), g: number | null = null) => gesprochenes_deuten(t, a, { liegt: g === null ? null : { g, tara_nr: a.lage.tara.nr }, bekannte });
 /** Ohne Ids: Was wird getan? */
 const was = (t: string, a?: Aufnahme, liegt?: number | null) => deuten(t, a, liegt).handlungen.map(({ handlung: { zutat: _, schritt: __, ...h } }: any) => h);
 /** Alles angewendet: die Schritte, wie sie auf dem Schirm stehen. */
@@ -58,8 +58,11 @@ describe('Zutaten', () => {
 	});
 
 	it('liegt etwas auf der Waage, genügt der Name', () => {
-		expect(was('Mehl', neu(), 503)).toEqual([{ art: 'wiegen', g: 503, name: 'Mehl' }]);
-		expect(was('Das sind Linsen.', neu(), 300)).toEqual([{ art: 'wiegen', g: 300, name: 'Linsen' }]);
+		expect(was('Mehl', neu(), 503)).toEqual([{ art: 'wiegen', g: 503, tara_nr: 0, name: 'Mehl' }]);
+		expect(was('Das sind Linsen.', neu(), 300)).toEqual([{ art: 'wiegen', g: 300, tara_nr: 0, name: 'Linsen' }]);
+		// Hat es inzwischen jemand an der Waage bestätigt, zählt es nicht noch einmal.
+		const schon = nach(neu(), { art: 'wiegen', g: 503, name: 'Mehl' });
+		expect(gesprochenes_deuten('Mehl', schon, { liegt: { g: 503, tara_nr: 0 }, bekannte })).toMatchObject({ handlungen: [], sagen: 'Das ist schon eingetragen.' });
 		// Genannt ist genannt. Und dasselbe Gewicht zählt nur einmal.
 		expect(was('200 Gramm Mehl', neu(), 503)).toMatchObject([{ art: 'zutat_dazu', menge: 200 }]);
 		expect(was('Mehl. Salz.', neu(), 503)).toMatchObject([{ art: 'wiegen' }, { art: 'zutat_dazu', name: 'Salz', menge: null }]);

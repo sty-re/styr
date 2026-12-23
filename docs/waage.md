@@ -174,8 +174,17 @@ Faust: Ohne Auftrag bleibt ein Gewicht ein Angebot.
   Zahl der Schritte und `zutaten` leer: Die Waage zeigt dort nur den
   Namen. Beenden ohne Eintrag meldet `aufnahme_verwerfen` mit `nur_leer`:
   Hat inzwischen jemand am Telefon etwas eingetragen, bleibt die Aufnahme,
-  und es kommt 409. Ein Name in einer Meldung muss nicht mehr unter den
+  und es kommt 409. `aufnahme_wiegen` trägt mit `tara_nr` die Nummer aus
+  dem Stand, auf den es sich bezieht; passt sie nicht mehr, hat das Gewicht
+  schon jemand am Telefon bestätigt: 409, nichts wird eingetragen. Fehlt
+  sie, gilt es wie bisher. `aufnahme_beginnen` mit `rezept` nimmt nur
+  fertige Rezepte oder steigt in eine laufende Aufnahme ein, einen Entwurf
+  aus dem Editor löscht `aufnahme_verwerfen` nicht (beides 409). Ein Name
+  in einer Meldung muss nicht mehr unter den
   Vorschlägen stehen, es gilt der vom Zeitpunkt des Drucks. Alles Weitere in [aufnehmen.md](aufnehmen.md).
+- **Ein Feld darf fehlen, aber nicht falsch sein** (2026-12-23). `meldung()`
+  prüft jedes bekannte Feld aller Meldungen auf seinen Typ und antwortet
+  sonst mit 400. Ein `nur_leer: "true"` las Styr vorher als „fehlt“.
 - **Schrittfotos ohne neue Abhängigkeit.** sharp brächte libvips als
   native Bibliothek ins Abbild. `lib/server/jpeg.ts` liest Baseline-JPEG
   (das schreibt der Browser beim Hochladen, `lib/bild.ts`), verkleinert

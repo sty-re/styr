@@ -30,14 +30,14 @@ export const rezept_leer = (d: Rezeptdokument) =>
 const gleiche_menge = (a: readonly number[], b: readonly number[]) => a.length === b.length && a.every((x) => b.includes(x));
 
 /** Schreibt die Vorgänger zurück, so knapp wie möglich: Wer nur auf den vorigen wartet, braucht keine Angabe. */
-function warten_setzen(schritte: Rezeptschritt[], vor: readonly string[][]): Rezeptschritt[] {
+export function warten_setzen(schritte: Rezeptschritt[], vor: readonly string[][]): Rezeptschritt[] {
 	return schritte.map((s, i) => {
 		const ids = [...new Set(vor[i])].filter((id) => id !== s.id);
 		const nach = i > 0 && ids.length === 1 && ids[0] === schritte[i - 1].id ? null : i === 0 && ids.length === 0 ? null : ids;
 		return nach === s.nach || (nach && s.nach && nach.length === s.nach.length && nach.every((x, j) => x === s.nach![j])) ? s : { ...s, nach };
 	});
 }
-const warten_auf = (schritte: readonly Rezeptschritt[]): string[][] => vorgaenger(schritte).map((v) => v.map((j) => schritte[j].id));
+export const warten_auf = (schritte: readonly Rezeptschritt[]): string[][] => vorgaenger(schritte).map((v) => v.map((j) => schritte[j].id));
 
 /** Nach dem Umsortieren: Ein Schritt wartet nur auf Schritte, die vor ihm stehen. */
 function warten_richten(schritte: Rezeptschritt[]): Rezeptschritt[] {

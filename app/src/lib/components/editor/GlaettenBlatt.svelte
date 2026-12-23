@@ -17,6 +17,7 @@
 	let {
 		dokument,
 		wege,
+		festhalten,
 		offen,
 		hinweis,
 		warum,
@@ -25,7 +26,9 @@
 		onschliessen
 	}: {
 		dokument: Rezeptdokument;
-		wege: Pick<Lesewege, 'glaetten' | 'festhalten'>;
+		wege: Pick<Lesewege, 'glaetten'>;
+		/** Hält den Stand auf dem Schirm fest, bevor sich etwas ändert. Fehlt, wo der Server das beim Übernehmen tut. */
+		festhalten?: Lesewege['festhalten'];
 		offen: boolean;
 		/** Wohin die Sätze gehen, nur beim ersten Mal. Dann fragt das Blatt erst. */
 		hinweis: string | null;
@@ -79,9 +82,9 @@
 
 	async function nehmen(welche: Vorschlag[]) {
 		if (nimmt) return;
-		if (!festgehalten) {
+		if (festhalten && !festgehalten) {
 			nimmt = true;
-			const a = await wege.festhalten(dokument);
+			const a = await festhalten(dokument);
 			nimmt = false;
 			if (!offen) return;
 			if (a.art !== 'da') return void (fehler = warum(a));

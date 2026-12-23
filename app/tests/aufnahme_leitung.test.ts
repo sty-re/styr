@@ -11,12 +11,12 @@ import { ZU_SPAET, type Handlungen } from '#lib/aufnahme_schlange';
 import type { Datensatz } from '#lib/rezept_ablage';
 import { RezeptEditor } from '#lib/rezept_editor.svelte';
 import { schritt_aendern } from '#lib/rezept_bearbeiten';
-import { alle_zutaten } from '#lib/rezept_dokument';
+import { alle_zutaten, neue_zutat, neuer_schritt, neues_dokument } from '#lib/rezept_dokument';
 import { db } from '#lib/server/db';
 import { aufnahmeHandlung, benutzer } from '#lib/server/db/schema';
 import { aufnahme_beginnen, aufnahme_fertig, aufnahme_verwerfen, aufnahme_vergessen } from '#lib/server/aufnahme';
 import { aufnahme_holen } from '#lib/server/aufnahme_weg';
-import { dokument_lesen, dokument_sichern, fassung_lesen, fassungen_lesen, rezept_loeschen } from '#lib/server/rezept_dokument';
+import { dokument_lesen, dokument_sichern, fassung_lesen, fassungen_lesen, rezept_anlegen, rezept_loeschen } from '#lib/server/rezept_dokument';
 import { POST as foto_post } from '../src/routes/rezepte/[id]/aufnehmen/foto/+server';
 import { GET as stand_get, POST as stand_post } from '../src/routes/rezepte/[id]/aufnehmen/stand/+server';
 import { GET as dokument_get, PUT as dokument_put } from '../src/routes/rezepte/[id]/dokument/+server';
@@ -404,6 +404,60 @@ describe('Die Aufnahme ist inzwischen zu Ende', () => {
 		expect(im_geraet()).toEqual([]);
 	});
 
+	it('fertig: Neue Zutaten, das Verb dazu und ein berichtigter Satz gehören zusammen und zu ihren Schritten', async () => {
+		const id = await neu();
+		const a = await seite(id);
+		a.zutat('Mehl');
+		a.l.tun({ art: 'verb', verb: 'Backen' });
+		await a.ruhe();
+		const [erster] = a.l.dokument.schritte;
+		a.tab.netz = false;
+		a.l.tun({ art: 'schritt_fertig' });
+		a.zutat('Milch');
+		a.l.tun({ art: 'verb', verb: 'Mischen' });
+		a.zutat('Zucker');
+		a.l.tun({ art: 'text', schritt: a.l.dokument.schritte[1].id, text: 'Milch und Zucker gut mischen.' });
+		a.l.tun({ art: 'text', schritt: erster.id, text: 'Mehl hell backen.' });
+		await a.l.foto(foto());
+		await a.ruhe();
+		await aufnahme_fertig(id, { titel: 'Brot' });
+		const vorher = await dokument_lesen(id);
+		a.tab.netz = true;
+		await a.ruhe();
+		expect([a.ziele, gesagt, im_geraet()]).toEqual([[id], [ZU_SPAET], []]);
+		expect(await dokument_lesen(id)).toEqual(vorher);
+		const fassungen = (await fassungen_lesen(id)).filter((x) => x.name === 'Nicht übernommen');
+		expect(fassungen).toHaveLength(1);
+		const d = (await fassung_lesen(id, fassungen[0].id))!;
+		expect(d.schritte.map((s) => [s.text, s.zutaten.map((z) => z.name), s.bildId !== null])).toEqual([
+			['Mehl hell backen.', ['Mehl'], false],
+			['Milch und Zucker gut mischen.', ['Milch', 'Zucker'], true]
+		]);
+	});
+
+	it('nachgeholt von einem anderen Tab, nachdem die erste noch zählte: auf dem Stand danach', async () => {
+		const id = await neu();
+		const a = await seite(id);
+		a.tab.netz = false;
+		a.zutat('Mehl');
+		a.l.tun({ art: 'verb', verb: 'Kneten' });
+		a.zutat('Salz');
+		await a.ruhe();
+		await a.schliessen();
+		const tab = new Tab(g);
+		let n = 0;
+		// Nach der zweiten Handlung ist jemand anderes fertig.
+		const echt = styr.annehmen.bind(styr);
+		styr.annehmen = async (...x) => {
+			if (++n === 3) await aufnahme_fertig(id, { titel: 'Teig' });
+			return echt(...x);
+		};
+		await tab.seite.nachholen(anna, sagen);
+		expect(await am_server(id)).toEqual(['Mehl']);
+		const [f] = (await fassungen_lesen(id)).filter((x) => x.name === 'Nicht übernommen');
+		expect((await fassung_lesen(id, f.id))!.schritte.map((s) => s.text)).toEqual(['Mehl und Salz kneten.']);
+	});
+
 	it('was vor „Fertig“ schon zählte und noch einmal kommt, zählt nicht wieder', async () => {
 		const id = await neu();
 		const a = await seite(id);
@@ -517,6 +571,59 @@ describe('Die Aufnahme ist inzwischen zu Ende', () => {
 		a.tab.antwort_weg = false;
 		await a.ruhe();
 		expect([a.ziele, im_geraet()]).toEqual([[null], []]);
+	});
+});
+
+describe('Nachkochen', () => {
+	const teig = () =>
+		rezept_anlegen({ ...neues_dokument('Teig'), schritte: [neuer_schritt({ text: 'Mehl kneten.', zutaten: [neue_zutat({ name: 'Mehl', menge: 500, einheit: 'g' })] })] }, { wer: anna });
+
+	it('verglichen ist erst, wenn der Server alles hat, und „Fertig“ verwirft davor nichts', async () => {
+		const id = await aufnahme_beginnen({ id: crypto.randomUUID(), rezept: await teig() }, anna);
+		const a = await seite(id);
+		a.l.tun({ art: 'wiegen', g: 700, name: 'Mehl' });
+		await a.ruhe();
+		a.tab.zurueck = 80;
+		a.l.tun({ art: 'beenden' });
+		expect([a.l.lage.phase, a.l.vergleich]).toEqual(['durchsehen', null]);
+		const zu_frueh = a.l.abschliessen({ art: 'verwerfen', nur_gleich: true });
+		expect(await zu_frueh).toBe(false);
+		expect(await dokument_lesen(id)).not.toBeNull();
+		expect(a.l.vergleich?.abweichungen.map((x) => [x.name, x.neu])).toEqual([['Mehl', '700 g']]);
+	});
+
+	it('wurde das Rezept inzwischen geändert, steht der Vergleich neu da und gilt erst dann', async () => {
+		const original = await teig();
+		const id = await aufnahme_beginnen({ id: crypto.randomUUID(), rezept: original }, anna);
+		const a = await seite(id);
+		a.l.tun({ art: 'wiegen', g: 700, name: 'Mehl' });
+		a.l.tun({ art: 'beenden' });
+		await a.ruhe();
+		const nehmen = () => a.l.abschliessen({ art: 'uebernehmen', mit: a.l.vergleich!.abweichungen.map((x) => x.id), stand: a.l.vergleich!.stand });
+		const r = (await dokument_lesen(original))!;
+		r.dokument.schritte[0].zutaten[0].menge = 600;
+		await dokument_sichern(original, r.dokument, r.version, ben, 'bearbeitet');
+		expect(await nehmen()).toBe(false);
+		await a.ruhe();
+		expect(gesagt).toEqual(['Inzwischen hat sich etwas geändert. Bitte noch einmal ansehen.']);
+		expect(a.l.vergleich!.abweichungen.map((x) => [x.alt, x.neu])).toEqual([['600 g', '700 g']]);
+		expect(await nehmen()).toBe(true);
+		expect(a.ziele).toEqual([original]);
+		expect((await dokument_lesen(original))!.dokument.schritte[0].zutaten[0].menge).toBe(700);
+	});
+
+	it('gelöscht und behalten: Es bleibt, was hineinkam, nicht was im Rezept stand', async () => {
+		const id = await aufnahme_beginnen({ id: crypto.randomUUID(), rezept: await teig() }, anna);
+		const a = await seite(id);
+		a.tab.netz = false;
+		a.l.tun({ art: 'wiegen', g: 700, name: 'Mehl' });
+		await a.ruhe();
+		await rezept_loeschen(id);
+		a.tab.netz = true;
+		await a.ruhe();
+		const { stand, fotos } = await a.l.herausgeben();
+		expect(await a.tab.seite.aufnahme_behalten(a.b, stand, fotos)).toBe(true);
+		expect((await dokument_lesen(id))!.dokument.schritte[0].zutaten).toMatchObject([{ name: 'Mehl', menge: 700, gemessen: null }]);
 	});
 });
 

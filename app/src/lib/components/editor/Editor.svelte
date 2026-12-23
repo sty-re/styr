@@ -998,6 +998,7 @@
 	<GlaettenBlatt
 		dokument={dok}
 		wege={leitung}
+		festhalten={leitung.festhalten}
 		onnehmen={(v) => {
 			editor.gruppe_beenden();
 			editor.aendern((d) => vorschlaege_annehmen(d, v));

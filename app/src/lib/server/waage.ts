@@ -271,10 +271,41 @@ const ganz = (x: unknown, von: number, bis: number): x is number =>
 	typeof x === 'number' && Number.isInteger(x) && x >= von && x <= bis;
 const ID_MUSTER = /^[0-9a-fA-F]{16}$/;
 
+/* Was in einer Meldung stehen darf. Fehlen kann ein Feld, falsch sein nicht: Aus einem falschen „nur wenn leer“ würde sonst ein Löschen. */
+const ein = (hoechstens: number) => (x: unknown) => typeof x === 'string' && x.length <= hoechstens;
+const an_aus = (x: unknown) => typeof x === 'boolean';
+const ganze = (x: unknown) => Number.isSafeInteger(x);
+const eine_id = (x: unknown) => typeof x === 'string' && ist_uuid(x);
+const FELDER: Record<string, (x: unknown) => boolean> = {
+	stabil: an_aus,
+	ueberlast: an_aus,
+	laedt: an_aus,
+	dazu: an_aus,
+	runden: an_aus,
+	nur_leer: an_aus,
+	akku: ganze,
+	rssi: ganze,
+	tara_nr: ganze,
+	sekunden: ganze,
+	menge: (x) => x === null || (typeof x === 'number' && x > 0 && x <= 1_000_000),
+	auftrag: (x) => x === null || ein(120)(x),
+	fassung: ein(120),
+	platine: ein(120),
+	name: ein(120),
+	titel: ein(120),
+	verb: ein(60),
+	einheit: ein(40),
+	rezept: eine_id,
+	schritt: eine_id,
+	zutat: eine_id
+};
+
 /** Eine Meldung von `POST /waage/v1/melden`. */
 export async function meldung(w: { id: string; name: string }, m: unknown, jetzt = Date.now()): Promise<Antwort> {
 	if (!m || typeof m !== 'object' || Array.isArray(m)) return fehler(400, 'Unverständlich.');
 	const n = m as Record<string, unknown>;
+	const falsch = Object.keys(FELDER).find((f) => n[f] !== undefined && !FELDER[f](n[f]));
+	if (falsch) return fehler(400, `${falsch} ist nicht zu verstehen.`);
 	const g = geraet(w);
 
 	if (n.art === 'gewicht') {
@@ -526,8 +557,8 @@ export function waage_sicht(jetzt = Date.now()) {
 			? { id: a.id, vorratId: a.vorratId, name: a.name, bisher_g: a.bisher_g, leergewicht_g: a.leergewicht_g, rest_ms: Math.max(0, a.zuletzt + AUFTRAG_MS - jetzt) }
 			: null,
 		auftrag_ende,
-		/** Welche Aufnahme die Waage zeigt, und was da liegen könnte. */
-		aufnahme: nimmt_auf ? { rezeptId: nimmt_auf.rezept, vorschlaege: nimmt_auf.vorschlaege } : null,
+		/** Welche Aufnahme die Waage zeigt, was da liegen könnte, und zu welcher Null das Gewicht gehört. */
+		aufnahme: nimmt_auf ? { rezeptId: nimmt_auf.rezept, vorschlaege: nimmt_auf.vorschlaege, tara_nr: nimmt_auf.tara.nr } : null,
 		angebot: o ? { id: o.id, g: o.g, waage: o.waage, rest_ms: o.wann + ANGEBOT_MS - jetzt } : null
 	};
 }

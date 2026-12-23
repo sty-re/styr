@@ -65,6 +65,8 @@
 	const laeuft = $derived(l.jetzt?.beginn != null ? { schritt: l.jetzt.schritt, beginn: l.jetzt.beginn } : null);
 	/** Ohne etwas in den Händen ist die Uhr die von dem, was köchelt. */
 	const vorn = $derived(laeuft ?? (l.jetzt ? null : (l.nebenbei.at(-1) ?? null)));
+	/** Was „Schritt fertig“ meint, ist das, was dasteht: Sonst beendeten zwei, die zugleich drücken, zwei Schritte. */
+	const dran = $derived(l.jetzt?.schritt ?? vorn?.schritt);
 	const daneben = $derived(l.nebenbei.filter((x) => x.schritt !== vorn?.schritt));
 
 	/* --- Gewicht ------------------------------------------------------- */
@@ -73,7 +75,8 @@
 	const namen = $derived((blick.sicht?.aufnahme?.vorschlaege ?? []).slice(0, 4));
 	function wiegen(name?: string) {
 		if (!liegt?.stabil) return;
-		if (leitung.tun({ art: 'wiegen', g: liegt.g, name })) gewogen();
+		// Mit der Nummer der Null, zu der das Gewicht gehört: Hat es gerade jemand an der Waage bestätigt, zählt es nicht noch einmal.
+		if (leitung.tun({ art: 'wiegen', g: liegt.g, name, tara_nr: blick.sicht?.aufnahme?.tara_nr })) gewogen();
 	}
 	const gewogen = () => void (blick.sicht && (blick.sicht = { ...blick.sicht, gewicht: null }));
 
@@ -193,10 +196,10 @@
 
 	<div class="knoepfe" class:spricht>
 		{#if sprache}
-			<Sprechen bind:this={sprechen} bind:aktiv={spricht} {leitung} {wege} {hinweise} {lesen} bekannte={bekannte.map((b) => b.name)} liegt={liegt?.stabil ? liegt.g : null} ongewogen={gewogen} />
+			<Sprechen bind:this={sprechen} bind:aktiv={spricht} {leitung} {wege} {hinweise} {lesen} bekannte={bekannte.map((b) => b.name)} liegt={liegt?.stabil ? { g: liegt.g, tara_nr: blick.sicht?.aufnahme?.tara_nr } : null} ongewogen={gewogen} />
 		{/if}
 		{#if !spricht}
-		<button type="button" class="rund" aria-label="Schritt fertig" title="Schritt fertig" disabled={!vorn && !l.jetzt} onclick={() => leitung.tun({ art: 'schritt_fertig' })}>
+		<button type="button" class="rund" aria-label="Schritt fertig" title="Schritt fertig" disabled={!dran} onclick={() => leitung.tun({ art: 'schritt_fertig', schritt: dran })}>
 			<Symbol name="haken" groesse="1.7em" />
 		</button>
 		<button type="button" class="rund kamera" aria-label="Foto machen" title="Foto machen" disabled={verarbeitet} onclick={() => kamera?.click()}>

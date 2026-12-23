@@ -252,6 +252,34 @@ test('Vom leeren Rezept im Editor zur Aufnahme, zurück in den Editor und fertig
 	await loeschen(page, id);
 });
 
+test('Ein Entwurf mit Namen und ohne Schritte: „Abbrechen“ fragt, und der Name bleibt', async ({ page }) => {
+	test.slow();
+	const knopf = (name: string) => page.getByRole('button', { name, exact: true }).filter({ visible: true });
+	await oeffnen(page, '/rezepte');
+	await knopf('Neues Rezept').click();
+	await expect(page.getByRole('textbox', { name: 'Name des Rezepts' })).toBeVisible();
+	await bereit(page);
+	const id = page.url().split('/').at(-2)!;
+	await page.getByRole('textbox', { name: 'Name des Rezepts' }).fill('Sonntagsbrot e2e');
+	await still(page);
+	await knopf('Mehr').click();
+	await page.getByRole('menuitem', { name: 'Beim Kochen aufnehmen' }).click();
+	await page.waitForURL(`**/rezepte/${id}/aufnehmen`);
+	await bereit(page);
+
+	await knopf('Abbrechen').click();
+	await expect(knopf('Entwurf löschen')).toBeVisible();
+	await knopf('Hier bleiben').click();
+	await knopf('Kneten').click();
+	await knopf('Beenden').click();
+	await knopf('Weiter').click();
+	await expect(page.getByRole('textbox', { name: 'Name' })).toHaveValue('Sonntagsbrot e2e');
+	await knopf('Fertig').click();
+	await page.waitForURL(`**/rezepte/${id}`);
+	await expect(page.getByRole('heading', { level: 1, name: 'Sonntagsbrot e2e' })).toBeVisible();
+	await loeschen(page, id);
+});
+
 test.describe('Unter schlechten Umständen', () => {
 	// Sonst antwortet der Service Worker an den abgefangenen Anfragen vorbei.
 	test.use({ serviceWorkers: 'block' });
@@ -290,6 +318,38 @@ test.describe('Unter schlechten Umständen', () => {
 		await loeschen(page, id);
 	});
 
+	test('Nachkochen: „Fertig“ wartet, bis verglichen ist', async ({ page }) => {
+		test.slow();
+		await oeffnen(page, '/rezepte');
+		await page.getByRole('link', { name: /^Pfannkuchen\b/ }).first().click();
+		await expect(page.getByRole('heading', { level: 1, name: 'Pfannkuchen' })).toBeVisible();
+		await bereit(page);
+		await page.getByRole('main').getByRole('link', { name: 'Beim Kochen aufnehmen' }).last().click();
+		await page.waitForURL(/\/aufnehmen$/);
+		await bereit(page);
+		const id = page.url().split('/').at(-2)!;
+		await knopf(page, 'Zutat oder Schritt dazu').click();
+		await page.getByLabel('Zutat mit Menge').fill('2 TL Zimt');
+		await page.getByLabel('Zutat mit Menge').press('Enter');
+		await expect(page.locator('.text')).toContainText('2 TL Zimt');
+		await still(page);
+		// Die Antwort auf „Beenden“ lässt auf sich warten.
+		let los = () => {};
+		const warten = new Promise<void>((r) => (los = r));
+		await page.route('**/aufnehmen/stand', async (r) => (r.request().method() === 'POST' && (await warten), r.continue()));
+		await knopf(page, 'Beenden').click();
+		await expect(page.getByText('Wird verglichen …')).toBeVisible();
+		await expect(knopf(page, 'Fertig')).toBeDisabled();
+		los();
+		await expect(page.getByRole('button', { name: /Zimt.*2 TL/ })).toBeVisible();
+		await page.unroute('**/aufnehmen/stand');
+		await still(page);
+		await knopf(page, 'Als Variante').click();
+		await page.waitForURL(`**/rezepte/${id}`);
+		await expect(page.getByRole('heading', { level: 1, name: 'Pfannkuchen (Variante)' })).toBeVisible();
+		await loeschen(page, id);
+	});
+
 	test('Ein Foto, das der Server nicht nimmt, bleibt da, bis es jemand entfernt', async ({ page, erwartete_fehler }) => {
 		erwartete_fehler.push(/413/);
 		const id = await beginnen(page);
@@ -302,7 +362,7 @@ test.describe('Unter schlechten Umständen', () => {
 		await knopf(page, 'Noch einmal').click();
 		await expect(page.getByText('Ein Foto ließ sich nicht hochladen.')).toBeHidden();
 		await expect.poll(async () => (await lesen(page, id)).dokument.schritte[0].bildId).toEqual(expect.any(String));
-		// Die offene Aufnahme fragt sonst nach dem gelöschten Rezept.
+		// Die offene Aufnahme fragte sonst nach dem Rezept, das es nicht mehr gibt.
 		await oeffnen(page, '/rezepte');
 		await loeschen(page, id);
 	});

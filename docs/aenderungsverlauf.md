@@ -50,6 +50,26 @@ Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
   - „In 3 Stränge teilen“ legt keine Zutat „Stränge“ mehr an.
   - Rückgängig bis zum leeren Rezept zeigt wieder das Namensfeld.
 
+- 2026-12-23: **Aufnehmen: Beim Nachkochen geht nichts mehr verloren.** Aus
+  der Prüfung vor der Freigabe:
+  - Verglichen wird mit dem, womit gekocht wurde. 700 g wurden 700 EL, wenn
+    inzwischen jemand die Einheit im Rezept geändert hatte.
+  - Alles, worin die Kopie abweicht, ist eine wählbare Zeile, auch Name,
+    Hitze, Reihenfolge und Zeitplan aus dem Editor. Vorher kam das
+    ungefragt mit oder fiel weg.
+  - „Fertig“ und „Übernehmen“ gelten nur für das, was gerade zu sehen ist,
+    und warten auf die Antwort vom Server. Jedes Übernehmen hält den Stand
+    davor als Fassung fest.
+  - Telefon und Waage tragen dasselbe Gewicht nicht mehr doppelt ein
+    (`tara_nr`).
+  - Die Waage kann einen Entwurf aus dem Editor nicht aufnehmen und nicht
+    löschen. Falsch getypte Felder sind 400.
+  - Was ohne Netz geschah und erst nach „Fertig“ ankommt, liegt zusammen
+    und an den richtigen Schritten unter Fassungen.
+  - Eine eingetragene Zeit gilt auch, wenn der Schritt noch läuft. 1:40
+    bleibt 1:40 statt 2 Minuten. Der Name eines Entwurfs bleibt.
+  ([aufnehmen.md](aufnehmen.md) › Entscheidungen).
+
 - 2026-12-23: **Aufnehmen und Editor greifen ineinander.** Aus dem leeren
   Rezept führt „Aufnehmen“ zur Aufnahme, aus der Aufnahme „Bearbeiten“ in
   den Editor und zurück. Beide dürfen zugleich am selben Entwurf arbeiten.

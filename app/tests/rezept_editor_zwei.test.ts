@@ -33,7 +33,7 @@
  */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Datensatz } from '#lib/rezept_ablage';
-import { neue_lage } from '#lib/aufnahme';
+import { neue_lage, OHNE_INHALT, type Handlung } from '#lib/aufnahme';
 import { Aufnahmeleitung } from '#lib/aufnahme.svelte';
 import { mit_wartendem, type Handlungen } from '#lib/aufnahme_schlange';
 import type { Angebot } from '#lib/rezept_leitung';
@@ -212,6 +212,16 @@ async function lauf(saat: number, mit_aufnahme: boolean) {
 		const da = alle_fotos(mit_wartendem(h).dokument);
 		for (const w of h.handlungen) if (w.handlung.art === 'foto' && !da.includes(w.id)) weggenommen.add(w.id);
 	};
+	/** Nach dem Ende kommt alles zusammen: Was zu sehen war, muss darin stehen. */
+	server.bei_nachtrag = (n) => {
+		const da = spuren(n.dokument);
+		for (const h of [...kuechen.map((k) => ({ handlungen: k.l.wartet, dokument: k.l.dokument })), ...geraete.flatMap(aufnahmen).map((d) => ({ handlungen: d.stand.handlungen, dokument: mit_wartendem(d.stand).dokument }))]) {
+			if (!h.handlungen.some((w) => n.ids.includes(w.id))) continue;
+			const sieht = spuren(h.dokument);
+			for (const w of h.handlungen) if (w.handlung.art === 'foto' && !sieht.has(w.id)) weggenommen.add(w.id);
+			else if (n.ids.includes(w.id) && sieht.has(w.id) && !da.has(w.id)) fehler.push(`im Nachtrag fehlt ${w.id}`);
+		}
+	};
 	/** Das Rezept ist gelöscht, und aus dem, was hier steht, wird wieder eins (routes/rezepte/[id]/aufnehmen). */
 	const kueche_behalten = async (k: Kueche) => {
 		kueche_zu(k);
@@ -227,6 +237,8 @@ async function lauf(saat: number, mit_aufnahme: boolean) {
 		for (const id of k.getan) if (!liegt.has(id) && ![server.handlungen, ...server.fruehere].flat().some((h) => h.id === id)) erledigt.add(id);
 	};
 	const spuren_von = new Map<string, string>();
+	/** „Schritt fertig“ und „Beenden“: Kam es erst nach dem Ende, gibt es nichts mehr zu zählen. */
+	const nur_ablauf = new Set<string>();
 	/** Wollte diese Küche zurücknehmen. Ob es dann fehlt, hängt davon ab, was inzwischen geschah. */
 	const selbst_zurueck = new Set<string>();
 	const kochen = (k: Kueche) => {
@@ -238,6 +250,7 @@ async function lauf(saat: number, mit_aufnahme: boolean) {
 			const id = k.l.wartet.at(-1)?.id;
 			if (!id || k.getan.includes(id)) return;
 			k.getan.push(id);
+			if (OHNE_INHALT.includes(k.l.wartet.at(-1)!.handlung.art as Handlung['art'])) nur_ablauf.add(id);
 			if (spur) {
 				autor.set(spur, k.wer);
 				spuren_von.set(spur, id);
@@ -570,7 +583,7 @@ async function lauf(saat: number, mit_aufnahme: boolean) {
 	const angekommen = new Set(leben.flat());
 	// Wurde das Rezept gelöscht, zählt unten, ob steht, was sie eingetragen haben.
 	if (leben.length === 1)
-		for (const k of alle_kuechen) expect(k.getan.filter((id) => !angekommen.has(id) && !liegt.has(id) && !erledigt.has(id) && !server.ohne_wirkung.has(id)), 'Handlung verloren').toEqual([]);
+		for (const k of alle_kuechen) expect(k.getan.filter((id) => !angekommen.has(id) && !liegt.has(id) && !erledigt.has(id) && !server.ohne_wirkung.has(id) && !(server.stand.entwurf ? false : nur_ablauf.has(id)) && !(server.danach.has(id) && selbst_zurueck.has(id))), 'Handlung verloren').toEqual([]);
 	for (const [spur, id] of spuren_von) if (erledigt.has(id) || selbst_zurueck.has(id)) darf_fehlen.add(spur);
 	const namen = alle_zutaten(server.stand.dokument).map((z) => z.name).filter((n) => autor.has(n));
 	if (!server.geloescht) expect(namen.length, 'Zutat doppelt').toBe(new Set(namen).size);

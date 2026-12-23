@@ -12,7 +12,6 @@ import { hineingekommen, pruefliste, type Handlung } from '#lib/aufnahme';
 import { eingabe_zerlegen, falten } from '#lib/eingabe';
 import { alle_zutaten, HOECHSTENS } from '#lib/rezept_dokument';
 import {
-	abweichungen,
 	aufnahme_beginnen,
 	aufnahme_fertig,
 	aufnahme_handeln,
@@ -24,6 +23,7 @@ import {
 	laufende_aufnahme,
 	laufzeiten,
 	NICHT_LEER,
+	vergleich,
 	vorschlaege,
 	type Stand
 } from '../aufnahme';
@@ -70,7 +70,7 @@ function schritt_in(a: Stand, k: string): string {
 /** Was Menschen und Assistenten von einer Aufnahme sehen. */
 async function lage(a: Stand, was?: string | null) {
 	const lauf = laufzeiten(a);
-	const anders = await abweichungen(a);
+	const v = a.lage.phase === 'durchsehen' ? await vergleich(a) : null;
 	return {
 		aufnahme: {
 			id: a.rezeptId,
@@ -87,7 +87,7 @@ async function lage(a: Stand, was?: string | null) {
 				foto: s.bildId !== null,
 				zutaten: s.zutaten.map((z) => ({ id: z.id, name: z.name, ...hineingekommen(z), gemessen: z.gemessen }))
 			})),
-			...(a.original && a.lage.phase === 'durchsehen' ? { abweichungen: anders } : {})
+			...(v ? { abweichungen: v.abweichungen, stand: v.stand } : {})
 		},
 		...(was === undefined ? {} : { was })
 	};
@@ -110,7 +110,8 @@ function lage_text({ aufnahme: a }: Lage): Anzeige {
 		),
 		'abweichungen' in a && a.abweichungen
 			? tabelle(a.abweichungen, { Anders: (x) => x.name, Schritt: (x) => x.schritt, 'Im Rezept': (x) => x.alt, 'Beim Kochen': (x) => x.neu }, 'Es war nichts anders als im Rezept.')
-			: null
+			: null,
+		'stand' in a && a.abweichungen?.length ? `Stand zum Übernehmen: ${a.stand}` : null
 	];
 }
 
@@ -181,9 +182,10 @@ export const befehle = [
 		deckt: ['POST /rezepte/[id]/aufnehmen/stand'],
 		tun: async (e) => {
 			const a = await finden(e.aufnahme);
-			const w = waage_sicht().gewicht;
+			const { gewicht: w, aufnahme: zeigt } = waage_sicht();
 			if (e.g === undefined && !(w?.stabil && !w.ueberlast && w.g > 0)) throw new Fachfehler('Auf der Waage liegt gerade nichts Ruhiges. Bitte „g“ angeben.', 409);
-			return tun(a, { art: 'wiegen', g: e.g ?? w!.g, name: e.name, ...wohin(a, e) });
+			const tara_nr = e.g === undefined && zeigt?.rezeptId === a.rezeptId ? zeigt.tara_nr : undefined;
+			return tun(a, { art: 'wiegen', g: e.g ?? w!.g, name: e.name, tara_nr, ...wohin(a, e) });
 		},
 		anzeige: (r) => lage_text(r)
 	}),
@@ -239,7 +241,7 @@ export const befehle = [
 			let a = await finden(e.aufnahme);
 			if (a.lage.phase !== 'laeuft') throw new Fachfehler('Diese Aufnahme ist schon beendet.', 409);
 			const w = waage_sicht();
-			const liegt = w.aufnahme?.rezeptId === a.rezeptId && w.gewicht?.stabil && !w.gewicht.ueberlast && w.gewicht.g >= 2 ? w.gewicht.g : null;
+			const liegt = w.aufnahme?.rezeptId === a.rezeptId && w.gewicht?.stabil && !w.gewicht.ueberlast && w.gewicht.g >= 2 ? { g: w.gewicht.g, tara_nr: w.aufnahme.tara_nr } : null;
 			const { handlungen, sagen } = await gesagtes_deuten(e.gesagt, a, { liegt, bekannte: (await bekannte_lebensmittel()).map((l) => l.name) }, benutzer_id(z));
 			if (handlungen.length === 0) throw new Fachfehler(sagen ?? 'Das hat Styr nicht verstanden.', 422);
 			for (const { id, handlung } of handlungen) a = await aufnahme_handeln(a.rezeptId, handlung, id);
@@ -384,10 +386,14 @@ export const befehle = [
 	befehl({
 		name: 'aufnahme.uebernehmen',
 		beschreibung:
-			'Übernimmt, was beim Nachkochen anders war, ins Rezept. Der Stand davor bleibt als Fassung. „ohne“ nennt IDs aus „abweichungen“ in aufnahme.zeigen, die nicht mit sollen.',
+			'Übernimmt, was beim Nachkochen anders war, ins Rezept. Der Stand davor bleibt als Fassung. „stand“ steht nach aufnahme.beenden in aufnahme.zeigen neben „abweichungen“. Hat sich seither etwas geändert, noch einmal ansehen. „mit“ nennt die IDs, die ins Rezept sollen, ohne Angabe alle.',
 		art: 'schreibend',
-		felder: { aufnahme: AUFNAHME, ohne: frei(mehrere('Abweichungen, die nicht übernommen werden', text('ID der Abweichung', { hoechstens: 80 }), 1000, 0)) },
-		tun: async (e, z) => ergebnis(await aufnahme_uebernehmen((await finden(e.aufnahme)).rezeptId, e.ohne ?? [], benutzer_id(z))),
+		felder: {
+			stand: text('„stand“ aus aufnahme.zeigen', { hoechstens: 100 }),
+			aufnahme: AUFNAHME,
+			mit: frei(mehrere('Abweichungen, die ins Rezept sollen', text('ID der Abweichung', { hoechstens: 80 }), 5000))
+		},
+		tun: async (e, z) => ergebnis(await aufnahme_uebernehmen((await finden(e.aufnahme)).rezeptId, { mit: e.mit, stand: e.stand }, benutzer_id(z))),
 		anzeige: (r) => (r.rezept ? { text: `„${r.rezept.titel}“ ist geändert. Der Stand davor steht unter den Fassungen.`, id: r.rezept.id } : 'Die Aufnahme ist beendet.')
 	}),
 	befehl({

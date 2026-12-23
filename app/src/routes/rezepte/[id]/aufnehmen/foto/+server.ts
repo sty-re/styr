@@ -2,8 +2,8 @@
  * Ein Foto beim Aufnehmen: rohe Bytes, der Browser hat vorher
  * verkleinert. `?id=` ist die Id der Handlung und des Fotos: Kommt es nach
  * einer Lücke im Netz noch einmal, ist es schon da. Ohne `schritt` gehört
- * es zu dem, was gerade geschieht. Kommt es erst nach dem Ende, liegt es mit
- * seinem Schritt unter den Fassungen, `von` sagt, zu welcher Bearbeitung.
+ * es zu dem, was gerade geschieht. Kommt es erst nach dem Ende, sind die
+ * Bytes danach da, und mit dem Nachtrag des Geräts liegt es unter den Fassungen.
  */
 import { error, json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
@@ -19,7 +19,6 @@ export const POST: RequestHandler = async ({ params, request, locals, url }) => 
 	const id = url.searchParams.get('id')?.toLowerCase() ?? '';
 	const schritt = url.searchParams.get('schritt') ?? undefined;
 	const her_ms = Number(url.searchParams.get('her_ms') ?? 0);
-	const von = url.searchParams.get('von') ?? undefined;
 	if (!ist_uuid(params.id) || !ist_uuid(id)) error(400, 'Unverständlich.');
 	const typ = bildtyp(request.headers.get('content-type'));
 	if (!typ) error(415, 'Das ist kein Bild.');
@@ -31,7 +30,7 @@ export const POST: RequestHandler = async ({ params, request, locals, url }) => 
 		if (!da) return rezept_weg(params.id);
 		// Nach „Verwerfen“ gibt es kein Rezept mehr, an dem es liegen könnte.
 		if (!(await schrittbild_speichern(params.id, daten, typ, id)) && 'sicht' in da) error(404, 'Diese Aufnahme gibt es nicht mehr.');
-		const a = await aufnahme_nachricht(params.id, { id, art: 'foto', bild: id, schritt, her_ms, von }, locals.benutzer.id);
+		const a = await aufnahme_nachricht(params.id, { id, art: 'foto', bild: id, schritt, her_ms }, locals.benutzer.id);
 		if (!a) return rezept_weg(params.id);
 		return json(a, { headers: { 'cache-control': 'no-store' } });
 	} catch (f) {
