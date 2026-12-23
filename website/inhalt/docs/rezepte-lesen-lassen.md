@@ -39,6 +39,8 @@ Dazu kommt die Adresse deines Servers. Name, Konto, Vorrat und Einkaufsliste geh
 
 Styr selbst speichert weder die Fotos der Seiten noch die Aufnahmen. Was der Anbieter damit macht und wie lange er es aufhebt, steht bei ihm: [Anthropic](https://platform.claude.com/docs/en/manage-claude/api-and-data-retention), [OpenAI](https://developers.openai.com/api/docs/guides/your-data).
 
+In der App für Home Assistant heißen die Einstellungen anders, sie stehen unter [Optionen der App](/home-assistant/#optionen-der-app).
+
 ## Mit Anthropic oder OpenAI
 
 ```

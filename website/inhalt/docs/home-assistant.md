@@ -43,9 +43,15 @@ Beim ersten Öffnen über die Seitenleiste meldet Ingress das aktive Home-Assist
 | `vapid_subject` | *(leer)* | Kontaktadresse für Web Push (z. B. `mailto:admin@example.org`). Standard ist `origin`, sonst `https://sty.re`. |
 | `open_food_facts` | `false` | Schlägt unbekannte Strichcodes bei Open Food Facts nach (siehe [Scanstation](/scanstation/)). |
 | `open_food_facts_contact` | *(leer)* | Optionaler Kontakt für die `User-Agent`-Kennung bei Open Food Facts. |
+| `scan_stations` | `false` | Schaltet [Scanstationen](/scanstation/) ein. Sie brauchen den Direktzugriff. |
+| `kitchen_scales` | `false` | Schaltet [Küchenwaagen](/waage/) ein. Sie brauchen den Direktzugriff. |
+| `ai_provider` | `off` | Wer [Rezepte liest](/rezepte-lesen-lassen/), von Fotos und aus Text: `claude`, `openai` oder `compatible` für einen eigenen Server. Fotos und Texte gehen dorthin. Dazu `ai_api_key`, bei `compatible` stattdessen `ai_url`, und freiwillig `ai_model`. |
+| `speech_url` | *(leer)* | Server, der Gesprochenes aufschreibt: `https://api.openai.com/v1` oder ein eigener Whisper-Server. Dazu bei Bedarf `speech_api_key` und `speech_model`. |
 | `oidc_*` | *(leer)* | OpenID Connect für den Direktzugriff (`oidc_issuer`, `oidc_client_id`, optional `oidc_client_secret`, `oidc_name`, `oidc_scopes`, `oidc_registration`, `oidc_groups`, `oidc_emails`). |
 | `install_integration` | `true` | Kopiert `custom_components/styr` automatisch nach `/config/custom_components/styr`. Ausschalten, wenn die Integration über den Marketplace verwaltet wird. |
 | `log_level` | `info` | Ausführlichkeit der App-Protokolle (`trace` bis `fatal`). |
+
+`scan_stations`, `kitchen_scales`, `ai_*` und `speech_*` gibt es ab Fassung 0.2.0.1 der App. Das Mikrofon geht nur, wenn Home Assistant über HTTPS geöffnet ist.
 
 ### Direktzugriff – wann er nötig ist
 
@@ -56,7 +62,7 @@ Ein eigener Direktzugriff über HTTPS ist nötig für:
 - **iPhone- und iPad-App vom Home-Bildschirm:** Safari installiert Styr nur von einer eigenen Adresse aus als Web-App, nicht aus dem Ingress-Rahmen.
 - **Web-Push-Mitteilungen:** Morgenmitteilung und Kochtimer brauchen eine eigene HTTPS-Adresse (auf iOS als Home-Bildschirm-App).
 - **Teilbare Einladungslinks:** Ingress-Adressen enthalten einen Sitzungstoken und lassen sich nicht weitergeben. Mit gesetztem `origin` baut Styr Einladungslinks für die Direktadresse.
-- **Scanstation und Apple-Kurzbefehle:** `/station/koppeln` und `/api/liste` brauchen direkten Zugang außerhalb von Ingress.
+- **Scanstation, Küchenwaage und Apple-Kurzbefehle:** `/station/koppeln`, `/waage/v1/` und `/api/liste` brauchen direkten Zugang außerhalb von Ingress.
 
 So wird der Direktzugriff eingerichtet:
 

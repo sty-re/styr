@@ -2,6 +2,12 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2026-12-23: **Home-Assistant-App: Lesen, Sprechen, Waage und Station einschalten.**
+  Die App bekommt dafür eigene Optionen (styr-homeassistant, Fassung
+  0.2.0.1). Editor, Aufnehmen, Sprechen und Lesen vom Foto sind in der
+  Seitenleiste mit einem nachgebauten Home Assistant und echtem Chromium
+  durchgespielt.
+
 - 2026-12-23: **Fassung 0.2.0 veröffentlicht.** Alles seit dem 2026-12-18,
   der Text steht am [Release](https://github.com/sty-re/styr/releases/tag/v0.2.0).
 

@@ -21,7 +21,7 @@ Die Waage ist ein Entwurf. Gehäuse, Platinen und Firmware sind gezeichnet und g
 
 Eingerichtet wird am Display der Waage, ohne App und ohne Rechner. Gekoppelt wird wie bei der [Scanstation](/scanstation/#geraet-koppeln) mit einem Code.
 
-In Styr ist die Waage ein Teil zum Einschalten: `WAAGEN=an` in der Umgebung. Ohne gibt es weder Einstellungen › Waagen noch **Mit der Waage wiegen**, und die Wege der Waage antworten mit 404.
+In Styr ist die Waage ein Teil zum Einschalten: `WAAGEN=an` in der Umgebung, in der [App für Home Assistant](/home-assistant/#optionen-der-app) die Option `kitchen_scales`. Ohne gibt es weder Einstellungen › Waagen noch **Mit der Waage wiegen**, und die Wege der Waage antworten mit 404.
 
 1. In Styr unter Einstellungen › **Waagen** eine Waage mit Namen anlegen und **Koppeln** antippen. Styr zeigt einen Code aus zehn Zeichen. Er gilt einmal und zehn Minuten.
 2. An der Waage unter Einstellungen › **WLAN und Styr** das WLAN wählen und das Kennwort eingeben.
