@@ -1,78 +1,36 @@
 /**
- * Klarere Sätze für ein Rezept: die Prüfung der Vorschläge. Ein Vorschlag
- * darf nur anders klingen. Mengen, Zeiten, Hitze und Zutaten müssen genau
- * dieselben sein, sonst fällt er weg. Geschrieben werden die Vorschläge von
- * lib/server/glaetten.ts.
- *
- * Lieber geht ein guter Vorschlag verloren, als dass ein falscher
- * durchkommt.
+ * Gemessenes glätten (2026-12-23), nach dem Aufnehmen: Aus 503 g werden
+ * 500 g, aus 47:30 werden 45 Minuten. Genommen wird die rundeste Zahl, die
+ * nah genug liegt. Wo keine liegt, bleibt das Gemessene: 7 g Salz sind
+ * keine 5 g, und aus 23 g Hefe werden keine 25.
  */
-import { falten } from './eingabe';
-import { namensvarianten } from './mehrzahl';
-import { HOECHSTENS, alle_zutaten, type Rezeptdokument, type Rezeptschritt } from './rezept_dokument';
-import { satz_lesen } from './satz_lesen';
-import { angaben_aus_text, schritt_details } from './schritt_details';
 
-export type Vorschlag = { id: string; alt: string; neu: string };
-
-const ZAHLWORT = 'zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf|fünfzehn|zwanzig|dreißig|halb\\p{L}*|anderthalb|eineinhalb|doppelt\\p{L}*|dritte\\p{L}*|viertel|drittel|hälfte|einmal|zweimal|dreimal';
-const ZAHLEN = new RegExp(String.raw`\d+(?:[.,/]\d+)*|[½¼¾⅓⅔⅛]|(?<!\p{L})(?:${ZAHLWORT})(?!\p{L})`, 'giu');
-/** Worte, die den Sinn umkehren oder begrenzen. Fehlt eins oder kommt eins dazu, sagt der Satz etwas anderes. */
-const SINN = /(?<!\p{L})(?:nicht|kein\p{L}*|ohne|nie|niemals|nur|höchstens|mindestens|maximal|vorher|vor|bevor|bis|abgedeckt|zugedeckt|offen|geschlossen\p{L}*|deckel|kalt\p{L}*|warm\p{L}*|heiß\p{L}*|lauwarm\p{L}*|kochend\p{L}*|roh\p{L}*)(?!\p{L})/giu;
-/** Womit ein Satz beginnen darf, ohne dass das Wort schon dastand. */
-const ANFANG = new Set(
-	'alle alles als am an anschließend auf aus bei bis da dabei dafür damit danach dann daraus darauf das dazu dem den der des die dies diese dieses ein eine einen einmal es für im in inzwischen ist jetzt mit nach nebenbei noch nun ob ohne sobald solange über und unter vom von vor während währenddessen wenn zu zuerst zuletzt zum zur zwischendurch'.split(' ')
-);
-
-const sortiert = (t: string, muster: RegExp) => [...t.matchAll(muster)].map((m) => m[0].toLocaleLowerCase('de')).sort().join('|');
-const gleich = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-const worte = (t: string) => [...t.matchAll(/\p{L}+/gu)].map((m) => ({ wort: m[0], anfang: /(?:^|[.!?:]\s+)[„"(]?$/.test(t.slice(0, m.index)) }));
-
-/** Die Hauptwörter, die neu dazukamen. Am Satzanfang ist jedes Wort groß, dort genügt derselbe Stamm. */
-function neue_hauptworte(alt: string, neu: string): string[] {
-	const da = worte(alt).map((w) => falten(w.wort));
-	const bekannt = (w: string) => da.includes(falten(w)) || namensvarianten(w.toLocaleLowerCase('de')).some((v) => da.includes(falten(v)));
-	const stamm = (w: string) => da.some((x) => x.length >= 4 && falten(w).slice(0, 4) === x.slice(0, 4));
-	return worte(neu)
-		.filter(({ wort, anfang }) => /^\p{Lu}/u.test(wort) && !bekannt(wort) && !(anfang && (ANFANG.has(wort.toLocaleLowerCase('de')) || stamm(wort))))
-		.map((w) => w.wort);
-}
-
-/** Sagt der neue Satz dasselbe wie der alte? `zutaten`: alle des Rezepts. */
-export function sagt_dasselbe(alt: string, neu: string, zutaten: readonly { id: string; name: string }[]): boolean {
-	if (!neu.trim() || /[\n<>]/.test(neu) || neu.length > HOECHSTENS.text || neu.length > alt.length * 2 + 60) return false;
-	if (sortiert(alt, ZAHLEN) !== sortiert(neu, ZAHLEN) || sortiert(alt, SINN) !== sortiert(neu, SINN)) return false;
-	if (!gleich(angaben_aus_text(alt), angaben_aus_text(neu))) return false;
-	const suchen = zutaten.map((z) => ({ id: z.id, bezeichnung: z.name, menge: null, einheit: null }));
-	const lesen = (t: string) => {
-		const d = schritt_details(t, suchen);
-		return [d.zutaten.map((z) => z.id).sort(), d.zeiten.map((z) => z.sekunden), d.hitze.map((h) => h.text), satz_lesen(t).zutaten.map((z) => [falten(z.name), z.menge, z.einheit]).sort()];
-	};
-	return gleich(lesen(alt), lesen(neu)) && neue_hauptworte(alt, neu).length === 0;
-}
-
-/** Welche Schritte sich glätten lassen. Ein eingesetztes Rezept hat keinen eigenen Satz. */
-export const glaettbar = (d: Pick<Rezeptdokument, 'schritte'>): Rezeptschritt[] => d.schritte.filter((s) => s.text.trim() && !s.unterrezept);
-
-const ohne_ende = (t: string) => t.trim().replace(/[.!?]+$/, '');
-
-/** Aus dem, was das Modell geschrieben hat, die brauchbaren Vorschläge. `verworfen` zählt, was etwas anderes sagte. */
-export function vorschlaege_pruefen(d: Pick<Rezeptdokument, 'schritte' | 'zutaten'>, neue: ReadonlyMap<string, string>): { vorschlaege: Vorschlag[]; verworfen: number } {
-	const zutaten = alle_zutaten(d);
-	const vorschlaege: Vorschlag[] = [];
-	let verworfen = 0;
-	for (const s of glaettbar(d)) {
-		const neu = neue.get(s.id)?.trim();
-		// Nur ein Punkt am Ende ist keinen Vorschlag wert.
-		if (!neu || ohne_ende(neu) === ohne_ende(s.text)) continue;
-		if (sagt_dasselbe(s.text, neu, zutaten)) vorschlaege.push({ id: s.id, alt: s.text, neu });
-		else verworfen++;
+/** Der größte Schritt, auf dessen Vielfachem etwas nah genug an `x` liegt. */
+function rund(x: number, schritte: readonly number[], hoechstens: number): number {
+	for (const s of schritte) {
+		const n = Math.round(x / s) * s;
+		if (n > 0 && Math.abs(n - x) <= hoechstens) return n;
 	}
-	return { vorschlaege, verworfen };
+	return x;
 }
 
-/** Setzt Vorschläge ein, wo der Satz noch derselbe ist wie beim Fragen. Nur der Text ändert sich. */
-export function vorschlaege_annehmen(d: Rezeptdokument, vorschlaege: readonly Vorschlag[]): Rezeptdokument {
-	const je_schritt = new Map(vorschlaege.map((v) => [v.id, v]));
-	return { ...d, schritte: d.schritte.map((s) => (je_schritt.get(s.id)?.alt === s.text ? { ...s, text: je_schritt.get(s.id)!.neu } : s)) };
+/** Gramm (oder Milliliter). */
+export function menge_glaetten(g: number): number {
+	if (!(g > 0)) return g;
+	const abstand = g * (g < 100 ? 0.05 : 0.03);
+	// 125 und 175 sind übliche Mengen, 325 nicht.
+	const schritte = g < 200 ? [100, 50, 25, 10, 5, 1] : [1000, 500, 250, 100, 50, 10, 5, 1];
+	const n = rund(g, schritte, Math.max(abstand, g >= 5 ? 0.5 : 0.05));
+	return Number(n.toFixed(1));
+}
+
+/** Kürzer hat niemand auf die Uhr gesehen: Der Schritt bekommt keine Zeit. */
+export const OHNE_ZEIT_S = 20;
+
+/** Sekunden. null heißt: zu kurz, um eine Zeit hinzuschreiben. */
+export function zeit_glaetten(s: number): number | null {
+	if (s < OHNE_ZEIT_S) return null;
+	if (s < 100) return Math.round(s / 10) * 10;
+	const n = rund(s, [3600, 1800, 900, 600, 300, 60], s * 0.06);
+	return n === s ? Math.max(60, Math.round(s / 60) * 60) : n;
 }

@@ -4,6 +4,7 @@ import type { PageServerLoad } from './$types';
 import { db } from '#lib/server/db';
 import { lebensmittel, rezept, rezeptSchritt } from '#lib/server/db/schema';
 import { dokument_lesen, enthalten_in } from '#lib/server/rezept_dokument';
+import { aufnahme_lesen } from '#lib/server/aufnahme';
 import { ablauf_von } from '#lib/server/rezept_entfalten';
 import { angebot } from '#lib/server/ki_hinweis';
 import { gekoppelte_waagen } from '#lib/server/waage_geraet';
@@ -27,6 +28,8 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 
 	return {
 		stand: { version: stand.version, entwurf: stand.entwurf, dokument: stand.dokument, sicherungen: stand.sicherungen },
+		/** Wird dieser Entwurf gerade aufgenommen? Dann geht es dorthin zurück, und fertig wird er dort. */
+		aufnahme: stand.entwurf && (await aufnahme_lesen(stand.id)) !== null,
 		rezepte: rezepte.filter((r) => r.id !== stand.id),
 		/** Wie lange die eingesetzten Rezepte dauern, für den Zeitplan. */
 		ablaeufe: await ablauf_von([...new Set(stand.dokument.schritte.flatMap((s) => s.unterrezept?.id ?? []))]),

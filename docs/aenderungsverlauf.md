@@ -18,6 +18,48 @@ Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
   - „In 3 Stränge teilen“ legt keine Zutat „Stränge“ mehr an.
   - Rückgängig bis zum leeren Rezept zeigt wieder das Namensfeld.
 
+- 2026-12-23: **Aufnehmen und Editor greifen ineinander.** Aus dem leeren
+  Rezept führt „Aufnehmen“ zur Aufnahme, aus der Aufnahme „Bearbeiten“ in
+  den Editor und zurück. Beide dürfen zugleich am selben Entwurf arbeiten.
+  Dazu aus der Prüfung des Editors, was auch hier zutraf:
+  - Was ohne Netz wartet, liegt je Person und Tab getrennt in derselben
+    Ablage wie der Editor, mit Fotos, und zählt genau einmal, auch wenn
+    nach „Fertig“ noch einmal dieselbe Handlung kommt. Eine abgelaufene
+    Sitzung gilt nicht mehr als Netzfehler, und Abmelden fragt vorher.
+  - Löscht oder verwirft jemand den Entwurf, während hier noch etwas
+    wartet, lässt sich daraus wieder ein Rezept machen. Ein Foto, das der
+    Server nicht nimmt, bleibt im Gerät, bis es jemand entfernt.
+  - Rückgängig nimmt nur zurück, was die Handlung geändert hat. Vorher
+    gingen nach zwei Schritten zurück Änderungen aus dem Editor verloren.
+  - Nachkochen dreht nichts zurück, was inzwischen jemand am Rezept
+    geändert hat. Übernehmen geht ganz oder gar nicht.
+  - Was erst nach dem Beenden ankommt, gehört noch dazu, nach „Fertig“
+    liegt es unter Fassungen.
+  - Ein Foto wird nicht mehr von „Beenden“ oder „Fertig“ überholt, solange
+    das Telefon es noch verkleinert.
+  - Abmelden beendet eine offene Aufnahme auch in anderen Tabs.
+  - Zweimal Rückgängig hintereinander nannte der Waage das falsche
+    Gewicht.
+  - Beenden einer leeren Aufnahme an der Waage verwirft nichts, was
+    gerade am Telefon dazukam (`nur_leer`).
+
+  Migration `0037_aufnahme` ist neu erzeugt, geprüft auf leerer Datenbank
+  und ab Stand 0033 und 0036 mit alten Rezepten samt Umzug
+  ([aufnehmen.md](aufnehmen.md) › Zu mehreren und ohne Netz).
+
+- 2026-12-23: **Beim Kochen aufnehmen.** Jemand kocht nach Gefühl, und ein
+  Rezept entsteht: Zutaten wiegen oder tippen, ein Verb beginnt den Schritt
+  und startet die Uhr, das Telefon macht Fotos. Danach schlägt Styr glatte
+  Werte vor, je Zeile umkehrbar. Ein vorhandenes Rezept lässt sich
+  nachkochen; was anders war, wird übernommen, als Variante gesichert oder
+  verworfen. Es geht ohne Waage und ohne Netz, zu mehreren zugleich und
+  über einen Neustart hinweg (`lib/aufnahme.ts`, `lib/server/aufnahme.ts`,
+  Migration `0037_aufnahme`). Für die Küchenwaage trägt der Stand das Feld
+  `aufnahme`, dazu Meldungen `aufnahme_…` und `GET /waage/v1/namen`; eine
+  ältere Firmware merkt nichts. Dazu Befehle
+  `aufnahme.…`. Geprüft mit gespielter Waage und Telefon am Dev-Server,
+  ohne Netz samt geschlossenem Tab, in Playwright auf iPhone, iPad und Mac
+  ([aufnehmen.md](aufnehmen.md)).
 - 2026-12-23: **Rezepteditor: dritte Prüfung.** Styr läuft im Browser auch
   über http, dort gibt es `crypto.randomUUID` nicht (`neue_id()` in
   `lib/uuid.ts`). Dazu:

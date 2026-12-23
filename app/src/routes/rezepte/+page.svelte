@@ -85,7 +85,8 @@
 		return [
 			{ text: 'Öffnen', tun: zu(() => goto(pfad(`/rezepte/${r.id}`))) },
 			{ text: 'Heute kochen', tun: zu(() => planen(r, 0)) },
-			{ text: 'Morgen kochen', tun: zu(() => planen(r, 1)) }
+			{ text: 'Morgen kochen', tun: zu(() => planen(r, 1)) },
+			{ text: 'Beim Kochen aufnehmen', tun: zu(() => goto(pfad(`/rezepte/aufnehmen?rezept=${r.id}`))) }
 		];
 	});
 </script>
@@ -119,6 +120,7 @@
 			: undefined}
 	>
 		{#snippet aktion()}
+			<a class="neu" aria-label="Beim Kochen aufnehmen" href={pfad('/rezepte/aufnehmen')}><Symbol name="aufnehmen" groesse="1.5em" /></a>
 			<button type="button" class="neu" aria-label="Neues Rezept" onclick={neues_rezept}>
 				<Symbol name="plus" groesse="1.5em" />
 			</button>
@@ -219,7 +221,7 @@
 			<ul class="zeilen">
 				{#each data.entwuerfe as r (r.id)}
 					<li>
-						<a href={pfad(`/rezepte/${r.id}/bearbeiten`)}>
+						<a href={pfad(r.weg)}>
 							{#if r.hatBild}
 								<img src={pfad(`/rezepte/${r.id}/bild`)} alt="" loading="lazy" />
 							{:else}

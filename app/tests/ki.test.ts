@@ -9,7 +9,7 @@ import { db } from '#lib/server/db';
 import { benutzer, type Benutzer } from '#lib/server/db/schema';
 import { dokument_pruefen, neue_zutat, neuer_schritt, neues_dokument } from '#lib/rezept_dokument';
 import { gelesenes_einsetzen } from '#lib/gelesen';
-import { saetze_glaetten } from '#lib/server/glaetten';
+import { saetze_glaetten } from '#lib/server/saetze_glaetten';
 import { ki_bremse_leeren, ki_bremsen, schlange } from '#lib/server/ki';
 import { angebot } from '#lib/server/ki_hinweis';
 import { ki_beschreiben, ki_bilden, ki_setzen, wohin, type Lesekonfig } from '#lib/server/ki_konfig';

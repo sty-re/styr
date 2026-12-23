@@ -9,6 +9,8 @@
  * Dann erfährt er nichts mehr, was nicht abgeschlossen ist, geht verloren,
  * und seine Sperren fallen.
  */
+import { abschluss, anwenden, AufnahmeFehler, lage_richten, neue_lage, OHNE_INHALT, type Aufnahme, type Aufnahmelage, type Handlung } from '#lib/aufnahme';
+import { zusammenfuehren } from '#lib/rezept_abgleich';
 import { rezept_leer } from '#lib/rezept_bearbeiten';
 import { alle_fotos, alle_zutaten, neues_dokument, type Rezeptdokument } from '#lib/rezept_dokument';
 import type { Stand } from '#lib/rezept_editor.svelte';
@@ -198,12 +200,16 @@ export class Sperren {
 
 /* --- Server ------------------------------------------------------------------ */
 
+/** Was hinter der Leitung antwortet. */
+export interface Annahme {
+	annehmen(weg: string, init: RequestInit, wer: string): Response | Promise<Response>;
+}
 const json = (x: unknown, status = 200, von_styr = true) =>
 	new Response(JSON.stringify(x), { status, headers: { 'content-type': 'application/json', ...(von_styr ? { 'x-styr': '1' } : {}) } });
 export const seite_html = (status = 200) => new Response('<html>', { status, headers: { 'content-type': 'text/html' } });
 
 /** Ein Rezept auf dem Server. Er prüft Version und Person, kennt nur Fotos, die er hat, und zählt mit, was ankam. */
-export class Server {
+export class Server implements Annahme {
 	stand: Required<Stand>;
 	/** Wer zuletzt gesichert hat. */
 	geaendert_von: string | null = null;
@@ -218,6 +224,17 @@ export class Server {
 	veroeffentlicht: { wer: string; sicherung: string; dokument: Rezeptdokument }[] = [];
 	/** Meldet jede angenommene Sicherung mit der Version, die sie ergab. */
 	bei_annahme = (_sicherung: string, _version: number) => {};
+	/** Läuft an diesem Entwurf eine Aufnahme beim Kochen? */
+	aufnahme: Aufnahmelage | null = null;
+	/** Jede Handlung, die zählte, in dieser Reihenfolge. Ohne `vorher` lässt sie sich nicht (mehr) zurücknehmen. */
+	handlungen: { id: string; von: string; was: string; vorher?: Aufnahme; nachher?: Rezeptdokument }[] = [];
+	/** Dieselben von früher, als es das Rezept schon einmal gab. */
+	fruehere: Server['handlungen'][] = [];
+	/** Rückgängig, zu dem es nichts mehr zurückzunehmen gab, und „Beenden“ nach dem Ende. */
+	ohne_wirkung = new Set<string>();
+	/** Meldet, was eine Handlung am Rezept geändert hat. */
+	bei_handlung = (_vorher: Rezeptdokument, _nachher: Rezeptdokument) => {};
+	#zuletzt_aufnahme = false;
 	/** Fotos, die er nicht nimmt. */
 	nimmt_nicht = (_: string) => false;
 
@@ -243,6 +260,7 @@ export class Server {
 		if (JSON.stringify(d) === JSON.stringify(this.stand.dokument) && entwurf === this.stand.entwurf && !n.neue_version) return 'gesichert';
 		if (this.stand.entwurf && !entwurf) this.veroeffentlicht.push({ wer, sicherung: n.id ?? '', dokument: kopie(d) });
 		const version = this.stand.version + 1;
+		this.#zuletzt_aufnahme = false;
 		this.stand = { version, entwurf, dokument: d, von: null, sicherungen: n.id ? [...this.stand.sicherungen, { id: n.id, version }].slice(-20) : this.stand.sicherungen };
 		this.geaendert_von = wer;
 		this.je_etwas ||= !rezept_leer(d) || !entwurf;
@@ -259,11 +277,108 @@ export class Server {
 		return d;
 	}
 
+	/* Aufnehmen: dieselben Regeln wie lib/server/aufnahme.ts, mit derselben Funktion `anwenden()`. */
+
+	#aufnahme_sichern(a: Aufnahme, wer: string, fertig = false) {
+		const vorher = kopie(this.stand.dokument);
+		// Hat zuletzt jemand im Editor geschrieben, bleibt dessen Stand als Fassung.
+		if (!this.#zuletzt_aufnahme && this.geaendert_von) this.fassungen.set(crypto.randomUUID(), { dokument: vorher, wer: this.geaendert_von });
+		this.sichern({ version: this.stand.version, dokument: a.dokument, fertig }, wer);
+		this.#zuletzt_aufnahme = true;
+		this.aufnahme = fertig ? null : lage_richten(this.stand.dokument, a.lage);
+		this.bei_handlung(vorher, this.stand.dokument);
+	}
+	#handeln(n: any, wer: string): { was?: string | null; spaet?: boolean } {
+		const wann = Date.now() - n.her_ms;
+		const a = { dokument: kopie(this.stand.dokument), lage: this.aufnahme! };
+		if (n.art === 'fertig') {
+			if (this.aufnahme) this.#aufnahme_sichern({ ...a, dokument: abschluss(a.dokument) }, wer, true);
+			return {};
+		}
+		const schon = this.handlungen.find((h) => h.id === n.id);
+		if (schon) return { was: schon.was, spaet: schon.was === 'zu spät' };
+		if (n.art === 'zurueck') {
+			const h = this.aufnahme && this.handlungen.findLast((x) => x.vorher);
+			const e = h && zusammenfuehren(h.nachher!, h.vorher!.dokument, a.dokument);
+			if (!h || h.id !== n.ziel || !e || e.streit) {
+				this.ohne_wirkung.add(n.id);
+				return { was: null };
+			}
+			this.handlungen.push({ id: n.id, von: n.von, was: h.was });
+			this.#aufnahme_sichern({ dokument: e.dokument, lage: h.vorher!.lage }, wer);
+			delete h.vorher;
+			return { was: h.was };
+		}
+		const { id, von, her_ms: _, ...h } = n;
+		if (this.aufnahme) {
+			const neu = anwenden(a, h as Handlung, id, wann);
+			this.#aufnahme_sichern(neu, wer);
+			this.handlungen.push({ id, von, was: neu.was, vorher: kopie(a), nachher: kopie(this.stand.dokument) });
+			return {};
+		}
+		if (OHNE_INHALT.includes(h.art)) {
+			this.ohne_wirkung.add(id);
+			return {};
+		}
+		const { entwurf } = this.stand;
+		const basis = (!entwurf && this.fassungen.get(von)?.dokument) || a.dokument;
+		const { dokument } = anwenden({ dokument: basis, lage: { ...neue_lage('neu'), phase: 'durchsehen' } }, h as Handlung, id, wann);
+		if (entwurf) {
+			this.#aufnahme_sichern({ dokument, lage: neue_lage('neu') }, wer);
+			this.aufnahme = null;
+			this.handlungen.push({ id, von, was: h.art });
+			return {};
+		}
+		this.bei_handlung(basis, dokument);
+		this.fassungen.set(von, { dokument, wer });
+		this.handlungen.push({ id, von, was: 'zu spät' });
+		return { spaet: true };
+	}
+	#aufnehmen(url: URL, init: RequestInit, wer: string): Response {
+		let mehr = {};
+		if (init.method === 'POST') {
+			let n;
+			if (url.pathname.endsWith('/foto')) {
+				const q = Object.fromEntries(url.searchParams) as Record<string, string>;
+				if (this.nimmt_nicht(q.id)) return json({ message: 'Das ist kein Bild.' }, 415);
+				if (!this.fotos.has(q.id)) this.fotos.set(q.id, { bytes: kopie(init.body as ArrayBuffer), wer });
+				n = { ...q, art: 'foto', bild: q.id, her_ms: Number(q.her_ms) };
+			} else n = JSON.parse(String(init.body));
+			try {
+				mehr = this.#handeln(n, wer);
+			} catch (f) {
+				if (f instanceof AufnahmeFehler) return json({ fehler: f.message }, 409);
+				throw f;
+			}
+		}
+		return json(this.aufnahme ? { sicht: this.sicht(), ...mehr } : { ende: this.rezept, ...mehr });
+	}
+	/** Beginnt eine Aufnahme in diesem Entwurf. */
+	aufnehmen() {
+		const { version, dokument } = this.stand;
+		this.sichern({ version, dokument: { ...dokument, schritte: dokument.schritte.map((s) => ({ ...s, dauer_gemessen_s: 0 })) } }, this.geaendert_von ?? '');
+		this.aufnahme = neue_lage('neu');
+	}
+	/** Wie `aufnahme_sicht()`. */
+	sicht(): any {
+		const { jetzt: j, nebenbei, ...lage } = this.aufnahme!;
+		const lauf = (x: { schritt: string; beginn: number | null }) => ({ schritt: x.schritt, gelaufen_ms: x.beginn === null ? null : Date.now() - x.beginn });
+		const h = this.handlungen.findLast((x) => x.vorher);
+		const geht = h && !zusammenfuehren(h.nachher!, h.vorher!.dokument, this.stand.dokument).streit;
+		return kopie({
+			rezeptId: this.rezept, version: this.stand.version, dokument: this.stand.dokument, lage, jetzt: j && lauf(j), nebenbei: nebenbei.map(lauf),
+			zurueck: geht ? { id: h.id, was: h.was } : null, vorschlaege: [], verben: [], abweichungen: []
+		});
+	}
+
 	/** Mit dem Rezept gehen seine Fotos und Fassungen. */
 	loeschen() {
 		this.geloescht = true;
 		this.fotos.clear();
 		this.fassungen.clear();
+		this.aufnahme = null;
+		this.fruehere.push(this.handlungen);
+		this.handlungen = [];
 	}
 	wieder_anlegen() {
 		this.geloescht = this.je_etwas = false;
@@ -288,6 +403,7 @@ export class Server {
 			return this.antwort(wer, 201);
 		}
 		if (this.geloescht) return json({ art: 'rezept_weg', rezept: this.rezept }, 410);
+		if (url.pathname.includes('/aufnehmen/')) return this.#aufnehmen(url, init, wer);
 		if (was === 'dokument') {
 			if (method === 'GET') return this.antwort(wer);
 			if (method === 'DELETE') {
@@ -326,16 +442,16 @@ export class Server {
 /* --- Tab ---------------------------------------------------------------------- */
 
 /** Was sich Tabs eines Geräts teilen. */
-export type Geraet = {
+export type Geraet<S extends Annahme = Server> = {
 	db: Datenbank;
 	sperren: Sperren | null;
-	server: Server;
+	server: S;
 	/** Womit sich die Tabs verständigen. */
 	kanaele: { tab: { tot: boolean }; onmessage: ((e: any) => void) | null }[];
 	/** Wer in diesem Browser angemeldet ist, gleich in welchem Tab. null: niemand. */
 	angemeldet: string | null;
 };
-export const geraet = (server: Server, { mit_locks = true, angemeldet = 'anna' }: { mit_locks?: boolean; angemeldet?: string | null } = {}): Geraet => ({
+export const geraet = <S extends Annahme>(server: S, { mit_locks = true, angemeldet = 'anna' }: { mit_locks?: boolean; angemeldet?: string | null } = {}): Geraet<S> => ({
 	db: new Datenbank(),
 	sperren: mit_locks ? new Sperren() : null,
 	server,
@@ -344,7 +460,7 @@ export const geraet = (server: Server, { mit_locks = true, angemeldet = 'anna' }
 });
 
 /** Eine geladene Seite. `netz`, `hin` und `zurueck` gelten nur für sie. */
-export class Tab {
+export class Tab<S extends Annahme = Server> {
 	tot = false;
 	netz = true;
 	hin = 0;
@@ -355,7 +471,7 @@ export class Tab {
 	statt: ((weg: string, init: RequestInit) => Response | null) | null = null;
 	readonly seite: ReturnType<typeof seite_im>;
 
-	constructor(readonly geraet: Geraet) {
+	constructor(readonly geraet: Geraet<S>) {
 		this.seite = seite_im({
 			indexedDB: () => geraet.db.fuer(this),
 			locks: () => geraet.sperren?.fuer(this),
@@ -383,13 +499,13 @@ export class Tab {
 		await spaeter(this.hin);
 		if (this.tot) return nie;
 		if (!this.netz) return kaputt();
-		const antwort = this.statt?.(weg, init) ?? this.#zum_server(weg, init);
+		const antwort = this.statt?.(weg, init) ?? (await this.#zum_server(weg, init));
 		const weg_damit = this.antwort_weg;
 		await spaeter(this.zurueck);
 		if (this.tot) return nie;
 		return !this.netz || weg_damit ? kaputt() : antwort;
 	}
-	#zum_server(weg: string, init: RequestInit): Response {
+	#zum_server(weg: string, init: RequestInit): Response | Promise<Response> {
 		const wer = new Headers(init.headers).get('x-styr-person') ?? '';
 		const { angemeldet } = this.geraet;
 		// Wie hooks.server.ts: Die Sitzung und die genannte Person müssen zusammenpassen.

@@ -1,8 +1,9 @@
 /**
- * Was vom Rezepteditor im Gerät liegt, solange der Server es nicht
- * bestätigt hat (2026-12-23). **Ein** Ort: IndexedDB. Ein Datensatz ist
- * eine Bearbeitung (lib/rezept_editor.svelte.ts) mit ihrem Dokument, dazu
- * ihre Fotos. Beides wird in einer Transaktion geschrieben und gilt erst,
+ * Was vom Rezepteditor und vom Aufnehmen im Gerät liegt, solange der
+ * Server es nicht bestätigt hat (2026-12-23). **Ein** Ort: IndexedDB. Ein
+ * Datensatz ist eine Bearbeitung mit ihrem Dokument
+ * (lib/rezept_editor.svelte.ts) oder ihren Handlungen
+ * (lib/aufnahme_schlange.ts), dazu ihre Fotos. Beides wird in einer Transaktion geschrieben und gilt erst,
  * wenn die abgeschlossen ist.
  *
  * Alles, was sich in die Quere kommen kann, entscheidet sich in derselben
@@ -20,6 +21,7 @@
  * Nichts hier wartet ewig. Hält ein alter Tab die Datenbank fest, sagt
  * jeder Aufruf nach kurzer Zeit, dass es nicht geht.
  */
+import type { Handlungen } from './aufnahme_schlange';
 import type { Ablage, Foto, Gemerkt } from './rezept_editor.svelte';
 import { neue_id } from './uuid';
 
@@ -30,7 +32,7 @@ const OEFFNEN_MS = 2000;
 const SCHREIBEN_MS = 5000;
 const LAEDEN = ['bearbeitungen', 'fotos', 'abmeldungen'] as const;
 
-export type Datensatz = {
+export type Datensatz<S = Gemerkt> = {
 	id: string;
 	wer: string;
 	rezept: string;
@@ -40,10 +42,14 @@ export type Datensatz = {
 	stempel: string;
 	/** Wann zuletzt daran geschrieben wurde. */
 	wann: number;
-	stand: Gemerkt;
+	stand: S;
 	/** Der Server nimmt es so nicht. Von selbst geht es nicht mehr hoch, der Editor bietet es an. */
 	angehalten: string | null;
 };
+export type Irgendeiner = Datensatz<Gemerkt> | Datensatz<Handlungen>;
+export const ist_aufnahme = (d: Irgendeiner): d is Datensatz<Handlungen> => 'handlungen' in d.stand;
+/** Ein übernommener Datensatz, und womit es an ihm weitergeht. */
+export type Uebernommen<S = Gemerkt> = { datensatz: Datensatz<S>; fotos: Map<string, Foto>; ablage: EineAblage<S> };
 type Fotosatz = { schluessel: string; wer: string; id: string } & Foto;
 
 /** `abgemeldet`: Diese Person hat sich hier inzwischen abgemeldet. `geht_nicht`: gesperrt oder kein Platz. */
@@ -133,13 +139,13 @@ export class Ablagen {
 	}
 
 	/** Die Ablage für eine neue Bearbeitung. `umbenannt`: Jemand hat ihren Datensatz übernommen, sie heißt jetzt anders. */
-	fuer(b: { id: string; wer: string; rezept: string }, umbenannt?: (neu: string) => void): EineAblage {
+	fuer<S = Gemerkt>(b: { id: string; wer: string; rezept: string }, umbenannt?: (neu: string) => void): EineAblage<S> {
 		return new EineAblage((tun) => this.#tun('readwrite', tun), this.#jetzt, b, neue_id(), umbenannt);
 	}
 
 	/** Alle Datensätze dieser Person, ohne Fotos. */
-	async alle(wer: string): Promise<Datensatz[]> {
-		const alle = await this.#tun('readonly', (laden) => ergebnis(laden('bearbeitungen').getAll() as IDBRequest<Datensatz[]>));
+	async alle(wer: string): Promise<Irgendeiner[]> {
+		const alle = await this.#tun('readonly', (laden) => ergebnis(laden('bearbeitungen').getAll() as IDBRequest<Irgendeiner[]>));
 		return alle.filter((d) => d.wer === wer);
 	}
 
@@ -147,19 +153,19 @@ export class Ablagen {
 	 * Übernimmt einen Datensatz, so wie `alle()` ihn gezeigt hat. null:
 	 * Jemand anderes war schneller, oder es ging daran weiter.
 	 */
-	async uebernehmen(gesehen: Pick<Datensatz, 'id' | 'stempel'>): Promise<{ datensatz: Datensatz; fotos: Map<string, Foto>; ablage: EineAblage } | null> {
+	async uebernehmen(gesehen: Pick<Datensatz, 'id' | 'stempel'>): Promise<Uebernommen | Uebernommen<Handlungen> | null> {
 		const besitz = neue_id();
 		const da = await this.#tun('readwrite', async (laden) => {
 			const d = (await ergebnis(laden('bearbeitungen').get(gesehen.id))) as Datensatz | undefined;
 			if (!d || d.stempel !== gesehen.stempel) return null;
 			// Eine eigene Id für die nächste Fassung: Lebt der andere Editor noch, überschriebe sonst eine die andere.
-			const datensatz = { ...d, besitz, stempel: neue_id(), stand: { ...d.stand, fassung: neue_id() } };
+			const datensatz = { ...d, besitz, stempel: neue_id(), stand: ist_aufnahme(d) ? d.stand : { ...d.stand, fassung: neue_id() } };
 			await ergebnis(laden('bearbeitungen').put(datensatz));
 			const fotos = (await ergebnis(laden('fotos').getAll(fotos_von(d.id)))) as Fotosatz[];
 			return { datensatz, fotos: new Map(fotos.map(({ id, bytes, typ }) => [id, { bytes, typ }])) };
 		});
 		if (!da) return null;
-		return { ...da, ablage: new EineAblage((tun) => this.#tun('readwrite', tun), this.#jetzt, da.datensatz, besitz, undefined, da.fotos.keys()) };
+		return { ...da, ablage: new EineAblage<any>((tun) => this.#tun('readwrite', tun), this.#jetzt, da.datensatz, besitz, undefined, da.fotos.keys()) };
 	}
 
 	/** Weg damit, wenn es noch so ist, wie `alle()` es gezeigt hat. */
@@ -214,7 +220,7 @@ export class Ablagen {
 }
 
 /** Die Ablage **einer** Bearbeitung. */
-export class EineAblage implements Ablage {
+export class EineAblage<S = Gemerkt> implements Ablage<S> {
 	#tun: <T>(tun: (laden: (name: (typeof LAEDEN)[number]) => IDBObjectStore) => Promise<T>) => Promise<T>;
 	#jetzt: () => number;
 	#b: { id: string; wer: string; rezept: string };
@@ -251,7 +257,7 @@ export class EineAblage implements Ablage {
 	 * Hält den Stand samt Fotos fest, `null` räumt beides weg. `ohne`:
 	 * Datensätze, die in diesem aufgegangen sind, gehen im selben Zug.
 	 */
-	async schreiben(stand: Gemerkt | null, fotos: ReadonlyMap<string, Foto>, ohne: Iterable<string> = []): Promise<Ablageergebnis> {
+	async schreiben(stand: S | null, fotos: ReadonlyMap<string, Foto>, ohne: Iterable<string> = []): Promise<Ablageergebnis> {
 		const mit_weg = [...ohne];
 		if (stand === null && !this.#benutzt && mit_weg.length === 0) return 'da';
 		this.#benutzt = true;
@@ -275,7 +281,7 @@ export class EineAblage implements Ablage {
 					await ergebnis(laden('fotos').delete(fotos_von(id)));
 					return { id, abgelegt: new Set<string>(), da: false };
 				}
-				const satz: Datensatz = { id, wer, rezept, besitz: this.#besitz, stempel: neue_id(), wann: this.#jetzt(), stand, angehalten: null };
+				const satz: Datensatz<S> = { id, wer, rezept, besitz: this.#besitz, stempel: neue_id(), wann: this.#jetzt(), stand, angehalten: null };
 				await ergebnis(laden('bearbeitungen').put(satz));
 				for (const [foto, { bytes, typ }] of fotos)
 					if (!abgelegt.has(foto)) await ergebnis(laden('fotos').put({ schluessel: `${id}/${foto}`, wer, id: foto, bytes, typ } satisfies Fotosatz));

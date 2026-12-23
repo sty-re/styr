@@ -102,6 +102,12 @@ der das Rezept selbst schon verstanden hat, nimmt besser `rezepte.anlegen`:
 Das kostet nichts. Diese Befehle dauern bis zu fünf Minuten, so lange wartet
 die CLI. Ein Proxy davor braucht dann dieselbe Frist.
 
+`aufnahme.…` nimmt ein Rezept beim Kochen auf, wie Waage und Telefon
+([aufnehmen.md](aufnehmen.md)). Ohne `aufnahme` ist die gemeint, die gerade
+läuft. Beim Nachkochen nennt `aufnahme.zeigen` nach dem Beenden die
+Abweichungen mit ihren Ids, `aufnahme.uebernehmen` lässt mit `ohne` welche
+weg.
+
 ## Rechte
 
 Es gilt der Bereich des Schlüssels, jeder schließt den vorigen ein:

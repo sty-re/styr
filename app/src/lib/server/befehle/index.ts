@@ -14,6 +14,7 @@ import { fuers_log } from '../log';
 import { bloecke, type Block } from './anzeige';
 import type { Befehl, Ergebnis, Zugriff } from './befehl';
 import { pruefen } from './felder';
+import { befehle as aufnahme } from './aufnahme';
 import { befehle as codes } from './codes';
 import { befehle as einstellungen } from './einstellungen';
 import { befehle as essensplan } from './essensplan';
@@ -37,6 +38,7 @@ export const BEFEHLE: readonly Befehl[] = [
 	...rezepte,
 	...lesen,
 	...kochen,
+	...aufnahme,
 	...lebensmittel,
 	...scan,
 	...codes,

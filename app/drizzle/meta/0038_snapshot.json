@@ -1,6 +1,6 @@
 {
-  "id": "7eae622c-fea9-4228-9b36-20472b5ce790",
-  "prevId": "a38c8709-bbdc-4c43-bfcf-24b73d1bf0b4",
+  "id": "df5d8594-6f3c-4de7-90c1-11c76cbe9964",
+  "prevId": "3b2cf5f1-12d8-4713-a991-a304e335b474",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -184,6 +184,25 @@
           "primaryKey": false,
           "notNull": false
         },
+        "lage": {
+          "name": "lage",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "vorlage": {
+          "name": "vorlage",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "zuletzt_am": {
+          "name": "zuletzt_am",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
         "begonnen_von": {
           "name": "begonnen_von",
           "type": "uuid",
@@ -265,6 +284,108 @@
           "value": "\"aufnahme\".\"art\" in ('neu', 'nachkochen')"
         }
       },
+      "isRLSEnabled": false
+    },
+    "public.aufnahme_handlung": {
+      "name": "aufnahme_handlung",
+      "schema": "",
+      "columns": {
+        "nr": {
+          "name": "nr",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "aufnahme_handlung_nr_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "rezept_id": {
+          "name": "rezept_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "handlung": {
+          "name": "handlung",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "was": {
+          "name": "was",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "gewogen": {
+          "name": "gewogen",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "vorher": {
+          "name": "vorher",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "nachher": {
+          "name": "nachher",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "aufnahme_handlung_idx": {
+          "name": "aufnahme_handlung_idx",
+          "columns": [
+            {
+              "expression": "rezept_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "handlung",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "aufnahme_handlung_rezept_id_rezept_id_fk": {
+          "name": "aufnahme_handlung_rezept_id_rezept_id_fk",
+          "tableFrom": "aufnahme_handlung",
+          "tableTo": "rezept",
+          "columnsFrom": [
+            "rezept_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.benutzer": {

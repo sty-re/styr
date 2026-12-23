@@ -120,7 +120,7 @@ gibt es über http nicht.
 **Ein Modell fragt nur `fragen()`** in `lib/server/ki.ts`, nie mit
 Werkzeugen, und was es schreibt, sind Daten: Rezepte gehen durch
 `lib/gelesen.ts` und `dokument_pruefen()`, geglättete Sätze durch
-`lib/glaetten.ts`. Unsicheres steht in `Rezeptdokument.fraglich`
+`lib/saetze_glaetten.ts`. Unsicheres steht in `Rezeptdokument.fraglich`
 (`lib/fraglich.ts`). Alles muss auch ohne eingerichteten Anbieter gehen,
 und auf keinem Knopf steht „KI“.
 Wo ein Schritt läuft und ob von allein, sagt überall `ablauf_ableiten()`
@@ -240,8 +240,17 @@ offen. Die Waage blättert und hakt in der Kochsitzung über
 `geraet_handlung()` ohne Person; Seiten und Zutaten je Seite zählt
 `lib/kochseiten.ts` für Kochmodus und Waage gemeinsam, **nicht in einer
 Komponente nachbauen**. Gewogenes geht nur über `gewicht_uebernehmen()`
-in `lib/server/waage.ts` in den Vorrat. Das Ereignis `waage` auf dem Bus
-geht an `/live`, nicht an `/api/v1/ereignisse`.
+in `lib/server/waage.ts` in den Vorrat, beim Aufnehmen über
+`aufnahme_handeln()` in den Entwurf. Die Ereignisse `waage` und `aufnahme` auf dem
+Bus gehen an `/live`, nicht an `/api/v1/ereignisse`.
+
+**Beim Kochen aufnehmen** (`/rezepte/[id]/aufnehmen`,
+[docs/aufnehmen.md](docs/aufnehmen.md)): Was eine Handlung ändert, steht
+einmal in `anwenden()` in `lib/aufnahme.ts`, für Server und Telefon.
+Geschrieben wird nur über `lib/server/aufnahme.ts`: Es sichert Entwurf und
+Aufnahme zusammen, zählt jede Id einmal und macht Rückgängig möglich. Eine
+neue Handlung braucht dort nichts, nur einen Fall in `anwenden()`, in
+`handlung_lesen()` und einen Befehl.
 
 **Die Umgebungsprüfung in `src/env.ts` läuft schon beim Bauen.** Im
 Dockerfile stehen deshalb Platzhalter für den Bau-Schritt; die echten
@@ -287,6 +296,7 @@ Werte liest der Server beim Start. Lokal bauen mit
 | [docs/pruefliste-iphone.md](docs/pruefliste-iphone.md) | Was nur am Gerät zu prüfen ist, zum Abhaken |
 | [docs/scanstation.md](docs/scanstation.md) | Scanstation: Entscheidungen (styr-intern #57–#87), Open Food Facts, Scanner einstellen, Offenes |
 | [docs/waage.md](docs/waage.md) | Küchenwaage: Wege unter `/waage/v1/`, was der Geräteschlüssel öffnet, Entscheidungen, Tor ins Hausnetz |
+| [docs/aufnehmen.md](docs/aufnehmen.md) | Rezepte beim Kochen aufnehmen, mit und ohne Waage: Wege, Entscheidungen, Glätten, Nachkochen, ohne Netz |
 | [docs/station-pi.md](docs/station-pi.md) | Scanstation auf einem Raspberry Pi als Kiosk |
 | [docs/testdaten.md](docs/testdaten.md) | Testdaten für die Entwicklung, Quellen und Lizenzen der Fotos |
 | [docs/ios-app.md](docs/ios-app.md) | Native iOS-App statt PWA: Abwägung, Verteilwege, Entscheidung |

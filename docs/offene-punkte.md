@@ -37,6 +37,9 @@ offen. Die Schritte zum Abhaken stehen in
   Ziehen, auch nach einer Weile im Hintergrund?
 - **Kochmodus:** Bleibt das Display an (Wake Lock in der App vom
   Home-Bildschirm erst seit iOS 18.4 zuverlässig)?
+- **Aufnehmen beim Kochen:** Öffnet der große Knopf gleich die Kamera?
+  Bleibt das Display an? Flugmodus mitten im Kochen, zwei Zutaten und ein
+  Foto, App schließen, Netz an: Ist alles da?
 - **Langes Drücken und Ziehen zum Aktualisieren:** Passen 500 ms, und
   kollidiert das Ziehen mit dem Gummiband von Safari?
 - **Einstellungsblatt:** Fühlt sich das Hochschieben richtig an, und
@@ -88,8 +91,11 @@ offen. Die Schritte zum Abhaken stehen in
 - **Einheiten umrechnen.** „1 Packung Mehl“ im Vorrat gegen „500 g“ im
   Rezept ergibt heute *andere Einheit*. Eine Umrechnung bräuchte
   Angaben je Lebensmittel. Erst, wenn es im Alltag stört.
-- **Aufnehmen beim Kochen.** Die Tabelle `aufnahme` ist angelegt, mehr
-  noch nicht.
+- **Aufnehmen an der Waage.** Der Server ist fertig und mit
+  `waage-spielen.mjs` durchgespielt, das Protokoll steht in
+  `docs/schnittstelle.md` im Repo `styr-waage`. Es fehlt die Firmware.
+- **Aufnehmen mit Sprache.** Das Mikrofon neben der Kamera kommt mit der
+  KI ([aufnehmen.md](aufnehmen.md)).
 - **Alte Spalten entfernen:** `rezept.anleitung`, dazu `nr` und
   `schritt_text` an `rezept_schritt_bild`, sobald keine Instanz mehr
   umziehen muss. Fotos, zu denen der Umzug keinen Schritt fand, stehen

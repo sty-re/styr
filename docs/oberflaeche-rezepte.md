@@ -5,6 +5,11 @@ Ausgelagert aus [oberflaeche.md](oberflaeche.md), als diese an die
 Kochmodus, die nach dem 2026-12-06 dazugekommen sind. Die Grundlage
 (Farben, Abstände, HIG-Belege) bleibt in `oberflaeche.md`.
 
+Die Seiten zum Aufnehmen beim Kochen (2026-12-23) stehen in
+[aufnehmen.md](aufnehmen.md) › Die Seite. Hinein führen das Zeichen neben
+„+“ in der Übersicht, dasselbe auf der Rezeptseite und „Beim Kochen
+aufnehmen“ im Menü einer Zeile.
+
 ## Übersicht: „Alles da“ und „Fast alles da“ (2026-12-13)
 
 Ein Block „Das geht mit dem Vorrat“ mischte, was sofort geht, mit

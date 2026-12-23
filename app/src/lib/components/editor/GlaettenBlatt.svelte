@@ -2,9 +2,9 @@
 	/**
 	 * „Sätze glätten“: Vorher und Nachher je Schritt, wie im Vergleich der
 	 * Fassungen. Angenommen wird einzeln oder alles auf einmal. Dass sich
-	 * nur der Klang ändert, hat der Server geprüft (lib/glaetten.ts).
+	 * nur der Klang ändert, hat der Server geprüft (lib/saetze_glaetten.ts).
 	 */
-	import { vorschlaege_annehmen, type Vorschlag } from '#lib/glaetten';
+	import { vorschlaege_annehmen, type Vorschlag } from '#lib/saetze_glaetten';
 	import { stelle_von } from '#lib/rezept_bearbeiten';
 	import type { RezeptEditor, Scheitern } from '#lib/rezept_editor.svelte';
 	import type { Editorleitung } from '#lib/rezept_leitung';

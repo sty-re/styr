@@ -1,13 +1,13 @@
 /**
  * „Sätze glätten“: schlägt für die Schritte eines Rezepts klarere Sätze
  * vor. Ändern darf ein Vorschlag nur, wie es klingt; ob er das tut, prüft
- * lib/glaetten.ts, und was durchfällt, bekommt niemand zu sehen.
+ * lib/saetze_glaetten.ts, und was durchfällt, bekommt niemand zu sehen.
  *
  * Gesichert wird hier nichts. Wer aufruft, zeigt die Vorschläge und setzt
  * angenommene mit `vorschlaege_annehmen()` ein: der Editor, die Befehle und
  * später das Durchsehen nach einer Aufnahme.
  */
-import { glaettbar, vorschlaege_pruefen, type Vorschlag } from '#lib/glaetten';
+import { glaettbar, vorschlaege_pruefen, type Vorschlag } from '#lib/saetze_glaetten';
 import { alle_zutaten, type Rezeptdokument } from '#lib/rezept_dokument';
 import { fragen, type KiAntwort } from './ki';
 

@@ -9,9 +9,17 @@
  *   node werkzeuge/waage-spielen.mjs fuellen 0 500 [s]      langsam von 0 auf 500 g, wie beim Einfüllen
  *   node werkzeuge/waage-spielen.mjs melden '{"art":"weiter","seite":1}'
  *   node werkzeuge/waage-spielen.mjs knopf                 wie der Knopf: weiter, oder Angebot zum Auftrag
+ *   node werkzeuge/waage-spielen.mjs aufnahme               was beim Aufnehmen auf der Anzeige steht
+ *   node werkzeuge/waage-spielen.mjs aufnahme beginnen [rezept-id]
+ *   node werkzeuge/waage-spielen.mjs aufnahme verb '{"verb":"Anbraten"}'   jede Meldung aufnahme_…, `aufnahme` kommt dazu
+ *   node werkzeuge/waage-spielen.mjs legen 503              etwas auflegen; `knopf` nimmt danach den ersten Namen
+ *   node werkzeuge/waage-spielen.mjs aufnehmen [s]          eine ganze Aufnahme von selbst, Pause je Handgriff in s
  *   node werkzeuge/waage-spielen.mjs ca                    CA des Tors holen, Fingerabdruck zeigen
  *   node werkzeuge/waage-spielen.mjs firmware [teil]        Auskunft, dann das Abbild in Teilen mit Range
  *   node werkzeuge/waage-spielen.mjs abbild 1.0.2 [datei]   Probeabbild der Platine zum Hochladen
+ *
+ * Gewichte zählen nur, solange ein Kanal offen ist: Für Telefon und Waage
+ * zusammen läuft `live` in einem zweiten Fenster. `aufnehmen` hält ihn selbst.
  *
  * Styr unter STYR_ADRESSE (Standard http://127.0.0.1:5176), die Platine
  * unter STYR_PLATINE (Standard testboard). Der Schlüssel liegt nach dem
@@ -69,6 +77,96 @@ async function stand_holen() {
 }
 
 const warten = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/* --- Aufnehmen (docs/schnittstelle.md im Repo styr-waage) --------------- */
+
+/** Was liegt, seit dem letzten Tara. Die Waage weiß das selbst, hier steht es in einer Datei. */
+const LIEGT = '.lokal/waage-liegt';
+const liegt = () => {
+	try {
+		return JSON.parse(readFileSync(LIEGT, 'utf8'));
+	} catch {
+		return { g: 0, tara: null };
+	}
+};
+const merken = (x) => writeFileSync(LIEGT, JSON.stringify(x));
+const gewicht = (g, stabil = true) => melden({ art: 'gewicht', g, stabil, ueberlast: false });
+
+/**
+ * Folgt der Tara aus dem Stand: Mit einer neuen Nummer geht die Null um `g`
+ * weiter, beim Zurücknehmen um so viel zurück, wenn sie dafür tariert hat.
+ */
+async function tarieren(a) {
+	const l = liegt();
+	const { nr, g } = a.tara;
+	const hier = l.tara?.id === a.id;
+	const taras = hier ? (l.tara.taras ?? []) : [];
+	if (hier && nr === l.tara.nr + 1) {
+		if (g > 0 && Math.abs(l.g - g) <= 5) {
+			l.g -= g;
+			taras.push(g);
+		} else if (g < 0 && taras.includes(-g)) {
+			l.g -= g;
+			taras.splice(taras.lastIndexOf(-g), 1);
+		}
+	}
+	l.tara = { id: a.id, nr, taras: taras.slice(-8) };
+	merken(l);
+	await gewicht(l.g);
+	return l.g;
+}
+
+const uhr = (ms) => `${Math.floor(ms / 60_000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
+const menge = (z) => [z.menge === null ? '' : String(z.menge).replace('.', ','), z.einheit === 'Stück' ? '' : (z.einheit ?? ''), z.name].filter(Boolean).join(' ');
+
+/** Die Seite, wie sie auf der Anzeige stünde: Kopf, Zahl, Fuß. */
+function seite(a, g) {
+	const letzte = a.zutaten.find((z) => z.id === a.zuletzt);
+	const zeile = (links, rechts) => `${links.padEnd(34)}${rechts.padStart(24)}`;
+	const fuss = (texte, knopf) => zeile([...(a.zurueck ? ['Rückgängig'] : []), ...texte].join('   ').slice(0, 40), `[ ${knopf} ]`);
+	if (a.ansicht === 'durchsehen')
+		return a.art === 'neu'
+			? [zeile('Durchsehen', `${a.nr} ${a.nr === 1 ? 'Schritt' : 'Schritte'}`), '', `        ${a.titel}`, '', fuss(['Genau lassen'], 'Alles runden')]
+			: [zeile(a.titel, `${a.anders} anders`), '', '        Weiter am Telefon', '', fuss([], 'Fertig')];
+	const neben = a.nebenbei.slice(-2).map((x) => `        ${x.verb} ${uhr(x.gelaufen_ms)}`);
+	const [zweiter, dritter] = a.vorschlaege.slice(1);
+	if (g >= 2) return [zeile('Was ist das?', `Schritt ${a.nr + (a.schritt?.laeuft && a.schritt.allein && a.art === 'neu' ? 1 : 0)}`), '', ...(zweiter ? [`        ${[zweiter, dritter].filter(Boolean).join('   ')}`] : []), `        ${g} g`, '', fuss(['Andere'], a.vorschlaege[0] ?? 'Später')];
+	if (a.ansicht === 'verb') return [zeile('Und jetzt?', letzte ? menge(letzte) : `Schritt ${a.nr}`), '', ...neben, `  ${a.verben.slice(0, 6).join('   ')}`, '', fuss(['Zutat dazu'], a.verben[0])];
+	if (a.ansicht === 'uhr') {
+		const { verb, text, dauer_ms, gelaufen_ms, allein } = a.schritt;
+		const offen = a.art === 'nachkochen' ? a.zutaten.find((z) => !z.gemessen) : undefined;
+		const titel = a.art === 'neu' ? verb : offen ? menge(offen) : `Schritt ${a.nr}`;
+		const rechts = dauer_ms ? `von ${uhr(dauer_ms)}` : allein ? 'läuft allein' : 'läuft mit';
+		return [zeile(titel, rechts), '', ...(a.art === 'neu' ? neben : [`        ${text}`]), `        ${uhr(gelaufen_ms)}`, '', allein ? fuss(['Zutat dazu', 'Weiter'], 'Fertig') : fuss(['Zutat dazu'], 'Schritt fertig')];
+	}
+	return [zeile(a.titel || 'Neues Rezept', `Schritt ${a.nr}`), '', ...neben, `        ${g} g`, '', fuss(['Verb', 'Zutat dazu'], 'Beenden')];
+}
+async function zeigen() {
+	const { aufnahme: a } = await stand_holen();
+	if (!a) return console.log('Gerade wird nichts aufgenommen.');
+	const g = await tarieren(a);
+	console.log(`\n${'-'.repeat(58)}\n${seite(a, g).join('\n')}\n${'-'.repeat(58)}`);
+	return a;
+}
+async function aufnahme_melden(art, felder = {}) {
+	const { aufnahme: a } = art === 'beginnen' ? {} : await stand_holen();
+	if (a) await tarieren(a);
+	await melden({ art: `aufnahme_${art}`, id: id(), ...(a ? { aufnahme: a.id } : {}), ...felder });
+	return zeigen();
+}
+/** Auflegen: von null hinauf, dann ruhig. */
+async function legen(g) {
+	const { aufnahme: a } = await stand_holen();
+	const l = liegt();
+	const von = l.g;
+	for (let i = 1; i <= 4; i++) {
+		await gewicht(Math.round(von + ((g - von) * i) / 5), false);
+		await warten(120);
+	}
+	merken({ ...l, g, tara: a && l.tara?.id !== a.id ? { id: a.id, nr: a.tara.nr } : l.tara });
+	await gewicht(g);
+	return a ? zeigen() : undefined;
+}
 
 if (befehl === 'koppeln') {
 	const a = await fetch(`${ADRESSE}/waage/v1/koppeln`, {
@@ -128,9 +226,62 @@ if (befehl === 'koppeln') {
 	// Wie die Firmware: Mit Auftrag ist der Knopf „Übernehmen“, beim Kochen „weiter“.
 	const s = await stand_holen();
 	const g = Number(rest[0] ?? 0);
-	if (s.vorrat) console.log(await melden({ art: 'angebot', id: id(), g, auftrag: s.vorrat.auftrag }));
+	const a = s.aufnahme;
+	if (a && !s.vorrat) {
+		// Die Aufnahme geht dem Kochen vor. Der Knopf nimmt, was gefüllt ist.
+		const da = liegt().g;
+		if (a.ansicht === 'durchsehen') await aufnahme_melden(a.art === 'neu' ? 'fertig' : 'zurueck');
+		else if (da >= 2) await aufnahme_melden('wiegen', { g: da, name: a.vorschlaege[0] });
+		else if (a.ansicht === 'verb') await aufnahme_melden('verb', { verb: a.verben[0] });
+		else if (a.ansicht === 'uhr') await aufnahme_melden('schritt_fertig');
+		// Noch nichts aufgenommen: Zum Durchsehen gäbe es nichts.
+		else if (a.nr === 1 && !a.zurueck) await aufnahme_melden('verwerfen', { nur_leer: true });
+		else await aufnahme_melden('beenden');
+	} else if (s.vorrat) console.log(await melden({ art: 'angebot', id: id(), g, auftrag: s.vorrat.auftrag }));
 	else if (s.kochen) console.log(await melden({ art: 'weiter', id: id(), seite: s.kochen.seite }));
 	else console.log(await melden({ art: 'angebot', id: id(), g }));
+} else if (befehl === 'legen') {
+	await legen(Number(rest[0] ?? 0));
+} else if (befehl === 'aufnahme') {
+	if (!rest[0]) await zeigen();
+	else if (rest[0] === 'beginnen') await aufnahme_melden('beginnen', rest[1] ? { rezept: rest[1] } : {});
+	else await aufnahme_melden(rest[0], JSON.parse(rest[1] ?? '{}'));
+} else if (befehl === 'aufnehmen') {
+	// Ein Ragù nach Gefühl: wiegen, benennen, falsch benennen und zurück, köcheln, daneben weiterarbeiten.
+	const pause = () => warten(Number(rest[0] ?? 1) * 1000);
+	const ab = async (tun) => {
+		const a = await tun();
+		await pause();
+		return a;
+	};
+	merken({ g: 0, tara: null });
+	const kanal = new AbortController();
+	void fetch(`${ADRESSE}/waage/v1/live`, { headers: { authorization: `Bearer ${schluessel()}` }, signal: kanal.signal })
+		.then(async (r) => {
+			for await (const _ of r.body);
+		})
+		.catch(() => {});
+	await ab(() => aufnahme_melden('beginnen'));
+	await ab(() => legen(503));
+	await ab(() => aufnahme_melden('wiegen', { g: 503, name: 'Hackfleisch' }));
+	await ab(() => aufnahme_melden('verb', { verb: 'Anbraten' }));
+	await ab(() => aufnahme_melden('zutat', { name: 'Olivenöl', menge: 2, einheit: 'EL' }));
+	await ab(() => aufnahme_melden('schritt_fertig'));
+	await ab(() => legen(788));
+	const falsch = await ab(() => aufnahme_melden('wiegen', { g: 788 }));
+	await ab(() => aufnahme_melden('benennen', { zutat: falsch.zuletzt, name: 'Milch' }));
+	await ab(() => aufnahme_melden('zurueck'));
+	await ab(() => aufnahme_melden('benennen', { zutat: falsch.zuletzt, name: 'Tomaten' }));
+	await ab(() => aufnahme_melden('verb', { verb: 'Köcheln' }));
+	await ab(() => legen(152));
+	await ab(() => aufnahme_melden('wiegen', { g: 152, name: 'Käse' }));
+	await ab(() => aufnahme_melden('verb', { verb: 'Reiben' }));
+	await ab(() => aufnahme_melden('schritt_fertig'));
+	const a = await ab(zeigen);
+	await ab(() => aufnahme_melden('schritt_fertig', { schritt: a.nebenbei[0].id }));
+	await ab(() => aufnahme_melden('beenden'));
+	console.log('Durchsehen am Telefon, oder „knopf“ für „Alles runden“.');
+	kanal.abort();
 } else if (befehl === 'ca') {
 	// Wie die Waage beim Einrichten: ohne Schlüssel, dann SHA-256 über die DER-Form.
 	const a = await fetch(`${ADRESSE}/waage/v1/ca`);
@@ -194,6 +345,6 @@ if (befehl === 'koppeln') {
 	writeFileSync(datei, d);
 	console.log(datei);
 } else {
-	console.log(readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(1, 21).join('\n'));
+	console.log(readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(1, 26).join('\n'));
 	process.exit(befehl ? 1 : 0);
 }

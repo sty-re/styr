@@ -31,7 +31,7 @@ liest. Für Betreiber erklärt es `website/inhalt/docs/rezepte-lesen-lassen.md`.
 | `server/ki_konfig.ts` | Konfiguration, Name des Anbieters, „in deinem Netz“ |
 | `server/ki.ts` | Leitung zum Modell in drei Fassungen, Grenzen, Fehler als Satz |
 | `server/ki_rezept.ts` | Regeln und Schema fürs Abschreiben, Prüfung der Antwort |
-| `server/glaetten.ts`, `glaetten.ts` | Sätze glätten: fragen, und hart prüfen |
+| `server/saetze_glaetten.ts`, `saetze_glaetten.ts` | Sätze glätten: fragen, und hart prüfen |
 | `server/sprache.ts` | Aufnahme zu Text |
 | `server/ki_hinweis.ts` | Wem schon gesagt ist, wohin es geht |
 | `server/langsam.ts` | Antwort, die Minuten dauern darf |
@@ -100,7 +100,7 @@ Die Wege sind `POST /rezepte/lesen`, `/rezepte/glaetten` und
 `tests/ki.test.ts` spielt alle drei Fassungen gegen einen nachgebauten
 Anbieter durch (`tests/ki_anbieter.ts`): kaputte, leere, langsame, riesige
 und bösartige Antworten, Abbrechen, Fehler. `tests/vorleser.test.ts` prüft
-das Weiterschreiben, `tests/glaetten.test.ts` die Prüfung der Sätze,
+das Weiterschreiben, `tests/saetze_glaetten.test.ts` die Prüfung der Sätze,
 `tests-e2e/lesen.spec.ts` den Weg im Browser.
 
 **Zum Entwickeln** ohne Schlüssel: `node werkzeuge/ki-spielen.mjs`, die

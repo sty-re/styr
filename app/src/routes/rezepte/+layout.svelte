@@ -83,6 +83,7 @@
 				<a class="kopf" href={pfad('/rezepte')} aria-current={offen === null ? 'page' : undefined}>Rezepte</a>
 				<span class="anzahl">{data.spalte.length}</span>
 			</span>
+			<a class="neu" aria-label="Beim Kochen aufnehmen" title="Beim Kochen aufnehmen" href={pfad('/rezepte/aufnehmen')}><Symbol name="aufnehmen" groesse="1.35em" /></a>
 			<button type="button" class="neu" aria-label="Neues Rezept" title="Neues Rezept" onclick={neues_rezept}>
 				<Symbol name="plus" groesse="1.35em" />
 			</button>
@@ -124,7 +125,7 @@
 			<ul>
 				{#each data.entwuerfe as r (r.id)}
 					<li>
-						<a href={pfad(`/rezepte/${r.id}/bearbeiten`)} aria-current={r.id === offen ? 'page' : undefined}>
+						<a href={pfad(r.weg)} aria-current={r.id === offen ? 'page' : undefined}>
 							{#if r.hatBild}
 								<img src={pfad(`/rezepte/${r.id}/bild`)} alt="" loading="lazy" />
 							{:else}

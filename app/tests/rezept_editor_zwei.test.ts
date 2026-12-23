@@ -6,7 +6,9 @@
  * Ablage ist voll oder von einem alten Tab blockiert, Tabs stürzen ab, ohne
  * noch etwas zu tun, jemand löscht das Rezept oder räumt den leeren Entwurf
  * weg, meldet sich ab, und jemand anderes meldet sich an. Mit und ohne Web
- * Locks.
+ * Locks. In jedem zweiten Lauf wird derselbe Entwurf dabei beim Kochen
+ * aufgenommen, auf beiden Geräten: Zutaten, Verben, Fotos und Rückgängig,
+ * oft ohne Netz.
  *
  * Es läuft der echte Editor mit der echten Leitung und Ablage
  * (tests/browser_pappe.ts ersetzt nur Browser und Server). Jede Eingabe ist
@@ -22,16 +24,22 @@
  * - „Fertig“ mit Erfolg heißt: veröffentlicht, und zwar das Gezeigte.
  * - Kein Editor hält sich für fertig gesichert, solange der Server etwas von
  *   ihm annimmt oder angenommen hat, wovon er nichts weiß.
+ * - Jede Handlung der Aufnahme kommt an, genau einmal und in der
+ *   Reihenfolge, in der sie auf ihrer Seite geschah.
  *
  * Scheitert ein Lauf, nennt der Test seine Nummer: `LAUF=123` spielt nur
- * diesen nach.
+ * diesen nach. `AUFNAHME=an` und `aus` legen fest, ob aufgenommen wird, sonst
+ * entscheidet es die Nummer.
  */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Datensatz } from '#lib/rezept_ablage';
+import { neue_lage } from '#lib/aufnahme';
+import { Aufnahmeleitung } from '#lib/aufnahme.svelte';
+import { mit_wartendem, type Handlungen } from '#lib/aufnahme_schlange';
 import type { Angebot } from '#lib/rezept_leitung';
 import { geputzt, gleich } from '#lib/rezept_abgleich';
 import { rezept_leer, schritt_aendern, schritt_einfuegen, schritt_entfernen, schritt_verschieben } from '#lib/rezept_bearbeiten';
-import { alle_fotos, neuer_schritt, neues_dokument, type Rezeptdokument } from '#lib/rezept_dokument';
+import { alle_fotos, alle_zutaten, neuer_schritt, neues_dokument, type Rezeptdokument } from '#lib/rezept_dokument';
 import { RezeptEditor } from '#lib/rezept_editor.svelte';
 import { Bereich, Server, Tab, geraet, kopie, seite_html, type Geraet } from './browser_pappe';
 
@@ -42,8 +50,9 @@ const LAEUFE = Number(process.env.LAEUFE ?? 160);
 /** Zum Weitersuchen mit anderen Folgen: `AB=1000 LAEUFE=800`. */
 const AB = Number(process.env.AB ?? 0);
 const GRUPPEN = 8;
-/** Folgen, die beim Suchen einmal etwas gefunden haben. Sie laufen immer mit. */
+/** Folgen, die beim Suchen einmal etwas gefunden haben. Sie laufen immer mit, die zweiten mit einer Aufnahme. */
 const FRUEHERE = [5227, 80413, 90423, 100657, 100737, 101298, 101416, 302813, 311230, 400695, 407748, 408743, 408847, 503637, 811315];
+const FRUEHERE_AUFNAHMEN = [1101, 1190, 1470, 2009, 2121, 2259, 1000289, 1000389, 1001461, 1004905, 1008096, 2010436];
 const SCHRITTE = 45;
 const REZEPT = '11111111-1111-4111-8111-111111111111';
 const PERSONEN = ['anna', 'ben'];
@@ -58,8 +67,8 @@ function wuerfel(saat: number) {
 	};
 }
 
-/** Alle Wörter und Fotos in einem Dokument. */
-const spuren = (d: Rezeptdokument) => new Set([...d.schritte.flatMap((s) => [...s.text.matchAll(/w\d+/g)].map((m) => m[0])), ...alle_fotos(d)]);
+/** Alle Wörter, Zutaten und Fotos in einem Dokument. */
+const spuren = (d: Rezeptdokument) => new Set([...alle_zutaten(d).flatMap((z) => (/^Z\d+$/.test(z.name) ? [z.name] : [])), ...d.schritte.flatMap((s) => [...s.text.matchAll(/w\d+/g)].map((m) => m[0])), ...alle_fotos(d)]);
 
 type Platz = {
 	g: Geraet;
@@ -85,12 +94,22 @@ type Platz = {
 	luecke: number;
 };
 
-async function lauf(saat: number) {
+/** Eine Seite, die beim Kochen aufnimmt. */
+type Kueche = { g: Geraet; tab: Tab; wer: string; id: string; l: Aufnahmeleitung; los: () => void; /** Ihre Handlungen, der Reihe nach. */ getan: string[] };
+type Satz = Datensatz<any>;
+const dokumente = (g: Geraet) => g.db.alles<Satz>('bearbeitungen').filter((d) => !('handlungen' in d.stand)) as Datensatz[];
+/** Alles, was im Gerät liegt, auch Handlungen, als das Dokument, das daraus würde. */
+const saetze_in = (g: Geraet) =>
+	g.db.alles<Satz>('bearbeitungen').map((d): Datensatz => ('handlungen' in d.stand ? { ...d, stand: { dokument: mit_wartendem(d.stand).dokument, basis: d.stand.basis.dokument } } : d));
+const aufnahmen = (g: Geraet) => g.db.alles<Satz>('bearbeitungen').filter((d) => 'handlungen' in d.stand) as Datensatz<Handlungen>[];
+
+async function lauf(saat: number, mit_aufnahme: boolean) {
 	const zufall = wuerfel(saat);
 	const bis = (n: number) => Math.floor(zufall() * n);
 	const eins_von = <T>(liste: readonly T[]) => liste[bis(liste.length)];
 	const mit_locks = saat % 2 === 0;
 	const server = new Server(REZEPT, { ...neues_dokument('Suppe'), schritte: (saat % 3 === 0 ? [] : ['A', 'B', 'C']).map((text) => neuer_schritt({ text })), titel: saat % 3 === 0 ? '' : 'Suppe' }, true);
+	if (mit_aufnahme) server.aufnahme = neue_lage('neu');
 	const geraete = [geraet(server, { mit_locks, angemeldet: 'anna' }), geraet(server, { mit_locks, angemeldet: 'ben' })];
 	for (const g of geraete) g.db.dauer = () => 1 + bis(30);
 
@@ -153,13 +172,149 @@ async function lauf(saat: number) {
 		p.angenommen = version;
 		if (p.editor.sauber) klagen(p, 'hält sich für gesichert, während noch eine Anfrage ankommt');
 	};
+	/* --- Die Küche ----------------------------------------------------- */
+	const kuechen: Kueche[] = [];
+	const alle_kuechen: Kueche[] = [];
+	/** Handlungen, die vor dem Hinausgehen zurückgenommen, abgelehnt oder mit Ansage aufgegeben wurden. */
+	const erledigt = new Set<string>();
+	const kueche_auf = (g: Geraet, tab = new Tab(g)) => {
+		if (server.geloescht || !server.stand.entwurf) return;
+		if (!server.aufnahme) server.aufnehmen();
+		const wer = g.angemeldet!;
+		const b = { wer, rezept: REZEPT, id: crypto.randomUUID() };
+		const l = new Aufnahmeleitung(server.sicht(), { wege: tab.seite.aufnahmewege_fuer(b), ablage: tab.seite.ablage_fuer<Handlungen>(b), sagen: () => {}, weiter: () => kuechen.includes(k) && kueche_schliessen(k) });
+		if (zufall() < 0.7) tab.seite.bei_abmeldung(wer, () => l.beenden());
+		const k: Kueche = {
+			g,
+			tab,
+			wer,
+			id: b.id,
+			los: tab.seite.festhalten(b, () => l.neu_ablegen()),
+			l,
+			getan: []
+		};
+		kuechen.push(k);
+		alle_kuechen.push(k);
+	};
+	const kueche_zu = (k: Kueche) => void kuechen.splice(kuechen.indexOf(k), 1);
+	/** Wie die Seite beim Verlassen, auch von selbst, wenn die Aufnahme zu Ende ist. */
+	const kueche_schliessen = (k: Kueche) => {
+		// Nimmt das Gerät nichts an, fragt die Seite vorher.
+		if (!k.l.ablage_geht || k.g.db.blockiert || k.g.db.platz !== Infinity || k.g.angemeldet !== k.wer) kueche_aufgeben(k);
+		kueche_zu(k);
+		void k.l.schliessen().then((offen) => {
+			k.los();
+			if (offen) void k.tab.seite.nachholen(k.wer, () => {});
+		});
+	};
+	/** Zwei Fotos am selben Schritt: Das neuere gilt, wie sonst auch. */
+	const ersetzte_fotos = (h: Handlungen) => {
+		const da = alle_fotos(mit_wartendem(h).dokument);
+		for (const w of h.handlungen) if (w.handlung.art === 'foto' && !da.includes(w.id)) weggenommen.add(w.id);
+	};
+	/** Das Rezept ist gelöscht, und aus dem, was hier steht, wird wieder eins (routes/rezepte/[id]/aufnehmen). */
+	const kueche_behalten = async (k: Kueche) => {
+		kueche_zu(k);
+		const { stand, fotos } = await k.l.herausgeben();
+		ersetzte_fotos(stand);
+		await k.tab.seite.aufnahme_behalten({ wer: k.wer, rezept: REZEPT, id: k.id }, stand, fotos);
+		k.los();
+		if (!k.tab.tot) void k.tab.seite.nachholen(k.wer, () => {});
+	};
+	/** Was diese Küche noch nirgends ablegen konnte, darf fehlen. */
+	const kueche_aufgeben = (k: Kueche, auch_abgelegtes = false) => {
+		const liegt = new Set(auch_abgelegtes ? [] : aufnahmen(k.g).flatMap((d) => [...d.stand.handlungen, ...d.stand.abgelehnt].map((h) => h.id)));
+		for (const id of k.getan) if (!liegt.has(id) && ![server.handlungen, ...server.fruehere].flat().some((h) => h.id === id)) erledigt.add(id);
+	};
+	const spuren_von = new Map<string, string>();
+	/** Wollte diese Küche zurücknehmen. Ob es dann fehlt, hängt davon ab, was inzwischen geschah. */
+	const selbst_zurueck = new Set<string>();
+	const kochen = (k: Kueche) => {
+		if (k.l.verbindung === 'geloescht' && zufall() < 0.4) return void kueche_behalten(k);
+		const was = zufall();
+		const vorher = k.l.wartet;
+		/** Die Handlung, die eben dazukam. */
+		const dazu = (spur?: string) => {
+			const id = k.l.wartet.at(-1)?.id;
+			if (!id || k.getan.includes(id)) return;
+			k.getan.push(id);
+			if (spur) {
+				autor.set(spur, k.wer);
+				spuren_von.set(spur, id);
+			}
+		};
+		if (was < 0.32) {
+			const z = `Z${++nr}`;
+			k.l.tun({ art: 'zutat_dazu', name: z, menge: 1, einheit: 'g', dazu: zufall() < 0.3 });
+			dazu(z);
+		} else if (was < 0.45) {
+			k.l.tun({ art: 'verb', verb: eins_von(['Schneiden', 'Köcheln', 'Kneten']) });
+			dazu();
+		} else if (was < 0.55) {
+			// Das Verkleinern dauert, und inzwischen geht es weiter.
+			const dauert = bis(3000);
+			void k.l.foto(new Blob([`kuechenfoto ${++nr}`]), async (x) => (await new Promise((r) => setTimeout(r, dauert)), x));
+			const id = k.l.wartet.at(-1)?.id;
+			if (id) {
+				dazu(id);
+				if (zufall() < 0.1) abgelehnt.add(id);
+			}
+		} else if (was < 0.61) {
+			k.l.tun({ art: 'schritt_fertig' });
+			dazu();
+		} else if (was < 0.7) {
+			const id = vorher.at(-1)?.id;
+			k.l.nimm_zurueck();
+			if (k.l.wartet.length < vorher.length) erledigt.add(id!);
+			else {
+				dazu();
+				// Nimmt der Server das Foto nicht, hat auch das Zurücknehmen nichts zu tun.
+				const w = k.l.wartet.at(-1);
+				if (w?.handlung.art === 'zurueck' && abgelehnt.has(w.handlung.ziel)) erledigt.add(w.id).add(w.handlung.ziel);
+				if (w?.handlung.art === 'zurueck') selbst_zurueck.add(w.handlung.ziel);
+			}
+		} else if (was < 0.77) k.tab.netz = !k.tab.netz;
+		else if (was < 0.81) k.tab.antwort_weg = !k.tab.antwort_weg;
+		else if (was < 0.84) k.tab.statt = k.tab.statt ? null : () => seite_html(eins_von([404, 200, 502]));
+		else if (was < 0.89) {
+			k.tab.abstuerzen();
+			// Auch eine, die in diesem Tab gerade noch zumacht.
+			for (const x of alle_kuechen) if (x.tab === k.tab) kueche_aufgeben(x);
+			kueche_zu(k);
+			kueche_auf(k.g);
+		} else if (was < 0.93) {
+			kueche_schliessen(k);
+			kueche_auf(k.g, k.tab);
+		} else if (was < 0.96) void k.tab.seite.nachholen(k.wer, () => {});
+		else if (was < 0.975) k.l.wieder_da();
+		else if (was < 0.98) {
+			const f = k.l.abgelehnt[0];
+			if (!f) return;
+			if (zufall() < 0.5) return k.l.foto_nochmal(f.id);
+			k.l.foto_wegnehmen(f.id);
+			erledigt.add(f.id);
+		}
+		else if (was < 0.985) {
+			k.l.tun({ art: 'beenden' });
+			dazu();
+		} else if (was < 0.99) void k.l.abschliessen({ art: 'fertig' });
+		k.tab.hin = bis(2) * bis(1500);
+		k.tab.zurueck = bis(2) * bis(1500);
+	};
+	if (mit_aufnahme) for (const g of geraete) kueche_auf(g);
+	server.bei_handlung = (vorher, nachher) => {
+		// Zurückgenommen, oder ein neues Foto am selben Schritt.
+		const da = spuren(nachher);
+		for (const w of spuren(vorher)) if (!da.has(w) && !/^w/.test(w)) weggenommen.add(w);
+	};
+
 	const merken_ob_sicher = () => {
 		for (const p of plaetze) if (!(p.voll ||= server.je_etwas) && p.editor.zustand === 'fehlt') klagen(p, 'hält einen aufgeräumten leeren Entwurf für gelöscht');
-		for (const g of geraete) for (const d of g.db.alles<Datensatz>('bearbeitungen')) if (!gesehene.has(d.stempel)) gesehene.set(d.stempel, spuren(d.stand.dokument));
+		for (const g of geraete) for (const d of saetze_in(g)) if (!gesehene.has(d.stempel)) gesehene.set(d.stempel, spuren(d.stand.dokument));
 		for (const p of plaetze) {
 			// „Dein Stand bleibt auf diesem Gerät“ stimmt auch. Einen Moment darf das Neuablegen dauern.
 			const e = p.editor;
-			const da = p.g.db.alles<Datensatz>('bearbeitungen').filter((d) => d.wer === p.wer);
+			const da = dokumente(p.g).filter((d) => d.wer === p.wer);
 			// Was beim Server steht, ist auch nicht weg: Kommt gerade ein Angebot mit Foto herein, liegt nur das Angebot im Gerät.
 			const drin = new Set([server.stand.dokument, ...da.map((d) => d.stand.dokument)].flatMap((d) => [...spuren(d)]));
 			const fehlt = !p.abgemeldet && e.zustand !== 'beendet' && e.gemerkt && !e.sauber && [...spuren(e.dok)].some((w) => p.eigen.has(w) && !drin.has(w));
@@ -195,7 +350,7 @@ async function lauf(saat: number) {
 		const a = gemerkte.get(p.tab) ?? (await p.tab.seite.angebote(p.wer, REZEPT))[0];
 		gemerkte.delete(p.tab);
 		if (!a || p.tab.tot) return;
-		const satz = p.g.db.alles<Datensatz>('bearbeitungen').find((d) => d.id === a.id);
+		const satz = saetze_in(p.g).find((d) => d.id === a.id);
 		const drin = satz ? spuren(satz.stand.dokument) : new Set<string>();
 		for (const w of drin) (autor.get(w) === p.wer ? p.eigen : p.herein).add(w);
 		// Was es ersetzt oder weglässt, gehört auch dazu: Wiederholen nimmt es noch einmal weg.
@@ -213,13 +368,17 @@ async function lauf(saat: number) {
 		if (!a) return;
 		gemerkte.delete(p.tab);
 		const gesehen = gesehene.get(a.stempel) ?? new Set<string>();
-		if (await p.tab.seite.verwerfen(a)) for (const w of gesehen) darf_fehlen.add(w);
+		const handlungen = aufnahmen(p.g).filter((d) => d.id === a.id && d.stempel === a.stempel).flatMap((d) => [...d.stand.handlungen, ...d.stand.abgelehnt]);
+		if (!(await p.tab.seite.verwerfen(a))) return;
+		for (const w of gesehen) darf_fehlen.add(w);
+		for (const h of handlungen) erledigt.add(h.id);
 	};
 	/** Was in jedem Stand eines Datensatzes stand, den es je gab. */
 	const gesehene = new Map<string, Set<string>>();
 	/** Wie die Übersicht (components/GeloeschteRezepte.svelte): Behalten, was zu einem gelöschten Rezept noch da ist. */
 	const behalten = async (tab: Tab, wer: string) => {
 		const [a] = await tab.seite.verwaiste(wer, new Set(server.geloescht ? [] : [REZEPT]));
+		for (const d of geraete.flatMap(aufnahmen)) if (d.id === a?.id) ersetzte_fotos(d.stand);
 		if (a && !tab.tot) await tab.seite.behalten(a);
 	};
 
@@ -308,7 +467,8 @@ async function lauf(saat: number) {
 
 	/** Drückt „Fertig“ und sieht nach, ob stimmt, was es sagt. */
 	const fertig = (p: Platz) => {
-		if (!p.editor.entwurf) return;
+		// Solange aufgenommen wird, sichert „Fertig“ im Editor nur.
+		if (!p.editor.entwurf || server.aufnahme) return;
 		const gezeigt = spuren(p.editor.dok);
 		const da = new Set(p.eigen);
 		const schon = server.veroeffentlicht.length;
@@ -330,7 +490,8 @@ async function lauf(saat: number) {
 	const wechseln = async (p: Platz) => {
 		// Ist die Ablage blockiert, sagt die Seite das und fragt, ob er sich trotzdem abmeldet. Hier bleibt er.
 		if (p.g.angemeldet !== p.wer || p.g.db.blockiert) return;
-		for (const d of p.g.db.alles<Datensatz>('bearbeitungen')) if (d.wer === p.wer) for (const w of spuren(d.stand.dokument)) darf_fehlen.add(w);
+		for (const k of alle_kuechen) if (k.g === p.g && k.wer === p.wer) kueche_aufgeben(k, true);
+		for (const d of saetze_in(p.g)) if (d.wer === p.wer) for (const w of spuren(d.stand.dokument)) darf_fehlen.add(w);
 		for (const x of plaetze) if (x.g === p.g && x.wer === p.wer) for (const w of spuren(x.editor.dok)) darf_fehlen.add(w);
 		const weg = p.tab.seite.vergessen(p.wer);
 		await vi.advanceTimersByTimeAsync(500);
@@ -346,7 +507,9 @@ async function lauf(saat: number) {
 	};
 
 	for (let n = 0; n < SCHRITTE; n++) {
-		await tun(eins_von(plaetze));
+		if (mit_aufnahme && kuechen.length === 0 && zufall() < 0.1) kueche_auf(eins_von(geraete));
+		if (kuechen.length > 0 && zufall() < 0.5) kochen(eins_von(kuechen));
+		else await tun(eins_von(plaetze));
 		merken_ob_sicher();
 		await vi.advanceTimersByTimeAsync(bis(3) === 0 ? bis(4000) : bis(900));
 		merken_ob_sicher();
@@ -358,13 +521,15 @@ async function lauf(saat: number) {
 		g.db.loslassen();
 	}
 	const heil = (t: Tab) => Object.assign(t, { netz: true, antwort_weg: false, statt: null, hin: 0, zurueck: 0 });
-	for (const p of plaetze) heil(p.tab);
+	for (const p of [...plaetze, ...kuechen]) heil(p.tab);
 	for (const g of geraete)
 		for (const wer of [...PERSONEN, g.angemeldet!]) {
 			g.angemeldet = wer;
 			for (const p of plaetze) if (p.g === g && p.wer === wer) void p.editor.wieder_da();
+			for (const k of kuechen) if (k.g === g && k.wer === wer) k.l.wieder_da();
 			await vi.advanceTimersByTimeAsync(5000);
 			for (const p of plaetze) if (p.g === g && p.wer === wer && p.editor.zustand === 'fehlt' && p.editor.eigenes) void p.editor.wiederherstellen();
+			for (const k of [...kuechen]) if (k.g === g && k.wer === wer && k.l.verbindung === 'geloescht') void kueche_behalten(k);
 			await vi.advanceTimersByTimeAsync(5000);
 			for (let k = 0; k < 6; k++) {
 				void behalten(new Tab(g), wer);
@@ -384,14 +549,42 @@ async function lauf(saat: number) {
 		}
 	for (let n = 0; n < 3; n++) {
 		for (const p of plaetze) if (p.g.angemeldet === p.wer) void p.editor.holen();
+		for (const k of kuechen) if (k.g.angemeldet === k.wer) k.l.holen();
 		await vi.advanceTimersByTimeAsync(5000);
 	}
 
 	expect(fehler).toEqual([]);
-	const saetze = geraete.flatMap((g) => g.db.alles<Datensatz>('bearbeitungen'));
+	/* Jede Handlung ist oben, genau einmal und in ihrer Reihenfolge, in jedem Leben des Rezepts. */
+	const leben = [...server.fruehere, server.handlungen].map((x) => x.map((h) => h.id));
+	// Nach dem Abmelden tut eine Seite, die noch offen steht, nichts mehr.
+	for (const k of alle_kuechen) if (k.l.verbindung === 'beendet') kueche_aufgeben(k, true);
+	for (const oben of leben) {
+		expect(new Set(oben).size, 'doppelt gezählt').toBe(oben.length);
+		for (const k of alle_kuechen) {
+			const angekommen = oben.filter((id) => k.getan.includes(id));
+			// Ohne Sperren kann jemand den Datensatz einer offenen Seite nehmen, während sie noch ein Foto verkleinert. Dann kommt es hinterher.
+			if (mit_locks) expect(angekommen, 'Reihenfolge').toEqual(k.getan.filter((id) => angekommen.includes(id)));
+		}
+	}
+	const liegt = new Set(geraete.flatMap(aufnahmen).flatMap((d) => [...d.stand.handlungen, ...d.stand.abgelehnt]).map((h) => h.id));
+	const angekommen = new Set(leben.flat());
+	// Wurde das Rezept gelöscht, zählt unten, ob steht, was sie eingetragen haben.
+	if (leben.length === 1)
+		for (const k of alle_kuechen) expect(k.getan.filter((id) => !angekommen.has(id) && !liegt.has(id) && !erledigt.has(id) && !server.ohne_wirkung.has(id)), 'Handlung verloren').toEqual([]);
+	for (const [spur, id] of spuren_von) if (erledigt.has(id) || selbst_zurueck.has(id)) darf_fehlen.add(spur);
+	const namen = alle_zutaten(server.stand.dokument).map((z) => z.name).filter((n) => autor.has(n));
+	if (!server.geloescht) expect(namen.length, 'Zutat doppelt').toBe(new Set(namen).size);
+	for (const k of kuechen.filter((k) => k.g.angemeldet === k.wer && server.aufnahme && k.l.verbindung !== 'beendet' && k.l.abgelehnt.length === 0))
+		expect([k.l.verbindung, k.l.wartet.length, gleich(geputzt(k.l.dokument), geputzt(server.stand.dokument))], 'Aufnahme').toEqual(['gesichert', 0, true]);
+	// Was angehalten ist, steht in Editor und Aufnahme zur Wahl.
+	for (const g of geraete) expect(aufnahmen(g).filter((d) => d.wer === g.angemeldet && !d.angehalten && d.stand.handlungen.length > 0), 'Aufnahme liegt noch im Gerät').toEqual([]);
+
+	const saetze = geraete.flatMap(saetze_in);
 	const fotos = geraete.flatMap((g) => g.db.alles<{ wer: string; id: string }>('fotos'));
 	const da = new Set([...server.staende, ...saetze.map((d) => d.stand.dokument)].flatMap((d) => [...spuren(d)]));
 
+	// Zwei Fotos am selben Schritt, die der Server nicht nimmt: Beide liegen da.
+	for (const id of liegt) da.add(id);
 	// Kein Wort verloren.
 	expect([...autor.keys()].filter((w) => !da.has(w) && !weggenommen.has(w) && !darf_fehlen.has(w)), 'verloren').toEqual([]);
 	// Zu jedem Foto die Bytes, beim Server oder, wo es noch liegt, daneben.
@@ -414,7 +607,7 @@ async function lauf(saat: number) {
 	const offene = new Set(plaetze.map((p) => p.wer));
 	for (const d of saetze) if (!d.angehalten && !alle_fotos(d.stand.dokument).some((id) => abgelehnt.has(id))) expect([...offene], 'liegt ohne Grund').toContain(d.wer);
 	for (const t of alle_tabs) t.abstuerzen();
-	for (const p of plaetze) p.tab.abstuerzen();
+	for (const p of [...plaetze, ...alle_kuechen]) p.tab.abstuerzen();
 }
 
 beforeEach(() => {
@@ -426,18 +619,19 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 });
 
-async function pruefen(saat: number) {
+async function pruefen(saat: number, mit_aufnahme = process.env.AUFNAHME ? process.env.AUFNAHME === 'an' : saat % 4 < 2) {
 	vi.clearAllTimers();
 	try {
-		await lauf(saat);
+		await lauf(saat, mit_aufnahme);
 	} catch (f) {
-		throw new Error(`Lauf ${saat}: ${(f as Error).message}`, { cause: f });
+		throw new Error(`Lauf ${saat}${mit_aufnahme ? ' mit Aufnahme' : ''}: ${(f as Error).message}`, { cause: f });
 	}
 }
 
 const nur = process.env.LAUF;
 it.skipIf(nur)('verliert auch in früher gescheiterten Folgen nichts', { timeout: 120_000 }, async () => {
-	for (const saat of FRUEHERE) await pruefen(saat);
+	for (const saat of FRUEHERE) await pruefen(saat, false);
+	for (const saat of FRUEHERE_AUFNAHMEN) await pruefen(saat, true);
 });
 it.each(nur ? [Number(nur)] : Array.from({ length: GRUPPEN }, (_, i) => i))('verliert keine Eingabe spurlos (%i)', { timeout: 120_000 }, async (teil) => {
 	if (nur) return pruefen(teil);

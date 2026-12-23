@@ -104,6 +104,10 @@ Läuft in Styr der Kochmodus, zeigt die Waage den Schritt mit Text, Foto und Tim
 - Timer aus dem Rezept werden in Styr gestellt. Die Waage zeigt sie und klingelt, wenn einer um ist.
 - Kochen mehrere Rezepte zugleich, zeigt sie das zuletzt geänderte.
 
+## Rezepte aufnehmen
+
+Geplant ist, dass die Waage beim Kochen mitschreibt: auflegen, den vorgeschlagenen Namen mit dem Knopf nehmen, ein Verb wählen, und die Uhr läuft. In Styr ist das fertig und geht am Telefon schon ohne Waage, siehe [Rezepte beim Kochen aufnehmen](/rezepte-aufnehmen/). Die Firmware kann es auch.
+
 ## Aktualisieren
 
 ![Einstellungen der Waage mit Schlafen nach, WLAN und Styr, Abgleich und der Zeile Fassung: 1.0.1 laden](/bilder/waage/einstellungen-neue-fassung.png)

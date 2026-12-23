@@ -1,6 +1,6 @@
-/** „Sätze glätten“ (lib/glaetten.ts): Durch kommt nur, was genau dasselbe sagt. */
+/** „Sätze glätten“ (lib/saetze_glaetten.ts): Durch kommt nur, was genau dasselbe sagt. */
 import { describe, expect, it } from 'vitest';
-import { sagt_dasselbe, vorschlaege_annehmen, vorschlaege_pruefen } from '#lib/glaetten';
+import { sagt_dasselbe, vorschlaege_annehmen, vorschlaege_pruefen } from '#lib/saetze_glaetten';
 import { neue_zutat, neuer_schritt, neues_dokument } from '#lib/rezept_dokument';
 
 const zutaten = [{ id: 'z', name: 'Zwiebeln' }, { id: 't', name: 'Tomaten' }, { id: 'o', name: 'Olivenöl' }, { id: 'p', name: 'Petersilie' }];

@@ -9,7 +9,7 @@ import { bild, bild_auspacken, frei, ja_nein, mehrere, text, ton } from './felde
 import { kennung, rezept_id } from './kennung';
 import { rezept_text, zeigen } from './rezepte';
 import { Fachfehler } from '../fehler';
-import { saetze_glaetten } from '../glaetten';
+import { saetze_glaetten } from '../saetze_glaetten';
 import { ki_bremsen } from '../ki';
 import { lesen_an, sprache_an } from '../ki_konfig';
 import { FOTO_HOECHSTGROESSE, FOTOS_HOECHSTENS, TEXT_HOECHSTENS, rezept_aus_text, rezept_von_fotos } from '../ki_rezept';
@@ -17,7 +17,7 @@ import { dokument_lesen, rezept_anlegen } from '../rezept_dokument';
 import { rezept_aendern } from '../rezept_handgriffe';
 import { AUFNAHME_HOECHSTGROESSE, sprache_bremsen, verstehen } from '../sprache';
 import { gelesenes_einsetzen, type Gelesen } from '#lib/gelesen';
-import { vorschlaege_annehmen } from '#lib/glaetten';
+import { vorschlaege_annehmen } from '#lib/saetze_glaetten';
 import { name_aufraeumen } from '#lib/eingabe';
 import { HOECHSTENS, alle_zutaten, neues_dokument, type Rezeptdokument } from '#lib/rezept_dokument';
 import { menge_zeigen } from '#lib/menge';

@@ -185,6 +185,19 @@ Einstellungen. Bis dahin stand es fest auf 17 pt.
       dem Schritt steht, was läuft und was kommt, der Ring ist ganz zu
       sehen.
 
+## 12. Beim Kochen aufnehmen (2026-12-23)
+
+- [ ] Rezepte › Zeichen mit dem Punkt im Kreis: Die Seite füllt den
+      Bildschirm, keine Tab-Kapsel, nichts unter der Dynamic Island.
+- [ ] Der große Knopf öffnet gleich die Kamera, das Foto steht danach
+      neben dem Text, richtig herum.
+- [ ] „+“: Das Blatt bleibt über der Tastatur, Vorschläge kommen beim
+      Tippen.
+- [ ] Zehn Minuten liegen lassen: Das Display bleibt an, die Uhr stimmt.
+- [ ] Flugmodus, zwei Zutaten und ein Foto, App schließen, Flugmodus aus,
+      Styr öffnen: Alles ist da, die Zeiten stimmen.
+- [ ] Zweites Gerät: Es erscheint ohne Ziehen dasselbe.
+
 ## Notizen
 
 -

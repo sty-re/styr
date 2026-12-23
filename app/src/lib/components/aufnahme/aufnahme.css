@@ -1,0 +1,174 @@
+/*
+ * Gemeinsames der Aufnahme am Telefon (2026-12-23): Zeilen, Felder und
+ * Textknöpfe. Alles mit `auf-`, weil es für mehrere Komponenten gilt.
+ */
+.auf-zeile {
+	display: flex;
+	align-items: baseline;
+	gap: var(--raum-4);
+	width: 100%;
+	min-height: 56px;
+	padding: 15px 0;
+	border: none;
+	border-top: 0.5px solid var(--linie-stark);
+	border-radius: 0;
+	background: none;
+	color: var(--text);
+	font: inherit;
+	font-size: 1.2rem;
+	line-height: 1.3;
+	text-align: left;
+}
+
+button.auf-zeile,
+.auf-text,
+.auf-voll {
+	cursor: pointer;
+	-webkit-tap-highlight-color: transparent;
+}
+
+button.auf-zeile:active,
+.auf-text:active {
+	opacity: 0.6;
+}
+
+.auf-zeile > :first-child {
+	flex: 1;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.auf-wert {
+	flex: none;
+	font-family: var(--schrift-menge);
+	font-weight: 650;
+	font-variant-numeric: tabular-nums;
+}
+
+.auf-alt {
+	flex: none;
+	color: var(--text-zweit);
+	font-family: var(--schrift-menge);
+	font-variant-numeric: tabular-nums;
+}
+
+.auf-alt.durch {
+	text-decoration: line-through;
+}
+
+/* Ein Feld ist eine Zeile wie die anderen: links was, rechts die Eingabe. */
+label.auf-zeile {
+	align-items: center;
+	padding: 6px 0;
+}
+
+.auf-zeile input {
+	flex: 1.6;
+	min-width: 0;
+	min-height: 44px;
+	border: none;
+	border-radius: 0;
+	background: none;
+	color: var(--akzent);
+	font: inherit;
+	font-weight: 600;
+	text-align: right;
+	outline: none;
+}
+
+.auf-zeile input::placeholder,
+.auf-gross::placeholder {
+	color: var(--text-dritt);
+	font-weight: 400;
+}
+
+/* Das eine Feld, um das es geht. */
+.auf-gross {
+	width: 100%;
+	min-height: 60px;
+	padding: 0;
+	border: none;
+	border-bottom: 2px solid var(--akzent);
+	border-radius: 0;
+	background: none;
+	color: var(--text);
+	font: inherit;
+	font-size: 1.6rem;
+	font-weight: 600;
+	outline: none;
+}
+
+/* Namen und Verben zum Antippen, nur Text. */
+.auf-worte {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 var(--raum-5);
+}
+
+.auf-worte.verben {
+	display: grid;
+	grid-template-columns: repeat(3, 1fr);
+	gap: 0 var(--raum-3);
+}
+
+.auf-text {
+	min-height: 52px;
+	padding: 0;
+	border: none;
+	background: none;
+	color: var(--akzent);
+	font: inherit;
+	font-size: 1.2rem;
+	font-weight: 600;
+	text-align: left;
+}
+
+.auf-text.rot {
+	color: var(--signal-leer);
+}
+
+.auf-text:disabled {
+	color: var(--text-dritt);
+	cursor: default;
+}
+
+/* Der eine gefüllte Knopf einer Ansicht. */
+.auf-voll {
+	min-height: 60px;
+	padding: 0 var(--raum-5);
+	border: none;
+	border-radius: var(--radius-gross);
+	background: var(--akzent);
+	color: var(--text-auf-akzent);
+	font: inherit;
+	font-size: 1.2rem;
+	font-weight: 650;
+}
+
+.auf-voll:active {
+	opacity: 0.8;
+}
+
+.auf-voll:disabled {
+	background: var(--ruhend);
+	color: var(--ruhend-inhalt);
+	cursor: default;
+}
+
+/* Knöpfe rechts oben in den Blättern. */
+.auf-kopfknopf {
+	min-height: var(--treffflaeche);
+	padding: 0;
+	border: none;
+	background: none;
+	color: var(--akzent);
+	font: inherit;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+@media (prefers-contrast: more) {
+	.auf-zeile {
+		border-top-color: var(--linie);
+	}
+}

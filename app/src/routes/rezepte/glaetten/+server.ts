@@ -1,12 +1,12 @@
 /**
- * „Sätze glätten“ im Editor (lib/server/glaetten.ts): nimmt
+ * „Sätze glätten“ im Editor (lib/server/saetze_glaetten.ts): nimmt
  * `{ dokument }`, wie es auf dem Schirm steht, und gibt `{ vorschlaege }`
  * zurück. Gesichert wird nichts.
  */
 import { error, json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { DokumentFehler, dokument_pruefen, type Rezeptdokument } from '#lib/rezept_dokument';
-import { saetze_glaetten } from '#lib/server/glaetten';
+import { saetze_glaetten } from '#lib/server/saetze_glaetten';
 import { ki_bremsen } from '#lib/server/ki';
 import { hinweis_gesehen } from '#lib/server/ki_hinweis';
 import { lesen_an } from '#lib/server/ki_konfig';
