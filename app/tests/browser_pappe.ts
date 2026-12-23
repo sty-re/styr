@@ -355,8 +355,9 @@ export class Server implements Annahme {
 	}
 	/** Beginnt eine Aufnahme in diesem Entwurf. */
 	aufnehmen() {
+		const { version, dokument } = this.stand;
+		this.sichern({ version, dokument: { ...dokument, schritte: dokument.schritte.map((s) => ({ ...s, dauer_gemessen_s: 0 })) } }, this.geaendert_von ?? '');
 		this.aufnahme = neue_lage('neu');
-		this.stand.dokument.schritte = this.stand.dokument.schritte.map((s) => ({ ...s, dauer_gemessen_s: 0 }));
 	}
 	/** Wie `aufnahme_sicht()`. */
 	sicht(): any {

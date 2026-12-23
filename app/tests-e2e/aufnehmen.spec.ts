@@ -13,6 +13,7 @@ async function loeschen(page: Page, id: string) {
 }
 
 test('Vom ersten Handgriff bis zum fertigen Rezept, ohne Waage', async ({ page }) => {
+	test.slow(); // Der ganze Weg in einem Zug, oft als Erstes auf einem kalten Server.
 	await oeffnen(page, '/rezepte');
 	await page.getByRole('link', { name: 'Beim Kochen aufnehmen' }).filter({ visible: true }).click();
 	await page.waitForURL(/\/rezepte\/[0-9a-f-]+\/aufnehmen$/);

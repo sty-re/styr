@@ -52,7 +52,7 @@ const AB = Number(process.env.AB ?? 0);
 const GRUPPEN = 8;
 /** Folgen, die beim Suchen einmal etwas gefunden haben. Sie laufen immer mit, die zweiten mit einer Aufnahme. */
 const FRUEHERE = [5227, 80413, 90423, 100657, 100737, 101298, 101416, 302813, 311230, 400695, 407748, 408743, 408847, 503637, 811315];
-const FRUEHERE_AUFNAHMEN = [1101, 1190, 1470, 2009, 2121, 2259, 1000289, 1000389];
+const FRUEHERE_AUFNAHMEN = [1101, 1190, 1470, 2009, 2121, 2259, 1000289, 1000389, 1001461, 1004905, 1008096, 2010436];
 const SCHRITTE = 45;
 const REZEPT = '11111111-1111-4111-8111-111111111111';
 const PERSONEN = ['anna', 'ben'];
