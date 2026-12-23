@@ -940,11 +940,12 @@ für Name und Portionen.
   keine Zutaten), bleibt „Einkaufen“ grau.
 - **Zutaten** mit Stand je Zeile: „fehlt“, „knapp“ (orange) oder „auf der
   Liste“ (grau), aus `bedarf_fuer_rezept`.
-- **Zubereitung** als nummerierte Schritte (`kochschritte`, dieselbe
-  Zerlegung wie der Kochmodus), Abschnittsüberschriften („Teig:“) klein
+- **Zubereitung** als nummerierte Schritte (dieselben wie im
+  Kochmodus), Abschnittsüberschriften („Teig“) klein
   darüber. Ohne Zutaten oder Zubereitung steht eine Zeile „+ Zutaten
   eintragen“, die direkt ins Bearbeiten führt.
-- **Bearbeiten** in der Leiste macht dieselbe Seite bearbeitbar, wie
+- **Bearbeiten** (bis 2026-12-23, seitdem eine eigene Seite, siehe
+  [oberflaeche-rezepte.md](oberflaeche-rezepte.md)) machte dieselbe Seite bearbeitbar, wie
   Kontakte (`designing-for-ios.md`: vertraute Muster): Bild ändern oder
   entfernen, Name, Portionen, Zutaten mit rotem Minus und Wischen, das
   Zutatenfeld, die Zubereitung als Textfeld, „Rezept löschen“ unten.

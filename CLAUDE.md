@@ -68,7 +68,7 @@ im Vorrat, und der Essensplan rechnet beides gegeneinander: Was die
 geplante Woche braucht und der Vorrat nicht hergibt, wandert auf
 Knopfdruck auf die Liste (`app/src/lib/server/essensplan.ts`).
 **Styr bucht dabei nichts von selbst vom Vorrat ab** und **rechnet keine
-Einheiten um** – beides bewusst, siehe
+Einheiten um** (auf andere Portionen schon, `lib/portionen.ts`) – beides bewusst, siehe
 [docs/architektur.md](docs/architektur.md). Einzige Ausnahme seit
 2026-12-18 (styr-intern #83): Das Gewicht aus einem GS1-Code (immer kg) wird beim
 Scan mit `in_einheit()` in g umgerechnet; `gleiche_einheit('g', 'kg')`
@@ -95,6 +95,17 @@ werden nur dort geschrieben. Eine Packung im Blatt „Vorrat ändern“
 Seite nachbauen**. Dasselbe gilt für das Eingabefeld mit Vorschlägen:
 `app/src/lib/components/Vorschlagsfeld.svelte`, benutzt von
 Einkaufsliste und Rezeptzutaten.
+
+**Rezepte schreibt nur `dokument_sichern()`** (neu: `rezept_anlegen()`)
+in `app/src/lib/server/rezept_dokument.ts`, das ganze Rezept auf einmal,
+mit Version, Fassungen und geprüften Ids. **Zum Kochen liest man nur über
+`rezept_entfalten()`** (`lib/server/rezept_entfalten.ts`): Rezepte im
+Rezept an ihrer Stelle, Mengen auf die Portionen umgerechnet. Keine
+eigene Abfrage auf `rezept_schritt` oder `rezept_zutat` in einer Seite,
+und Entwürfe (`rezept.entwurf`) nur in der Übersicht zeigen.
+`dokument_sichern()` nie in einer Transaktion aufrufen, es macht selbst
+eine auf (PGlite hat nur eine Verbindung). Alte Rezepte mit `anleitung` ziehen beim Start um
+(`lib/server/rezept_umzug.ts`).
 
 **Umbenennen und Zusammenführen von Lebensmitteln** steht einmal in
 `app/src/lib/server/zusammenfuehren.ts`, das Bearbeiten bekannter Codes

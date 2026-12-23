@@ -240,6 +240,8 @@ Einheit*, nicht eine geratene Zahl. Dasselbe gilt beim Zusammenzählen
 mehrerer Rezepte – zwei Zeilen sind ehrlicher als eine falsche Summe.
 Eine Umrechnungstabelle (Packung → Gramm) wäre denkbar, braucht aber
 Angaben je Lebensmittel; erst wenn sich im Alltag zeigt, dass es stört.
+Andere Portionen sind davon nicht betroffen: Da bleibt die Einheit
+dieselbe, siehe „Rezepte als Dokument aus Schritten“.
 
 **Eine Ausnahme: das Gewicht aus dem Code** (entschieden am
 2026-12-18, styr-intern #83). Ein GS1-Code nennt das Gewicht immer in kg (310n) und
@@ -250,6 +252,68 @@ bleibt falsch, Vorrat, Essensplan und Rezepte halten g und kg weiter für
 zwei Einheiten. Verworfen: g und kg überall gleich (größerer Eingriff in
 Vergleich und Summen) und Frischware nur in kg (Hack und Käse stehen in
 Rezepten in g).
+
+## Rezepte als Dokument aus Schritten (2026-12-23)
+
+Bis dahin war die Zubereitung ein freier Text. Schritte, Zutaten je
+Schritt, Zeiten und Fotos wurden bei jedem Anzeigen daraus gelesen. Für
+einen Editor, der einen Schritt als Seite zeigt, für andere Portionen,
+Rezepte im Rezept und einen Zeitplan reicht Raten nicht. Jetzt ist ein
+**Schritt ein Datensatz und eine Seite**, im Editor, im Kochmodus und an
+der Waage gleich (`rezept_schritt`), und seine Zutaten hängen an ihm.
+
+- **Ein Weg hinein:** `dokument_sichern()` in
+  [rezept_dokument.ts](../app/src/lib/server/rezept_dokument.ts) schreibt
+  das ganze Rezept. Einzelne Änderungen je Feld wären mehr Wege, die sich
+  widersprechen können, und Rückgängig ist mit ganzen Dokumenten leicht.
+  Wer eine alte `version` schickt, bekommt 409 mit dem aktuellen Stand.
+- **Ids vergibt, wer den Eintrag anlegt.** So kann der Editor ohne Netz
+  weiterarbeiten. Eine Id, die zu einem anderen Rezept gehört, wird
+  abgelehnt, ein fremdes Foto fällt weg.
+- **Ein Weg zum Lesen fürs Kochen:** `rezept_entfalten()` in
+  [rezept_entfalten.ts](../app/src/lib/server/rezept_entfalten.ts) setzt
+  Rezepte im Rezept an ihre Stelle und rechnet auf die Portionen um.
+  Kochmodus, Waage, Bedarf, „Was kann ich kochen“, Verbrauch und
+  Schnittstelle benutzen nur das. Was aus einem anderen Rezept kommt,
+  hat eine Id, die sich aus dem Weg dorthin ergibt. Sie ist immer
+  dieselbe und auch dann eindeutig, wenn dasselbe Rezept zweimal
+  drinsteckt.
+- **Rezepte im Rezept** höchstens fünf Ebenen tief, zusammen höchstens
+  500 Schritte, keins in sich selbst. Wird das innere gelöscht, bleibt
+  außen ein Schritt mit seinem Namen.
+- **Dieselbe Zutat in zwei Schritten sind zwei Zeilen.** Listen zählen
+  sie zusammen, solange die Einheit gleich ist.
+- **Fassungen:** Festgehalten wird der Stand davor, wenn die letzte
+  Änderung über 30 Minuten her ist, von jemand anderem kam oder einen
+  anderen Anlass hatte (`rezept_fassung`). Dafür merkt sich `rezept`, wer
+  zuletzt gesichert hat und wozu.
+- **Fotos** werden erst gelöscht, wenn weder ein Schritt noch eine
+  Fassung sie nennt und sie älter als einen Tag sind. Der Tag Abstand
+  gilt dem Hochladen vor dem Sichern und dem Rückgängig danach.
+- **Entwürfe** stehen nur in der Übersicht unter „Entwürfe“, nicht in
+  „Was kann ich kochen“, im Essensplan, an der Waage oder in der
+  Schnittstelle.
+
+**Portionen rechnet Styr um** (am 2026-12-14 verworfen, jetzt gebaut).
+Der Einwand von damals war, dass in vielen Rezepten das Wasser nur im
+Text steht. `text_umrechnen()` in
+[portionen.ts](../app/src/lib/portionen.ts) rechnet diese Mengen mit.
+Zeiten und Temperaturen bleiben. Die Kochsitzung trägt die Portionen,
+damit alle Geräte und die Waage dasselbe zeigen, und `gekocht` merkt sie
+sich fürs Abbuchen. Ein Eintrag im Essensplan kann eigene haben, dann
+rechnet der Bedarf damit und das Kochen am selben Tag beginnt damit.
+
+**Der Umzug** ([rezept_umzug.ts](../app/src/lib/server/rezept_umzug.ts))
+läuft beim Start im Server, nicht in `migrate.ts`: Er braucht dieselben
+Leser wie der Import, und die gibt es im Container nur im gebauten
+Server. Je Satz ein Schritt, die
+Zutat beim ersten Satz, der sie nennt. Der alte Text, die Reihenfolge der
+Zutaten und die Stellen der Fotos stehen danach in der ersten Fassung
+(„Vor der Umstellung“, `inhalt.vor_dem_umzug`). `rezept.anleitung` sowie
+`nr` und `schritt_text` am Foto bleiben als Spalten, denn die Migration
+läuft vor dem Umzug, und ein Foto ohne Schritt behält seine Stelle. Sie
+können gehen, wenn keine Instanz von vor dem 2026-12-23 mehr umziehen
+muss.
 
 ## Rezeptbilder: in der Datenbank, nicht im Dateisystem
 
@@ -667,6 +731,9 @@ Browser: [lib/mitkochen.ts](../app/src/lib/mitkochen.ts), Adresse
   der Letzte, verschwindet die Kachel, außer ein Timer läuft noch (dann
   15 Minuten über sein Ende hinaus). Ohne Lebenszeichen endet eine
   Sitzung nach zwei Stunden.
+- **Portionen gehören zur Sitzung** (2026-12-23). Wer dazukommt, sieht
+  die Mengen, für die schon gekocht wird. Timer und Übernommenes hängen
+  an der Id des Schritts.
 - **Schritte übernehmen** (Teil 2, 2026-12-14): je Schritt beliebig viele
   Personen, jede trägt nur sich selbst ein und aus. Wer das ist, sagt die
   Anmeldung, nicht das Gerät. Nach einer Lücke schickt ein Gerät nur die

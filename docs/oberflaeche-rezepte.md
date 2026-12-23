@@ -50,11 +50,13 @@ mit allem). Gebaut sind **A, B und D**. **C nur als Einstellung je Person.**
 
 ### A: Was im Schritt steckt
 
-`app/src/lib/schritt_details.ts` liest jeden Schritt mit, wie
-`termine.ts` die Termine. Getippt wird weiter freier Text.
+Seit 2026-12-23 stehen Zutaten, Zeit und Hitze als Felder am Schritt.
+Die Regeln zum Anzeigen stehen für Rezeptseite, Kochmodus und Waage
+einmal in `schritt_anzeige()` (`app/src/lib/kochseiten.ts`),
+`schritt_details.ts` liest den Satz.
 
-- **Zutaten** des Rezepts, die im Schritt vorkommen, stehen fett im
-  Text und mit Menge als graue Marke darunter („500 g Hackfleisch“,
+- **Zutaten** des Rezepts, die der Satz nennt, stehen fett im Text. Die
+  Zutaten des Schritts stehen mit Menge als graue Marke darunter („500 g Hackfleisch“,
   „2 Zwiebeln“; „Stück“ fällt weg). Erkannt werden nur großgeschriebene
   Wörter, damit „salzen“ nicht zu Salz wird. Einzahl und Mehrzahl
   (`namensvarianten`), Wortanfang („Knoblauchzehen“ zu Knoblauch) und
@@ -62,7 +64,9 @@ mit allem). Gebaut sind **A, B und D**. **C nur als Einstellung je Person.**
   zu wenig als eine falsche.
 - **Zeiten** („5 Minuten“, „zwanzig Minuten“, „30–40 Min.“, „eine halbe
   Stunde“) als Marke mit Uhr in der Akzentfarbe. Bei einer Spanne läuft
-  der Timer im Kochmodus bis zur ersten Zahl, dann nachsehen.
+  der Timer im Kochmodus bis zur ersten Zahl, dann nachsehen. Sagt das
+  Feld etwas anderes als der Satz, gilt das Feld. Sonst kommt die Angabe
+  aus dem Satz, weil dort auch Spannen und zwei Zeiten stehen.
 - **Hitze** („180 °C Umluft“, „mittlere Hitze“) als Marke mit
   Thermometer, ebenfalls in der Akzentfarbe.
 
@@ -77,39 +81,20 @@ einer eigenen Zeile.
 
 ### B: Fotos zu einzelnen Schritten
 
-Tabelle `rezept_schritt_bild` (Migration 0010), wie `rezept_bild` als
-`bytea` in der Datenbank, damit die Fotos im täglichen Dump stecken.
-
-Ein Schritt ist kein Datensatz, sondern ein Absatz im freien Text. Das
-Foto hängt deshalb an der Stelle (`nr`, gezählt wie `kochschritte()`)
-und merkt sich den Text des Schritts. Beim Sichern einer neuen
-Zubereitung (`zubereitung_sichern`, `bearbeiten`) zieht
-`schrittbilder_nachziehen` die Fotos mit
-(`app/src/lib/server/schrittbilder.ts`):
-
-1. Gleicher Text irgendwo in der neuen Fassung → dorthin.
-2. Sonst der ähnlichste Schritt (mindestens die Hälfte der Wörter
-   gemeinsam).
-3. Sonst, wenn die Zahl der Schritte gleich blieb: dieselbe Stelle.
-4. Sonst ist der Schritt weg und das Foto mit ihm.
+Tabelle `rezept_schritt_bild`, wie `rezept_bild` als `bytea` in der
+Datenbank, damit die Fotos im täglichen Dump stecken. Welcher Schritt
+eins zeigt, steht am Schritt (`bild_id`, seit 2026-12-23).
 
 **Lesen:** Das Foto steht breit unter dem Schritt (höchstens 420 px,
-4:3, abgerundet). Kein Foto, kein Platzhalter – nur wo es hilft.
+4:3, abgerundet). Kein Foto, kein Platzhalter, nur wo es hilft.
 
-**Bearbeiten:** Unter der Zubereitung die Karte „Fotos zu den
-Schritten“, je Schritt eine Zeile mit Nummer, zwei Zeilen Text und
-rechts dem Kamera-Knopf. Mit Foto steht dort das Vorschaubild (Tipp =
-ersetzen) mit einem kleinen × an der Ecke wie in der Fotoauswahl von
-iOS. Das Foto geht sofort hoch (Browser verkleinert auf 1600 px wie
-beim Rezeptbild), nicht erst mit „Fertig“. Die Liste zeigt die
-gesicherte Zubereitung; ist der Text geändert, sagt die Fußnote, dass
-neue Schritte ihr Foto nach „Fertig“ bekommen.
-
-**Endpunkte:** `POST /rezepte/<id>/schrittbild?nr=N` (rohe Bytes,
-höchstens 3 MB, 404 wenn es den Schritt nicht gibt; ein zweites Foto
-ersetzt das erste), `GET` und `DELETE /rezepte/<id>/schrittbild/<bild>`.
-Jedes Foto hat eine eigene Id und ändert sich nie – deshalb
-`cache-control: immutable` und keine Standnummer in der Adresse.
+**Endpunkte:** `POST /rezepte/<id>/schrittbild` nimmt rohe Bytes
+(höchstens 3 MB) und antwortet mit der Id. Am Schritt steht sie erst,
+wenn das Rezeptdokument sie nennt. `GET /rezepte/<id>/schrittbild/<bild>`
+liefert es aus. Jedes Foto hat eine eigene Id und ändert sich nie,
+deshalb `cache-control: immutable`. Einzeln löschen geht nicht, das
+erledigt `fotos_aufraeumen()` ([architektur.md](architektur.md) ›
+Rezepte als Dokument aus Schritten).
 
 **Import:** WordPress-Rezeptplugins schreiben Fotos als `image` in den
 `HowToStep`. `rezept_aus_html` liest sie mit (`schrittbilder` in
@@ -124,19 +109,18 @@ ohne Karten, schlicht, und „eher wie ein Thermomix, ein Schritt nach
 dem anderen“. Ein erster Wurf mit Kacheln und einer mit einem Raster
 großer Zahlen fielen durch („zu unruhig“).
 
-- **Jeder Satz ist eine Seite.** `teilschritte()` in `kochschritte.ts`
-  trennt einen Schritt an Punkt, Ausrufe- und Fragezeichen, nicht nach
-  Abkürzungen („ca.“) und nicht nach einer Zahl („die 2. Hälfte“).
-  „Hackfleisch 8 Minuten anbraten. Tomaten dazu, 20 Minuten köcheln.“
-  sind zwei Seiten mit je einer Uhr. Gezählt wird im Kochmodus nach
-  Seiten („Schritt 3 von 8“), die Rezeptseite zählt weiter Absätze.
-  Das Foto eines Schritts steht bei seinem ersten Satz.
+- **Jeder Schritt ist eine Seite**, auf der Rezeptseite dieselbe Nummer.
+  Beim Import und beim Umzug alter Rezepte wird jeder Satz ein Schritt:
+  `teilschritte()` in `kochschritte.ts` trennt an Punkt, Ausrufe- und
+  Fragezeichen, nicht nach Abkürzungen („ca.“) und nicht nach einer Zahl
+  („die 2. Hälfte“). „Hackfleisch 8 Minuten anbraten. Tomaten dazu, 20
+  Minuten köcheln.“ sind zwei Seiten mit je einer Uhr.
 - **Eine Spalte, mittig:** der Satz groß mit fetten Zutaten, darunter
   je Zutat eine Zeile mit der Menge („500 g Hackfleisch“, Zahl fett in
   `--schrift-menge`), die Hitze in der Akzentfarbe („180 °C Umluft“,
   „mittlere Hitze“), darunter die Uhr. Keine Kästen, keine Flächen.
-  Zutaten ohne Menge bekommen keine Zeile, sie stehen schon fett im
-  Satz.
+  Zutaten ohne Menge bekommen nur dann eine Zeile, wenn der Satz sie
+  nicht nennt.
 - **Die Uhr ist ein Ring**, der abläuft, mit der Zeit darin. Der Ring
   ist der Knopf: Tipp startet, Tipp hält an, Tipp setzt fort. Darunter
   „Zurücksetzen“. Ist die Zeit um, pocht der Ring, ein Tipp räumt ihn
@@ -232,7 +216,21 @@ Ist er an, wird die Zubereitung zur Zeitleiste: Die Nummer ist ein
 Knopf (Treffläche 44 pt), erledigt füllt sie sich mit Haken in der
 Akzentfarbe, der Text wird grau, die Linie zum nächsten Schritt farbig.
 Über der Liste „2 von 4“ und „Zurücksetzen“. Gemerkt je Rezept im Tab
-(`styr-schritte-<id>`), wie im Kochmodus.
+(`styr-schritte-<id>`, unter der Id des Schritts), wie im Kochmodus.
+
+## Rezeptseite nach dem neuen Modell (2026-12-23)
+
+- **„Bearbeiten“ führt auf eine eigene Seite**
+  (`/rezepte/<id>/bearbeiten`). Die alte Ansicht mit Textfeld,
+  Zutatenfeld und „Fotos zu den Schritten“ ist weg. Bis der Editor
+  steht, zeigt die Seite nur den Namen.
+- **Ein Rezept im Rezept** steht mit seinen Schritten an seiner Stelle.
+  Sein Name ist die Überschrift über dem ersten davon und führt zu ihm.
+- **Dieselbe Zutat in zwei Schritten** ist in der Zutatenliste eine
+  Zeile. Die Liste folgt den Schritten, dahinter steht, was zu keinem
+  gehört.
+- **Entwürfe** stehen am Ende der Übersicht und der Rezeptspalte unter
+  „Entwürfe“ und führen gleich zum Bearbeiten.
 
 ## Blatt „Verbraucht“ (2026-12-14)
 

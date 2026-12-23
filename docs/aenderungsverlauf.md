@@ -2,6 +2,18 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2026-12-23: **Rezepte bestehen aus Schritten.** Die Grundlage für den
+  Rezepteditor (Migration `0033_rezeptschritte`). Ein Schritt ist ein
+  Datensatz mit Zutaten, Zeit, Hitze und Foto und im Kochmodus, auf der
+  Rezeptseite und an der Waage dieselbe Seite. Vorhandene Rezepte ziehen
+  beim ersten Start um, der alte Text bleibt als Fassung „Vor der
+  Umstellung“. Dazu kommen Fassungen, Varianten, Entwürfe, Rezepte im
+  Rezept und das Umrechnen auf andere Portionen. Die Kochsitzung trägt die
+  Portionen, der Essensplan kann eigene haben, und Bedarf und Abbuchen
+  rechnen damit. Die Schnittstelle liefert zu einem Rezept auch
+  `schritte`. Die alte Bearbeitungsansicht ist weg, der Editor folgt
+  ([architektur.md](architektur.md) › Rezepte als Dokument aus Schritten).
+
 - 2026-12-23: **Küchenwaage auf dem Stand von main, mit Schalter.**
   `WAAGEN=an` schaltet die Waagen ein, Standard ist aus (`waagen_an()` in
   `lib/server/waage_geraet.ts`). Ohne gibt es Einstellungen › Waagen, „Mit

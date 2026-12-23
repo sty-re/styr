@@ -225,11 +225,6 @@ Behoben (was am iPad seit dem 2026-12-13 anders ist, steht oben):
 
 Bewusst nicht geändert:
 
-- **„Abbrechen“ beim Bearbeiten eines Rezepts.** In der geteilten
-  Ansicht steht dort nur „Fertig“. Zutaten, Bild und Löschen wirken
-  sofort, nur Name, Portionen und Anleitung warten auf „Fertig“. Ein
-  „Abbrechen“ verspräche mehr, als es zurücknimmt; Apple zeigt bei
-  sofort wirksamem Bearbeiten (Erinnerungen) ebenfalls nur „Fertig“.
 - **Kontextmenü:** Die gedrückte Zeile wird nicht wie im System
   hervorgehoben über den Grund gehoben. Kleiner Mangel, eigener Umbau.
 

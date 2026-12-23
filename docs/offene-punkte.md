@@ -80,8 +80,19 @@ offen. Die Schritte zum Abhaken stehen in
 - **Einheiten umrechnen.** „1 Packung Mehl“ im Vorrat gegen „500 g“ im
   Rezept ergibt heute *andere Einheit*. Eine Umrechnung bräuchte
   Angaben je Lebensmittel. Erst, wenn es im Alltag stört.
-- **Kleinigkeiten an den Rezepten:** Reihenfolge der Zutaten ändern,
-  mehrere Bilder, Dauer.
+- **Rezepteditor.** Das Datenmodell und die Wege stehen seit 2026-12-23
+  ([architektur.md](architektur.md) › Rezepte als Dokument aus
+  Schritten), die Seite `/rezepte/<id>/bearbeiten` ist noch leer. Bis
+  dahin lassen sich Rezepte nur importieren, nicht ändern, und in der
+  Oberfläche fehlen Titelbild ändern und Rezept löschen. Ebenfalls noch
+  ohne Oberfläche: Portionen wählen (im Rezept, im Kochmodus und im
+  Essensplan), Fassungen, Varianten und der Zeitplan.
+- **Aufnehmen beim Kochen.** Die Tabelle `aufnahme` ist angelegt, mehr
+  noch nicht.
+- **Alte Spalten entfernen:** `rezept.anleitung`, dazu `nr` und
+  `schritt_text` an `rezept_schritt_bild`, sobald keine Instanz mehr
+  umziehen muss. Fotos, zu denen der Umzug keinen Schritt fand, stehen
+  im Log und haben noch eine `nr`.
 - **Mehrzahl mit Umlaut.** „Apfel“ und „Äpfel“ sind weiter zwei
   Lebensmittel; `lib/mehrzahl.ts` kennt nur Endungen.
 - **Eintragen aus Home Assistant.** HA kann die Schnittstelle schon
@@ -90,10 +101,6 @@ offen. Die Schritte zum Abhaken stehen in
 
 ## Entschieden, neu zu bewerten
 
-- **Portionen umrechnen** ist am 2026-12-14 verworfen.
-  `rezept.portionen` bleibt eine Angabe. Wer es aufgreift: In vielen
-  Rezepten steht das Wasser nur im Text der Zubereitung, die
-  Zutatenliste allein umzurechnen reicht nicht.
 - **Native iOS-App:** zunächst nein, siehe [ios-app.md](ios-app.md).
 - **Mitteilungen ohne Inhalt, Sicherungen verschlüsseln** (styr-intern #56):
   beides vorerst nein, siehe [architektur.md](architektur.md) ›
