@@ -10,6 +10,7 @@
 import { glaettbar, vorschlaege_pruefen, type Vorschlag } from '#lib/saetze_glaetten';
 import { alle_zutaten, type Rezeptdokument } from '#lib/rezept_dokument';
 import { fragen, type KiAntwort } from './ki';
+import type { Freigabe } from './ki_freigabe';
 
 const SCHEMA = {
 	type: 'object',
@@ -39,7 +40,7 @@ Regeln:
 
 export type Glaettung = { vorschlaege: Vorschlag[]; /** So viele sagten etwas anderes als der alte Satz. */ verworfen: number } & Partial<Omit<KiAntwort, 'json'>>;
 
-export async function saetze_glaetten(d: Pick<Rezeptdokument, 'schritte' | 'zutaten'>, signal?: AbortSignal): Promise<Glaettung> {
+export async function saetze_glaetten(d: Pick<Rezeptdokument, 'schritte' | 'zutaten'>, freigabe: Freigabe, signal?: AbortSignal): Promise<Glaettung> {
 	const schritte = glaettbar(d);
 	if (schritte.length === 0) return { vorschlaege: [], verworfen: 0 };
 	const zutaten = [...new Set(alle_zutaten(d).map((z) => z.name).filter(Boolean))];
@@ -48,6 +49,7 @@ export async function saetze_glaetten(d: Pick<Rezeptdokument, 'schritte' | 'zuta
 		anweisung: REGELN,
 		text: JSON.stringify({ zutaten, saetze: schritte.map((s, i) => ({ nr: i + 1, text: s.text })) }),
 		schema: SCHEMA,
+		freigabe,
 		signal
 	});
 	const saetze = (json as { saetze?: unknown }).saetze;

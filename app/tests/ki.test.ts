@@ -9,14 +9,15 @@ import { db } from '#lib/server/db';
 import { benutzer, type Benutzer } from '#lib/server/db/schema';
 import { dokument_pruefen, neue_zutat, neuer_schritt, neues_dokument } from '#lib/rezept_dokument';
 import { gelesenes_einsetzen } from '#lib/gelesen';
-import { gesagtes_zerlegen, gesprochen_bremse_leeren, GESAGTES_HOECHSTENS } from '#lib/server/gesprochen';
-import { saetze_glaetten } from '#lib/server/saetze_glaetten';
+import { gesagtes_zerlegen as zerlegen_, gesprochen_bremse_leeren, GESAGTES_HOECHSTENS } from '#lib/server/gesprochen';
+import { freigeben, kennung, type Vorgang } from '#lib/server/ki_freigabe';
+import { saetze_glaetten as glaetten_ } from '#lib/server/saetze_glaetten';
 import { ki_bremse_leeren, ki_bremsen, schlange } from '#lib/server/ki';
 import { angebot, angebote } from '#lib/server/ki_hinweis';
 import { ki_beschreiben, ki_bilden, ki_setzen, wohin, type Lesekonfig } from '#lib/server/ki_konfig';
-import { REZEPT_SCHEMA, abschrift_lesen, rezept_aus_text, rezept_von_fotos } from '#lib/server/ki_rezept';
+import { REZEPT_SCHEMA, abschrift_lesen, rezept_aus_text as aus_text_, rezept_von_fotos as von_fotos_ } from '#lib/server/ki_rezept';
 import { langsame_antwort } from '#lib/server/langsam';
-import { verstehen } from '#lib/server/sprache';
+import { verstehen as verstehen_ } from '#lib/server/sprache';
 import { POST as lesen_weg } from '../src/routes/rezepte/lesen/+server';
 import { POST as glaetten_weg } from '../src/routes/rezepte/glaetten/+server';
 import { POST as sprache_weg } from '../src/routes/rezepte/sprache/+server';
@@ -24,6 +25,14 @@ import { POST as zerlegen_weg } from '../src/routes/rezepte/sprache/zerlegen/+se
 import { PFANNKUCHEN, SCHLUESSEL, anbieter_starten, antworten, json } from './ki_anbieter';
 import { PNG, person } from './befehle_weg';
 import { leeren } from './hilfe';
+
+/** Mit der Freigabe für die Empfänger von heute. Was ohne sie geschieht, prüft tests/ki_freigabe.test.ts. */
+const darf = (v: Vorgang) => freigeben([v], kennung(v));
+const rezept_von_fotos = async (f: Parameters<typeof von_fotos_>[0], s?: AbortSignal) => von_fotos_(f, await darf('lesen'), s);
+const rezept_aus_text = async (t: string, s?: AbortSignal) => aus_text_(t, await darf('lesen'), s);
+const saetze_glaetten = async (d: Parameters<typeof glaetten_>[0]) => glaetten_(d, await darf('lesen'));
+const verstehen = async (t: Uint8Array) => verstehen_(t, await darf('aufschreiben'));
+const gesagtes_zerlegen = async (t: string, wer: string) => zerlegen_(t, await darf('sprache'), wer);
 
 let a: Awaited<ReturnType<typeof anbieter_starten>>;
 beforeAll(async () => void (a = await anbieter_starten()));
@@ -266,6 +275,13 @@ describe('Gesprochenes', () => {
 		a.macht((_, r) => json(r, '<html>'));
 		await expect(verstehen(WEBM)).rejects.toThrow(/nichts Brauchbares/);
 		await expect(verstehen(new Uint8Array(PNG))).rejects.toThrow(/keine Tonaufnahme/);
+		// HEIC und AVIF stecken im selben Behälter wie M4A.
+		const behaelter = (marke: string) => new Uint8Array(Buffer.from(`\0\0\0\x18ftyp${marke}\0\0\0\0`, 'latin1'));
+		a.leeren();
+		for (const marke of ['heic', 'mif1', 'avif']) await expect(verstehen(behaelter(marke)), marke).rejects.toThrow(/keine Tonaufnahme/);
+		expect(a.angekommen).toHaveLength(0);
+		a.macht((_, r) => json(r, { text: 'Salz.' }));
+		for (const marke of ['M4A ', 'mp42', 'iso5']) expect((await verstehen(behaelter(marke))).text).toBe('Salz.');
 	});
 });
 
@@ -363,6 +379,10 @@ describe('Einrichten', () => {
 		expect(await wohin('https://ki.example.com/v1', gemischt)).toBe('ki.example.com');
 		expect(await wohin('http://[2606:4700:4700::1111]:8000/v1')).toBe('[2606:4700:4700::1111]:8000');
 		expect(await wohin('http://[fd00::5]:8000/v1')).toBeNull();
+		// Eine IPv4 in IPv6-Schreibweise zählt wie sie selbst. Der Browser und Node schreiben sie als Hex um.
+		expect(await wohin('http://[::ffff:192.168.1.5]:8000/v1')).toBeNull();
+		expect(await wohin('https://ki.example.com/v1', dns('::ffff:10.0.0.5'))).toBeNull();
+		expect(await wohin('http://[::ffff:8.8.8.8]:8000/v1')).toBe('[::ffff:808:808]:8000');
 		// Lässt es sich nicht feststellen, steht lieber der Name da.
 		expect(await wohin('https://ki.example.com/v1', (async () => Promise.reject(new Error('ENOTFOUND'))) as never)).toBe('ki.example.com');
 	});

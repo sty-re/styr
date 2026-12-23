@@ -10,7 +10,7 @@
  * Weiterleitung.
  */
 import { lookup } from 'node:dns/promises';
-import { isIP } from 'node:net';
+import { BlockList, isIP } from 'node:net';
 
 /** Mit einem Satz für die Oberfläche; `status` bei einer Antwort, die nicht 2xx war. */
 export class AbrufFehler extends Error {
@@ -29,25 +29,13 @@ export type AbrufOptionen = {
 	kennung: string;
 };
 
-/** Steht diese Adresse im eigenen Netz? */
-export function privat(ip: string): boolean {
-	if (isIP(ip) === 6) {
-		const k = ip.toLowerCase();
-		if (k.startsWith('::ffff:')) return privat(k.slice(7));
-		return k === '::1' || k === '::' || /^f[cd]/.test(k) || /^fe[89ab]/.test(k);
-	}
-	const [a, b] = ip.split('.').map(Number);
-	return (
-		a === 0 ||
-		a === 10 ||
-		a === 127 ||
-		(a === 100 && b >= 64 && b <= 127) ||
-		(a === 169 && b === 254) ||
-		(a === 172 && b >= 16 && b <= 31) ||
-		(a === 192 && b === 168) ||
-		a >= 224
-	);
-}
+/** Private, Loopback-, Link-Local-, Tailscale- (100.64/10) und Multicast-Bereiche. */
+const EIGENES_NETZ = new BlockList();
+for (const [netz, bits] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['127.0.0.0', 8], ['100.64.0.0', 10], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.168.0.0', 16], ['224.0.0.0', 3]] as const) EIGENES_NETZ.addSubnet(netz, bits, 'ipv4');
+for (const [netz, bits] of [['::', 127], ['fc00::', 7], ['fe80::', 10], ['ff00::', 8]] as const) EIGENES_NETZ.addSubnet(netz, bits, 'ipv6');
+
+/** Steht diese Adresse im eigenen Netz? Eine IPv4 in IPv6-Schreibweise (`::ffff:192.168.1.5`, `::ffff:c0a8:105`) zählt wie sie selbst. */
+export const privat = (ip: string): boolean => EIGENES_NETZ.check(ip, isIP(ip) === 6 ? 'ipv6' : 'ipv4');
 
 export async function oeffentlich_pruefen(url: URL, nachschlagen: typeof lookup = lookup) {
 	if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new AbrufFehler('Nur Webadressen.');

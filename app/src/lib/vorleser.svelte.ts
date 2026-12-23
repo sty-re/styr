@@ -4,6 +4,10 @@
  * wird erst am Ende, in einem Zug, und ohne etwas Eigenes zu überschreiben
  * (`gelesenes_einsetzen()`). Ein Rückgängig nimmt alles wieder zurück.
  *
+ * **Eins nach dem anderen.** Fotos, eingefügter Text und Diktate kommen in der
+ * Reihenfolge ins Rezept, in der sie begonnen haben (`der_reihe_nach()`): Das
+ * Nächste beginnt erst, wenn das Vorige eingesetzt oder abgebrochen ist.
+ *
  * Text geht nie verloren: Kann ihn niemand lesen, oder bricht jemand ab,
  * teilt Styr ihn selbst auf (lib/text_lesen.ts).
  *
@@ -44,6 +48,14 @@ export class Vorleser {
 		});
 	}
 
+	#kette: Promise<unknown> = Promise.resolve();
+	/** Beginnt `tun`, wenn alles davor fertig oder abgebrochen ist. Darin nicht noch einmal aufrufen. */
+	der_reihe_nach<T>(tun: () => Promise<T>): Promise<T> {
+		const lauf = this.#kette.then(tun);
+		this.#kette = lauf.catch(() => {});
+		return lauf;
+	}
+
 	get laeuft(): boolean {
 		this.#abonnieren();
 		return this.#laeuft !== null;
@@ -77,7 +89,6 @@ export class Vorleser {
 	}
 
 	async #lassen(was: { fotos: Blob[] } | { text: string; gesprochen: boolean }): Promise<Gelesen | Scheitern | 'hinweis' | null> {
-		this.#laeuft?.abort();
 		const weg = (this.#laeuft = new AbortController());
 		this.#melden();
 		try {

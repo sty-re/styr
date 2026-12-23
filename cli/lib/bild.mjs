@@ -24,9 +24,11 @@ export function firmware_als_base64(bytes, woher) {
 /** Eine Tonaufnahme: WebM, M4A, Ogg, WAV, FLAC oder MP3. */
 export function ton_als_base64(bytes, woher) {
 	const text = (von, bis) => bytes.subarray(von, bis).toString('latin1');
+	// HEIC und AVIF stecken im selben Behälter wie M4A.
+	const bild = /^(?:he[iv][a-z]|mi[af][0-9a-z]|msf1|avi[fso]|jp[2xm] |crx )/.test(text(8, 12));
 	const ist_ton =
 		bytes.subarray(0, 4).toString('hex') === '1a45dfa3' ||
-		text(4, 8) === 'ftyp' ||
+		(text(4, 8) === 'ftyp' && !bild) ||
 		['OggS', 'fLaC'].includes(text(0, 4)) ||
 		(text(0, 4) === 'RIFF' && text(8, 12) === 'WAVE') ||
 		text(0, 3) === 'ID3' ||

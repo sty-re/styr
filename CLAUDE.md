@@ -117,7 +117,8 @@ Was der Editor den Server fragt, geht durch `lib/rezept_leitung.ts`, nie
 mit einem eigenen `fetch`: Dort hängen Person, Kennzeichen und 401 daran.
 Ids im Browser macht `neue_id()` aus `lib/uuid.ts`, `crypto.randomUUID`
 gibt es über http nicht.
-**Ein Modell fragt nur `fragen()`** in `lib/server/ki.ts`, nie mit
+**Ein Modell fragt nur `fragen()`** in `lib/server/ki.ts`, nie ohne
+Freigabe von `freigeben()` (`lib/server/ki_freigabe.ts`), nie mit
 Werkzeugen, und was es schreibt, sind Daten: Rezepte gehen durch
 `lib/gelesen.ts` und `dokument_pruefen()`, geglättete Sätze durch
 `lib/saetze_glaetten.ts`. Unsicheres steht in `Rezeptdokument.fraglich`

@@ -135,6 +135,28 @@ test('Einen Schritt sprechen', async ({ page }) => {
 	await loeschen(page, id);
 });
 
+test('Zwei Diktate: Das zweite wartet, bis das erste gelesen ist, und steht danach', async ({ page }) => {
+	test.slow();
+	await mikrofon_nachbauen(page);
+	const id = await neues_rezept(page);
+	const leiste = page.locator('footer[aria-label="Aufnahme"]');
+	const sprechen = page.getByRole('button', { name: 'Sprechen', exact: true });
+	const sagt = (was: string) => page.evaluate((x) => void ((window as unknown as { sagt: string }).sagt = x), was);
+	await sagt('LANGSAM Mehl und Eier verrühren. Danach backen.');
+	await sprechen.click();
+	await wenn_gefragt(page, 'Sprechen', () => leiste.getByRole('timer').waitFor());
+	await leiste.getByRole('button', { name: 'Fertig' }).click();
+	await expect(page.getByText('Das Rezept wird gelesen …')).toBeVisible({ timeout: 15_000 });
+	await sagt('Zum Schluss servieren.');
+	await sprechen.click();
+	await leiste.getByRole('button', { name: 'Fertig' }).click();
+	await expect.poll(async () => (await lesen(page, id)).schritte.map((s: { text: string }) => s.text).at(-1), { timeout: 20_000 }).toBe('Zum Schluss servieren.');
+	const texte = (await lesen(page, id)).schritte.map((s: { text: string }) => s.text);
+	expect(texte).toHaveLength(7);
+	expect(texte[0]).toBe('Mehl, Milch, Eier und Salz glatt rühren.');
+	await loeschen(page, id);
+});
+
 test.describe('Mit einem eigenen Anbieter dazwischen', () => {
 	// In WebKit gehen die Anfragen sonst durch den Service Worker, daran kommt `page.route` nicht heran.
 	test.use({ serviceWorkers: 'block' });

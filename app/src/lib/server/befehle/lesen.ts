@@ -57,7 +57,7 @@ export const befehle = [
 		beschreibung:
 			'Liest ein Rezept von Fotos ab (Buchseite, Notiz, Handschrift) und legt es an. Mehrere Fotos sind Seiten desselben Rezepts. Was schlecht zu lesen war, steht unter „fraglich“ und ist im Editor markiert. Die Fotos gehen an den Dienst, den die Instanz eingerichtet hat; Styr behält sie nicht.',
 		art: 'schreibend',
-		aussenwelt: true,
+		hinaus: 'lesen',
 		an: lesen_an,
 		felder: { fotos: mehrere(`Bis zu ${FOTOS_HOECHSTENS} Fotos in der Reihenfolge der Seiten`, bild(), FOTOS_HOECHSTENS), titel: TITEL, fertig: FERTIG },
 		deckt: ['POST /rezepte/lesen'],
@@ -65,7 +65,7 @@ export const befehle = [
 			const wer = person(z).id;
 			const fotos = e.fotos.map((f) => bild_auspacken(f, FOTO_HOECHSTGROESSE));
 			ki_bremsen(wer);
-			return anlegen((await rezept_von_fotos(fotos)).rezept, e.titel, e.fertig === true, wer);
+			return anlegen((await rezept_von_fotos(fotos, z.freigabe!, z.signal)).rezept, e.titel, e.fertig === true, wer);
 		},
 		anzeige: (r) => angelegt(r)
 	}),
@@ -74,14 +74,14 @@ export const befehle = [
 		beschreibung:
 			'Liest ein Rezept aus freiem Text (Mail, Chat, abgeschriebene Seite) und legt es an. Wer das Rezept schon verstanden hat, nimmt besser rezepte.anlegen, das kostet nichts. Was unsicher war, steht unter „fraglich“.',
 		art: 'schreibend',
-		aussenwelt: true,
+		hinaus: 'lesen',
 		an: lesen_an,
 		felder: { text: text('Der Text mit dem Rezept', { hoechstens: TEXT_HOECHSTENS }), titel: TITEL, fertig: FERTIG },
 		deckt: ['POST /rezepte/lesen'],
 		tun: async (e, z) => {
 			const wer = person(z).id;
 			ki_bremsen(wer);
-			return anlegen((await rezept_aus_text(e.text)).rezept, e.titel, e.fertig === true, wer);
+			return anlegen((await rezept_aus_text(e.text, z.freigabe!, z.signal)).rezept, e.titel, e.fertig === true, wer);
 		},
 		anzeige: (r) => angelegt(r)
 	}),
@@ -90,7 +90,7 @@ export const befehle = [
 		beschreibung:
 			'Schlägt klarere Sätze für die Schritte eines Rezepts vor. Mengen, Zeiten, Hitze und Zutaten bleiben gleich, das prüft Styr und lässt andere Vorschläge weg. Gesichert wird nur mit „uebernehmen“; der Stand davor bleibt unter rezepte.fassungen.',
 		art: 'schreibend',
-		aussenwelt: true,
+		hinaus: 'lesen',
 		an: lesen_an,
 		felder: { rezept: kennung('Rezept'), uebernehmen: frei(ja_nein('Alle Vorschläge gleich einsetzen. Standard: nur zeigen')) },
 		deckt: ['POST /rezepte/glaetten'],
@@ -100,7 +100,7 @@ export const befehle = [
 			const stand = await dokument_lesen(id);
 			if (!stand) throw new Fachfehler('Dieses Rezept gibt es nicht mehr.', 404);
 			ki_bremsen(wer);
-			const { vorschlaege } = await saetze_glaetten(stand.dokument);
+			const { vorschlaege } = await saetze_glaetten(stand.dokument, z.freigabe!, z.signal);
 			const einsetzen = e.uebernehmen === true && vorschlaege.length > 0;
 			if (einsetzen) await rezept_aendern(id, wer, (d) => void Object.assign(d, vorschlaege_annehmen(d, vorschlaege)), { immer_fassung: VOR_DEM_GLAETTEN });
 			const nr = new Map(stand.dokument.schritte.map((s, i) => [s.id, i + 1]));
@@ -119,13 +119,13 @@ export const befehle = [
 		art: 'lesend',
 		// Jeder Aufruf kostet beim Anbieter.
 		idempotent: false,
-		aussenwelt: true,
+		hinaus: 'aufschreiben',
 		an: sprache_an,
 		felder: { aufnahme: ton(AUFNAHME_HOECHSTGROESSE) },
 		deckt: ['POST /rezepte/sprache'],
 		tun: async (e, z) => {
 			sprache_bremsen(person(z).id);
-			const { text } = await verstehen(new Uint8Array(Buffer.from(e.aufnahme.replace(/^data:[^,]*;base64,/, ''), 'base64')));
+			const { text } = await verstehen(new Uint8Array(Buffer.from(e.aufnahme.replace(/^data:[^,]*;base64,/, ''), 'base64')), z.freigabe!, z.signal);
 			return { text };
 		},
 		anzeige: (r) => r.text

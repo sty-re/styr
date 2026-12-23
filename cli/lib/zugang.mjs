@@ -71,3 +71,24 @@ function nur_fuer_mich(datei) {
 }
 
 export const zugang_vergessen = () => rmSync(zugang_datei(), { force: true });
+
+/* Welche Empfänger hier jemand bestätigt hat, je Server (empfaenger.mjs). Nichts Geheimes. */
+const empfaenger_datei = () => join(ordner(), 'empfaenger.json');
+function alle_empfaenger() {
+	try {
+		const alle = JSON.parse(readFileSync(empfaenger_datei(), 'utf8'));
+		return alle && typeof alle === 'object' && !Array.isArray(alle) ? alle : {};
+	} catch {
+		// Fehlt oder ist kaputt: Dann wird eben noch einmal gefragt.
+		return {};
+	}
+}
+export function gemerkte_empfaenger(adresse) {
+	const alle = alle_empfaenger();
+	return Object.hasOwn(alle, adresse) && Array.isArray(alle[adresse]) ? alle[adresse] : [];
+}
+export function empfaenger_merken(adresse, kennung) {
+	mkdirSync(ordner(), { recursive: true, mode: 0o700 });
+	const neu = { ...alle_empfaenger(), [adresse]: [...new Set([...gemerkte_empfaenger(adresse), kennung])] };
+	writeFileSync(empfaenger_datei(), `${JSON.stringify(neu, null, 2)}\n`);
+}

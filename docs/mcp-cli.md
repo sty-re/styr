@@ -99,7 +99,12 @@ unter `fraglich`, was jemand nachsehen soll; im Dokument steht dasselbe Feld
 mit Ids. `rezepte.glaetten` zeigt klarere Sätze und sichert sie erst mit
 `uebernehmen`. `sprache.verstehen` schreibt eine Aufnahme auf. Ein Assistent,
 der das Rezept selbst schon verstanden hat, nimmt besser `rezepte.anlegen`:
-Das kostet nichts. Diese Befehle dauern bis zu fünf Minuten, so lange wartet
+Das kostet nichts. Sie schicken etwas an den Anbieter der Instanz und
+verlangen deshalb `empfaenger`: die Kennung derer, die jemand gesehen hat. Das
+Verzeichnis nennt sie zusammen mit dem Anbieter, bei einer falschen kommt 409
+mit den heutigen, und nichts geht hinaus. `styr` fragt im Terminal einmal nach
+und merkt es sich je Server in `empfaenger.json`, neben dem Schlüssel; ohne
+Terminal geht `--empfaenger <kennung>`. Diese Befehle dauern bis zu fünf Minuten, so lange wartet
 die CLI. Ein Proxy davor braucht dann dieselbe Frist.
 
 `aufnahme.…` nimmt ein Rezept beim Kochen auf, wie Waage und Telefon

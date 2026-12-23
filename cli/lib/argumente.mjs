@@ -140,7 +140,8 @@ function geheim_fragen(name, beschreibung) {
 /** Baut die Eingabe. Pflichtfelder gehen auch ohne Namen, in ihrer Reihenfolge. */
 export async function eingabe_lesen(befehl, worte) {
 	const felder = befehl.eingabe.properties ?? {};
-	const pflicht = befehl.eingabe.required ?? [];
+	// Wohin etwas geht, klärt empfaenger.mjs. Kein loses Wort landet dort.
+	const pflicht = (befehl.eingabe.required ?? []).filter((n) => n !== 'empfaenger');
 	const eingabe = {};
 	const geheim = new Set();
 	const frei = [];
@@ -208,7 +209,7 @@ export async function eingabe_lesen(befehl, worte) {
 	const wort = (w) => (Object.values(felder).some((s) => s.writeOnly) ? 'Ein Wort' : `„${w}“`);
 	const offen = pflicht.filter((n) => eingabe[n] === undefined && !felder[n].writeOnly);
 	// Ohne Pflichtfeld gilt ein loses Wort dem ersten freien: `styr rezepte liste nudel`
-	const ziele = offen.length > 0 ? offen : pflicht.length === 0 ? Object.keys(felder).filter((n) => eingabe[n] === undefined).slice(0, 1) : [];
+	const ziele = offen.length > 0 ? offen : pflicht.length === 0 ? Object.keys(felder).filter((n) => n !== 'empfaenger' && eingabe[n] === undefined).slice(0, 1) : [];
 	if (frei.length > 0 && ziele.length === 0) throw falsch(`${wort(frei[0])} passt hier nicht mehr hin. Hilfe: styr hilfe ${strich(befehl.name.replace('.', ' '))}`);
 	for (const [i, name] of ziele.entries()) {
 		if (frei.length === 0) break;

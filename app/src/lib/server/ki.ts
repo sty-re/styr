@@ -23,6 +23,7 @@
  */
 import { drossel } from './drossel';
 import { Fachfehler } from './fehler';
+import type { Freigabe } from './ki_freigabe';
 import { anbieter_name, ki_konfig, type Lesekonfig } from './ki_konfig';
 
 /** Ein Satz für die Person davor. */
@@ -36,6 +37,8 @@ export type Frage = {
 	text: string;
 	fotos?: readonly Foto[];
 	schema: Record<string, unknown>;
+	/** Dass jemand die Empfänger gesehen hat (ki_freigabe.ts). */
+	freigabe: Freigabe;
 	signal?: AbortSignal;
 };
 export type KiAntwort = { json: unknown; modell: string; dauer_ms: number; tokens: { hinein: number; heraus: number } | null };
@@ -202,12 +205,14 @@ const FEHLERCODES = new Set(
 
 const UNBRAUCHBAR = 'kam nichts Brauchbares zurück. Versuch es noch einmal.';
 
-/** Schickt eine Anfrage, liest die Antwort höchstens bis zur Grenze. Umleitungen folgt es nicht: Der Schlüssel bleibt beim Anbieter. */
+/** **Die einzige Tür zu einem Anbieter.** Schickt eine Anfrage, liest die Antwort höchstens bis zur Grenze. Umleitungen folgt es nicht: Der Schlüssel bleibt beim Anbieter. */
 export async function schicken(
 	adresse: string,
 	init: { headers: Record<string, string>; body: BodyInit },
-	o: { zeit_ms: number; signal?: AbortSignal; schluessel?: string; variable: string; modell: string }
+	o: { freigabe: Freigabe; zeit_ms: number; signal?: AbortSignal; schluessel?: string; variable: string; modell: string }
 ): Promise<{ status: number; daten: Roh | null }> {
+	o.freigabe.pruefen(adresse);
+	o.signal?.throwIfAborted();
 	const name = anbieter_name(adresse);
 	const zeit = AbortSignal.timeout(o.zeit_ms);
 	let status: number;
@@ -295,10 +300,11 @@ export async function fragen(f: Frage): Promise<KiAntwort> {
 			schicken(
 				k.adresse + fassung.weg,
 				{ headers: { 'content-type': 'application/json', accept: 'application/json', ...fassung.kopf(k) }, body: JSON.stringify(fassung.koerper(k, f, mit_schema)) },
-				{ zeit_ms: k.zeit_ms, signal: f.signal, schluessel: k.schluessel, variable: 'KI_SCHLUESSEL', modell: k.modell }
+				{ freigabe: f.freigabe, zeit_ms: k.zeit_ms, signal: f.signal, schluessel: k.schluessel, variable: 'KI_SCHLUESSEL', modell: k.modell }
 			);
 		const { daten } = await einmal(true).catch((fehler) => {
 			const status = fehler?.anbieter_status;
+			// Nach einem Abbruch geht nichts noch einmal hinaus: `schicken()` sieht vorher nach.
 			if (k.anbieter === 'kompatibel' && (status === 400 || status === 422 || status === 501)) return einmal(false);
 			throw fehler;
 		});

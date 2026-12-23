@@ -15,7 +15,7 @@ const abgelehnt = (status: number, message: string, headers: Record<string, stri
 
 export const POST: RequestHandler = async ({ request, locals, url }) => {
 	try {
-		const z = zugriff_lesen(locals, url);
+		const z = zugriff_lesen(locals, url, request.signal);
 		const a = await mcp_beantworten(await request.text(), request.headers, z, bereiche_lesen(url));
 		if (a.koerper === undefined) return new Response(null, { status: a.status });
 		return json(a.koerper, { status: a.status, headers: { 'cache-control': 'no-store' } });

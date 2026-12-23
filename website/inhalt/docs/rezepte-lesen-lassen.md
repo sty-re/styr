@@ -124,6 +124,8 @@ styr rezepte glaetten "Linsensuppe" --uebernehmen
 styr sprache verstehen aufnahme.m4a
 ```
 
+Beim ersten Mal fragt `styr`, ob das zu dem Anbieter gehen darf, den du eingerichtet hast, und wieder, wenn du ihn wechselst. In Skripten steht dafür `--empfaenger` mit der Kennung, die der Befehl nennt.
+
 Neue Rezepte werden ein Entwurf, bis man sie mit `styr rezepte fertig` freigibt oder gleich `--fertig` angibt. Mehr unter [Terminal und Assistenten](/terminal-und-assistenten/).
 
 ## Wenn es nicht geht

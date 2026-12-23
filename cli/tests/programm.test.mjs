@@ -18,7 +18,10 @@ const privat = join(basis, 'privat');
 const bild = { type: 'string', contentEncoding: 'base64', contentMediaType: 'image/*' };
 const werkzeug = (name, properties) => ({ name, gruppe: name.split('.')[0], eingabe: { type: 'object', properties } });
 const TON = Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 1]);
+/** Was der Server heute als Empfänger nennt. */
+let empfaenger = { kennung: 'k-1', an: ['Anthropic'], satz: 'Das geht an Anthropic.' };
 const BEFEHLE = [
+	{ ...werkzeug('rezepte.aus_text', { text: { type: 'string' }, empfaenger: { type: 'string' } }), get empfaenger() { return empfaenger; } },
 	werkzeug('rezepte.aus_fotos', { fotos: { type: 'array', items: bild, maxItems: 2 } }),
 	werkzeug('sprache.verstehen', { aufnahme: { ...bild, contentMediaType: 'audio/*' } }),
 	werkzeug('rezepte.bild_setzen', { rezept: { type: 'string' }, bild }), werkzeug('liste.eintragen', { eingabe: { type: 'string' } })
@@ -162,4 +165,36 @@ test('mehrere Fotos und Aufnahmen gehen durch dieselbe Prüfung', async () => {
 	const an = anfragen.filter((x) => x.url === '/api/mcp').map((x) => x.koerper.params.arguments);
 	assert.deepEqual(an.find((x) => x.fotos)?.fotos, [png, png]);
 	assert.equal(an.find((x) => x.aufnahme)?.aufnahme, TON.toString('base64'));
+});
+
+test('fragt, wohin es geht, und merkt es sich je Server, bis es sich ändert', async () => {
+	const zugang = { STYR_ADRESSE: adresse, STYR_SCHLUESSEL: SCHLUESSEL };
+	const lesen = (...mehr) => styr(['rezepte', 'aus-text', 'Mehl', ...mehr], '', zugang);
+	const gesendet = () => anfragen.filter((x) => x.url.startsWith('/api/v1/befehle/')).map((x) => x.koerper);
+	anfragen = [];
+	// Ohne Terminal kann niemand antworten: Es geht nichts hinaus, und da steht, wie es geht.
+	const ohne = await lesen();
+	assert.equal(ohne.code, 1);
+	assert.match(ohne.fehler, /geht an Anthropic\..*--empfaenger k-1/s);
+	assert.deepEqual(gesendet(), []);
+	assert.equal((await lesen('--empfaenger', 'k-1')).code, 0);
+	assert.deepEqual(gesendet(), [{ text: 'Mehl', empfaenger: 'k-1' }]);
+
+	// Einmal im Terminal bestätigt.
+	process.env.STYR_KONFIG = join(basis, 'konfig');
+	const { empfaenger_merken } = await import('../lib/zugang.mjs');
+	empfaenger_merken(adresse, 'k-1');
+	assert.equal((await lesen()).code, 0);
+	assert.equal((await styr(['rezepte', 'aus-text', 'Mehl'], '', { ...zugang, STYR_ADRESSE: adresse.replace('127.0.0.1', 'localhost') })).code, 1);
+	empfaenger = { kennung: 'k-2', an: ['OpenAI'], satz: 'Das geht an OpenAI.' };
+	const danach = await lesen();
+	assert.match(danach.fehler, /geht an OpenAI/);
+	assert.equal(gesendet().length, 2);
+});
+
+test('HEIC und AVIF sind keine Tonaufnahme', async () => {
+	const kopf = (marke) => Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from(`ftyp${marke}`), Buffer.alloc(12)]);
+	const { ton_als_base64 } = await import('../lib/bild.mjs');
+	for (const marke of ['heic', 'heix', 'mif1', 'avif', 'avis']) assert.throws(() => ton_als_base64(kopf(marke), 'x'), /keine Tonaufnahme/, marke);
+	for (const marke of ['M4A ', 'mp42', 'isom', 'iso5']) assert.ok(ton_als_base64(kopf(marke), 'x'), marke);
 });

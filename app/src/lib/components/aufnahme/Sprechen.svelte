@@ -41,10 +41,11 @@
 	} = $props();
 
 	const sagen = (text: string) => hinweis_zeigen({ text }, 5000);
-	const mikrofon = new Mikrofon(() => sagen('Die Aufnahme endete, weil Styr nicht mehr zu sehen war.'));
+	const mikrofon = new Mikrofon(sagen);
 	let schreibt = $state.raw<AbortController | null>(null);
 	/** Wohin es geht, und was danach geschieht. */
-	let frage = $state.raw<{ knopf: string; tun: () => void } | null>(null);
+	let frage = $state.raw<{ nachricht: string; ja: () => void; knopf: string; tun: () => void } | null>(null);
+	const erst_sagen = (knopf: string, tun: () => void) => void (frage = { ...hinweise.frage('sprache'), knopf, tun });
 	$effect(() => {
 		aktiv = mikrofon.zustand !== 'aus' || schreibt !== null;
 	});
@@ -58,7 +59,7 @@
 
 	export async function beginnen() {
 		if (schreibt) return sagen('Das Letzte wird noch aufgeschrieben.');
-		if (hinweise.muss('sprache')) return void (frage = { knopf: 'Sprechen', tun: () => void beginnen() });
+		if (hinweise.muss('sprache')) return erst_sagen('Sprechen', () => void beginnen());
 		const f = await mikrofon.beginnen();
 		if (f) sagen(f);
 	}
@@ -91,7 +92,7 @@
 			const a = await wege.verstehen(ton, weg.signal);
 			if (weg.signal.aborted) return;
 			// Das Gesprochene ist noch hier und geht erst, wenn die Person die neuen Empfänger kennt.
-			if (a.art === 'hinweis') return void (frage = { knopf: 'Aufschreiben', tun: () => void aufschreiben(ton, gewicht) });
+			if (a.art === 'hinweis') return erst_sagen('Aufschreiben', () => void aufschreiben(ton, gewicht));
 			if (a.art !== 'da') return sagen(warum(a));
 			const deuten = (was: string | string[]) => gesprochenes_deuten(was, leitung.gezeigt, { liegt: gewicht, bekannte });
 			let e = deuten(a.text);
@@ -126,14 +127,14 @@
 {/if}
 <Aktionsblatt
 	offen={frage !== null}
-	nachricht={hinweise.sprechen_satz()}
+	nachricht={frage?.nachricht}
 	aktionen={[
 		{
 			text: frage?.knopf ?? '',
 			tun: () => {
 				const f = frage;
 				frage = null;
-				hinweise.gesagt('sprache');
+				f?.ja();
 				f?.tun();
 			}
 		}

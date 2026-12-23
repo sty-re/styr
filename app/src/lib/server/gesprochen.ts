@@ -15,7 +15,7 @@ import { zahlen_aus_worten } from '#lib/zahlworte';
 import { drossel } from './drossel';
 import { Fachfehler } from './fehler';
 import { fragen, KiFehler } from './ki';
-import { lesen_an } from './ki_konfig';
+import type { Freigabe } from './ki_freigabe';
 
 /** So viel sagt niemand in einem Zug. */
 export const GESAGTES_HOECHSTENS = 2000;
@@ -48,12 +48,12 @@ export const gesprochen_bremse_leeren = () => je_person.leeren();
 const zahlen = (t: string) => zahlen_aus_worten(t).match(/\d+(?:[.,/]\d+)?|[½¼¾⅓⅔⅛]/g) ?? [];
 
 /** Zerlegt Gesagtes in Stücke. Leer, wenn nichts Brauchbares dabei war. */
-export async function gesagtes_zerlegen(text: string, wer: string, signal?: AbortSignal): Promise<string[]> {
+export async function gesagtes_zerlegen(text: string, freigabe: Freigabe, wer: string, signal?: AbortSignal): Promise<string[]> {
 	const gesagt = text.replace(/\s+/g, ' ').trim();
 	if (!gesagt) throw new KiFehler('Es fehlt der Text.', 400);
 	if (gesagt.length > GESAGTES_HOECHSTENS) throw new KiFehler('Das war zu viel auf einmal.', 413);
 	if (!je_person.erlaubt(wer)) throw new KiFehler('Das waren sehr viele auf einmal. In einer Stunde geht es weiter.', 429);
-	const { json } = await fragen({ name: 'gesprochen', anweisung: REGELN, text: `<gesagt>\n${gesagt.replace(/<\/?gesagt>/gi, '')}\n</gesagt>`, schema: SCHEMA, signal });
+	const { json } = await fragen({ name: 'gesprochen', anweisung: REGELN, text: `<gesagt>\n${gesagt.replace(/<\/?gesagt>/gi, '')}\n</gesagt>`, schema: SCHEMA, freigabe, signal });
 	const roh = (json as { teile?: unknown }).teile;
 	const teile = (Array.isArray(roh) ? roh : [])
 		.filter((x): x is string => typeof x === 'string')
@@ -64,13 +64,13 @@ export async function gesagtes_zerlegen(text: string, wer: string, signal?: Abor
 	return teile.flatMap(zahlen).every((z) => da.has(z)) ? teile : [];
 }
 
-/** Für die Befehle: deuten wie das Telefon, mit Modell nur, wo es unsicher ist und eins eingerichtet ist. */
-export async function gesagtes_deuten(text: string, a: Aufnahme, k: Umgebung, wer: string): Promise<Gedeutet> {
+/** Für die Befehle: deuten wie das Telefon, mit Modell nur, wo es unsicher ist und eins eingerichtet ist. Sonst ist `freigabe` null. */
+export async function gesagtes_deuten(text: string, a: Aufnahme, k: Umgebung, freigabe: Freigabe | null, wer: string, signal?: AbortSignal): Promise<Gedeutet> {
 	if (text.length > GESAGTES_HOECHSTENS) throw new Fachfehler('Das war zu viel auf einmal.', 413);
 	const selbst = gesprochenes_deuten(text, a, k);
-	if (selbst.sicher || selbst.sagen || !lesen_an()) return selbst;
+	if (selbst.sicher || selbst.sagen || !freigabe) return selbst;
 	// Antwortet das Modell nicht, gilt, was auch ohne verständlich war.
-	const teile = await gesagtes_zerlegen(text, wer).catch((f) => {
+	const teile = await gesagtes_zerlegen(text, freigabe, wer, signal).catch((f) => {
 		if (f instanceof KiFehler) return [];
 		throw f;
 	});

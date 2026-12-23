@@ -6,10 +6,10 @@
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { als_antwort } from '#lib/server/fehler';
-import { befehle_fuer, befehl_zeigen, zugriff_lesen } from '#lib/server/befehle';
+import { befehl_zeigen, verzeichnis, zugriff_lesen } from '#lib/server/befehle';
 import { STYR_VERSION } from '#lib/server/haushalt';
 
-export const GET: RequestHandler = ({ locals, url }) => {
+export const GET: RequestHandler = async ({ locals, url }) => {
 	try {
 		const z = zugriff_lesen(locals, url);
 		return json(
@@ -17,7 +17,7 @@ export const GET: RequestHandler = ({ locals, url }) => {
 				version: STYR_VERSION,
 				bereich: z.bereich,
 				person: z.benutzer?.anzeigename ?? null,
-				befehle: befehle_fuer(z).map(befehl_zeigen)
+				befehle: (await verzeichnis(z)).map(befehl_zeigen)
 			},
 			{ headers: { 'cache-control': 'no-store' } }
 		);

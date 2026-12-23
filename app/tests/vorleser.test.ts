@@ -110,3 +110,26 @@ it('verlangt der Server einen neuen Hinweis, ändert sich nichts, und niemand te
 	expect(await text).toBe('hinweis');
 	expect([rezept_leer(editor.dok), gesagt, vorleser.laeuft]).toEqual([true, [], false]);
 });
+
+it('Diktate kommen in der Reihenfolge ins Rezept, in der sie gesagt sind, auch wenn das erste lange gelesen wird', async () => {
+	const erstes = vorleser.der_reihe_nach(() => vorleser.text(TEXT, null, { gesprochen: true }));
+	let gesagt2 = false;
+	const zweites = vorleser.der_reihe_nach(async () => {
+		gesagt2 = true;
+		editor.aendern((d) => ({ ...d, schritte: [...d.schritte, neuer_schritt({ text: 'Danach servieren.' })] }));
+	});
+	const drittes = vorleser.der_reihe_nach(() => vorleser.text('Eins.\nZwei.\nDrei.', null, { gesprochen: true }));
+	await new Promise((f) => setTimeout(f));
+	expect([gefragt.length, gesagt2, texte()]).toEqual([1, false, []]);
+	antworten({ art: 'da', rezept: rezept() });
+	await Promise.all([erstes, zweites]);
+	expect(texte().at(-1)).toBe('Danach servieren.');
+	expect(texte()).toHaveLength(4);
+	// Bricht jemand das laufende ab, ist das nächste dran, und keins hält die anderen auf.
+	expect(gefragt).toHaveLength(2);
+	const viertes = vorleser.der_reihe_nach(async () => Promise.reject(new Error('x')));
+	vorleser.abbrechen();
+	await drittes;
+	await expect(viertes).rejects.toThrow('x');
+	expect(await vorleser.der_reihe_nach(async () => 5)).toBe(5);
+});

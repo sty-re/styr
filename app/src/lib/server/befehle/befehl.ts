@@ -6,6 +6,7 @@
 import type { ApiBereich } from '../api_schluessel';
 import type { Benutzer } from '../db/schema';
 import { Fachfehler } from '../fehler';
+import type { Freigabe, Vorgang } from '../ki_freigabe';
 import type { Anzeige } from './anzeige';
 import { objekt, type Eingabe, type Felder, type JsonSchema } from './felder';
 
@@ -17,6 +18,10 @@ export type Zugriff = {
 	schluesselId: string;
 	url: URL;
 	ingressPfad: string;
+	/** Bricht ab, wenn der Aufrufer geht. Alles, was hinausgeht, bekommt es mit. */
+	signal?: AbortSignal;
+	/** Bei Befehlen mit `hinaus`: Jemand hat die Empfänger gesehen. Fehlt nur, wenn dafür nichts eingerichtet ist. */
+	freigabe?: Freigabe;
 };
 
 /** Ein Bild in der Antwort: über HTTP als base64, über MCP als Bildinhalt. */
@@ -44,6 +49,12 @@ export type Befehl = {
 	idempotent: boolean;
 	/** Fragt etwas außerhalb von Styr (Webseite, Open Food Facts). */
 	aussenwelt: boolean;
+	/**
+	 * Schickt etwas an den Anbieter für diesen Vorgang (docs/ki.md). Der Befehl
+	 * bekommt damit von selbst das Pflichtfeld `empfaenger`, und `tun` die
+	 * `freigabe`, ohne die nichts hinausgeht.
+	 */
+	hinaus?: Vorgang;
 	/** Hängt an einem freiwilligen Dienst: ausgeschaltet fehlt der Befehl im Verzeichnis. */
 	an: () => boolean;
 	/** Braucht eine Person hinter dem Schlüssel: Systemschlüssel bekommen ihn nicht angeboten. */
@@ -86,6 +97,7 @@ export function befehl<F extends Felder, R extends object>(b: {
 	art: Befehl['art'];
 	idempotent?: boolean;
 	aussenwelt?: boolean;
+	hinaus?: Vorgang;
 	/** Ohne Angabe immer. */
 	an?: () => boolean;
 	/** Ohne Angabe bei allen mit Bereich `alles`. */
@@ -100,7 +112,7 @@ export function befehl<F extends Felder, R extends object>(b: {
 	const { felder, ...rest } = b;
 	return {
 		geltungsbereich: 'alles',
-		aussenwelt: false,
+		aussenwelt: b.hinaus !== undefined,
 		an: () => true,
 		deckt: [],
 		nur_person: (b.geltungsbereich ?? 'alles') === 'alles',

@@ -8,7 +8,7 @@ import type { RequestHandler } from './$types';
 import { DokumentFehler, dokument_pruefen, type Rezeptdokument } from '#lib/rezept_dokument';
 import { saetze_glaetten } from '#lib/server/saetze_glaetten';
 import { ki_bremsen } from '#lib/server/ki';
-import { hinweis_pruefen } from '#lib/server/ki_hinweis';
+import { freigabe_der_seite } from '#lib/server/ki_hinweis';
 import { lesen_an } from '#lib/server/ki_konfig';
 import { langsame_antwort } from '#lib/server/langsam';
 
@@ -25,11 +25,11 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		if (f instanceof DokumentFehler) return json({ fehler: f.message }, { status: 400 });
 		throw f;
 	}
-	const anders = await hinweis_pruefen(request, ['lesen'], wer);
-	if (anders) return anders;
+	const freigabe = await freigabe_der_seite(request, ['lesen'], wer);
+	if (freigabe instanceof Response) return freigabe;
 	return langsame_antwort(request, async (signal) => {
 		ki_bremsen(wer.id);
-		const { vorschlaege } = await saetze_glaetten(dokument, signal);
+		const { vorschlaege } = await saetze_glaetten(dokument, freigabe, signal);
 		return { vorschlaege };
 	});
 };

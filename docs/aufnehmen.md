@@ -92,7 +92,9 @@ diese Vorlage.
   einem anderen Schritt. Sobald es eine gibt, geht auch „Als Variante“.
 - **Vermerke „bitte nachsehen“** gehen am Rezept nur, wo eine gewählte Zeile
   die Stelle ändert oder jemand sie in der Kopie bestätigt hat. Ist die
-  Änderung abgewählt, bleibt der Vermerk. Neue Einträge bringen ihren mit.
+  Änderung abgewählt, bleibt der Vermerk. Neue Einträge bringen ihren mit. Hat
+  jemand sonst nichts getan als bestätigt, gilt das mit „Fertig“ auch am
+  Rezept.
 - **Übernommen wird nur, was jemand gesehen hat.** Zum Vergleich gehört ein
   Stand (`abweichungen_stand`), und `uebernehmen` schickt ihn mit den
   gewählten Zeilen (`{ mit, stand }`). Haben sich Rezept oder Kopie seither
@@ -205,7 +207,7 @@ ist, steht in [ki.md](ki.md) › Entscheidungen.
 | „Fertig“, „Die Zwiebeln sind fertig“ | der Schritt ist fertig |
 | „Das waren 300 Gramm Linsen“, „nein, 400“ | berichtigt die Zutat von eben |
 | „800 Gramm Tomaten dazugeben, 45 Minuten köcheln“ | ein Schritt mit Zutat und Zeit |
-| „Ganz vorsichtig, mit Deckel“ | kommt zum Satz des laufenden Schritts |
+| „Ganz vorsichtig, mit Deckel“ | kommt zum Satz des laufenden Schritts, wenn Styr den gebaut hat, sonst ein neuer Schritt |
 
 - **Gedeutet wird am Telefon**, auf dem Stand, der dort steht, und jedes Stück
   auf dem Stand nach dem vorigen. Heraus kommen gewöhnliche Handlungen: Sie
@@ -214,16 +216,16 @@ ist, steht in [ki.md](ki.md) › Entscheidungen.
 - **Nichts Zerstörendes.** Löschen, Zurücknehmen, Verwerfen und Beenden
   gehen nur mit dem Finger, Styr sagt dann, wo. Nach so einem Wort zählt auch
   der Rest nicht mehr.
-- **Ein Satz ersetzt nur, was Styr selbst gebaut hat** („2 Zwiebeln
-  anbraten“ wird „Die Zwiebeln langsam anbraten“), und nur, wenn darin nichts
-  anderes vorkommt. Hat jemand den Satz selbst gesagt oder geschrieben,
-  beginnt derselbe Handgriff einen neuen Schritt.
+- **Eigener Text wird nie ersetzt** (`beschreibbar()` in `lib/aufnahme.ts`).
+  Verben und Gesprochenes schreiben nur in einen leeren Schritt oder über
+  einen Satz, den Styr selbst gebaut hat („2 Zwiebeln anbraten“ wird „Die
+  Zwiebeln langsam anbraten“), gleich ob die Uhr läuft. Sonst beginnt ein
+  neuer Schritt, auch wenn jemand anderes den Satz gerade erst schrieb. Die
+  Sätze eines nachgekochten Rezepts sind eigene.
 - **Das Gewicht** ist das vom Ende des Sprechens, nicht das von danach. Hat
   es beim Sprechen oder Aufschreiben schon jemand an der Waage bestätigt,
   zählt es nicht noch einmal: Name, Verb, Satz und Zeit gehen an die Zutat und
   den Schritt, wo es steht, wie bei getippten Handlungen.
-- **Hat inzwischen jemand anderes den Satz geschrieben,** bleibt er, und das
-  Gesagte steht dahinter.
 - **Unsicheres** geht an ein Modell, wenn eines eingerichtet ist, sonst gilt,
   was Styr verstanden hat ([ki.md](ki.md) › Entscheidungen).
 - **Aufschreiben braucht Netz.** Ohne sagt es das, und Tippen geht weiter.

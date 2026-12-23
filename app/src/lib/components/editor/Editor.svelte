@@ -23,7 +23,7 @@
 	import { hinweis_zeigen } from '#lib/hinweis.svelte';
 	import { teilschritte } from '#lib/kochschritte';
 	import { halten } from '#lib/halten';
-	import { Hinweise, type Angebote } from '#lib/ki_hinweise.svelte';
+	import { Hinweise, type Angebote, type Art } from '#lib/ki_hinweise.svelte';
 	import { Mikrofon } from '#lib/mikrofon.svelte';
 	import { keine_verbindung, offline } from '#lib/netz';
 	import { host, ist_link } from '#lib/neues_rezept.svelte';
@@ -352,7 +352,7 @@
 				})
 			},
 			{ text: 'Überschrift', wert: dok.schritte[i].abschnitt ?? undefined, tun: zu(() => (ueberschrift = sid)) },
-			...(sprache && !dok.schritte[i].unterrezept ? [{ text: 'Weitersprechen', tun: zu(() => sprechen({ id: sid, stelle: i })) }] : []),
+			...(sprache && !dok.schritte[i].unterrezept ? [{ text: 'Weitersprechen', tun: zu(() => void sprechen({ id: sid, stelle: i })) }] : []),
 			{ text: 'Anderes Rezept einfügen', tun: zu(() => (rezeptwahl = { stelle: i + 1, statt: null })) },
 			...(i > 0 ? [{ text: 'Nach vorn', tun: zu(() => editor.aendern((d) => schritt_verschieben(d, i, i - 1))) }] : []),
 			...(i < dok.schritte.length - 1 ? [{ text: 'Nach hinten', tun: zu(() => editor.aendern((d) => schritt_verschieben(d, i, i + 1))) }] : []),
@@ -397,11 +397,21 @@
 	let fotoknopf: HTMLButtonElement | undefined = $state();
 	let glaetten = $state(false);
 	/** Wohin etwas geht, sagt der Editor jeder Person, bevor es zum ersten Mal geht (lib/ki_hinweise.svelte.ts). */
-	let vorher_sagen = $state<{ nachricht: string; ja: { text: string; tun: () => void }; nein?: { text: string; tun: () => void } } | null>(null);
-	/** Beendet die Rückfrage und tut, was gewählt wurde. */
-	const danach = (tun?: () => void) => () => {
+	let vorher_sagen = $state.raw<{ nachricht: string; ja: string; nein?: string; antworten: (a: 'ja' | 'nein' | 'weg') => void } | null>(null);
+	/** Sagt, wohin es geht, und wartet auf die Antwort. Bestätigt ist danach nur, was dastand. */
+	async function erst_sagen(art: Art, ja: string, nein?: string): Promise<'ja' | 'nein' | 'weg'> {
+		const frage = hinweise.frage(art);
+		const antwort = await new Promise<'ja' | 'nein' | 'weg'>((antworten) => {
+			vorher_sagen?.antworten('weg');
+			vorher_sagen = { nachricht: frage.nachricht, ja, nein, antworten };
+		});
+		if (antwort === 'ja') frage.ja();
+		return abgebaut ? 'weg' : antwort;
+	}
+	const antworten = (a: 'ja' | 'nein' | 'weg') => () => {
+		const f = vorher_sagen;
 		vorher_sagen = null;
-		tun?.();
+		f?.antworten(a);
 	};
 
 	function foto_knopf(knopf: Element) {
@@ -411,7 +421,7 @@
 	async function fotos_lesen(fotos: Blob[]) {
 		fotografiert = false;
 		hinweise.gesagt('lesen');
-		const e = await vorleser.fotos(fotos);
+		const e = await vorleser.der_reihe_nach(() => vorleser.fotos(fotos));
 		// Die Fotos sind noch da, und das Blatt sagt jetzt, an wen sie gehen.
 		if (e === 'hinweis') return void (fotografiert = !abgebaut);
 		if (!e) return;
@@ -419,22 +429,20 @@
 		eingesetzt(e);
 	}
 	/** Ein ganzes Rezept als Text, eingefügt oder gesprochen. Es kommt hinter den Schritt, an dem man gerade ist. */
-	function text_einlesen(text: string, gesprochen = false) {
-		const los = async (selbst: boolean) => {
-			const e = await vorleser.text(text, davor, { selbst, gesprochen });
-			if (e !== 'hinweis') eingesetzt(e);
-			else if (!abgebaut) fragen();
-		};
+	const text_einlesen = (text: string) => void vorleser.der_reihe_nach(() => text_aufteilen(text, 'lesen'));
+	/** Nur, wenn es dran ist (`der_reihe_nach()`). */
+	async function text_aufteilen(text: string, art: Art) {
 		const davor = seite.art === 'titel' ? (editor.dok.schritte.at(-1)?.id ?? null) : (offener?.id ?? editor.dok.schritte[seite.stelle - 1]?.id ?? null);
-		const art = gesprochen ? 'sprache' : 'lesen';
-		const fragen = () =>
-			(vorher_sagen = {
-				nachricht: hinweise.lesen_satz('Der Text'),
-				ja: { text: 'Lesen lassen', tun: () => (hinweise.gesagt(art), void los(false)) },
-				nein: { text: 'Hier aufteilen', tun: () => void los(true) }
-			});
-		if (!lesen || !hinweise.muss(art)) return void los(!lesen);
-		fragen();
+		let selbst = !lesen;
+		while (!abgebaut) {
+			if (!selbst && hinweise.muss(art)) {
+				const a = await erst_sagen(art, 'Lesen lassen', 'Hier aufteilen');
+				if (a === 'weg') return;
+				selbst = a === 'nein';
+			}
+			const e = await vorleser.text(text, davor, { selbst, gesprochen: art === 'sprache' });
+			if (e !== 'hinweis') return eingesetzt(e);
+		}
 	}
 	/** Zeigt, was eben dazukam. Wer inzwischen selbst schreibt, bleibt, wo er ist. */
 	function eingesetzt(e: Eingesetzt) {
@@ -450,7 +458,7 @@
 		else if (!e.unberuehrt) hinweis_zeigen({ text: 'Das Rezept ist gelesen und steht dabei.' }, 5000);
 	}
 
-	const mikrofon = new Mikrofon(() => sagen('Die Aufnahme endete, weil Styr nicht mehr zu sehen war.'));
+	const mikrofon = new Mikrofon(sagen);
 	/** An welchen Schritt das Gesprochene kommt: der, an dem es begann. */
 	let ziel_schritt: { id: string; stelle: number } | null = null;
 	let schreibt = $state.raw<AbortController | null>(null);
@@ -458,17 +466,14 @@
 	/** Der Finger liegt auf dem Mikrofon. Der Knopf bleibt dann da (lib/halten.ts). */
 	let haelt = $state(false);
 
-	function sprechen(an: { id: string; stelle: number }) {
+	async function sprechen(an: { id: string; stelle: number }) {
 		// Eine nach der anderen, sonst stünde das Spätere zuerst da.
 		if (spricht) return sagen('Das Letzte wird noch aufgeschrieben.');
 		schrittseite?.uebernehmen();
-		const los = async () => {
-			ziel_schritt = an;
-			const f = await mikrofon.beginnen();
-			if (f) sagen(f);
-		};
-		if (!hinweise.muss('sprache')) return void los();
-		vorher_sagen = { nachricht: hinweise.sprechen_satz(), ja: { text: 'Sprechen', tun: () => (hinweise.gesagt('sprache'), void los()) } };
+		if (hinweise.muss('sprache') && (await erst_sagen('sprache', 'Sprechen')) !== 'ja') return;
+		ziel_schritt = an;
+		const f = await mikrofon.beginnen();
+		if (f) sagen(f);
 	}
 	const hier = () => (seite.art === 'schritt' ? { id: seite.id, stelle: seite.stelle } : null);
 	/** Antippen beginnt, „Fertig“ hört auf. Wer gedrückt hält, hört mit dem Loslassen auf. */
@@ -476,7 +481,7 @@
 		beginnen: () => {
 			const an = hier();
 			haelt = true;
-			if (an) sprechen(an);
+			if (an) void sprechen(an);
 		},
 		loslassen: () => {
 			haelt = false;
@@ -500,22 +505,35 @@
 	}
 	async function aufschreiben(ton: Blob, an: { id: string; stelle: number }) {
 		const weg = (schreibt = new AbortController());
-		const a = await leitung.verstehen(ton, weg.signal);
-		if (schreibt === weg) schreibt = null;
-		if (weg.signal.aborted || abgebaut) return;
-		if (a.art === 'hinweis') {
-			// Das Gesprochene ist noch hier und geht erst, wenn die Person die neuen Empfänger kennt.
-			vorher_sagen = { nachricht: hinweise.sprechen_satz(), ja: { text: 'Aufschreiben', tun: () => (hinweise.gesagt('sprache'), void aufschreiben(ton, an)) } };
-			return;
-		}
-		if (a.art !== 'da') return sagen(warum(a));
-		// Mehr als ein Satz in ein leeres Rezept ist ein ganzes Rezept.
-		if (rezept_leer(editor.dok) && teilschritte(a.text).length > 1) return text_einlesen(a.text, true);
-		editor.gruppe_beenden();
-		editor.aendern((d) => gesprochenes_anhaengen(d, an.id, an.stelle, a.text));
-		editor.gruppe_beenden();
-		await tick();
-		schrittseite?.getauscht();
+		const vorbei = () => weg.signal.aborted || abgebaut;
+		const geschrieben = () => void (schreibt === weg && (schreibt = null));
+		const war_leer = rezept_leer(editor.dok);
+		// Liest gerade noch jemand das Vorige, wartet dieses hier. So steht es in der Reihenfolge, in der es gesagt ist.
+		await vorleser
+			.der_reihe_nach(async () => {
+				while (!vorbei()) {
+					const a = await leitung.verstehen(ton, weg.signal);
+					if (vorbei()) return;
+					if (a.art === 'hinweis') {
+						// Das Gesprochene ist noch hier und geht erst, wenn die Person alle Empfänger kennt.
+						if ((await erst_sagen('sprache', 'Aufschreiben')) !== 'ja') return;
+						continue;
+					}
+					geschrieben();
+					if (a.art !== 'da') return sagen(warum(a));
+					// Mehr als ein Satz in ein leeres Rezept ist ein ganzes Rezept.
+					if (rezept_leer(editor.dok) && teilschritte(a.text).length > 1) return text_aufteilen(a.text, 'sprache');
+					editor.gruppe_beenden();
+					// Wurde aus dem Vorigen ein ganzes Rezept, gibt es den leeren Schritt nicht mehr. Dann kommt es dahinter.
+					const dahinter = war_leer && stelle_von(editor.dok, an.id) < 0;
+					editor.aendern((d) => gesprochenes_anhaengen(d, an.id, dahinter ? d.schritte.length : an.stelle, a.text));
+					editor.gruppe_beenden();
+					await tick();
+					schrittseite?.getauscht();
+					return;
+				}
+			})
+			.finally(geschrieben);
 	}
 	function sprechen_abbrechen() {
 		mikrofon.abbrechen();
@@ -699,6 +717,7 @@
 			abgebaut = true;
 			vorleser.abbrechen();
 			sprechen_abbrechen();
+			antworten('weg')();
 			if (geloescht) {
 				void editor.verwerfen().finally(los);
 				return;
@@ -938,7 +957,7 @@
 					use:am_mikrofon
 					onclick={() => {
 						const an = hier();
-						if (an) sprechen(an);
+						if (an) void sprechen(an);
 					}}><Symbol name="mikrofon" groesse="1.6rem" /></button
 				>
 			{/if}
@@ -1014,8 +1033,8 @@
 <Aktionsblatt
 	offen={vorher_sagen !== null}
 	nachricht={vorher_sagen?.nachricht}
-	aktionen={vorher_sagen ? [vorher_sagen.ja, ...(vorher_sagen.nein ? [vorher_sagen.nein] : [])].map((a) => ({ text: a.text, tun: danach(a.tun) })) : []}
-	onabbrechen={() => danach()()}
+	aktionen={vorher_sagen ? [{ text: vorher_sagen.ja, tun: antworten('ja') }, ...(vorher_sagen.nein ? [{ text: vorher_sagen.nein, tun: antworten('nein') }] : [])] : []}
+	onabbrechen={antworten('weg')}
 />
 <RezeptWahl offen={rezeptwahl !== null} rezepte={einfuegbar} onwahl={rezept_einfuegen} onschliessen={() => (rezeptwahl = null)} />
 <Eingabedialog

@@ -145,6 +145,9 @@ async function teil(name, titel, tun) {
 
 try {
 	const { ki_konfig, ki_beschreiben } = await laden('server/ki_konfig.ts');
+	const { freigeben, kennung } = await laden('server/ki_freigabe.ts');
+	// Wer das hier startet, hat den Anbieter selbst hingeschrieben, und gleich steht er noch einmal da.
+	const freigabe = (vorgang) => freigeben([vorgang], kennung(vorgang));
 	const konfig = ki_konfig();
 	if (!konfig.lesen && !konfig.sprache) throw new Error('Nichts eingerichtet. Es fehlen KI_ANBIETER und KI_SCHLUESSEL (docs/ki.md).');
 	console.log(ki_beschreiben());
@@ -153,21 +156,22 @@ try {
 		const { saetze_glaetten } = await laden('server/saetze_glaetten.ts');
 		const { neuer_schritt, neue_zutat, neues_dokument } = await laden('rezept_dokument.ts');
 		const { text_lesen } = await laden('text_lesen.ts');
-		const lesen = (dateien) => rezept_von_fotos(fotos_pruefen(dateien.map((d) => new Uint8Array(readFileSync(d)))));
+		const lesen = (dateien) => freigabe('lesen').then((f) => rezept_von_fotos(fotos_pruefen(dateien.map((d) => new Uint8Array(readFileSync(d)))), f));
+		const text_lesen_lassen = async (t) => rezept_aus_text(t, await freigabe('lesen'));
 		const eigenes = o.foto || o.text || o.ton;
 		if (o.foto) await teil('foto', o.foto.join(', '), async () => zeigen(await lesen(o.foto)));
-		if (o.text) await teil('text', o.text, async () => zeigen(await rezept_aus_text(readFileSync(o.text, 'utf8'))));
+		if (o.text) await teil('text', o.text, async () => zeigen(await text_lesen_lassen(readFileSync(o.text, 'utf8'))));
 		if (!eigenes) {
 			for (const [name, datei] of [['buch', '1-kochbuchseite'], ['hand', '2-handschrift'], ['foto', '3-schraeges-foto']])
 				await teil(name, datei, async () => zeigen(await lesen([join(APP, 'werkzeuge/ki-beispiele', `${datei}.jpg`)]), BEISPIELE[name]));
-			await teil('text', 'Text aus einer Mail', async () => zeigen(await rezept_aus_text(TEXT), BEISPIELE.text));
-			await teil('zeile', 'Zutaten in einer Zeile', async () => zeigen(await rezept_aus_text(ZEILE), BEISPIELE.zeile));
-			await teil('geteilt', 'Zutaten auf mehrere Schritte verteilt', async () => zeigen(await rezept_aus_text(GETEILT), BEISPIELE.geteilt));
+			await teil('text', 'Text aus einer Mail', async () => zeigen(await text_lesen_lassen(TEXT), BEISPIELE.text));
+			await teil('zeile', 'Zutaten in einer Zeile', async () => zeigen(await text_lesen_lassen(ZEILE), BEISPIELE.zeile));
+			await teil('geteilt', 'Zutaten auf mehrere Schritte verteilt', async () => zeigen(await text_lesen_lassen(GETEILT), BEISPIELE.geteilt));
 			await teil('saetze', 'Sätze glätten', async () => {
 				const g = text_lesen('Zwiebel und Karotten klein schneiden und im Öl anbraten so 5 min\nLinsen und Brühe rein, 20 min köcheln lassen auf kleiner Hitze\nPürieren dann noch Zitronensaft dazu');
 				const d = { ...neues_dokument('Linsensuppe'), schritte: g.schritte, zutaten: ['Zwiebel', 'Karotten', 'Öl', 'Linsen', 'Brühe', 'Zitronensaft'].map((name) => neue_zutat({ name })) };
 				d.schritte.push(neuer_schritt({ text: 'Mit Salz abschmecken.' }));
-				const { vorschlaege, verworfen, ...m } = await saetze_glaetten(d);
+				const { vorschlaege, verworfen, ...m } = await saetze_glaetten(d, await freigabe('lesen'));
 				for (const v of vorschlaege) console.log(`  - ${v.alt}\n  + ${v.neu}`);
 				console.log(`  ${vorschlaege.length} Vorschläge, ${verworfen} verworfen, weil sie etwas anderes sagten`);
 				messwerte(m);
@@ -176,7 +180,7 @@ try {
 				const { gesagtes_zerlegen } = await laden('server/gesprochen.ts');
 				for (const [satz, soll, nie] of GESAGT) {
 					const beginn = Date.now();
-					const teile = await gesagtes_zerlegen(satz, 'pruefen');
+					const teile = await gesagtes_zerlegen(satz, await freigabe('lesen'), 'pruefen');
 					console.log(`  ${satz}\n    → ${teile.join(' | ') || 'nichts'} (${((Date.now() - beginn) / 1000).toFixed(1)} s)`);
 					const auffaellig = [...soll.filter((r) => !teile.some((t) => r.test(t))).map((r) => `Es fehlt: ${r}`), (soll.length === 0 ? teile.length > 0 : nie?.test(teile.join(' '))) && 'Das gehört nicht dazu'].filter(Boolean);
 					for (const a of auffaellig) console.log(`  Auffällig: ${a}`);
@@ -188,7 +192,7 @@ try {
 	if (o.ton)
 		await teil('ton', o.ton, async () => {
 			const { verstehen } = await laden('server/sprache.ts');
-			const { text, dauer_ms } = await verstehen(new Uint8Array(readFileSync(o.ton)));
+			const { text, dauer_ms } = await verstehen(new Uint8Array(readFileSync(o.ton)), await freigabe('aufschreiben'));
 			console.log(`  ${text}`);
 			messwerte({ dauer_ms, modell: konfig.sprache?.modell });
 		});

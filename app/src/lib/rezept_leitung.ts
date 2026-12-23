@@ -34,6 +34,7 @@ import { Ablagen, ist_aufnahme, type Datensatz, type EineAblage, type Irgendeine
 import type { Anlass, Fassungsinhalt, Rezeptdokument } from './rezept_dokument';
 import { RezeptEditor, type Antwort, type Foto, type Gemerkt, type Leitung, type Scheitern, type Sicherung, type Stand } from './rezept_editor.svelte';
 import type { Aufnahmeantwort } from './server/aufnahme_weg';
+import { bis_sichtbar } from './sichtbar';
 import { neue_id } from './uuid';
 import type { Ablaufschritt } from './zeitplan';
 
@@ -94,6 +95,8 @@ export type Browser = {
 	kanal: () => Pick<BroadcastChannel, 'postMessage' | 'onmessage'> | undefined;
 	fetch: typeof fetch;
 	jetzt: () => number;
+	/** Wartet, bis die Seite zu sehen ist. */
+	sichtbar?: (signal: AbortSignal) => Promise<void>;
 };
 
 const ist_stand = (x: unknown): x is Stand => {
@@ -160,7 +163,13 @@ export function seite_im(browser: Browser) {
 		const fragen = fragen_fuer(wer, id);
 		/** Was lange dauert, antwortet immer mit 200 und sagt im Körper, wenn es nicht ging (lib/server/langsam.ts). */
 		const langsam = async <T extends object>(art: Art, weg: string, init: RequestInit, wie: (x: any) => T | null): Promise<Gelesenes<T>> => {
+			const abgebrochen = () => init.signal?.aborted === true;
 			for (let noch = 1; ; noch--) {
+				// Im Hintergrund beginnt nichts, auch kein zweiter Versuch und keine Folge.
+				if (init.signal) await browser.sichtbar?.(init.signal);
+				if (abgebrochen()) return { art: 'netz' };
+				// Was die Person noch nicht kennt, geht nicht hinaus, gleich wer hier vergaß zu fragen.
+				if (hinweise?.muss(art)) return { art: 'hinweis' };
 				const headers = { ...(init.headers as Record<string, string>), 'x-styr-ziel': hinweise?.ziel(art) ?? '' };
 				const a = await fragen(weg, { method: 'POST', ...init, headers }, { geduld: LESEN_GEDULD_MS });
 				if ('art' in a) return a;
@@ -574,5 +583,6 @@ export const { leitung_fuer, lesewege_fuer, aufnahmewege_fuer, aufnahme_beginnen
 	kanal: () => (typeof window === 'undefined' || typeof BroadcastChannel === 'undefined' ? undefined : new BroadcastChannel('styr-editor')),
 	locks: () => (typeof navigator === 'undefined' ? undefined : navigator.locks),
 	fetch: (adresse, init) => fetch(adresse, init),
-	jetzt: () => Date.now()
+	jetzt: () => Date.now(),
+	sichtbar: (signal) => bis_sichtbar(signal)
 });

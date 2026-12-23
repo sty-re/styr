@@ -234,7 +234,7 @@ export const befehle = [
 		beschreibung:
 			'Nimmt auf, was jemand beim Kochen sagt: „zwei Esslöffel Olivenöl“, „jetzt anbraten“, „fertig“, „das waren 300 Gramm Linsen“ oder ein freier Satz. Liegt etwas auf der Waage, genügt der Name. Löschen, Zurücknehmen und Beenden geht damit nicht, dafür gibt es eigene Befehle. Was Styr nicht selbst versteht, geht an den Dienst, den die Instanz zum Lesen eingerichtet hat, sonst nirgendwohin.',
 		art: 'schreibend',
-		aussenwelt: true,
+		hinaus: 'lesen',
 		felder: { aufnahme: AUFNAHME, gesagt: text('Was gesagt wurde', { hoechstens: GESAGTES_HOECHSTENS }) },
 		deckt: ['POST /rezepte/sprache/zerlegen'],
 		tun: async (e, z) => {
@@ -242,7 +242,7 @@ export const befehle = [
 			if (a.lage.phase !== 'laeuft') throw new Fachfehler('Diese Aufnahme ist schon beendet.', 409);
 			const w = waage_sicht();
 			const liegt = w.aufnahme?.rezeptId === a.rezeptId && w.gewicht?.stabil && !w.gewicht.ueberlast && w.gewicht.g >= 2 ? { g: w.gewicht.g, tara_nr: w.aufnahme.tara_nr } : null;
-			const { handlungen, sagen } = await gesagtes_deuten(e.gesagt, a, { liegt, bekannte: (await bekannte_lebensmittel()).map((l) => l.name) }, benutzer_id(z));
+			const { handlungen, sagen } = await gesagtes_deuten(e.gesagt, a, { liegt, bekannte: (await bekannte_lebensmittel()).map((l) => l.name) }, z.freigabe ?? null, benutzer_id(z), z.signal);
 			if (handlungen.length === 0) throw new Fachfehler(sagen ?? 'Das hat Styr nicht verstanden.', 422);
 			let hinweis = sagen;
 			for (const { id, handlung } of handlungen) {

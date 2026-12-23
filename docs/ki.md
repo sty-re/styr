@@ -30,7 +30,8 @@ liest. Für Betreiber erklärt es `website/inhalt/docs/rezepte-lesen-lassen.md`.
 | Datei in `app/src/lib/` | Inhalt |
 |---|---|
 | `server/ki_konfig.ts` | Konfiguration, Name des Anbieters, „in deinem Netz“ |
-| `server/ki.ts` | Leitung zum Modell in drei Fassungen, Grenzen, Fehler als Satz |
+| `server/ki_freigabe.ts` | Die eine Stelle, die eine Anfrage nach draußen freigibt |
+| `server/ki.ts` | Leitung zum Modell in drei Fassungen, Grenzen, Fehler als Satz. `schicken()` ist die einzige Tür |
 | `server/ki_rezept.ts` | Regeln und Schema fürs Abschreiben, Prüfung der Antwort |
 | `server/saetze_glaetten.ts`, `saetze_glaetten.ts` | Sätze glätten: fragen, und hart prüfen |
 | `server/sprache.ts` | Aufnahme zu Text |
@@ -41,7 +42,7 @@ liest. Für Betreiber erklärt es `website/inhalt/docs/rezepte-lesen-lassen.md`.
 | `gelesen.ts`, `text_lesen.ts` | Abschrift auswerten und einsetzen, freier Text ohne Modell |
 | `fraglich.ts` | Vermerke „bitte nachsehen“ |
 | `vorleser.svelte.ts`, `mikrofon.svelte.ts` | Ablauf im Editor, Tonaufnahme |
-| `halten.ts` | Einen Knopf gedrückt halten |
+| `halten.ts`, `sichtbar.ts` | Einen Knopf gedrückt halten, im Hintergrund nichts beginnen |
 
 Die Wege sind `POST /rezepte/lesen`, `/rezepte/glaetten`,
 `/rezepte/sprache` und `/rezepte/sprache/zerlegen`, die Befehle
@@ -83,9 +84,10 @@ der Browser davon braucht, steht als `lesewege_fuer()` in
 - **Glätten darf nur anders klingen.** Verglichen wird Wort für Wort, auch
   was nur im Satz und nicht in der Zutatenliste steht. Wegfallen und
   dazukommen dürfen allein Füllwörter und „dazugeben“ für „dazu tun“. Zahlen
-  und Zahlwörter behalten ihre Einheit und ihr Verb, Zutaten und Mengen ihre
-  Reihenfolge. Im Zweifel fällt der Vorschlag weg, auf den Schirm kommen
-  deshalb weniger, als das Modell macht. Vor der ersten Übernahme hält Styr
+  und Zahlwörter behalten ihre Einheit, ihre Tätigkeit und das, wozu sie im
+  selben Teilsatz gehören, Zutaten und Mengen ihre Reihenfolge. Im Zweifel
+  fällt der Vorschlag weg, auf den Schirm kommen deshalb weniger, als das
+  Modell macht. Vor der ersten Übernahme hält Styr
   den Stand als Fassung „Vor dem Glätten“ fest.
 - **Beim Aufnehmen versteht Styr das meiste selbst.** „Zwei Esslöffel
   Olivenöl“, „jetzt anbraten“ und „fertig“ deutet `gesprochenes_deuten()`
@@ -103,7 +105,19 @@ der Browser davon braucht, steht als `lesewege_fuer()` in
   `x-styr-ziel`, welchen Hinweis die Seite kennt. Passt er nicht zur heutigen
   Einrichtung, etwa bei einem Tab von gestern, geht nichts hinaus: Es kommt
   409 mit dem neuen Hinweis, und die Seite fragt noch einmal. Fotos und
-  Aufnahme bleiben solange auf der Seite.
+  Aufnahme bleiben solange auf der Seite. Bestätigt wird nur, was dastand.
+- **Nur `freigeben()` gibt etwas frei** (`ki_freigabe.ts`), für den Browser
+  wie für Befehle. `schicken()` nimmt nichts ohne ihre `Freigabe` und prüft
+  die Adresse dagegen. Befehle mit `hinaus` haben das Pflichtfeld
+  `empfaenger`, das Verzeichnis nennt die heutige Kennung und den Anbieter.
+  `tests/ki_freigabe.test.ts` zählt alle Wege nach draußen auf und wird bei
+  einem neuen rot.
+- **Im Hintergrund beginnt keine Anfrage.** Ist die Seite nicht zu sehen,
+  wartet auch der nächste Schritt eines Diktats, bis jemand zurück ist. Wer
+  abbricht oder auflegt, bricht beim Anbieter ab, auch bei Befehlen und MCP,
+  und danach geht nichts noch einmal hinaus.
+- **Eins nach dem anderen.** Fotos, eingefügter Text und Diktate kommen in der
+  Reihenfolge ins Rezept, in der sie begonnen haben (`der_reihe_nach()`).
 - **Das Mikrofon hört nur zu, solange jemand spricht.** Loslassen, „Fertig“,
   Abbrechen, eine verdeckte oder gesperrte Seite und ein Seitenwechsel geben
   es sofort frei, auch wenn die Erlaubnis erst danach kommt. Abgeschickt wird

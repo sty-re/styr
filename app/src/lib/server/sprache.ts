@@ -8,6 +8,7 @@
  */
 import { drossel } from './drossel';
 import { KiFehler, schicken, schlange } from './ki';
+import type { Freigabe } from './ki_freigabe';
 import { anbieter_name, ki_konfig } from './ki_konfig';
 
 /** Reicht für fünf Minuten vom Telefon. Als base64 (Befehle) bleibt es unter den 10 MB je Anfrage. */
@@ -21,11 +22,14 @@ export function sprache_bremsen(person: string) {
 	if (!je_person.erlaubt(person)) throw new KiFehler('Das waren sehr viele Aufnahmen. In einer Stunde geht es weiter.', 429);
 }
 
+/** HEIC, AVIF und Verwandte stecken im selben Behälter wie M4A und nennen sich gleich danach. */
+const BILD_IM_BEHAELTER = /^(?:he[iv][a-z]|mi[af][0-9a-z]|msf1|avi[fso]|jp[2xm] |crx )/;
+
 /** Endung und Typ aus den ersten Bytes. Der Server am anderen Ende richtet sich nach der Endung. */
 export function tonart(d: Uint8Array): { endung: string; typ: string } | null {
 	const text = (von: number, bis: number) => String.fromCharCode(...d.subarray(von, bis));
 	if (d[0] === 0x1a && d[1] === 0x45 && d[2] === 0xdf && d[3] === 0xa3) return { endung: 'webm', typ: 'audio/webm' };
-	if (text(4, 8) === 'ftyp') return { endung: 'm4a', typ: 'audio/mp4' };
+	if (text(4, 8) === 'ftyp') return BILD_IM_BEHAELTER.test(text(8, 12)) ? null : { endung: 'm4a', typ: 'audio/mp4' };
 	if (text(0, 4) === 'OggS') return { endung: 'ogg', typ: 'audio/ogg' };
 	if (text(0, 4) === 'RIFF' && text(8, 12) === 'WAVE') return { endung: 'wav', typ: 'audio/wav' };
 	if (text(0, 4) === 'fLaC') return { endung: 'flac', typ: 'audio/flac' };
@@ -33,7 +37,7 @@ export function tonart(d: Uint8Array): { endung: string; typ: string } | null {
 	return null;
 }
 
-export async function verstehen(aufnahme: Uint8Array, signal?: AbortSignal): Promise<{ text: string; dauer_ms: number }> {
+export async function verstehen(aufnahme: Uint8Array, freigabe: Freigabe, signal?: AbortSignal): Promise<{ text: string; dauer_ms: number }> {
 	const k = ki_konfig().sprache;
 	if (!k) throw new KiFehler('Das ist in diesem Styr nicht eingerichtet.', 404);
 	if (aufnahme.byteLength === 0) throw new KiFehler('Die Aufnahme ist leer.', 400);
@@ -52,7 +56,7 @@ export async function verstehen(aufnahme: Uint8Array, signal?: AbortSignal): Pro
 		const { daten } = await schicken(
 			`${k.adresse}/audio/transcriptions`,
 			{ headers: { accept: 'application/json', ...(k.schluessel ? { authorization: `Bearer ${k.schluessel}` } : {}) }, body: form },
-			{ zeit_ms: k.zeit_ms, signal, schluessel: k.schluessel, variable: 'KI_SPRACHE_SCHLUESSEL', modell: k.modell }
+			{ freigabe, zeit_ms: k.zeit_ms, signal, schluessel: k.schluessel, variable: 'KI_SPRACHE_SCHLUESSEL', modell: k.modell }
 		);
 		const dauer_ms = Date.now() - beginn;
 		console.log(`[ki] sprache: ${k.modell}, ${(dauer_ms / 1000).toFixed(1)} s`);

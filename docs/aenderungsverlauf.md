@@ -2,6 +2,24 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2026-12-23: **Lesen und Sprechen: sechs Regeln an je einer Stelle.** Aus der
+  Nachprüfung:
+  - Hinaus geht nur, was jemand mit genau diesen Empfängern gesehen hat, jetzt
+    auch bei Befehlen über CLI und MCP: Sie verlangen `empfaenger`
+    (`lib/server/ki_freigabe.ts`, [mcp-cli.md](mcp-cli.md)).
+  - Im Hintergrund beginnt keine Anfrage, und nach einem Abbruch geht nichts
+    noch einmal hinaus.
+  - Das Mikrofon ist auch dann frei, wenn der Recorder scheitert oder die
+    Seite vor Ablauf der Haltezeit verschwindet.
+  - Gesprochenes schreibt nie über eigenen Text, auch nicht, bevor die Uhr
+    läuft (`beschreibbar()`).
+  - „Sätze glätten“ bindet jede Menge und Zeit an ihren Teilsatz.
+  - Diktate kommen in der Reihenfolge ins Rezept, in der sie gesagt sind.
+  - „4 Stück Zwiebeln“ und „4 Zwiebeln“ zählen gleich. Wer beim Nachkochen nur
+    etwas bestätigt, bestätigt es auch am Rezept. HEIC und AVIF gelten nicht
+    mehr als Ton. IPv4 in IPv6-Schreibweise zählt als eigenes Netz, auch beim
+    Schutz des Rezeptimports.
+
 - 2026-12-23: **Lesen, Sprechen und Glätten nach der Gegenprüfung.**
   - Gesprochenes ersetzt keinen selbst geschriebenen Satz mehr, nur weil das
     Verb dasselbe ist.

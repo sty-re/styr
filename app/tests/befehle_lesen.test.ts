@@ -1,16 +1,28 @@
 /** Lesen lassen über CLI und MCP (befehle/lesen.ts), gegen den nachgebauten Anbieter. */
-import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { schluessel_anlegen } from '#lib/server/api_schluessel';
 import { aufnahme_handeln, aufnahme_vergessen, laufende_aufnahme } from '#lib/server/aufnahme';
 import { meldung, stand, waage_vergessen, waage_verbinden } from '#lib/server/waage';
 import { waage_anlegen, waagen_setzen } from '#lib/server/waage_geraet';
-import { befehle_fuer, bremse_leeren } from '#lib/server/befehle';
+import { ausfuehren, befehle_fuer, bremse_leeren } from '#lib/server/befehle';
 import { ki_bremse_leeren } from '#lib/server/ki';
 import { ki_setzen } from '#lib/server/ki_konfig';
 import type { Benutzer } from '#lib/server/db/schema';
-import { anfrage, befehl, geht, gezeigt, person, PNG } from './befehle_weg';
+import { BEFEHLE } from '#lib/server/befehle';
+import { kennung } from '#lib/server/ki_freigabe';
+import { POST as mcp_post } from '../src/routes/api/mcp/+server';
+import { anfrage, befehl as befehl_, geht as geht_, gezeigt, person, PNG } from './befehle_weg';
 import { leeren } from './hilfe';
 import { PFANNKUCHEN, anbieter_starten, antworten, json } from './ki_anbieter';
+
+/** Wie die CLI, nachdem jemand die heutigen Empfänger bestätigt hat. */
+const dazu = (name: string, eingabe: object) => {
+	const v = BEFEHLE.find((b) => b.name === name)?.hinaus;
+	const empfaenger = v && kennung(v);
+	return empfaenger ? { ...eingabe, empfaenger } : eingabe;
+};
+const befehl = (token: string, name: string, eingabe: object = {}) => befehl_(token, name, dazu(name, eingabe));
+const geht = (token: string, name: string, eingabe: object = {}) => geht_(token, name, dazu(name, eingabe));
 
 let a: Awaited<ReturnType<typeof anbieter_starten>>;
 let t: string;
@@ -124,4 +136,58 @@ it('aufnahme.sagen: Trägt die Waage das Gewicht ein, während das Modell noch l
 		waage_vergessen();
 		waagen_setzen(false);
 	}
+});
+
+it('das Verzeichnis nennt den Anbieter und die heutige Kennung, und ein Wechsel ändert sie', async () => {
+	const zeigen = async (name: string) => (await anfrage('/api/v1/befehle', t)).daten.befehle.find((b: { name: string }) => b.name === name);
+	const hier = a.konfig('claude');
+	ki_setzen({ lesen: { ...hier.lesen!, adresse: 'https://api.anthropic.com/v1' }, sprache: { ...hier.sprache!, adresse: 'https://api.openai.com/v1' } });
+	const text = await zeigen('rezepte.aus_text');
+	expect(text).toMatchObject({ beschreibung: expect.stringMatching(/an Anthropic\.$/), empfaenger: { kennung: kennung('lesen'), an: ['Anthropic'] }, eingabe: { required: ['text', 'empfaenger'] } });
+	expect(text.eingabe.properties.empfaenger.description).toContain(kennung('lesen'));
+	expect(await zeigen('sprache.verstehen')).toMatchObject({ empfaenger: { an: ['OpenAI'] } });
+	ki_setzen(hier);
+	expect((await zeigen('rezepte.aus_text')).empfaenger).not.toEqual(text.empfaenger);
+	// Ohne Modell geht `aufnahme.sagen` nirgendwohin und verlangt auch nichts.
+	ki_setzen({ ...hier, lesen: null });
+	expect((await zeigen('aufnahme.sagen')).eingabe.required).toEqual(['gesagt']);
+});
+
+describe('Abgebrochen', () => {
+	const kompatibel = () => ki_setzen(a.konfig('kompatibel'));
+	/** Ein Server, der das Schema nicht kennt: Sonst fragt Styr gleich noch einmal ohne. */
+	const kennt_kein_schema = (abbrechen: () => void) =>
+		a.macht(async (_, r) => {
+			abbrechen();
+			await new Promise((f) => setTimeout(f, 50));
+			json(r, { error: 'kein Schema' }, 422);
+		});
+	const zugriff = async (signal: AbortSignal) => ({ benutzer: anna, bereich: 'alles' as const, schluesselId: 'x', url: new URL('http://styr.test'), ingressPfad: '', signal });
+
+	it('geht ein Befehl nicht noch einmal hinaus, und es entsteht nichts', async () => {
+		kompatibel();
+		const weg = new AbortController();
+		kennt_kein_schema(() => weg.abort());
+		await expect(ausfuehren('rezepte.aus_text', dazu('rezepte.aus_text', { text: 'Suppe: 3 Karotten kochen.' }), await zugriff(weg.signal))).rejects.toMatchObject({ status: 499 });
+		await new Promise((f) => setTimeout(f, 100));
+		expect(a.angekommen).toHaveLength(1);
+		expect((await geht(t, 'rezepte.liste')).rezepte).toEqual([]);
+	});
+
+	it('auch über MCP, durch Auflegen oder notifications/cancelled', async () => {
+		kompatibel();
+		const locals = { benutzer: anna, apiSchluessel: { id: 'x' }, apiBereich: 'alles' };
+		const url = new URL('http://styr.test/api/mcp');
+		const senden = (n: object, signal?: AbortSignal) =>
+			mcp_post({ request: new Request(url, { method: 'POST', signal, headers: { 'mcp-protocol-version': '2025-11-25' }, body: JSON.stringify({ jsonrpc: '2.0', ...n }) }), locals, url } as never) as Promise<Response>;
+		const rufen = { id: 7, method: 'tools/call', params: { name: 'rezepte_aus_text', arguments: dazu('rezepte.aus_text', { text: 'Suppe: 3 Karotten kochen.' }) } };
+		const weg = new AbortController();
+		for (const [abbrechen, signal] of [[() => weg.abort(), weg.signal], [() => void senden({ method: 'notifications/cancelled', params: { requestId: 7 } }), undefined]] as const) {
+			a.leeren();
+			kennt_kein_schema(abbrechen);
+			expect((await (await senden(rufen, signal)).json()).result).toMatchObject({ isError: true, content: [{ text: 'Abgebrochen.' }] });
+			await new Promise((f) => setTimeout(f, 100));
+			expect(a.angekommen).toHaveLength(1);
+		}
+	});
 });
