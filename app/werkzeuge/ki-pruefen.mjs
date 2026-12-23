@@ -1,0 +1,154 @@
+/**
+ * Prüft das Lesen von Rezepten mit einem echten Modell (docs/ki.md): die
+ * drei Beispielbilder, ein Text und „Sätze glätten“, auf Wunsch eigene
+ * Fotos und eine Aufnahme. Zeigt das Ergebnis, Dauer und Tokens. Es läuft
+ * derselbe Code wie im Server, ohne Datenbank. **Jeder Lauf kostet beim
+ * Anbieter Geld**, mit den Vorgaben ein paar Cent.
+ *
+ *   KI_ANBIETER=claude KI_SCHLUESSEL=… node werkzeuge/ki-pruefen.mjs
+ *
+ *   --nur <teil>       nur, was so heißt: buch, hand, foto, text, saetze
+ *   --foto <datei>     eigene Fotos statt der Beispiele, mehrfach: Seiten eines Rezepts
+ *   --text <datei>     eigener Text statt des Beispiels
+ *   --ton <datei>      eine Aufnahme aufschreiben (KI_SPRACHE_ADRESSE)
+ *   --json             dazu das ganze Ergebnis
+ *
+ * Bei den Beispielen steht fest, was herauskommen muss. Was davon
+ * abweicht, steht unter „Auffällig“, dann endet es mit 1.
+ */
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+import { createServer } from 'vite';
+
+const APP = join(dirname(fileURLToPath(import.meta.url)), '..');
+const { values: o } = parseArgs({
+	options: { nur: { type: 'string' }, foto: { type: 'string', multiple: true }, text: { type: 'string' }, ton: { type: 'string' }, json: { type: 'boolean' } }
+});
+
+/* Die Module des Servers, mit den Umgebungsvariablen dieses Aufrufs, geprüft wie beim Start (src/env.ts). */
+const vite = await createServer({
+	configFile: false,
+	root: APP,
+	logLevel: 'error',
+	appType: 'custom',
+	server: { middlewareMode: true, hmr: false, watch: null, ws: false },
+	optimizeDeps: { noDiscovery: true },
+	// SvelteKit verpackt die Prüfungen in env.ts. Hier genügen sie, wie sie dastehen.
+	resolve: { alias: { '#lib': join(APP, 'src/lib'), '@sveltejs/kit/env': 'virtual:kit-env' } },
+	plugins: [
+		{
+			name: 'umgebung',
+			enforce: 'pre',
+			resolveId: (id) => ({ '$app/env/private': '\0umgebung', 'virtual:kit-env': '\0kit' })[id],
+			load(id) {
+				if (id === '\0kit') return 'export const defineEnvVars = (x) => x;';
+				if (id !== '\0umgebung') return null;
+				const namen = [...readFileSync(join(APP, 'src/env.ts'), 'utf8').matchAll(/^\t(KI_[A-Z_]+): \{/gm)].map((m) => m[1]);
+				return `import { variables } from ${JSON.stringify(join(APP, 'src/env.ts').replaceAll('\\', '/'))};\n${namen.map((n) => `export const ${n} = variables.${n}.schema(process.env.${n});`).join('\n')}`;
+			}
+		}
+	]
+});
+const laden = (weg) => vite.ssrLoadModule(`/src/lib/${weg}`);
+let schlecht = 0;
+
+const TEXT = `Hi Anna, hier wie versprochen die Linsensuppe (reicht für 3):
+250g rote Linsen, 1 große Zwiebel, 2 Karotten, 1 EL Öl, 1 TL Kreuzkümmel, 1 l Brühe, Saft einer halben Zitrone
+Zwiebel und Karotten klein schneiden und im Öl anbraten so 5 min. dann Kreuzkümmel dazu, kurz rösten.
+Linsen und Brühe rein, 20 min köcheln lassen. Pürieren, Zitronensaft dazu, fertig!
+LG Ben`;
+
+/** Was bei den Beispielen herauskommen muss: Name, Portionen, Zutaten mit Menge, und was fraglich sein soll. */
+const BEISPIELE = {
+	buch: { titel: /Kürbisgratin/, portionen: 4, zutaten: ['1.2 kg Hokkaido-Kürbis', '250 ml Sahne', '0.5 TL Muskat', 'Pfeffer', '30 g Butter', '40 g Butter', '1 EL Honig'], zeiten: [360, 1500, 900, 300] },
+	hand: { titel: /Hefezopf/, portionen: null, zutaten: ['500 g Mehl', '0.25 l Milch', '80 g Zucker', '75 g Butter', '1 TL Zitronenschale'], zeiten: [2700, 1200, 1800], nie: /BANANE|KIs/ },
+	foto: { titel: /Gemüsereis/, portionen: 2, zutaten: ['150 g Erbsen', '450 ml Gemüsebrühe', '1 EL Rapsöl', '1 TL Kurkuma'], zeiten: [240, 60, 900, 300], fraglich: /reis/i },
+	text: { titel: /Linsensuppe/, portionen: 3, zutaten: ['250 g Rote Linsen', '1 EL Öl', '1 TL Kreuzkümmel', '1 l Brühe'], zeiten: [300, 1200], nie: /LG|Hi Anna/ }
+};
+
+const menge = (z) => [z.menge, z.menge === null ? null : z.einheit, z.name].filter((x) => x !== null).join(' ');
+function zeigen({ rezept: r, dauer_ms, tokens, modell }, soll) {
+	const f = new Set(r.fraglich);
+	const marke = (id) => (f.has(id) ? '  (?)' : '');
+	console.log(`${r.titel || 'Ohne Namen'}${marke('titel')}, ${r.portionen ?? 'ohne'} Portionen${marke('portionen')}${r.quelle ? `, Quelle: ${r.quelle}` : ''}`);
+	r.schritte.forEach((s, i) => {
+		console.log(`${s.abschnitt ? `  ${s.abschnitt}\n` : ''}${String(i + 1).padStart(3)}. ${s.text}${marke(s.id)}`);
+		for (const z of s.zutaten) console.log(`       ${menge(z)}${marke(z.id)}`);
+	});
+	for (const z of r.zutaten) console.log(`  ohne Schritt: ${menge(z)}${marke(z.id)}`);
+	if (r.beschreibung) console.log(`  Dazu: ${r.beschreibung}`);
+	messwerte({ dauer_ms, tokens, modell });
+	if (o.json) console.log(JSON.stringify(r, null, 2));
+	if (!soll) return;
+
+	const zutaten = [...r.schritte.flatMap((s) => s.zutaten), ...r.zutaten];
+	const auffaellig = [
+		!soll.titel.test(r.titel) && `Name: „${r.titel}“`,
+		r.portionen !== soll.portionen && `Portionen: ${r.portionen} statt ${soll.portionen}`,
+		...soll.zutaten.filter((z) => !zutaten.some((x) => menge(x).toLowerCase() === z.toLowerCase())).map((z) => `Es fehlt: ${z}`),
+		...soll.zeiten.filter((s) => !r.schritte.some((x) => x.dauer_s === s)).map((s) => `Kein Schritt mit ${s / 60} Minuten`),
+		soll.nie?.test(JSON.stringify(r)) && `Steht darin, gehört aber nicht dazu: ${soll.nie}`,
+		soll.fraglich && !zutaten.some((z) => f.has(z.id) && soll.fraglich.test(z.name)) && 'Die verdeckte Menge ist nicht als fraglich gekennzeichnet'
+	].filter(Boolean);
+	for (const a of auffaellig) console.log(`  Auffällig: ${a}`);
+	schlecht += auffaellig.length;
+}
+const messwerte = ({ dauer_ms, tokens, modell }) =>
+	console.log(`  ${modell ?? ''}${modell ? ', ' : ''}${(dauer_ms / 1000).toFixed(1)} s${tokens ? `, ${tokens.hinein} Tokens hinein, ${tokens.heraus} heraus` : ''}`);
+async function teil(name, titel, tun) {
+	if (o.nur && !name.startsWith(o.nur)) return;
+	console.log(`\n== ${titel}`);
+	try {
+		await tun();
+	} catch (f) {
+		schlecht++;
+		console.log(`  Ging nicht: ${f.message}`);
+	}
+}
+
+try {
+	const { ki_konfig, ki_beschreiben } = await laden('server/ki_konfig.ts');
+	const konfig = ki_konfig();
+	if (!konfig.lesen && !konfig.sprache) throw new Error('Nichts eingerichtet. Es fehlen KI_ANBIETER und KI_SCHLUESSEL (docs/ki.md).');
+	console.log(ki_beschreiben());
+	if (konfig.lesen) {
+		const { rezept_von_fotos, rezept_aus_text, fotos_pruefen } = await laden('server/ki_rezept.ts');
+		const { saetze_glaetten } = await laden('server/glaetten.ts');
+		const { neuer_schritt, neue_zutat, neues_dokument } = await laden('rezept_dokument.ts');
+		const { text_lesen } = await laden('text_lesen.ts');
+		const lesen = (dateien) => rezept_von_fotos(fotos_pruefen(dateien.map((d) => new Uint8Array(readFileSync(d)))));
+		const eigenes = o.foto || o.text || o.ton;
+		if (o.foto) await teil('foto', o.foto.join(', '), async () => zeigen(await lesen(o.foto)));
+		if (o.text) await teil('text', o.text, async () => zeigen(await rezept_aus_text(readFileSync(o.text, 'utf8'))));
+		if (!eigenes) {
+			for (const [name, datei] of [['buch', '1-kochbuchseite'], ['hand', '2-handschrift'], ['foto', '3-schraeges-foto']])
+				await teil(name, datei, async () => zeigen(await lesen([join(APP, 'werkzeuge/ki-beispiele', `${datei}.jpg`)]), BEISPIELE[name]));
+			await teil('text', 'Text aus einer Mail', async () => zeigen(await rezept_aus_text(TEXT), BEISPIELE.text));
+			await teil('saetze', 'Sätze glätten', async () => {
+				const g = text_lesen('Zwiebel und Karotten klein schneiden und im Öl anbraten so 5 min\nLinsen und Brühe rein, 20 min köcheln lassen auf kleiner Hitze\nPürieren dann noch Zitronensaft dazu');
+				const d = { ...neues_dokument('Linsensuppe'), schritte: g.schritte, zutaten: ['Zwiebel', 'Karotten', 'Öl', 'Linsen', 'Brühe', 'Zitronensaft'].map((name) => neue_zutat({ name })) };
+				d.schritte.push(neuer_schritt({ text: 'Mit Salz abschmecken.' }));
+				const { vorschlaege, verworfen, ...m } = await saetze_glaetten(d);
+				for (const v of vorschlaege) console.log(`  - ${v.alt}\n  + ${v.neu}`);
+				console.log(`  ${vorschlaege.length} Vorschläge, ${verworfen} verworfen, weil sie etwas anderes sagten`);
+				messwerte(m);
+			});
+		}
+	}
+	if (o.ton)
+		await teil('ton', o.ton, async () => {
+			const { verstehen } = await laden('server/sprache.ts');
+			const { text, dauer_ms } = await verstehen(new Uint8Array(readFileSync(o.ton)));
+			console.log(`  ${text}`);
+			messwerte({ dauer_ms, modell: konfig.sprache?.modell });
+		});
+} catch (f) {
+	console.error(f.message);
+	schlecht++;
+} finally {
+	await vite.close();
+}
+console.log(schlecht ? `\n${schlecht} auffällig.` : '\nAlles wie erwartet.');
+process.exit(schlecht ? 1 : 0);
