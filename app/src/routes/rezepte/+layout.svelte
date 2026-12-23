@@ -19,24 +19,18 @@
 	 * Fokus hat (keyboards.md: „Support standard keyboard navigation“).
 	 *
 	 * Neue Rezepte kommen seit 2026-12-06 über das „+“ im Spaltenkopf,
-	 * wie in Notizen – vorher stand rechts ein Eingabefeld, das wie eine
-	 * zweite Suche aussah. Der Dialog hängt hier, weil das „+“ auch auf
-	 * der Seite eines Rezepts steht (lib/neues_rezept.svelte.ts).
+	 * wie in Notizen (lib/neues_rezept.svelte.ts). Der Editor hat seine
+	 * eigene Spalte mit den Schritten, dort steht diese nicht.
 	 */
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { pfad } from '#lib/pfad';
 	import Symbol from '#lib/components/Symbol.svelte';
-	import Eingabedialog from '#lib/components/Eingabedialog.svelte';
-	import {
-		neues_rezept,
-		neues_rezept_anlegen,
-		neues_rezept_oeffnen,
-		neues_rezept_schliessen
-	} from '#lib/neues_rezept.svelte';
+	import { neues_rezept } from '#lib/neues_rezept.svelte';
 
 	let { data, children } = $props();
 	const offen = $derived(page.params.id ?? null);
+	const im_editor = $derived(page.route.id === '/rezepte/[id]/bearbeiten');
 
 	let suche = $state('');
 	const norm = (t: string) => t.toLocaleLowerCase('de').normalize('NFD').replace(/[̀-ͯ]/g, '');
@@ -60,7 +54,7 @@
 
 	function taste(e: KeyboardEvent) {
 		if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
-		if (e.metaKey || e.ctrlKey || e.altKey || !window.matchMedia('(min-width: 1100px)').matches) return;
+		if (im_editor || e.metaKey || e.ctrlKey || e.altKey || !window.matchMedia('(min-width: 1100px)').matches) return;
 		const ziel = e.target as HTMLElement | null;
 		if (ziel?.closest('input, textarea, select, [contenteditable], dialog')) return;
 		if (document.querySelector('dialog[open]')) return;
@@ -79,6 +73,9 @@
 
 <svelte:window onkeydown={taste} />
 
+{#if im_editor}
+	{@render children()}
+{:else}
 <div class="geteilt">
 	<nav class="spalte" aria-label="Alle Rezepte">
 		<div class="spaltenkopf">
@@ -86,7 +83,7 @@
 				<a class="kopf" href={pfad('/rezepte')} aria-current={offen === null ? 'page' : undefined}>Rezepte</a>
 				<span class="anzahl">{data.spalte.length}</span>
 			</span>
-			<button type="button" class="neu" aria-label="Neues Rezept" title="Neues Rezept" onclick={neues_rezept_oeffnen}>
+			<button type="button" class="neu" aria-label="Neues Rezept" title="Neues Rezept" onclick={neues_rezept}>
 				<Symbol name="plus" groesse="1.35em" />
 			</button>
 		</div>
@@ -142,21 +139,7 @@
 	</nav>
 	<div class="inhalt" class:uebersicht={offen === null}>{@render children()}</div>
 </div>
-
-<Eingabedialog
-	offen={neues_rezept.offen}
-	titel="Neues Rezept"
-	text={neues_rezept.holt
-		? `Rezept wird von ${neues_rezept.holt} geholt …`
-		: 'Ein Name – oder der Link zu einem Rezept im Netz, dann holt Styr alles von dort.'}
-	fehler={neues_rezept.fehler}
-	platzhalter="Name oder Link"
-	aktion={neues_rezept.holt ? 'Holt …' : 'Anlegen'}
-	beschaeftigt={neues_rezept.beschaeftigt}
-	pflicht
-	onsichern={neues_rezept_anlegen}
-	onschliessen={neues_rezept_schliessen}
-/>
+{/if}
 
 <style>
 	.geteilt {

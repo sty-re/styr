@@ -17,7 +17,7 @@
  *   anderen Anlass hatte. So gibt es eine je Bearbeitung und nicht eine
  *   je Tastendruck.
  */
-import { and, asc, desc, eq, getTableColumns, inArray, ne, notInArray, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, getTableColumns, inArray, isNotNull, ne, notInArray, sql, type SQL } from 'drizzle-orm';
 import type { PgTable } from 'drizzle-orm/pg-core';
 import { isDeepStrictEqual } from 'node:util';
 import {
@@ -32,9 +32,10 @@ import {
 import { einheit_waehlen, name_aufraeumen } from '#lib/eingabe';
 import { einheit_grundform } from '#lib/menge';
 import { ist_freitext } from '#lib/rezept_lesen';
+import { rezept_leer } from '#lib/rezept_bearbeiten';
 import { ist_uuid } from '#lib/uuid';
 import { db } from './db';
-import { benutzer, lebensmittel, rezept, rezeptFassung, rezeptSchritt, rezeptSchrittBild, rezeptZutat } from './db/schema';
+import { benutzer, lebensmittel, rezept, rezeptBild, rezeptFassung, rezeptSchritt, rezeptSchrittBild, rezeptZutat } from './db/schema';
 import { lebensmittel_finden } from './lebensmittel';
 import { melden } from './live';
 import { fotos_aufraeumen } from './schrittbilder';
@@ -494,6 +495,67 @@ export function fassungen_lesen(rezeptId: string) {
 		.leftJoin(benutzer, eq(benutzer.id, rezeptFassung.angelegtVon))
 		.where(eq(rezeptFassung.rezeptId, rezeptId))
 		.orderBy(desc(rezeptFassung.nr));
+}
+
+/**
+ * Hält einen Stand fest, der nie galt: Zwei haben denselben Schritt
+ * geändert, und der andere war schneller. false, wenn es das Rezept nicht
+ * gibt. Der aktuelle Stand bleibt, wie er ist.
+ */
+export async function fassung_behalten(rezeptId: string, dokument: unknown, wer: string | null, name: string): Promise<boolean> {
+	const inhalt = dokument_pruefen(dokument);
+	if (!ist_uuid(rezeptId)) return false;
+	return db.transaction(async (tx) => {
+		const [r] = await tx.select({ id: rezept.id }).from(rezept).where(eq(rezept.id, rezeptId)).for('update');
+		if (!r) return false;
+		const [{ nr }] = await tx
+			.select({ nr: sql<number>`coalesce(max(${rezeptFassung.nr}), 0)::int + 1` })
+			.from(rezeptFassung)
+			.where(eq(rezeptFassung.rezeptId, rezeptId));
+		await tx.insert(rezeptFassung).values({ rezeptId, nr, name, anlass: 'bearbeitet', inhalt, angelegtVon: wer });
+		return true;
+	});
+}
+
+/** Gibt einer Fassung einen Namen, leer nimmt ihn weg. false, wenn es sie nicht gibt. */
+export async function fassung_benennen(rezeptId: string, fassungId: string, name: string | null): Promise<boolean> {
+	if (!ist_uuid(rezeptId) || !ist_uuid(fassungId)) return false;
+	const weg = await db
+		.update(rezeptFassung)
+		.set({ name: name?.trim().slice(0, 120) || null })
+		.where(and(eq(rezeptFassung.id, fassungId), eq(rezeptFassung.rezeptId, rezeptId)))
+		.returning({ id: rezeptFassung.id });
+	return weg.length > 0;
+}
+
+/** Der Name einer Person, für „Anna hat gerade dasselbe geändert“. */
+export async function name_von(id: string | null): Promise<string | null> {
+	if (!id) return null;
+	const [b] = await db.select({ name: benutzer.anzeigename }).from(benutzer).where(eq(benutzer.id, id));
+	return b?.name ?? null;
+}
+
+/** Räumt einen Entwurf weg, in den nie etwas kam. */
+export async function leeren_entwurf_loeschen(id: string): Promise<void> {
+	const stand = await dokument_lesen(id);
+	if (!stand?.entwurf || !rezept_leer(stand.dokument)) return;
+	const [bild] = await db.select({ id: rezeptBild.id }).from(rezeptBild).where(eq(rezeptBild.rezeptId, id));
+	if (!bild) await rezept_loeschen(id);
+}
+
+/**
+ * In welchen Rezepten dieses steckt, auch über andere. Keins davon darf
+ * in ihm stecken.
+ */
+export async function enthalten_in(id: string): Promise<string[]> {
+	const kanten = await db
+		.selectDistinct({ von: rezeptSchritt.rezeptId, nach: rezeptSchritt.unterrezeptId })
+		.from(rezeptSchritt)
+		.where(isNotNull(rezeptSchritt.unterrezeptId));
+	const drin = new Set([id]);
+	for (const r of drin) for (const k of kanten) if (k.nach === r) drin.add(k.von);
+	drin.delete(id);
+	return [...drin];
 }
 
 export async function fassung_lesen(rezeptId: string, fassungId: string): Promise<Fassungsinhalt | null> {

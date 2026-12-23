@@ -1,33 +1,18 @@
 /**
- * „+“ für ein neues Rezept (2026-12-06).
- *
- * Vorher stand rechts über der Übersicht ein Eingabefeld „Name oder
- * Link zum Rezept“ – es sah aus wie eine zweite Suche. Jetzt legt ein
- * „+“ in der Akzentfarbe an, wie in Notizen und Erinnerungen: am Mac
- * und iPad quer im Kopf der Rezeptspalte, am iPhone oben neben dem
- * Avatar. Beide öffnen denselben kleinen Dialog (Eingabedialog.svelte),
- * der an rezepte/+layout.svelte hängt.
- *
- * Abgeschickt wird an die Aktion `anlegen` von /rezepte – auch von der
- * Seite eines Rezepts aus. Die leitet zum neuen Rezept weiter; ein Link
- * statt eines Namens holt das Rezept von der Webseite
- * (lib/server/rezept_import.ts), das dauert ein, zwei Sekunden.
+ * „+“ für ein neues Rezept (2026-12-06, seit 2026-12-23 ohne Dialog): Es
+ * legt einen leeren Entwurf an und öffnet gleich den Editor. Wer dort als
+ * Name den Link zu einem Rezept im Netz einfügt, bekommt es von der
+ * Webseite geholt (lib/server/rezept_import.ts), das dauert ein, zwei
+ * Sekunden. Ein Entwurf, in den nichts kam, verschwindet beim Verlassen.
  */
 import { deserialize } from '$app/forms';
 import { goto } from '$app/navigation';
-import { am_netz, neu_laden, offline } from './netz';
+import { hinweis_zeigen } from './hinweis.svelte';
+import { am_netz, keine_verbindung, offline } from './netz';
 import { pfad } from './pfad';
 
-export const neues_rezept = $state({
-	offen: false,
-	/** Während des Imports: von welcher Seite geholt wird. */
-	holt: null as string | null,
-	beschaeftigt: false,
-	fehler: null as string | null
-});
-
-const ist_link = (t: string) => /^(https?:\/\/|[\w-]+(\.[\w-]+)+\/)\S*$/i.test(t.trim());
-const host = (t: string) => {
+export const ist_link = (t: string) => /^(https?:\/\/|[\w-]+(\.[\w-]+)+\/)\S*$/i.test(t.trim());
+export const host = (t: string) => {
 	try {
 		return new URL(/^https?:/i.test(t) ? t : `https://${t}`).hostname.replace(/^www\./, '');
 	} catch {
@@ -35,54 +20,35 @@ const host = (t: string) => {
 	}
 };
 
-export function neues_rezept_oeffnen() {
-	neues_rezept.fehler = null;
-	neues_rezept.offen = true;
-}
+let beginnt = false;
 
-export function neues_rezept_schliessen() {
-	neues_rezept.offen = false;
-	neues_rezept.fehler = null;
-}
-
-export async function neues_rezept_anlegen(eingabe: string) {
-	const roh = eingabe.trim();
-	if (!roh || neues_rezept.beschaeftigt) return;
-	if (offline()) {
-		neues_rezept.fehler = 'Keine Verbindung – später noch einmal versuchen.';
-		return;
-	}
-	neues_rezept.fehler = null;
-	neues_rezept.beschaeftigt = true;
-	neues_rezept.holt = ist_link(roh) ? host(roh) : null;
-	const daten = new FormData();
-	daten.set('titel', roh);
+export async function neues_rezept() {
+	if (beginnt) return;
+	if (offline()) return keine_verbindung();
+	beginnt = true;
 	try {
-		const antwort = await fetch(pfad('/rezepte?/anlegen'), {
-			method: 'POST',
-			body: daten,
-			headers: { 'x-sveltekit-action': 'true' }
-		});
-		const ergebnis = deserialize(await antwort.text());
-		if (ergebnis.type === 'redirect') {
-			// Wer während des Imports abgebrochen hat, bleibt, wo er ist –
-			// das Rezept steht trotzdem in der Liste.
-			const noch_offen = neues_rezept.offen;
-			neues_rezept_schliessen();
-			if (noch_offen) await goto(pfad(ergebnis.location), { invalidateAll: true });
-			else await neu_laden();
-			return;
-		}
-		neues_rezept.fehler =
-			ergebnis.type === 'failure' && typeof ergebnis.data?.fehler === 'string'
-				? ergebnis.data.fehler
-				: 'Das hat nicht geklappt.';
+		const a = await fetch(pfad('/rezepte/neu'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+		if (!a.ok) throw new Error(String(a.status));
+		const { id } = (await a.json()) as { id: string };
+		await goto(pfad(`/rezepte/${id}/bearbeiten`));
 	} catch (f) {
-		neues_rezept.fehler = am_netz(f)
-			? 'Keine Verbindung – später noch einmal versuchen.'
-			: 'Das hat nicht geklappt.';
+		if (am_netz(f)) keine_verbindung();
+		else hinweis_zeigen({ text: 'Das hat nicht geklappt.' });
 	} finally {
-		neues_rezept.beschaeftigt = false;
-		neues_rezept.holt = null;
+		beginnt = false;
+	}
+}
+
+/** Holt das Rezept von der Webseite. Entweder der Weg dorthin oder ein Satz, warum es nicht ging. */
+export async function rezept_holen(link: string): Promise<{ weg: string } | { fehler: string }> {
+	const daten = new FormData();
+	daten.set('titel', link.trim());
+	try {
+		const a = await fetch(pfad('/rezepte?/anlegen'), { method: 'POST', body: daten, headers: { 'x-sveltekit-action': 'true' } });
+		const e = deserialize(await a.text());
+		if (e.type === 'redirect') return { weg: e.location };
+		return { fehler: e.type === 'failure' && typeof e.data?.fehler === 'string' ? e.data.fehler : 'Das hat nicht geklappt.' };
+	} catch (f) {
+		return { fehler: am_netz(f) ? 'Keine Verbindung. Später noch einmal versuchen.' : 'Das hat nicht geklappt.' };
 	}
 }

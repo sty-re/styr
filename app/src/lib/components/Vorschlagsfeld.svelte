@@ -17,8 +17,12 @@
 	 * Eingabetaste am Mac, Escape klappt zu. **Ohne Auswahl trägt die
 	 * Eingabetaste das Getippte ein wie bisher** – ein Vorschlag drängt
 	 * sich nicht vor.
+	 *
+	 * Mit `onwahl` statt `aktion` (Rezepteditor) geht nichts an den Server:
+	 * Das Getippte kommt dort an, und das Feld steht ohne Kapsel und Knopf.
 	 */
 	import { tick } from 'svelte';
+	import type { Action } from 'svelte/action';
 	import { enhance } from '$app/forms';
 	import { eingabe_zerlegen, treffer_finden, type Bekanntes } from '#lib/eingabe';
 	import { NEU, netz_sicher } from '#lib/netz';
@@ -26,6 +30,8 @@
 
 	let {
 		aktion,
+		onwahl,
+		onverlassen,
 		platzhalter,
 		beschriftung,
 		knopf = 'Hinzufügen',
@@ -34,7 +40,11 @@
 		wert = $bindable('')
 	}: {
 		/** Die Formularaktion, etwa "?/hinzufuegen". */
-		aktion: string;
+		aktion?: string;
+		/** Statt einer Aktion: Enter oder ein Vorschlag, mit dem ganzen Text. */
+		onwahl?: (text: string) => void;
+		/** Das Feld ist verlassen. */
+		onverlassen?: () => void;
 		platzhalter: string;
 		/** Was die Vorlesestimme zum Feld sagt. */
 		beschriftung: string;
@@ -99,8 +109,38 @@
 		formular?.requestSubmit();
 	}
 
+	const senden: Action<HTMLFormElement> = (el) => {
+		if (!onwahl)
+			return enhance(
+				el,
+				netz_sicher(
+					() => `„${wert.trim()}“`,
+					async ({ update }) => {
+						await update({ reset: true });
+						wert = '';
+						aktiv = -1;
+						feld?.focus();
+					},
+					NEU
+				)
+			);
+		const absenden = (e: SubmitEvent) => {
+			e.preventDefault();
+			if (wert.trim()) onwahl(wert.trim());
+			zugeklappt = true;
+		};
+		el.addEventListener('submit', absenden);
+		return { destroy: () => el.removeEventListener('submit', absenden) };
+	};
+
+	export function fokus() {
+		feld?.focus();
+	}
+
 	function tastatur(e: KeyboardEvent) {
 		if (e.key === 'Escape') {
+			// Im Blatt schließt Escape erst die Vorschläge, dann das Blatt.
+			if (onwahl && zeigt_vorschlaege) e.preventDefault();
 			zugeklappt = true;
 			aktiv = -1;
 			return;
@@ -124,17 +164,9 @@
 		method="POST"
 		action={aktion}
 		class="eingabe"
+		class:schlicht={!!onwahl}
 		bind:this={formular}
-		use:enhance={netz_sicher(
-			() => `„${wert.trim()}“`,
-			async ({ update }) => {
-				await update({ reset: true });
-				wert = '';
-				aktiv = -1;
-				feld?.focus();
-			},
-			NEU
-		)}
+		use:senden
 	>
 		<label class="nur-vorlesen" for="vorschlagsfeld">{beschriftung}</label>
 		<input
@@ -157,21 +189,26 @@
 				aktiv = -1;
 			}}
 			onfocus={() => (hat_fokus = true)}
-			onblur={() => (hat_fokus = false)}
+			onblur={() => {
+				hat_fokus = false;
+				onverlassen?.();
+			}}
 			onkeydown={tastatur}
 		/>
-		<button
-			type="submit"
-			class:bereit={wert.trim().length > 0}
-			disabled={wert.trim().length === 0}
-			aria-label={knopf}
-		>
-			<Symbol name="plus" groesse="1.3em" />
-		</button>
+		{#if !onwahl}
+			<button
+				type="submit"
+				class:bereit={wert.trim().length > 0}
+				disabled={wert.trim().length === 0}
+				aria-label={knopf}
+			>
+				<Symbol name="plus" groesse="1.3em" />
+			</button>
+		{/if}
 	</form>
 
 	{#if zeigt_vorschlaege}
-		<ul class="vorschlaege" id="vorschlagsliste" role="listbox" aria-label="Vorschläge">
+		<ul class="vorschlaege" class:schlicht={!!onwahl} id="vorschlagsliste" role="listbox" aria-label="Vorschläge">
 			{#each treffer as t, i (t.name)}
 				<li role="presentation">
 					<!-- pointerdown abfangen: sonst verliert das Feld den Fokus,
@@ -229,6 +266,22 @@
 		color: var(--text);
 	}
 
+	.eingabe.schlicht {
+		padding: 0;
+		border: none;
+		border-radius: 0;
+		background: none;
+		box-shadow: none;
+	}
+
+	.eingabe.schlicht input {
+		min-height: 52px;
+		font-size: 1.6rem;
+		font-weight: 600;
+		letter-spacing: -0.01em;
+		text-align: center;
+	}
+
 	.eingabe input::placeholder {
 		color: var(--text-dritt);
 	}
@@ -267,6 +320,24 @@
 		border: 0.5px solid var(--linie);
 		border-radius: var(--radius-gross);
 		box-shadow: var(--schatten-schwebend);
+	}
+
+	/* Im Blatt stehen sie im Fluss: Schwebend schnitte das kleine Blatt sie ab. */
+	.vorschlaege.schlicht {
+		position: static;
+		padding: 0;
+		border: none;
+		border-radius: 0;
+		background: none;
+		box-shadow: none;
+	}
+
+	.vorschlaege.schlicht .vorschlag {
+		min-height: 52px;
+		padding: 0;
+		border-top: 0.5px solid var(--linie-stark);
+		border-radius: 0;
+		font-size: 1.2rem;
 	}
 
 	.vorschlag {

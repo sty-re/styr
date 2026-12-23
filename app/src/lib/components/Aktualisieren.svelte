@@ -30,7 +30,8 @@
 	// Wand, ein versehentliches Ziehen soll nichts neu laden.
 	const erlaubt = $derived.by(() => {
 		const p = ohne_basis(page.url.pathname);
-		return bereiche.some((b) => p.startsWith(b.pfad)) && !p.startsWith('/vorrat/station');
+		// Auch nicht im Rezepteditor: Er rollt in sich und holt selbst nach.
+		return bereiche.some((b) => p.startsWith(b.pfad)) && !p.startsWith('/vorrat/station') && !/^\/rezepte\/[^/]+\/bearbeiten/.test(p);
 	});
 
 	let zug = $state(0);

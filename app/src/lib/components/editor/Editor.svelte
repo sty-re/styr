@@ -1,0 +1,906 @@
+<script lang="ts">
+	/**
+	 * Der Rezepteditor (2026-12-23): eine Seite je Schritt wie im
+	 * Kochmodus, darüber der Streifen aller Schritte, ab dem Tablet links
+	 * als Spalte. Am Telefon füllt er den Bildschirm.
+	 *
+	 * Hier steht, welche Seite und welches Blatt offen ist. Der Zustand des
+	 * Rezepts selbst steckt in lib/rezept_editor.svelte.ts, gesichert wird
+	 * dort von allein.
+	 *
+	 * Die Höhe folgt dem sichtbaren Ausschnitt: Kommt am iPhone die
+	 * Tastatur, bleiben der Satz und die Knöpfe unten über ihr.
+	 */
+	import './editor.css';
+	import { onMount, tick, untrack } from 'svelte';
+	import { beforeNavigate, goto } from '$app/navigation';
+	import type { Bekanntes } from '#lib/eingabe';
+	import { feld_beginnt, feld_geaendert, feld_kann } from '#lib/feld_verlauf';
+	import { hinweis_zeigen } from '#lib/hinweis.svelte';
+	import { am_netz, keine_verbindung } from '#lib/netz';
+	import { host, ist_link, rezept_holen } from '#lib/neues_rezept.svelte';
+	import { pfad } from '#lib/pfad';
+	import {
+		ist_leer,
+		rezept_leer,
+		schritt_aendern,
+		schritt_einfuegen,
+		schritt_entfernen,
+		schritt_teilen,
+		schritt_verbinden,
+		schritt_verdoppeln,
+		schritt_verschieben,
+		stelle_von,
+		verbindbar
+	} from '#lib/rezept_bearbeiten';
+	import { HOECHSTENS, neuer_schritt } from '#lib/rezept_dokument';
+	import { RezeptEditor, type Stand } from '#lib/rezept_editor.svelte';
+	import { ablage_fuer, gemerkt_lesen, leitung_fuer, offene } from '#lib/rezept_leitung';
+	import { Waagenblick } from '#lib/waage.svelte';
+	import Aktionsblatt from '../Aktionsblatt.svelte';
+	import Eingabedialog from '../Eingabedialog.svelte';
+	import Kontextmenue, { type Eintrag } from '../Kontextmenue.svelte';
+	import Symbol from '../Symbol.svelte';
+	import AnteilBlatt from './AnteilBlatt.svelte';
+	import FassungenBlatt from './FassungenBlatt.svelte';
+	import HitzeBlatt from './HitzeBlatt.svelte';
+	import Leiste from './Leiste.svelte';
+	import QuelleBlatt from './QuelleBlatt.svelte';
+	import RezeptWahl, { type Rezeptkurz } from './RezeptWahl.svelte';
+	import Satzfeld from './Satzfeld.svelte';
+	import Schrittseite from './Schrittseite.svelte';
+	import Titelseite from './Titelseite.svelte';
+	import ZeitBlatt from './ZeitBlatt.svelte';
+	import Zeitplan from './Zeitplan.svelte';
+	import ZutatBlatt, { type Zutatwahl } from './ZutatBlatt.svelte';
+
+	let {
+		id,
+		stand,
+		wer,
+		hatBild,
+		rezepte,
+		nicht_einfuegen,
+		bekannte,
+		verben,
+		waage
+	}: {
+		id: string;
+		stand: Stand;
+		/** Wer angemeldet ist: Was im Gerät liegt, gehört dieser Person. */
+		wer: string;
+		hatBild: boolean;
+		rezepte: Rezeptkurz[];
+		nicht_einfuegen: string[];
+		bekannte: Bekanntes[];
+		verben: string[];
+		waage: boolean;
+	} = $props();
+
+	/* Der Editor wird einmal je Rezept gebaut; die Seite setzt bei einem anderen neu an ({#key}). */
+	const editor = untrack(
+		() =>
+			new RezeptEditor(stand, {
+				leitung: leitung_fuer(id),
+				ablage: ablage_fuer(id, wer),
+				gemerkt: gemerkt_lesen(id, wer),
+				sagen: (text) => hinweis_zeigen({ text }, 7000)
+			})
+	);
+	const blick = untrack(() => (waage ? new Waagenblick() : null));
+	const dok = $derived(editor.dok);
+
+	/* --- Welche Seite -------------------------------------------------- */
+	type Seite = { art: 'titel' } | { art: 'schritt'; id: string; /** Wohin er käme, solange es ihn nicht gibt. */ stelle: number };
+	const neue_seite = (stelle: number): Seite => ({ art: 'schritt', id: crypto.randomUUID(), stelle });
+	const erste = (): Seite => (editor.dok.schritte[0] ? { art: 'schritt', id: editor.dok.schritte[0].id, stelle: 0 } : neue_seite(0));
+	let seite = $state.raw<Seite>(untrack(erste));
+	/** Ein leeres Rezept beginnt mit dem Namen über dem ersten Schritt. */
+	let anfang = $state(untrack(() => editor.dok.schritte.length === 0 && editor.dok.zutaten.length === 0));
+	let plan = $state(false);
+
+	const schritt_id = $derived(seite.art === 'schritt' ? seite.id : null);
+	const offener = $derived(dok.schritte.find((s) => s.id === schritt_id) ?? null);
+	const stelle = $derived(seite.art !== 'schritt' ? -1 : offener ? stelle_von(dok, offener.id) : seite.stelle);
+	const unbeschrieben = $derived(seite.art === 'schritt' && !offener?.text && !offener?.unterrezept);
+
+	let schrittseite: Schrittseite | undefined = $state();
+	let titelseite: Titelseite | undefined = $state();
+	let namensfeld: Satzfeld | undefined = $state();
+	let rolle: HTMLElement | undefined = $state();
+	let ansage = $state('');
+	const ansagen = (text: string) => (ansage = text);
+
+	/** Zu einer Seite. Ein Schritt, in dem nichts steht, verschwindet dabei. */
+	async function gehen(ziel: Seite, o: { cursor?: number; fokus?: boolean } = {}) {
+		schrittseite?.uebernehmen();
+		const von = offener;
+		if (von && ist_leer(von) && (ziel.art !== 'schritt' || ziel.id !== von.id)) editor.aendern((d) => schritt_entfernen(d, von.id));
+		if (ziel.art === 'schritt' && ziel.stelle > editor.dok.schritte.length) ziel = { ...ziel, stelle: editor.dok.schritte.length };
+		seite = ziel;
+		anfang = false;
+		editor.gruppe_beenden();
+		await tick();
+		if (o.fokus || o.cursor !== undefined) schrittseite?.fokus(o.cursor);
+		else rolle?.scrollTo(0, 0);
+		if (seite.art === 'schritt') ansagen(`Schritt ${stelle + 1} von ${Math.max(stelle + 1, editor.dok.schritte.length)}`);
+	}
+	const zu_schritt = (i: number, o = {}) => {
+		const s = editor.dok.schritte[i];
+		return gehen(s ? { art: 'schritt', id: s.id, stelle: i } : neue_seite(i), o);
+	};
+	const waehlen = (was: string) =>
+		gehen(was === 'titel' ? { art: 'titel' } : was === 'neu' ? neue_seite(editor.dok.schritte.length) : { art: 'schritt', id: was, stelle: Math.max(0, stelle_von(editor.dok, was)) });
+	/** Nach dem Satz geht es mit einem neuen Schritt weiter, auch zwischen zweien. */
+	const weiter_tippen = () => gehen(neue_seite(stelle + 1), { fokus: true });
+
+	/* Rückgängig kann den gezeigten Schritt wegnehmen oder einen anderen ändern: Dann dorthin. */
+	async function blaettern(richtung: 'zurueck' | 'vor') {
+		const vorher = editor.dok;
+		if (richtung === 'zurueck') editor.rueckgaengig();
+		else editor.wiederholen();
+		const nachher = editor.dok;
+		if (nachher === vorher) return;
+		if (!plan) {
+			const alt = new Map(vorher.schritte.map((s) => [s.id, s]));
+			const anders = nachher.schritte.find((s) => alt.get(s.id) !== s);
+			const hier = schritt_id !== null && nachher.schritte.some((s) => s.id === schritt_id);
+			const hier_geaendert = hier && alt.get(schritt_id!) !== nachher.schritte.find((s) => s.id === schritt_id);
+			if (nachher.titel !== vorher.titel || nachher.portionen !== vorher.portionen || nachher.zutaten !== vorher.zutaten) {
+				if (!anfang) seite = { art: 'titel' };
+			} else if (anders && !hier_geaendert) seite = { art: 'schritt', id: anders.id, stelle: stelle_von(nachher, anders.id) };
+			else if (!hier && seite.art === 'schritt') {
+				const i = Math.min(seite.stelle, nachher.schritte.length - 1);
+				if (i >= 0) seite = { art: 'schritt', id: nachher.schritte[i].id, stelle: i };
+			}
+		}
+		await tick();
+		schrittseite?.getauscht();
+		feld_beginnt(document.activeElement);
+		ansagen(richtung === 'zurueck' ? 'Rückgängig gemacht' : 'Wiederholt');
+	}
+
+	function kuerzel(e: KeyboardEvent) {
+		if (!(e.metaKey || e.ctrlKey) || e.altKey || e.isComposing) return;
+		const taste = e.key.toLowerCase();
+		const richtung = taste === 'z' ? (e.shiftKey ? 'vor' : 'zurueck') : taste === 'y' && e.ctrlKey ? 'vor' : null;
+		if (!richtung || feld_kann(e.target, richtung)) return;
+		e.preventDefault();
+		void blaettern(richtung);
+	}
+
+	/* --- Blätter und Menüs --------------------------------------------- */
+	let zutat = $state<Zutatwahl | null>(null);
+	let zeit = $state<string | null>(null);
+	let hitze = $state<string | null>(null);
+	let anteil = $state<string | null>(null);
+	let quelle = $state(false);
+	let fassungen = $state(false);
+	let rezeptwahl = $state<{ stelle: number; statt: string | null } | null>(null);
+	let ueberschrift = $state<string | null>(null);
+	let loeschen = $state(false);
+	let menue = $state<{ anker: DOMRect; schritt: string | null } | null>(null);
+
+	const titel_von = (r: string) => rezepte.find((x) => x.id === r)?.titel || 'Anderes Rezept';
+	const einfuegbar = $derived(rezepte.filter((r) => !r.entwurf && !nicht_einfuegen.includes(r.id)));
+
+	function rezept_einfuegen(r: string) {
+		const w = rezeptwahl!;
+		rezeptwahl = null;
+		const neu = neuer_schritt({ unterrezept: { id: r, faktor: 1 } });
+		editor.aendern((d) => {
+			const i = w.statt === null ? -1 : stelle_von(d, w.statt);
+			return schritt_einfuegen(i >= 0 && ist_leer(d.schritte[i]) ? schritt_entfernen(d, w.statt!) : d, neu, w.stelle);
+		});
+		void gehen({ art: 'schritt', id: neu.id, stelle: w.stelle });
+	}
+
+	/** Wo sich ein Satz sinnvoll teilen lässt: am Cursor, sonst am ersten Satzende, Komma oder „und“. */
+	function teilstelle(sid: string): number | null {
+		const s = editor.dok.schritte.find((x) => x.id === sid);
+		if (!s || s.unterrezept) return null;
+		const mitte = (n: number | null) => n !== null && !!s.text.slice(0, n).trim() && !!s.text.slice(n).replace(/[\s.,;]/g, '');
+		const cursor = sid === schritt_id ? (schrittseite?.cursor() ?? null) : null;
+		if (mitte(cursor)) return cursor;
+		const naht = s.text.search(/(?<=[.!?])\s+\S|,\s|;\s|\s(?:und|dann)\s/);
+		return naht > 0 && mitte(naht) ? naht : null;
+	}
+
+	function schritt_loeschen(sid: string) {
+		const i = stelle_von(editor.dok, sid);
+		const weg = editor.dok.schritte[i];
+		if (!weg) return;
+		editor.aendern((d) => schritt_entfernen(d, sid));
+		const danach = editor.dok;
+		if (sid === schritt_id) void zu_schritt(Math.min(i, danach.schritte.length - 1));
+		hinweis_zeigen({
+			text: 'Schritt gelöscht',
+			rueckgaengig: () => {
+				if (editor.dok === danach) editor.rueckgaengig();
+				else editor.aendern((d) => schritt_einfuegen(d, weg, i));
+				void gehen({ art: 'schritt', id: sid, stelle: i });
+			}
+		});
+	}
+
+	const eintraege = $derived.by((): Eintrag[] => {
+		if (!menue) return [];
+		const zu = (f: () => void) => () => {
+			menue = null;
+			f();
+		};
+		const sid = menue.schritt;
+		if (sid === null)
+			return [
+				...(dok.schritte.length > 0 ? [{ text: plan ? 'Schritte' : 'Zeitplan', tun: zu(plan ? plan_zu : plan_auf) }] : []),
+				{ text: 'Fassungen', tun: zu(() => (fassungen = true)) },
+				{ text: 'Als Variante sichern', tun: zu(() => void variante()) },
+				{ text: 'Quelle und Beschreibung', tun: zu(() => (quelle = true)) },
+				{ text: editor.entwurf ? 'Entwurf löschen' : 'Rezept löschen', zerstoerend: true, tun: zu(() => (loeschen = true)) }
+			];
+		const i = stelle_von(dok, sid);
+		if (i < 0) return [];
+		const teil = teilstelle(sid);
+		return [
+			...(teil === null
+				? []
+				: [
+						{
+							text: 'Teilen',
+							tun: zu(() => {
+								const t = schritt_teilen(editor.dok, sid, teil);
+								if (!t) return;
+								editor.aendern(t.dokument);
+								void gehen({ art: 'schritt', id: t.id, stelle: i + 1 });
+							})
+						}
+					]),
+			...(verbindbar(dok, sid)
+				? [
+						{
+							text: 'Mit dem vorigen verbinden',
+							tun: zu(() => {
+								const v = schritt_verbinden(editor.dok, sid);
+								if (!v) return;
+								editor.aendern(v.dokument);
+								void gehen({ art: 'schritt', id: v.id, stelle: i - 1 });
+							})
+						}
+					]
+				: []),
+			{
+				text: 'Duplizieren',
+				tun: zu(() => {
+					const v = schritt_verdoppeln(editor.dok, sid);
+					if (!v) return;
+					editor.aendern(v.dokument);
+					void gehen({ art: 'schritt', id: v.id, stelle: i + 1 });
+				})
+			},
+			{ text: 'Überschrift', wert: dok.schritte[i].abschnitt ?? undefined, tun: zu(() => (ueberschrift = sid)) },
+			{ text: 'Anderes Rezept einfügen', tun: zu(() => (rezeptwahl = { stelle: i + 1, statt: null })) },
+			...(i > 0 ? [{ text: 'Nach vorn', tun: zu(() => editor.aendern((d) => schritt_verschieben(d, i, i - 1))) }] : []),
+			...(i < dok.schritte.length - 1 ? [{ text: 'Nach hinten', tun: zu(() => editor.aendern((d) => schritt_verschieben(d, i, i + 1))) }] : []),
+			{ text: 'Löschen', zerstoerend: true, tun: zu(() => schritt_loeschen(sid)) }
+		];
+	});
+
+	/* --- Zeitplan ------------------------------------------------------ */
+	function plan_auf() {
+		schrittseite?.uebernehmen();
+		if (offener && ist_leer(offener)) editor.aendern((d) => schritt_entfernen(d, offener.id));
+		if (!editor.dok.schritte.some((s) => s.id === schritt_id)) seite = erste();
+		plan = true;
+		anfang = false;
+		void tick().then(() => rolle?.scrollTo(0, 0));
+	}
+	const plan_zu = () => (plan = false);
+
+	/* --- Titelbild ----------------------------------------------------- */
+	let bild_da = $state(untrack(() => hatBild));
+	let bild_nr = $state(0);
+	const titelbild = $derived(editor.foto(null)?.url ?? (bild_da ? pfad(`/rezepte/${id}/bild${bild_nr ? `?${bild_nr}` : ''}`) : null));
+	const bild_setzen = (daten: Blob) => editor.titelbild_setzen(daten);
+	async function bild_weg() {
+		editor.titelbild_vergessen();
+		if (!bild_da && !editor.foto(null)) return;
+		bild_da = false;
+		try {
+			const a = await fetch(pfad(`/rezepte/${id}/bild`), { method: 'DELETE' });
+			if (!a.ok) throw new Error(String(a.status));
+		} catch (f) {
+			bild_da = true;
+			bild_nr++;
+			if (am_netz(f)) keine_verbindung('Das Titelbild');
+			else hinweis_zeigen({ text: 'Das hat nicht geklappt.' });
+		}
+	}
+
+	/* Einfügen und Hineinziehen, am Rechner. */
+	let darueber = $state(false);
+	const bild_aus = (d: DataTransfer | null) => [...(d?.files ?? [])].find((f) => f.type.startsWith('image/'));
+	function bild_nehmen(datei: File) {
+		if (seite.art === 'titel') void titelseite?.foto_nehmen(datei);
+		else void schrittseite?.foto_nehmen(datei);
+	}
+	function eingefuegt(e: ClipboardEvent) {
+		const datei = bild_aus(e.clipboardData);
+		if (!datei || (plan && !schrittseite)) return;
+		e.preventDefault();
+		bild_nehmen(datei);
+	}
+
+	/* --- Kommen und Gehen ---------------------------------------------- */
+	let holt = $state<string | null>(null);
+
+	/** Statt eines Namens ein Link: das Rezept von dort holen. */
+	async function name_verlassen() {
+		editor.gruppe_beenden();
+		const link = editor.dok.titel.trim();
+		if (!editor.entwurf || holt || !ist_link(link) || !rezept_leer({ ...editor.dok, titel: '' })) return;
+		holt = host(link);
+		const a = await rezept_holen(link);
+		holt = null;
+		if ('fehler' in a) {
+			hinweis_zeigen({ text: a.fehler }, 5000);
+			return;
+		}
+		editor.aendern((d) => ({ ...d, titel: '' }));
+		await verlassen(a.weg);
+	}
+
+	let geht = false;
+	/** Sichert und geht. Ein Entwurf, in dem nichts steht, bleibt nicht liegen. */
+	async function verlassen(weg: string) {
+		if (geht) return;
+		geht = true;
+		schrittseite?.uebernehmen();
+		if (offener && ist_leer(offener)) editor.aendern((d) => schritt_entfernen(d, offener.id));
+		await Promise.race([aufraeumen(), new Promise((r) => setTimeout(r, 2500))]);
+		await goto(pfad(weg), { refreshAll: true });
+		geht = false;
+	}
+	async function aufraeumen() {
+		if (editor.entwurf && rezept_leer(editor.dok) && !editor.foto(null) && !bild_da) {
+			await editor.sichern();
+			await fetch(pfad(`/rezepte/${id}/dokument?leer`), { method: 'DELETE', keepalive: true }).catch(() => {});
+		} else await editor.sichern();
+	}
+	const zurueck_weg = $derived(editor.entwurf ? '/rezepte' : `/rezepte/${id}`);
+
+	async function fertig() {
+		schrittseite?.uebernehmen();
+		if (editor.entwurf && rezept_leer(editor.dok)) return verlassen('/rezepte');
+		if (offener && ist_leer(offener)) editor.aendern((d) => schritt_entfernen(d, offener.id));
+		if (!editor.dok.titel.trim()) {
+			hinweis_zeigen({ text: 'Wie heißt das Rezept?' });
+			plan = false;
+			if (!anfang) await gehen({ art: 'titel' });
+			(anfang ? namensfeld : titelseite)?.fokus();
+			return;
+		}
+		if (await editor.sichern(true)) return verlassen(`/rezepte/${id}`);
+		if (editor.zustand === 'ohne_netz') hinweis_zeigen({ text: 'Ohne Verbindung. Alles bleibt auf diesem Gerät und geht hoch, sobald sie wieder da ist.' }, 6000);
+		else if (editor.fehler) hinweis_zeigen({ text: editor.fehler }, 6000);
+	}
+
+	async function variante() {
+		if (!(await editor.sichern())) return keine_verbindung('Das Rezept');
+		try {
+			const a = await fetch(pfad(`/rezepte/${id}/variante`), { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+			if (!a.ok) throw new Error(String(a.status));
+			const { id: neu } = (await a.json()) as { id: string };
+			await goto(pfad(`/rezepte/${neu}/bearbeiten?variante`));
+		} catch (f) {
+			if (am_netz(f)) keine_verbindung();
+			else hinweis_zeigen({ text: 'Das hat nicht geklappt.' });
+		}
+	}
+
+	async function rezept_weg() {
+		loeschen = false;
+		try {
+			const a = await fetch(pfad(`/rezepte/${id}/dokument`), { method: 'DELETE' });
+			if (!a.ok) throw new Error(String(a.status));
+			geloescht = true;
+			await goto(pfad('/rezepte'), { refreshAll: true });
+		} catch (f) {
+			if (am_netz(f)) keine_verbindung('Das Rezept');
+			else hinweis_zeigen({ text: 'Das hat nicht geklappt.' });
+		}
+	}
+	let geloescht = false;
+
+	/* Über die Seitenleiste hinaus: Dann räumt das hier auf, ohne dass jemand wartet. */
+	beforeNavigate(({ type }) => {
+		if (type === 'leave' || geht || geloescht) return;
+		schrittseite?.uebernehmen();
+		void aufraeumen();
+	});
+
+	onMount(() => {
+		offene.add(id);
+		const zeit_da = () => {
+			if (document.visibilityState === 'hidden') {
+				schrittseite?.uebernehmen();
+				editor.merken();
+				void editor.sichern();
+			} else if (editor.zustand === 'ohne_netz') void editor.wieder_da();
+			else void editor.holen();
+		};
+		const wieder_da = () => void editor.wieder_da();
+		const weg = () => editor.merken();
+		document.addEventListener('visibilitychange', zeit_da);
+		window.addEventListener('online', wieder_da);
+		window.addEventListener('pagehide', weg);
+		void editor.fotos_nachholen().then(() => editor.sichern());
+		if (blick) void blick.holen();
+
+		// Schreibt jemand anderes am selben Rezept, kommt es hier an.
+		const quelle_live = typeof EventSource === 'undefined' ? null : new EventSource(pfad('/live'));
+		quelle_live?.addEventListener('rezepte', () => void editor.holen());
+
+		return () => {
+			quelle_live?.close();
+			document.removeEventListener('visibilitychange', zeit_da);
+			window.removeEventListener('online', wieder_da);
+			window.removeEventListener('pagehide', weg);
+			offene.delete(id);
+			if (geloescht) return;
+			void editor.sichern().finally(() => editor.schliessen());
+		};
+	});
+
+	/* Ein neues Rezept beginnt mit dem Namen. Nur mit Tastatur: Am Telefon verdeckte ihre Einblendung die Verben. */
+	onMount(() => {
+		if (anfang && !editor.dok.titel && matchMedia('(pointer: fine)').matches) namensfeld?.fokus();
+	});
+
+	/* --- Tastatur am iPhone -------------------------------------------- */
+	let sicht = $state<{ hoehe: number; oben: number } | null>(null);
+	onMount(() => {
+		const vv = window.visualViewport;
+		if (!vv) return;
+		const anpassen = () => {
+			const offen = window.innerHeight - vv.height > 120;
+			sicht = offen ? { hoehe: vv.height, oben: vv.offsetTop } : null;
+			if (offen) requestAnimationFrame(() => rolle?.contains(document.activeElement) && document.activeElement?.scrollIntoView({ block: 'nearest' }));
+		};
+		vv.addEventListener('resize', anpassen);
+		vv.addEventListener('scroll', anpassen);
+		return () => {
+			vv.removeEventListener('resize', anpassen);
+			vv.removeEventListener('scroll', anpassen);
+		};
+	});
+
+	const meldung = $derived(
+		holt
+			? `Rezept wird von ${holt} geholt …`
+			: editor.zustand === 'ohne_netz'
+				? 'Ohne Verbindung. Dein Stand bleibt auf diesem Gerät.'
+				: editor.zustand === 'abgelehnt' || editor.zustand === 'fehlt'
+					? (editor.fehler ?? '')
+					: ''
+	);
+</script>
+
+<svelte:window onkeydown={kuerzel} onpaste={eingefuegt} />
+<svelte:document onfocusin={(e) => feld_beginnt(e.target)} oninput={feld_geaendert} />
+
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div
+	class="editor"
+	class:tastatur={sicht !== null}
+	class:plan
+	class:darueber
+	style:height={sicht ? `${sicht.hoehe}px` : undefined}
+	style:top={sicht ? `${sicht.oben}px` : undefined}
+	ondragover={(e) => {
+		if (!e.dataTransfer?.types.includes('Files')) return;
+		e.preventDefault();
+		darueber = true;
+	}}
+	ondragleave={(e) => {
+		if (!(e.currentTarget as Element).contains(e.relatedTarget as Node | null)) darueber = false;
+	}}
+	ondrop={(e) => {
+		darueber = false;
+		const datei = bild_aus(e.dataTransfer);
+		if (!datei) return;
+		e.preventDefault();
+		bild_nehmen(datei);
+	}}
+>
+	{#if !plan && !(anfang && dok.schritte.length === 0)}
+		<div class="spalte">
+			<Leiste
+				{editor}
+				rezeptId={id}
+				{titelbild}
+				aktiv={seite.art === 'titel' ? 'titel' : offener ? offener.id : 'neu'}
+				{titel_von}
+				onwahl={waehlen}
+				onmenue={(schritt, anker) => (menue = { schritt, anker })}
+				onansage={ansagen}
+			/>
+		</div>
+	{/if}
+
+	<header>
+		<button type="button" class="kopfknopf zurueck" onclick={() => (plan ? plan_zu() : verlassen(zurueck_weg))} aria-label={plan ? 'Zurück zu den Schritten' : 'Zurück'}>
+			<Symbol name="winkel-links" groesse="1.35em" />
+			<span class="wohin">{plan ? 'Schritte' : editor.entwurf ? 'Rezepte' : dok.titel || 'Rezept'}</span>
+		</button>
+		<div class="rechts">
+			<button type="button" class="kopfknopf" onclick={() => blaettern('zurueck')} disabled={!editor.kann_zurueck} aria-label="Rückgängig"><Symbol name="zurueck" groesse="1.45em" /></button>
+			{#if editor.kann_vor}
+				<button type="button" class="kopfknopf" onclick={() => blaettern('vor')} aria-label="Wiederholen"><Symbol name="vor" groesse="1.45em" /></button>
+			{/if}
+			<button type="button" class="kopfknopf" onclick={(e) => (menue = { schritt: null, anker: e.currentTarget.getBoundingClientRect() })} aria-label="Mehr"><Symbol name="mehr" groesse="1.45em" /></button>
+			<button type="button" class="kopfknopf fett" onclick={fertig}>Fertig</button>
+		</div>
+	</header>
+
+	<div class="rolle" bind:this={rolle}>
+		<p class="meldung" role="status">{meldung}</p>
+		<div class="inhalt">
+			{#snippet schritt()}
+				{#if seite.art === 'schritt'}
+					<Schrittseite
+						bind:this={schrittseite}
+						{editor}
+						rezeptId={id}
+						id={seite.id}
+						stelle={seite.stelle}
+						{verben}
+						{titel_von}
+						wiegbar={(blick?.sicht?.verbunden ?? 0) > 0}
+						oben={anfang && !plan ? name : undefined}
+						onzutat={(w) => (zutat = w)}
+						onzeit={(s) => (zeit = s)}
+						onhitze={(s) => (hitze = s)}
+						onanteil={(s) => (anteil = s)}
+						onrezept={() => (rezeptwahl = { stelle: Math.max(0, stelle), statt: schritt_id })}
+						onmenue={(s, anker) => (menue = { schritt: s, anker })}
+						onweiter={weiter_tippen}
+						onsprung={(s, cursor) => gehen({ art: 'schritt', id: s, stelle: stelle_von(editor.dok, s) }, { cursor })}
+					/>
+				{/if}
+			{/snippet}
+			{#snippet name()}
+				<div class="name">
+					<Satzfeld
+						bind:this={namensfeld}
+						gross
+						wert={dok.titel}
+						beschriftung="Name des Rezepts"
+						platzhalter="Name oder Link"
+						hoechstens={HOECHSTENS.titel}
+						oninput={(titel) => editor.aendern((d) => ({ ...d, titel }), 'titel')}
+						onverlassen={name_verlassen}
+						onenter={() => schrittseite?.fokus()}
+					/>
+				</div>
+			{/snippet}
+			{#if plan}
+				<Zeitplan
+					{editor}
+					gewaehlt={schritt_id}
+					{titel_von}
+					onwahl={(s) => (s === schritt_id ? (zeit = s) : (seite = { art: 'schritt', id: s, stelle: stelle_von(dok, s) }))}
+					onzeit={(s) => (zeit = s)}
+					onansage={ansagen}
+					detail={schritt}
+				/>
+			{:else if seite.art === 'titel'}
+				<Titelseite bind:this={titelseite} {editor} {titelbild} onbild={bild_setzen} onbildweg={bild_weg} onzutat={(w) => (zutat = w)} onweiter={() => zu_schritt(0)} />
+			{:else}
+				{@render schritt()}
+			{/if}
+		</div>
+	</div>
+
+	{#if plan}
+		<footer class="nur-telefon">
+			<button
+				type="button"
+				class="ed-voll ganz"
+				onclick={() => {
+					plan = false;
+					void waehlen('neu');
+				}}>Schritt hinzufügen</button
+			>
+		</footer>
+	{:else if unbeschrieben}
+		<footer class="schreiben">
+			<button type="button" class="rund" aria-label="Foto" onclick={(e) => schrittseite?.foto_waehlen(e.currentTarget)}><Symbol name="foto" groesse="1.6rem" /></button>
+			<button type="button" class="tippen" onclick={() => schrittseite?.fokus()}>oder schreiben</button>
+		</footer>
+	{:else}
+		<footer class="nur-telefon">
+			{#if seite.art === 'schritt'}
+				<button type="button" class="ed-aktion" onclick={() => (stelle > 0 ? zu_schritt(stelle - 1) : waehlen('titel'))}>Zurück</button>
+			{/if}
+			<button type="button" class="ed-voll" onclick={() => zu_schritt(stelle + 1)}>Nächster Schritt</button>
+		</footer>
+	{/if}
+	<p class="nur-vorlesen" role="status">{ansage}</p>
+</div>
+
+<ZutatBlatt {editor} wahl={zutat} {bekannte} {blick} onschliessen={() => (zutat = null)} />
+<ZeitBlatt
+	{editor}
+	schritt={zeit}
+	{plan}
+	onschliessen={() => (zeit = null)}
+	onoeffnen={plan
+		? (s) => {
+				zeit = null;
+				plan = false;
+				void waehlen(s);
+			}
+		: undefined}
+/>
+<HitzeBlatt {editor} schritt={hitze} onschliessen={() => (hitze = null)} />
+<AnteilBlatt
+	{editor}
+	schritt={anteil}
+	portionen={rezepte.find((r) => r.id === dok.schritte.find((s) => s.id === anteil)?.unterrezept?.id)?.portionen ?? 1}
+	onschliessen={() => (anteil = null)}
+/>
+<QuelleBlatt {editor} offen={quelle} onschliessen={() => (quelle = false)} />
+<FassungenBlatt {editor} rezeptId={id} offen={fassungen} {titel_von} onschliessen={() => (fassungen = false)} />
+<RezeptWahl offen={rezeptwahl !== null} rezepte={einfuegbar} onwahl={rezept_einfuegen} onschliessen={() => (rezeptwahl = null)} />
+<Eingabedialog
+	offen={ueberschrift !== null}
+	titel="Überschrift"
+	platzhalter="Béchamel"
+	wert={dok.schritte.find((s) => s.id === ueberschrift)?.abschnitt ?? ''}
+	onsichern={(t) => {
+		const s = ueberschrift!;
+		ueberschrift = null;
+		editor.aendern((d) => schritt_aendern(d, s, { abschnitt: t.slice(0, HOECHSTENS.titel) || null }));
+	}}
+	onschliessen={() => (ueberschrift = null)}
+/>
+<Kontextmenue offen={menue !== null} anker={menue?.anker ?? null} titel={menue?.schritt ? `Schritt ${stelle_von(dok, menue.schritt) + 1}` : undefined} {eintraege} onschliessen={() => (menue = null)} />
+<Aktionsblatt
+	offen={loeschen}
+	nachricht={dok.titel ? `„${dok.titel}“ löschen? Das lässt sich nicht zurücknehmen.` : 'Entwurf löschen? Das lässt sich nicht zurücknehmen.'}
+	aktionen={[{ text: 'Löschen', zerstoerend: true, tun: rezept_weg }]}
+	onabbrechen={() => (loeschen = false)}
+/>
+
+<style>
+	.editor {
+		--grund: var(--flaeche);
+		position: fixed;
+		inset: 0;
+		z-index: 30;
+		height: 100dvh;
+		display: grid;
+		grid-template: 'kopf' auto 'spalte' auto 'rolle' 1fr 'fuss' auto / minmax(0, 1fr);
+		background: var(--grund);
+		color: var(--text);
+	}
+
+	/* Dunkel liegt der Editor wie der Kochmodus auf dem tiefsten Grund. */
+	@media (prefers-color-scheme: dark) {
+		.editor {
+			--grund: var(--flaeche-tief);
+		}
+	}
+
+	.darueber::after {
+		content: '';
+		position: absolute;
+		inset: var(--raum-2);
+		border: 3px solid var(--akzent);
+		border-radius: var(--radius-gross);
+		pointer-events: none;
+	}
+
+	header {
+		grid-area: kopf;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--raum-2);
+		min-width: 0;
+		padding: max(var(--raum-2), env(safe-area-inset-top)) max(var(--raum-2), env(safe-area-inset-right)) 0 max(var(--raum-2), env(safe-area-inset-left));
+	}
+
+	.rechts {
+		flex: none;
+		display: flex;
+		align-items: center;
+	}
+
+	.kopfknopf {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-width: 46px;
+		min-height: 46px;
+		padding: 0 var(--raum-1);
+		border: none;
+		border-radius: var(--radius-rund);
+		background: none;
+		color: var(--akzent);
+		font: inherit;
+		font-size: 1.06rem;
+		cursor: pointer;
+		-webkit-tap-highlight-color: transparent;
+	}
+
+	.kopfknopf.fett {
+		padding: 0 var(--raum-2);
+		font-weight: 700;
+	}
+
+	.kopfknopf:active:not(:disabled) {
+		opacity: 0.5;
+	}
+
+	.kopfknopf:disabled {
+		color: var(--text-dritt);
+		opacity: 0.6;
+		cursor: default;
+	}
+
+	.zurueck {
+		flex: 0 1 auto;
+		min-width: 0;
+		justify-content: flex-start;
+	}
+
+	.wohin {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.spalte {
+		grid-area: spalte;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+	}
+
+	.rolle {
+		grid-area: rolle;
+		min-height: 0;
+		overflow: hidden auto;
+		overscroll-behavior: contain;
+		padding: var(--raum-1) max(var(--seitenrand), env(safe-area-inset-right)) var(--raum-5) max(var(--seitenrand), env(safe-area-inset-left));
+		scroll-padding: var(--raum-4) 0;
+	}
+
+	.inhalt {
+		container-type: inline-size;
+	}
+
+	.meldung:not(:empty) {
+		padding-bottom: var(--raum-3);
+		font-size: var(--hinweis);
+		color: var(--signal-knapp);
+	}
+
+	.name {
+		padding: var(--raum-1) 0 var(--raum-5);
+	}
+
+	footer {
+		grid-area: fuss;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--raum-4);
+		padding: var(--raum-2) max(var(--seitenrand), env(safe-area-inset-right)) max(var(--raum-4), env(safe-area-inset-bottom)) max(var(--seitenrand), env(safe-area-inset-left));
+	}
+
+	.tastatur footer {
+		padding-bottom: var(--raum-2);
+	}
+
+	footer .ed-voll {
+		margin-left: auto;
+	}
+
+	.ganz {
+		flex: 1;
+	}
+
+	.rund {
+		display: grid;
+		place-items: center;
+		flex: none;
+		width: 56px;
+		height: 56px;
+		border: none;
+		border-radius: 50%;
+		background: var(--ruhend);
+		color: var(--akzent);
+		cursor: pointer;
+		-webkit-tap-highlight-color: transparent;
+	}
+
+	.tippen {
+		flex: 1;
+		min-height: 52px;
+		padding: 0;
+		border: none;
+		border-bottom: 0.5px solid var(--linie-stark);
+		border-radius: 0;
+		background: none;
+		color: var(--text-zweit);
+		font: inherit;
+		font-size: 1.2rem;
+		text-align: left;
+		cursor: text;
+	}
+
+	@media (max-width: 767px) {
+		/* Beim Tippen zählt der Satz: Der Streifen macht der Tastatur Platz. */
+		.tastatur .spalte {
+			display: none;
+		}
+	}
+
+	@media (min-width: 768px) {
+		.editor {
+			left: var(--seitenleiste-platz, 0px);
+			z-index: 5;
+			grid-template: 'spalte kopf' auto 'spalte rolle' 1fr 'spalte fuss' auto / auto minmax(0, 1fr);
+		}
+
+		.spalte {
+			min-height: 0;
+		}
+
+		.spalte :global(.leiste) {
+			flex: 1;
+			min-height: 0;
+		}
+
+		header {
+			padding: max(var(--raum-3), env(safe-area-inset-top)) var(--raum-5) var(--raum-2) var(--raum-4);
+		}
+
+		.rechts {
+			gap: var(--raum-1);
+		}
+
+		.rolle {
+			padding: var(--raum-3) var(--raum-5) var(--raum-6);
+		}
+
+		.nur-telefon {
+			display: none;
+		}
+
+		.schreiben {
+			justify-content: flex-start;
+			padding: var(--raum-3) var(--raum-5) var(--raum-5);
+		}
+
+		.tippen {
+			max-width: 26rem;
+		}
+	}
+
+	@media (min-width: 1100px) {
+		header {
+			padding-inline: var(--raum-5) var(--raum-6);
+		}
+
+		.rolle {
+			padding-inline: var(--raum-6);
+		}
+
+		.schreiben {
+			padding-inline: var(--raum-6);
+		}
+	}
+</style>

@@ -1,15 +1,14 @@
 <script lang="ts">
-	import Seite from '#lib/components/Seite.svelte';
-	import Seitenkopf from '#lib/components/Seitenkopf.svelte';
-	import ZurueckLeiste from '#lib/components/ZurueckLeiste.svelte';
+	import Editor from '#lib/components/editor/Editor.svelte';
+	import { page } from '$app/state';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
+	const id = $derived(page.params.id!);
 </script>
 
-<svelte:head><title>{data.titel} bearbeiten – Styr</title></svelte:head>
+<svelte:head><title>{data.stand.dokument.titel || 'Neues Rezept'} bearbeiten – Styr</title></svelte:head>
 
-<Seite>
-	<ZurueckLeiste zurueck={{ text: 'Rezept', href: `/rezepte/${data.id}` }} />
-	<Seitenkopf titel={data.titel} />
-</Seite>
+{#key id}
+	<Editor {id} wer={data.benutzer?.id ?? ''} {...data} />
+{/key}

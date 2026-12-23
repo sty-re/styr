@@ -183,6 +183,32 @@ export function zeit_und_hitze(s: Schrittangaben & { text: string }): Pick<Schri
 	return { zeiten, hitze: [eigene] };
 }
 
+/**
+ * Jemand stellt Zeit oder Temperatur am Schritt um: Steht genau die alte
+ * Angabe im Satz, zieht sie mit („45 Minuten köcheln“ → „50 Minuten
+ * köcheln“). Sonst stünden zwei Zeiten nebeneinander.
+ */
+export function angaben_im_text(text: string, alt: Pick<Schrittangaben, 'dauer_s' | 'grad'>, neu: Pick<Schrittangaben, 'dauer_s' | 'grad'>): string {
+	if (neu.dauer_s !== null && neu.dauer_s !== alt.dauer_s) {
+		const treffer = [...text.matchAll(ZEIT_MUSTER)];
+		if (treffer.length === 1 && !treffer[0][2] && zeiten_lesen(text)[0]?.sekunden === alt.dauer_s)
+			text = text.replace(ZEIT_MUSTER, dauer_wort(neu.dauer_s));
+	}
+	if (neu.grad !== null && neu.grad !== alt.grad) {
+		const treffer = [...text.matchAll(TEMPERATUR)];
+		if (treffer.length === 1 && Number(treffer[0][1]) === alt.grad) text = text.replace(TEMPERATUR, (t) => t.replace(/^\d+/, String(neu.grad)));
+	}
+	return text;
+}
+
+/** 600 → „10 Minuten“, 5400 → „90 Minuten“, 3600 → „1 Stunde“: für den Satz. */
+function dauer_wort(s: number): string {
+	const mit = (n: number, eins: string, viele: string) => `${zahl_zeigen(n)} ${n === 1 ? eins : viele}`;
+	if (s % 3600 === 0) return mit(s / 3600, 'Stunde', 'Stunden');
+	if (s % 60 === 0) return mit(s / 60, 'Minute', 'Minuten');
+	return mit(s, 'Sekunde', 'Sekunden');
+}
+
 /* --- Zusammen -------------------------------------------------------- */
 
 export function schritt_details(text: string, zutaten: SchrittZutat[]): SchrittDetails {
