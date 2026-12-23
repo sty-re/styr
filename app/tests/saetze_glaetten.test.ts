@@ -12,7 +12,17 @@ describe('Sagt dasselbe', () => {
 		['Die Zwiebeln dann schneiden und in Olivenöl für 5 Minuten anbraten', 'Zwiebeln schneiden und 5 Minuten in Olivenöl anbraten.', true],
 		['Tomaten dazu tun, 45 Minuten köcheln.', 'Die Tomaten dazugeben und 45 Minuten köcheln.', true],
 		['Tomaten dazu tun, 45 Minuten köcheln.', 'Dann die Tomaten dazutun. 45 Minuten köcheln.', true],
-		['Im Ofen bei 180 °C Umluft 20 Minuten backen', '20 Minuten bei 180 °C Umluft im Ofen backen.', true]
+		['Im Ofen bei 180 °C Umluft 20 Minuten backen', '20 Minuten bei 180 °C Umluft im Ofen backen.', true],
+		['Linsen und Brühe rein, 20 min köcheln lassen auf kleiner Hitze', 'Linsen und Brühe hineingeben, 20 min auf kleiner Hitze köcheln lassen.', true],
+		['Einen Esslöffel Öl dann dazu tun', 'Einen Esslöffel Öl dazugeben.', true],
+		// So hat claude-opus-5-6 es am 2026-12-23 vorgeschlagen.
+		['Zwiebel und Karotten klein schneiden und im Öl anbraten so 5 min', 'Zwiebel und Karotten klein schneiden. Im Öl so 5 min anbraten.', true],
+		['Linsen und Brühe rein, 20 min köcheln lassen auf kleiner Hitze', 'Linsen und Brühe hineingeben. Auf kleiner Hitze 20 min köcheln lassen.', true],
+		['Pürieren dann noch Zitronensaft dazu', 'Pürieren. Dann noch Zitronensaft dazugeben.', true],
+		['Mit salz und pfeffer dann würzen', 'Mit Salz und Pfeffer würzen.', true],
+		['Zwiebeln klein schneiden', 'Zwiebeln kleinschneiden und dazugeben.', true],
+		['Schneide dann die Zwiebeln', 'Zwiebeln schneiden.', true],
+		['Kartoffeln 20 Minuten, Bohnen dann 5 Minuten kochen', 'Kartoffeln 20 Minuten und Bohnen 5 Minuten kochen.', true]
 	])('%s → %s: %s', (alt, neu, soll) => expect(geht(alt, neu)).toBe(soll));
 
 	it.each([
@@ -29,6 +39,24 @@ describe('Sagt dasselbe', () => {
 		['Zutat weg', 'Zwiebeln und Tomaten anbraten.', 'Zwiebeln anbraten.'],
 		['Verneinung weg', 'Tomaten nicht umrühren.', 'Tomaten umrühren.'],
 		['Deckel weg', 'Zugedeckt köcheln.', 'Köcheln.'],
+		['ausgeschriebene Menge weg', 'Einen Esslöffel Öl dazugeben.', 'Öl dazugeben.'],
+		['ausgeschriebene Menge anders', 'Zwei Esslöffel Öl dazugeben.', 'Drei Esslöffel Öl dazugeben.'],
+		['ausgeschriebene Einheit anders', 'Einen Esslöffel Öl dazugeben.', 'Einen Teelöffel Öl dazugeben.'],
+		['Zahlwort jenseits von zwölf', 'Dreizehn Kugeln formen.', 'Kugeln formen.'],
+		['„eine“ weg', 'Eine Zwiebel schneiden.', 'Zwiebel schneiden.'],
+		['„etwas“ weg', 'Etwas Salz dazugeben.', 'Salz dazugeben.'],
+		['Zutat weg, die nur im Satz steht', 'Mit Salz und Pfeffer würzen.', 'Mit Salz würzen.'],
+		['dasselbe klein geschrieben', 'mit salz und pfeffer würzen', 'Mit Salz würzen.'],
+		['Zutat am Satzanfang getauscht', 'Zimt dazugeben.', 'Kümmel dazugeben.'],
+		['Butter ist kein Butterschmalz', 'In Butter anbraten.', 'In Butterschmalz anbraten.'],
+		['Zeiten getauscht', 'Kartoffeln 20 Minuten und Bohnen 5 Minuten kochen.', 'Kartoffeln 5 Minuten und Bohnen 20 Minuten kochen.'],
+		['Zutaten getauscht', 'Kartoffeln 20 Minuten und Bohnen 5 Minuten kochen.', 'Bohnen 20 Minuten und Kartoffeln 5 Minuten kochen.'],
+		['Zeit gehört zu etwas anderem', 'Zwiebeln 5 Minuten anbraten, Tomaten dazugeben, umrühren.', 'Zwiebeln anbraten, Tomaten dazugeben, 5 Minuten umrühren.'],
+		['Mengen getauscht', '100 g Mehl und 50 g Zucker mischen.', '50 g Mehl und 100 g Zucker mischen.'],
+		['andere Tätigkeit', 'Zwiebeln anbraten.', 'Zwiebeln dünsten.'],
+		['wie es getan wird, weg', 'Vorsichtig unterheben.', 'Unterheben.'],
+		['hinein und heraus', 'Blech aus dem Ofen nehmen.', 'Blech in den Ofen nehmen.'],
+		['vorher und nachher', 'Vor dem Backen einstechen.', 'Nach dem Backen einstechen.'],
 		['Umbruch', 'Tomaten dazugeben.', 'Tomaten\ndazugeben.'],
 		['HTML', 'Tomaten dazugeben.', 'Tomaten <b>dazugeben</b>.'],
 		['leer', 'Tomaten dazugeben.', ' ']
