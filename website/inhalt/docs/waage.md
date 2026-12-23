@@ -89,7 +89,7 @@ Ohne Bitte vom Telefon bietet ein langer Druck das Gewicht nur an. Es steht dann
 
 Entdecken ist zum Lesen und Kochen gedacht, auch für Kinder. Ein Rezept ändern oder löschen lässt sich an der Waage nicht, und gebucht wird nichts. Ohne Verbindung bleibt die zuletzt geladene Liste da.
 
-Entdecken, Aufnehmen und Beenden an der Waage brauchen eine Fassung von Styr, die das kennt. Sie ist noch nicht erschienen.
+Entdecken, Aufnehmen und Beenden an der Waage brauchen Styr ab 0.2.0.
 
 ## Kochen
 

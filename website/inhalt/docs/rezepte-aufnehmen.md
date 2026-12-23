@@ -7,7 +7,7 @@ reihe: 8.5
 
 # Rezepte beim Kochen aufnehmen
 
-Du kochst nach Gefühl, und Styr schreibt mit. Am Ende steht ein Rezept mit Mengen, Schritten, Zeiten und Fotos da. Es reicht ein Telefon. Diese Funktion ist neu und kommt mit der nächsten Fassung von Styr.
+Du kochst nach Gefühl, und Styr schreibt mit. Am Ende steht ein Rezept mit Mengen, Schritten, Zeiten und Fotos da. Es reicht ein Telefon. Das geht ab Styr 0.2.0.
 
 ![Aufnahme am Telefon: der entstehende Text, darunter die laufende Uhr und die Kamera](bild:aufnehmen "**Aufnehmen** Die Uhr läuft mit, während der Text entsteht.")
 ![Durchsehen: gemessene Werte durchgestrichen, daneben die glatten](bild:durchsehen "**Durchsehen** Aus 503 g werden 500 g, wenn du willst.")

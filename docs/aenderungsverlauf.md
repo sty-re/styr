@@ -2,6 +2,9 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2026-12-23: **Fassung 0.2.0 veröffentlicht.** Alles seit dem 2026-12-18,
+  der Text steht am [Release](https://github.com/sty-re/styr/releases/tag/v0.2.0).
+
 - 2026-12-23: **Website auf dem Stand der Rezepte.** Bilder von Heute,
   Essen, Rezept, Kochmodus und Aufnehmen erneuert, neu sind Editor,
   Zeitplan, „Nach einer Zutat rechnen“, Abfotografieren und das gelesene
