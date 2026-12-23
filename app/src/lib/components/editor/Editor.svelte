@@ -98,6 +98,14 @@
 	/** Ein leeres Rezept beginnt mit dem Namen über dem ersten Schritt. */
 	let anfang = $state(untrack(() => editor.dok.schritte.length === 0 && editor.dok.zutaten.length === 0));
 	let plan = $state(false);
+	/* Sobald der erste Schritt steht, gehört der Name auf seine eigene Seite. Nicht mitten im Tippen, sonst springt der Satz. */
+	function anfang_beenden() {
+		if (anfang && editor.dok.schritte.length > 0 && !(document.activeElement instanceof HTMLTextAreaElement)) anfang = false;
+	}
+	$effect(() => {
+		void editor.dok;
+		untrack(anfang_beenden);
+	});
 
 	const schritt_id = $derived(seite.art === 'schritt' ? seite.id : null);
 	const offener = $derived(dok.schritte.find((s) => s.id === schritt_id) ?? null);
@@ -492,7 +500,7 @@
 </script>
 
 <svelte:window onkeydown={kuerzel} onpaste={eingefuegt} />
-<svelte:document onfocusin={(e) => feld_beginnt(e.target)} oninput={feld_geaendert} />
+<svelte:document onfocusin={(e) => feld_beginnt(e.target)} onfocusout={() => setTimeout(anfang_beenden)} oninput={feld_geaendert} />
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div

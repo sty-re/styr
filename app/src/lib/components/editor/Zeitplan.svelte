@@ -10,7 +10,7 @@
 	 * (`im_plan_einhaengen()`), und in eine andere Spur gezogen wechselt er
 	 * den Platz. Dasselbe geht im Blatt, das eine gewählte Zeit öffnet.
 	 */
-	import type { Snippet } from 'svelte';
+	import { tick, type Snippet } from 'svelte';
 	import { essenszeit_lesen, essenszeit_merken, ist_uhrzeit, sekunden_am_tag, uhrzeit } from '#lib/essenszeit';
 	import { im_plan_einhaengen, schritt_aendern } from '#lib/rezept_bearbeiten';
 	import type { Rezeptschritt } from '#lib/rezept_dokument';
@@ -69,6 +69,7 @@
 			['herd', []],
 			['ofen', []]
 		]);
+		// Eine Spur, in der nichts liegt, sagt nichts.
 		for (const x of zeilen) {
 			const k = spur_von(x.s);
 			const liste = je.get(k) ?? [];
@@ -78,7 +79,7 @@
 			liste.push({ ...x, reihe });
 			je.set(k, liste);
 		}
-		return [...je].map(([k, bloecke]) => ({
+		return [...je].filter(([, bloecke]) => bloecke.length > 0).map(([k, bloecke]) => ({
 			k,
 			name: NAMEN[k] ?? k.charAt(0).toLocaleUpperCase('de') + k.slice(1),
 			bloecke,
@@ -89,8 +90,16 @@
 	const NAME_PX = 104;
 	const REIHE_PX = 62;
 	const platz = $derived(Math.max(200, weite - NAME_PX));
-	/** So viele Pixel je Minute, dass alles passt. Bei langen Rezepten rollt es statt zu Strichen zu werden. */
-	const px_min = $derived(Math.max(platz / Math.max(1, plan.gesamt_s / 60), 2.6));
+	/**
+	 * So viele Pixel je Minute, dass alles passt, aber mindestens so viele,
+	 * dass auch auf den kürzesten Schritt seine Nummer passt. Dann rollt es.
+	 */
+	const px_min = $derived.by(() => {
+		const kuerzester = Math.min(...plan.zeilen.map((z) => (z.bis_s - z.von_s) / 60));
+		return Math.max(platz / Math.max(1, plan.gesamt_s / 60), Math.min(28 / kuerzester, 14));
+	});
+	/** Was auf einen Block passt, ungefähr gemessen. Ein halbes Wort hilft niemandem. */
+	const passt = (t: string, w: number) => t.length * 8 + 16 <= w;
 	const px = (s: number) => (s / 60) * px_min;
 	const TAKTE = [5, 10, 15, 20, 30, 60, 120, 240, 720];
 	const uhr = $derived.by(() => {
@@ -98,6 +107,13 @@
 		const marken: number[] = [];
 		for (let t = Math.ceil(beginn / takt) * takt; t < beginn + plan.gesamt_s - takt * 0.45; t += takt) marken.push(t - beginn);
 		return [...marken, plan.gesamt_s];
+	});
+
+	/* Der gewählte Schritt rollt ins Bild. */
+	$effect(() => {
+		void gewaehlt;
+		void px_min;
+		if (breit) void tick().then(() => bahnen?.querySelector('.block.an')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
 	});
 
 	let zug = $state<{ id: string; x: number; y: number; dx: number; dy: number; an: boolean } | null>(null);
@@ -200,8 +216,8 @@
 									onpointercancel={() => (zug = null)}
 									onclick={() => onwahl(b.s.id)}
 								>
-									{#if w >= 56}<span class="titel">{w >= 170 ? text(b.s) : kurz(b.s)}</span><span class="dauer">{dauer_text(b.z.bis_s - b.z.von_s)}</span>
-									{:else if w >= 24}<span class="titel nr">{b.nr}</span>{/if}
+									{#if passt(kurz(b.s), w) && w >= 56}<span class="titel">{w >= 170 ? text(b.s) : kurz(b.s)}</span><span class="dauer">{dauer_text(b.z.bis_s - b.z.von_s)}</span>
+									{:else if w >= 20}<span class="titel nr">{b.nr}</span>{/if}
 								</button>
 							{/each}
 						</div>
@@ -420,6 +436,11 @@
 		border: 1.5px dashed var(--akzent);
 		background: var(--grund);
 		color: var(--text);
+	}
+
+	.block {
+		/* Links steht der Name der Spur fest. */
+		scroll-margin: 0 24px 0 calc(var(--name) + 24px);
 	}
 
 	.block.an {

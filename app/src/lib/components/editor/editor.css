@@ -114,6 +114,22 @@ button.ed-zeile:active {
 	}
 }
 
+/* Vier Aktionen und „…“ passen ab 360 px in eine Zeile. */
+@media (max-width: 385px) {
+	.ed-aktionen {
+		gap: 0 var(--raum-2);
+	}
+
+	.ed-aktionen .ed-aktion {
+		gap: 4px;
+		font-size: 0.94rem;
+	}
+
+	.ed-aktionen .ed-aktion.rechts {
+		min-width: 36px;
+	}
+}
+
 .ed-aktion {
 	display: inline-flex;
 	align-items: center;
