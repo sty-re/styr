@@ -921,13 +921,13 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		column-gap: var(--raum-4);
+		column-gap: var(--raum-5);
 		margin-bottom: var(--raum-4);
 		border-bottom: 0.5px solid var(--linie-stark);
 	}
 
 	.liegt p {
-		flex: 1 1 14rem;
+		flex: 1 0 100%;
 		font-size: var(--hinweis);
 	}
 

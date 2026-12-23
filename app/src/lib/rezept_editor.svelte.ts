@@ -651,6 +651,8 @@ export class RezeptEditor {
 
 	/** Was von einer früheren Bearbeitung im Gerät lag, hochbringen. `neu`: Es fehlte oben wirklich etwas. */
 	async aufholen(): Promise<{ oben: boolean; neu: boolean }> {
+		// Oft kam es noch an, nur die Antwort nicht mehr: beim Neuladen gleich nach dem Tippen.
+		await this.holen();
 		const oben = await this.alles_oben();
 		return { oben, neu: this.#angenommen > 0 };
 	}

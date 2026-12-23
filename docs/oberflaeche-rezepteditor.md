@@ -92,8 +92,9 @@ und Pfeil. Danach wartet kein Schritt auf einen, der hinter ihm steht.
 - **Ausgang unbekannt:** Bleibt eine Antwort aus, gilt nichts als
   gesichert, auch wenn jemand die Änderung inzwischen zurückgenommen hat.
   Jede Anfrage hat eine Id, und der Server nennt in jedem Stand die letzten
-  zwanzig, die ankamen (`rezept.sicherungen`). Der nächste Versuch klärt es
-  ohne eigenes Nachsehen davor: Kam die alte an, passt die Version nicht
+  zwanzig, die ankamen (`rezept.sicherungen`). Was ein anderer Tab
+  zurückließ, sieht erst dort nach. Entscheiden kann es nur der nächste
+  Versuch selbst: Kam die alte an, passt die Version nicht
   und die Antwort nennt sie. Kam sie nicht an, zählt der neue Versuch die
   Version weiter (`neue_version`), und die alte kommt zu spät. Zwischen
   einem Nachsehen und dem Schreiben könnte sie sonst noch ankommen.

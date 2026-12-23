@@ -88,7 +88,7 @@ test('Neues Rezept: Verb, getippter Satz, Foto, Zeit, umsortieren, fertig', asyn
 	await expect(schritte(page).nth(1)).toHaveAccessibleName('Schritt 2: Abschmecken');
 
 	await fertig(page).click();
-	await expect(page.getByRole('heading', { level: 1, name: titel })).toBeVisible();
+	await expect(page.getByRole('heading', { level: 1, name: titel, exact: true })).toBeVisible();
 	await neu_laden(page);
 	await expect(page.getByRole('img', { name: 'Foto zu Schritt 1' })).toBeVisible();
 	await expect(page.getByText('Tomaten dazugeben, 50 Minuten köcheln.')).toBeVisible();
@@ -280,7 +280,7 @@ test.describe('Mit abgefangenen Anfragen', () => {
 		await page.getByRole('button', { name: /Name und Titelbild/ }).click();
 		await page.getByRole('textbox', { name: 'Name des Rezepts' }).fill(titel);
 		await fertig(page).click();
-		await expect(page.getByRole('heading', { level: 1, name: titel })).toBeVisible();
+		await expect(page.getByRole('heading', { level: 1, name: titel, exact: true })).toBeVisible();
 		await loeschen(page, id);
 	});
 

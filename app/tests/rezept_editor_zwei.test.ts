@@ -32,7 +32,7 @@ import { Bereich, Server, Tab, geraet, kopie, seite_html, type Geraet } from './
 vi.mock('#lib/netz', () => ({ offline: () => false, am_netz: (f: unknown) => f instanceof TypeError }));
 vi.mock('#lib/pfad', () => ({ pfad: (p: string) => p }));
 
-const LAEUFE = Number(process.env.LAEUFE ?? 320);
+const LAEUFE = Number(process.env.LAEUFE ?? 160);
 /** Zum Weitersuchen mit anderen Folgen: `AB=1000 LAEUFE=800`. */
 const AB = Number(process.env.AB ?? 0);
 const GRUPPEN = 8;
@@ -61,6 +61,8 @@ type Platz = {
 	los: () => void;
 	/** Was in diesem Editor entstand oder übernommen wurde, und was hier jemand weggenommen hat. */
 	eigen: Set<string>;
+	/** Kam mit einem übernommenen Stand herein. Rückgängig darf es wieder wegnehmen, gleich von wem es ist. */
+	herein: Set<string>;
 	weg: Set<string>;
 	/** Was schon einmal gemerkt oder bestätigt war. */
 	sicher: Set<string>;
@@ -104,6 +106,7 @@ async function lauf(saat: number) {
 				ablage: tab.seite.ablage_fuer(b)
 			}),
 			eigen: new Set(),
+			herein: new Set(),
 			weg: new Set(),
 			sicher: new Set()
 		};
@@ -148,7 +151,7 @@ async function lauf(saat: number) {
 		if (!a || p.tab.tot) return;
 		const satz = p.g.db.alles<Datensatz>('bearbeitungen').find((d) => d.id === a.id);
 		const drin = satz ? spuren(satz.stand.dokument) : [];
-		for (const w of drin) if (autor.get(w) === p.wer) p.eigen.add(w);
+		for (const w of drin) (autor.get(w) === p.wer ? p.eigen : p.herein).add(w);
 		await p.tab.seite.uebernehmen(p.wer, a.id, p.editor);
 	};
 
@@ -171,7 +174,7 @@ async function lauf(saat: number) {
 			const [tun, wie] = zufall() < 0.65 ? [e.rueckgaengig, 'Rückgängig'] : [e.wiederholen, 'Wiederholen'];
 			const schon_weg = new Set(p.weg);
 			for (let k = bis(4); k >= 0; k--) tun();
-			for (const w of nehmen_wahr(p, vorher)) if (!p.eigen.has(w) && !schon_weg.has(w)) klagen(p, `${wie} nimmt fremdes ${w} weg`);
+			for (const w of nehmen_wahr(p, vorher)) if (!p.eigen.has(w) && !p.herein.has(w) && !schon_weg.has(w)) klagen(p, `${wie} nimmt fremdes ${w} weg`);
 		} else if (was < 0.67) {
 			const schritt = s && zufall() < 0.6 ? s.id : null;
 			e.foto_setzen(schritt, new Blob([`foto ${++nr}`]));

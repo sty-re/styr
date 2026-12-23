@@ -146,6 +146,8 @@ export function seite_im(browser: Browser) {
 
 	/** In diesem Tab offen oder gerade in Arbeit. */
 	const hier_offen = new Set<string>();
+	/** Rezepte, deren Editor hier offen ist. Der bietet selbst an, was liegt. */
+	const rezepte_offen = new Set<string>();
 	/** Von diesem Tab geschlossen: Die gehören niemandem mehr, das ist auch ohne Sperre sicher. */
 	const hier_geschlossen = new Set<string>();
 	/** Auf diese Bearbeitungen in anderen Tabs wartet dieser schon. */
@@ -161,8 +163,9 @@ export function seite_im(browser: Browser) {
 		});
 
 	/** Hält die Bearbeitung für diesen Tab fest, bis zum Aufruf der Antwort. */
-	function festhalten({ id }: Bearbeitung): () => void {
+	function festhalten({ id, rezept }: Bearbeitung): () => void {
 		hier_offen.add(id);
+		rezepte_offen.add(rezept);
 		let los = () => {};
 		const zu_ende = new Promise<void>((fertig) => (los = fertig));
 		void browser.locks()?.request(sperre(id), () => zu_ende);
@@ -172,6 +175,7 @@ export function seite_im(browser: Browser) {
 				hier_offen.delete(x);
 				hier_geschlossen.add(x);
 			}
+			rezepte_offen.delete(rezept);
 			los();
 		};
 	}
@@ -223,9 +227,11 @@ export function seite_im(browser: Browser) {
 						() => void nachholen(wer, sagen)
 					);
 				// Ohne Sperren weiß niemand, ob daran noch jemand tippt. Einmal je Seite steht es wenigstens da.
-				const fremd = browser.locks() ? undefined : alle.find((d) => !hier_offen.has(d.id) && !hier_geschlossen.has(d.id));
-				if (fremd && !gesagt) sagen(`${name(fremd)}: Auf diesem Gerät liegen Änderungen, die noch nicht gesichert sind. Beim Bearbeiten kannst du sie übernehmen.`);
-				gesagt = true;
+				const fremd = browser.locks() ? undefined : alle.find((d) => !rezepte_offen.has(d.rezept) && !hier_geschlossen.has(d.id));
+				if (fremd && !gesagt) {
+					gesagt = true;
+					sagen(`${name(fremd)}: Auf diesem Gerät liegen Änderungen, die noch nicht gesichert sind. Beim Bearbeiten kannst du sie übernehmen.`);
+				}
 				clearTimeout(uhr);
 				if (nochmal) uhr = setTimeout(() => void nachholen(wer, sagen), NOCHMAL_MS);
 			})
