@@ -166,7 +166,19 @@ async function waage_einlass(event: RequestEvent, resolve: Parameters<Handle>[0]
 	return resolve(event);
 }
 
-export const handle: Handle = async ({ event, resolve }) => {
+/**
+ * Nennt eine Anfrage ihre Person (`x-styr-person`, lib/rezept_leitung.ts),
+ * trägt die Antwort das Kennzeichen `x-styr`, gleich mit welchem Status.
+ * Daran unterscheidet der Rezepteditor eine Antwort von Styr von der eines
+ * Proxys, einer Anmeldeseite davor oder einer falschen Adresse.
+ */
+export const handle: Handle = async (anfrage) => {
+	const antwort = await einlass(anfrage);
+	if (anfrage.event.request.headers.has('x-styr-person')) antwort.headers.set('x-styr', '1');
+	return antwort;
+};
+
+const einlass: Handle = async ({ event, resolve }) => {
 	// Auch der Weg zählt: In der Adresse kann `/waage/v1/` verschlüsselt stehen (`%761`).
 	if (event.url.pathname.startsWith('/waage/v1/') || event.route?.id?.startsWith('/waage/v1/')) return waage_einlass(event, resolve);
 

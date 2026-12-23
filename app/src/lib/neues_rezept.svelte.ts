@@ -5,7 +5,6 @@
  * Webseite geholt (lib/server/rezept_import.ts), das dauert ein, zwei
  * Sekunden. Ein Entwurf, in den nichts kam, verschwindet beim Verlassen.
  */
-import { deserialize } from '$app/forms';
 import { goto } from '$app/navigation';
 import { hinweis_zeigen } from './hinweis.svelte';
 import { am_netz, keine_verbindung, offline } from './netz';
@@ -36,19 +35,5 @@ export async function neues_rezept() {
 		else hinweis_zeigen({ text: 'Das hat nicht geklappt.' });
 	} finally {
 		beginnt = false;
-	}
-}
-
-/** Holt das Rezept von der Webseite. Entweder der Weg dorthin oder ein Satz, warum es nicht ging. */
-export async function rezept_holen(link: string): Promise<{ weg: string } | { fehler: string }> {
-	const daten = new FormData();
-	daten.set('titel', link.trim());
-	try {
-		const a = await fetch(pfad('/rezepte?/anlegen'), { method: 'POST', body: daten, headers: { 'x-sveltekit-action': 'true' } });
-		const e = deserialize(await a.text());
-		if (e.type === 'redirect') return { weg: e.location };
-		return { fehler: e.type === 'failure' && typeof e.data?.fehler === 'string' ? e.data.fehler : 'Das hat nicht geklappt.' };
-	} catch (f) {
-		return { fehler: am_netz(f) ? 'Keine Verbindung. Später noch einmal versuchen.' : 'Das hat nicht geklappt.' };
 	}
 }

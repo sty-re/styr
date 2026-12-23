@@ -58,6 +58,10 @@ export function zutaten_vergleichen(heute: readonly Zutatzeile[], damals: readon
 	];
 }
 
+type MitFoto = { bildId: string | null };
+const foto_zeile = (name: string, heute: MitFoto, damals: MitFoto): Angabe[] =>
+	heute.bildId === damals.bildId ? [] : [{ name, heute: null, damals: damals.bildId === null ? 'keins' : 'ein anderes' }];
+
 function schritt_vergleichen(heute: Rezeptschritt | undefined, damals: Rezeptschritt | undefined): Schrittvergleich {
 	const s = (damals ?? heute)!;
 	if (!heute || !damals) {
@@ -74,7 +78,8 @@ function schritt_vergleichen(heute: Rezeptschritt | undefined, damals: Rezeptsch
 		angaben: [
 			...zutaten_vergleichen(heute.zutaten, damals.zutaten).filter((z) => z.heute !== z.damals),
 			...zeile('Hitze', hitze(heute), hitze(damals)),
-			...zeile('Zeit', zeit(heute), zeit(damals))
+			...zeile('Zeit', zeit(heute), zeit(damals)),
+			...foto_zeile('Foto', heute, damals)
 		],
 		unterrezept: s.unterrezept?.id ?? null
 	};
@@ -91,4 +96,16 @@ export function schritte_vergleichen(heute: Rezeptdokument, damals: Rezeptdokume
 		aus.splice(davor ? aus.findIndex((x) => x.id === davor) + 1 : 0, 0, schritt_vergleichen(s, undefined));
 	});
 	return aus;
+}
+
+/** Was sich am Rezept selbst unterscheidet, ohne Name und Beschreibung: Die stehen als Text darüber. */
+export function kopf_vergleichen(heute: Rezeptdokument, damals: Rezeptdokument): Angabe[] {
+	const zeile = (name: string, h: string | null, d: string | null): Angabe[] => (h === d ? [] : [{ name, heute: h, damals: d }]);
+	const minuten = (m: number | null) => (m === null ? null : dauer_text(m * 60));
+	return [
+		...zeile('Portionen', String(heute.portionen), String(damals.portionen)),
+		...zeile('Dauer', minuten(heute.dauer_minuten), minuten(damals.dauer_minuten)),
+		...zeile('Quelle', heute.quelle, damals.quelle),
+		...foto_zeile('Titelbild', heute, damals)
+	];
 }

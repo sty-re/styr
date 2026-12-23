@@ -1,17 +1,12 @@
-import { fail, redirect } from '@sveltejs/kit';
 import { asc, eq, sql } from 'drizzle-orm';
-import type { Actions, PageServerLoad } from './$types';
+import type { PageServerLoad } from './$types';
 import { db } from '#lib/server/db';
-import { rezept, rezeptBild } from '#lib/server/db/schema';
-import { name_aufraeumen } from '#lib/eingabe';
-import { neues_dokument } from '#lib/rezept_dokument';
+import { rezept } from '#lib/server/db/schema';
 import { kochbare_rezepte } from '#lib/server/kochbar';
-import { rezept_anlegen } from '#lib/server/rezept_dokument';
 import { alle_entfalten } from '#lib/server/rezept_entfalten';
 import { rezepte_mit_gedaechtnis } from '#lib/server/gedaechtnis';
 import { abschnitte_bilden, zu_lesen } from '#lib/rezept_uebersicht';
 import { heute_als_text } from '#lib/termine';
-import { ImportFehler, ist_adresse, rezept_uebernehmen } from '#lib/server/rezept_import';
 
 export const load: PageServerLoad = async ({ cookies }) => {
 	// Die Bilder selbst bleiben aussen vor – die Liste braucht nur zu
@@ -23,10 +18,9 @@ export const load: PageServerLoad = async ({ cookies }) => {
 			id: rezept.id,
 			titel: rezept.titel,
 			entwurf: rezept.entwurf,
-			hatBild: sql<boolean>`${rezeptBild.id} is not null`
+			hatBild: sql<boolean>`${rezept.bildId} is not null`
 		})
 		.from(rezept)
-		.leftJoin(rezeptBild, eq(rezeptBild.rezeptId, rezept.id))
 		.orderBy(asc(rezept.titel));
 
 	// Gedächtnis (2026-12-04): wann zuletzt im Plan, wann wieder.
@@ -48,40 +42,4 @@ export const load: PageServerLoad = async ({ cookies }) => {
 	const zu = zu_lesen(cookies.get('styr_vorrat_zu'));
 
 	return { rezepte, entwuerfe: liste.filter((r) => r.entwurf), abschnitte, heute, zu };
-};
-
-export const actions: Actions = {
-	/**
-	 * Name oder Link. Ein Link holt das Rezept von der Webseite, ein Name
-	 * legt einen Entwurf an und führt in den Editor.
-	 */
-	anlegen: async ({ request, locals }) => {
-		const daten = await request.formData();
-		const roh = String(daten.get('titel') ?? '').trim();
-
-		// Eine Adresse statt eines Namens: Rezept von der Webseite
-		// übernehmen (lib/server/rezept_import.ts).
-		const adresse = roh.length <= 2000 ? ist_adresse(roh) : null;
-		if (adresse) {
-			let ergebnis;
-			try {
-				ergebnis = await rezept_uebernehmen(adresse, locals.benutzer?.id);
-			} catch (f) {
-				if (!(f instanceof ImportFehler)) console.error('[rezeptimport]', adresse.hostname, f);
-				return fail(400, {
-					fehler: f instanceof ImportFehler ? f.message : 'Das Rezept ließ sich nicht übernehmen.',
-					eingabe: roh
-				});
-			}
-			console.log(`[rezeptimport] ${adresse.hostname} ${ergebnis.neu ? 'neu' : 'schon da'}`);
-			redirect(303, `/rezepte/${ergebnis.id}${ergebnis.neu ? '?neu=import' : ''}`);
-		}
-
-		const titel = name_aufraeumen(roh);
-		if (!titel) return fail(400, { fehler: 'Bitte einen Namen eintragen.' });
-		if (titel.length > 120) return fail(400, { fehler: 'Das ist zu lang.' });
-
-		const id = await rezept_anlegen(neues_dokument(titel), { wer: locals.benutzer?.id ?? null, entwurf: true });
-		redirect(303, `/rezepte/${id}/bearbeiten`);
-	}
 };

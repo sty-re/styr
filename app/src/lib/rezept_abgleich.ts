@@ -94,7 +94,9 @@ const zutaten_von = (d: Rezeptdokument) => [...d.schritte.flatMap((s) => s.zutat
 /**
  * Hängt eine Zutat nur an einem anderen Lebensmittel als vorher (jemand hat
  * zwei zusammengeführt oder sie umbenannt), gilt das ohne Streit: Es ändert
- * nichts an dem, was ich gerade im selben Schritt schreibe.
+ * nichts an dem, was ich gerade im selben Schritt schreibe. Gibt es das
+ * alte Lebensmittel gar nicht mehr im Rezept, zieht auch eine Kopie mit, die
+ * ich inzwischen gemacht habe: Sonst legte das Sichern es wieder an.
  */
 function umgehaengtes_uebernehmen(basis: Rezeptdokument, meins: Rezeptdokument, fremd: Rezeptdokument): [Rezeptdokument, Rezeptdokument] {
 	const neue = new Map(zutaten_von(fremd).map((z) => [z.id, z]));
@@ -105,13 +107,16 @@ function umgehaengtes_uebernehmen(basis: Rezeptdokument, meins: Rezeptdokument, 
 			anders.set(alt.id, { alt, neu });
 	}
 	if (anders.size === 0) return [basis, meins];
+	const vorher = new Set(zutaten_von(basis).map((z) => z.id));
+	const noch_da = new Set(zutaten_von(fremd).map((z) => z.lebensmittelId));
+	const aufgegangen = new Map([...anders.values()].filter((a) => !noch_da.has(a.alt.lebensmittelId)).map((a) => [a.alt.lebensmittelId, a]));
 	const zutat = (z: Zutatzeile): Zutatzeile => {
-		const a = anders.get(z.id);
+		const a = vorher.has(z.id) ? anders.get(z.id) : aufgegangen.get(z.lebensmittelId);
 		return a && z.lebensmittelId === a.alt.lebensmittelId ? { ...z, lebensmittelId: a.neu.lebensmittelId, name: a.neu.name } : z;
 	};
 	const dokument = (d: Rezeptdokument): Rezeptdokument => ({
 		...d,
-		schritte: d.schritte.map((s) => (s.zutaten.some((z) => anders.has(z.id)) ? { ...s, zutaten: s.zutaten.map(zutat) } : s)),
+		schritte: d.schritte.map((s) => (s.zutaten.some((z) => zutat(z) !== z) ? { ...s, zutaten: s.zutaten.map(zutat) } : s)),
 		zutaten: d.zutaten.map(zutat)
 	});
 	return [dokument(basis), dokument(meins)];
@@ -123,7 +128,7 @@ export function zusammenfuehren(basis: Rezeptdokument, meins: Rezeptdokument, fr
 	const streit: Streit = { ja: false };
 	const zutaten = (b: readonly Zutatzeile[] = [], m: readonly Zutatzeile[], f: readonly Zutatzeile[]) =>
 		listen(b, m, f, streit, (x, y, z) => felder(x, y, z, streit));
-	const kopf = <K extends 'titel' | 'beschreibung' | 'portionen' | 'dauer_minuten' | 'quelle'>(k: K): Rezeptdokument[K] => {
+	const kopf = <K extends 'titel' | 'beschreibung' | 'portionen' | 'dauer_minuten' | 'quelle' | 'bildId'>(k: K): Rezeptdokument[K] => {
 		if (meins[k] === basis[k]) return fremd[k];
 		if (fremd[k] !== basis[k] && fremd[k] !== meins[k]) streit.ja = true;
 		return meins[k];
@@ -134,6 +139,7 @@ export function zusammenfuehren(basis: Rezeptdokument, meins: Rezeptdokument, fr
 		portionen: kopf('portionen'),
 		dauer_minuten: kopf('dauer_minuten'),
 		quelle: kopf('quelle'),
+		bildId: kopf('bildId'),
 		schritte: listen(basis.schritte, meins.schritte, fremd.schritte, streit, (x, y, z) => felder<Rezeptschritt>(x, y, z, streit, { zutaten })),
 		zutaten: zutaten(basis.zutaten, meins.zutaten, fremd.zutaten)
 	};
