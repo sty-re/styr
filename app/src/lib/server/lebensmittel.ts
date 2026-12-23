@@ -40,12 +40,16 @@ export async function lebensmittel_finden(
 	name: string,
 	einheit: string | null = null
 ): Promise<Gefunden> {
-	const [bekannt] = await db
-		.select({ id: lebensmittel.id, standardEinheit: lebensmittel.standardEinheit })
-		.from(lebensmittel)
-		.where(sql`lower(${lebensmittel.name}) = lower(${name})`)
-		.limit(1);
+	const suchen = async (): Promise<Gefunden | undefined> =>
+		(
+			await db
+				.select({ id: lebensmittel.id, standardEinheit: lebensmittel.standardEinheit })
+				.from(lebensmittel)
+				.where(sql`lower(${lebensmittel.name}) = lower(${name})`)
+				.limit(1)
+		)[0];
 
+	const bekannt = await suchen();
 	if (bekannt) return bekannt;
 
 	const varianten = namensvarianten(name);
@@ -66,9 +70,11 @@ export async function lebensmittel_finden(
 			kategorie: kategorie_raten(name),
 			standardEinheit: einheit ?? 'Stück'
 		})
+		.onConflictDoNothing()
 		.returning({ id: lebensmittel.id, standardEinheit: lebensmittel.standardEinheit });
 
-	return angelegt;
+	// Leer: Jemand hat es im selben Moment angelegt, dann gilt seins.
+	return angelegt ?? (await suchen())!;
 }
 
 /**

@@ -6,7 +6,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { eq, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db';
-import { rezept, rezeptSchrittBild } from '#lib/server/db/schema';
+import { lebensmittel, rezept, rezeptSchrittBild } from '#lib/server/db/schema';
 import { schluessel_anlegen } from '#lib/server/api_schluessel';
 import { BEFEHLE, bremse_leeren } from '#lib/server/befehle';
 import type { JsonSchema } from '#lib/server/befehle/felder';
@@ -150,7 +150,7 @@ describe('Das Dokument', () => {
 });
 
 describe('Handgriffe', () => {
-	it('gehen auch gleichzeitig nicht verloren, geben aber nach dem dritten Versuch auf', async () => {
+	it('gehen auch gleichzeitig nicht verloren, geben aber irgendwann auf', async () => {
 		const { rezept: r } = await geht(t, 'rezepte.anlegen', DAL);
 		await Promise.all(['Koriander', 'Chili', 'Limette'].map((eingabe) => geht(t, 'rezepte.zutat_hinzufuegen', { rezept: r.id, eingabe })));
 		expect((await zeigen('Linsen-Dal')).zutaten.map((z: { name: string }) => z.name)).toEqual(expect.arrayContaining(['Koriander', 'Chili', 'Limette']));
@@ -164,7 +164,7 @@ describe('Handgriffe', () => {
 				void db.update(rezept).set({ version: sql`${rezept.version} + 1` }).then(() => {});
 			})
 		).rejects.toMatchObject({ status: 409 });
-		expect(versuche).toBe(3);
+		expect(versuche).toBe(12);
 		expect((await zeigen('Linsen-Dal')).portionen).toBe(2);
 	});
 
@@ -176,6 +176,14 @@ describe('Handgriffe', () => {
 		expect(r.schritte[0]).toMatchObject({ id: schritt_id, abschnitt: 'Basis', zutaten: [{ name: 'Zwiebeln', menge: 2 }] });
 		expect(r.schritte[1]).toMatchObject({ dauer_sekunden: 2700, laeuft_allein: true, zutaten: [{ name: 'Tomaten', menge: 800, einheit: 'g' }] });
 		expect(mengen(r.zutaten)).toEqual([['Zwiebeln', 2, 'Stück'], ['Tomaten', 800, 'g'], ['Salz', 1, 'TL']]);
+	});
+
+	it('kommen sich gleichzeitig nicht in die Quere, auch mit derselben neuen Zutat', async () => {
+		await geht(t, 'rezepte.anlegen', { titel: 'Pfanne', zutaten: ['1 TL Salz'] });
+		await Promise.all([1, 2, 3, 4, 5, 6].map((n) => geht(t, 'rezepte.schritt_hinzufuegen', { rezept: 'Pfanne', satz: `${n} EL Sesamöl dazugeben` })));
+		const r = await zeigen('Pfanne');
+		expect(r.schritte).toHaveLength(6);
+		expect(await db.$count(lebensmittel, eq(lebensmittel.name, 'Sesamöl'))).toBe(1);
 	});
 
 	it('ändern einen Schritt: Die Zeit folgt dem Satz, eine eigene bleibt', async () => {

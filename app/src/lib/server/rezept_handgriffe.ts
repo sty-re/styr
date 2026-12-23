@@ -42,7 +42,8 @@ import {
 import { rezept_entfalten } from './rezept_entfalten';
 import { schrittbild_speichern } from './schrittbilder';
 
-const VERSUCHE = 3;
+/** Assistenten rufen oft mehrere Befehle für dasselbe Rezept zugleich auf. */
+const VERSUCHE = 12;
 const WEG = () => new Fachfehler('Dieses Rezept gibt es nicht mehr.', 404);
 const SCHRITT_WEG = () => new Fachfehler('Diesen Schritt gibt es nicht mehr.', 404);
 
@@ -54,6 +55,8 @@ async function versuchen(rezeptId: string, sichern: (stand: Dokumentstand) => Pr
 		const e = await sichern(stand);
 		if (e.art === 'fehlt') throw WEG();
 		if (e.art === 'gesichert') return e.stand;
+		// Zufällig lang, damit sich gleichzeitige Aufrufe nicht im Gleichschritt überholen.
+		await new Promise((r) => setTimeout(r, Math.random() * 25 * (i + 1)));
 	}
 	throw new Fachfehler('Das Rezept ändert gerade jemand anderes. Bitte gleich noch einmal versuchen.', 409);
 }
