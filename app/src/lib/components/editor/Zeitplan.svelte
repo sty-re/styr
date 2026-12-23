@@ -200,7 +200,8 @@
 									onpointercancel={() => (zug = null)}
 									onclick={() => onwahl(b.s.id)}
 								>
-									{#if w >= 44}<span class="titel">{w >= 170 ? text(b.s) : kurz(b.s)}</span><span class="dauer">{dauer_text(b.z.bis_s - b.z.von_s)}</span>{/if}
+									{#if w >= 56}<span class="titel">{w >= 170 ? text(b.s) : kurz(b.s)}</span><span class="dauer">{dauer_text(b.z.bis_s - b.z.von_s)}</span>
+									{:else if w >= 24}<span class="titel nr">{b.nr}</span>{/if}
 								</button>
 							{/each}
 						</div>
@@ -231,6 +232,7 @@
 		line-height: 1.18;
 		letter-spacing: -0.02em;
 		overflow-wrap: anywhere;
+		hyphens: auto;
 	}
 
 	.essen {
@@ -370,8 +372,8 @@
 		left: 0;
 		z-index: 2;
 		flex: none;
-		width: var(--name);
-		padding-right: var(--raum-3);
+		width: calc(var(--name) - 5px);
+		padding-right: var(--raum-2);
 		background: var(--grund);
 		font-size: var(--hinweis);
 		font-weight: 600;
@@ -381,9 +383,11 @@
 		white-space: nowrap;
 	}
 
+	/* 5 px Luft: Der Ring um einen Block ganz am Anfang verschwände sonst unter dem Namen. */
 	.bahn {
 		position: relative;
 		flex: 1;
+		margin-left: 5px;
 	}
 
 	.block {
@@ -443,6 +447,12 @@
 		font-weight: 600;
 	}
 
+	/* Zu schmal für Worte: die Nummer wie in der Schrittspalte. */
+	.block .nr {
+		margin: 0 -3px 0 -6px;
+		text-align: center;
+	}
+
 	.block .dauer {
 		font-size: var(--fussnote);
 		color: inherit;
@@ -457,6 +467,7 @@
 	@container (min-width: 620px) {
 		.essen {
 			flex: none;
+			margin-left: auto;
 		}
 	}
 </style>

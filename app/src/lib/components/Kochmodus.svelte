@@ -334,9 +334,14 @@
 	let essen = $state<number | null>(null);
 	/** Seit wann dieser Schritt auf dem Schirm steht. */
 	let seit = $state(Date.now());
-	const ablauf = $derived(ist_zutatenseite || !schritt ? [] : kochablauf({ schritte, plan, stelle: seite - versatz, seit, essen, timer }));
-	/** Oben bleibt, was Aufmerksamkeit braucht oder unten nicht steht: abgelaufen, angehalten. */
-	const timer_oben = $derived(ablauf.length === 0 ? timer_woanders : timer_woanders.filter((t) => t.fertig || t.ende === null));
+	const ablauf = $derived.by(() => {
+		if (ist_zutatenseite || !schritt) return [];
+		const zeilen = kochablauf({ schritte, plan, stelle: seite - versatz, seit, essen, timer });
+		// Am Telefon braucht die Uhr des Schritts den Platz: nur das Nächste.
+		return hat_uhr && !breit.current ? zeilen.slice(0, 1) : zeilen;
+	});
+	/** Oben bleibt, was unten nicht steht: abgelaufen, angehalten, oder unten war kein Platz. */
+	const timer_oben = $derived(timer_woanders.filter((t) => t.fertig || !ablauf.some((a) => a.art === 'laeuft' && a.id === t.schritt)));
 
 	const uhr_format = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 	const um = (t: number) => uhr_format.format(t);
@@ -693,14 +698,14 @@
 				{#if ist_zutatenseite}
 					<div class="zutatenseite" class:zweispaltig>
 						{#if planbar}
-							<label class="essen">
-								<span>Essen um</span>
+							<div class="essen">
+								<span id="koch-essen">Essen um</span>
 								{#if essen === null}
-									<button type="button" onclick={() => essen_waehlen(essenszeit_lesen())}>wählen</button>
+									<button type="button" aria-label="Essenszeit wählen" onclick={() => essen_waehlen(essenszeit_lesen())}>wählen</button>
 								{:else}
-									<input type="time" required value={um(essen)} onchange={(e) => essen_waehlen(e.currentTarget.value)} />
+									<input type="time" required aria-labelledby="koch-essen" value={um(essen)} onchange={(e) => essen_waehlen(e.currentTarget.value)} />
 								{/if}
-							</label>
+							</div>
 						{/if}
 						<p class="schrittzahl">Zuerst bereitstellen</p>
 						{#if waage_gewicht}{@render waage_zahl(waage_gewicht)}{/if}

@@ -278,6 +278,7 @@
 			min-width: 0;
 			overflow: hidden;
 			overflow-wrap: anywhere;
+			hyphens: auto;
 			font-size: var(--hinweis);
 		}
 

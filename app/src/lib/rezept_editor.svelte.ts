@@ -24,7 +24,7 @@ import { geputzt, gleich, zusammenfuehren } from './rezept_abgleich';
 import { saetze_nachziehen, schritt_aendern } from './rezept_bearbeiten';
 import type { Rezeptdokument } from './rezept_dokument';
 
-export type Stand = { version: number; entwurf: boolean; dokument: Rezeptdokument; /** Wer diesen Stand gesichert hat. */ von?: string | null };
+export type Stand = { version: number; entwurf: boolean; dokument: Rezeptdokument; /** Wer diesen Stand gesichert hat, wenn es jemand anderes war. */ von?: string | null };
 export type Antwort =
 	| { art: 'gesichert' | 'veraltet'; stand: Stand }
 	| { art: 'netz' }
@@ -295,7 +295,7 @@ export class RezeptEditor {
 		this.#vor = [];
 		this.#gruppe = null;
 		this.#uebernehmen(stand);
-		this.#sagen(`${stand.von ?? 'Jemand'} hat gerade dasselbe geändert. Dein Stand liegt unter Fassungen.`);
+		this.#sagen(`${stand.von ? `${stand.von} hat` : 'Ein anderes Gerät hat'} gerade dasselbe geändert. Dein Stand liegt unter Fassungen.`);
 		return true;
 	}
 
