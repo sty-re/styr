@@ -103,6 +103,13 @@ export const handleError: HandleServerError = ({ kind, error, event }) => {
 /** Aendert sich nur mit dem Code, also einmal beim Start. */
 const AKZENT_CSS = akzent_css();
 
+/** Kommt die Anfrage aus einem Skript, das eine Antwort liest, und nicht aus der Navigation oder einem Formular? */
+function will_daten(anfrage: Request, ist_action_oder_data: boolean): boolean {
+	const accept = anfrage.headers.get('accept') ?? '';
+	if (ist_action_oder_data || accept.includes('text/html')) return false;
+	return accept.includes('application/json') || !['GET', 'HEAD'].includes(anfrage.method);
+}
+
 /** Wege, die ohne Anmeldung erreichbar sein muessen. */
 const offen = [
 	// Anmeldeseite, OIDC-Ablauf, Rückruf und Fehlerseite.
@@ -322,8 +329,21 @@ export const handle: Handle = async ({ event, resolve }) => {
 		return json({ fehler: 'Bitte mit einem Schlüssel aus Styr › Einstellungen › Kurzbefehle.' }, { status: 401 });
 	}
 
+	/*
+	 * Dasselbe für jede Anfrage, die keine Seite will, sondern Daten: Einer
+	 * Umleitung folgt `fetch` von selbst, und die Anmeldeseite mit Status 200
+	 * sah für den Rezepteditor aus wie „gesichert“. `x-styr-person` sagt, für
+	 * wen die Daten sind: Meldet sich am selben Gerät jemand anderes an,
+	 * landet nichts in dessen Namen.
+	 */
+	const fuer = event.request.headers.get('x-styr-person');
+	if (fuer && event.locals.benutzer && fuer !== event.locals.benutzer.id) {
+		return json({ fehler: 'Hier ist inzwischen jemand anderes angemeldet.' }, { status: 401 });
+	}
+
 	const ist_offen = offen.some((pfad) => event.url.pathname.startsWith(pfad));
 	if (!event.locals.benutzer && !ist_offen) {
+		if (will_daten(event.request, ist_action_oder_data)) return json({ fehler: 'Bitte anmelden.' }, { status: 401 });
 		// Wohin der Nutzer wollte, merken – nach der Anmeldung geht es
 		// dorthin zurueck statt stumpf auf die Startseite.
 		const ziel = event.url.pathname + event.url.search;

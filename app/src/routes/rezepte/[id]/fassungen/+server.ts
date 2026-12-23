@@ -1,7 +1,8 @@
 /**
  * Die früheren Stände eines Rezepts (lib/server/rezept_dokument.ts).
- * `GET` listet sie, der neueste zuerst. `POST { dokument }` behält einen
- * Stand, der nicht gelten konnte, weil jemand anderes schneller war.
+ * `GET` listet sie, der neueste zuerst. `POST { id, dokument }`
+ * behält einen Stand, der nicht gelten konnte, weil jemand anderes
+ * schneller war. Dieselbe Id noch einmal ersetzt ihn.
  */
 import { error, json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
@@ -21,10 +22,10 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 	if (!request.headers.get('content-type')?.startsWith('application/json')) error(415, 'Nur JSON.');
 	const n = await request.json().catch(() => null);
 	try {
-		if (!(await fassung_behalten(params.id, n?.dokument, locals.benutzer.id, 'Nicht übernommen'))) error(404, 'Dieses Rezept gibt es nicht mehr.');
+		if (!(await fassung_behalten(params.id, String(n?.id), n?.dokument, locals.benutzer.id, 'Nicht übernommen'))) error(404, 'Dieses Rezept gibt es nicht mehr.');
 	} catch (f) {
 		if (f instanceof DokumentFehler) return json({ fehler: f.message }, { status: 400 });
 		throw f;
 	}
-	return new Response(null, { status: 204 });
+	return json({ erfolg: true });
 };

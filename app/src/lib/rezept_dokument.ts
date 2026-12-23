@@ -165,6 +165,18 @@ function zahl(x: unknown, was: string, von: number, bis: number, ganz = false): 
 		return falsch(`${was} muss eine ${ganz ? 'ganze ' : ''}Zahl von ${von} bis ${bis} sein.`);
 	return x;
 }
+/** Wie groß ein Rezept werden darf. */
+export type Grenzen = { schritte: number; zutaten: number; text: number };
+/**
+ * Was schon größer ist, etwa ein umgezogenes Rezept mit 230 Schritten,
+ * darf es bleiben und sich weiter bearbeiten lassen.
+ */
+export const grenzen_fuer = (bisher: Rezeptdokument | null): Grenzen => ({
+	schritte: Math.max(HOECHSTENS.schritte, bisher?.schritte.length ?? 0),
+	zutaten: Math.max(HOECHSTENS.zutaten, bisher ? alle_zutaten(bisher).length : 0),
+	text: Math.max(HOECHSTENS.text, bisher?.beschreibung?.length ?? 0, ...(bisher?.schritte.map((s) => s.text.length) ?? []))
+});
+
 const id = (x: unknown, was: string): string =>
 	typeof x === 'string' && ist_uuid(x) ? x.toLowerCase() : falsch(`${was} hat keine gültige Id.`);
 const id_oder_null = (x: unknown, was: string) => (x === undefined || x === null ? null : id(x, was));
@@ -185,14 +197,14 @@ function zutat_pruefen(x: unknown): Zutatzeile {
 	};
 }
 
-function schritt_pruefen(x: unknown, nr: number): Rezeptschritt {
+function schritt_pruefen(x: unknown, nr: number, g: Grenzen): Rezeptschritt {
 	const was = `Schritt ${nr + 1}`;
 	const s = objekt(x, was);
 	const u = s.unterrezept === undefined || s.unterrezept === null ? null : objekt(s.unterrezept, `Das Rezept in ${was}`);
 	return {
 		id: id(s.id, was),
 		abschnitt: text(s.abschnitt, `Die Überschrift über ${was}`, HOECHSTENS.titel),
-		text: text(s.text, `Der Text von ${was}`, HOECHSTENS.text) ?? '',
+		text: text(s.text, `Der Text von ${was}`, g.text) ?? '',
 		dauer_s: zahl(s.dauer_s, `Die Zeit in ${was}`, 1, 30 * TAG_S, true),
 		laeuft_allein: s.laeuft_allein === true,
 		platz: text(s.platz, `Der Platz in ${was}`, HOECHSTENS.kurz),
@@ -201,34 +213,34 @@ function schritt_pruefen(x: unknown, nr: number): Rezeptschritt {
 		nach:
 			s.nach === undefined || s.nach === null
 				? null
-				: liste(s.nach, `Worauf ${was} wartet`, HOECHSTENS.schritte).map((n) => id(n, `Worauf ${was} wartet`)),
+				: liste(s.nach, `Worauf ${was} wartet`, g.schritte).map((n) => id(n, `Worauf ${was} wartet`)),
 		bildId: id_oder_null(s.bildId, `Das Foto in ${was}`),
 		unterrezept: u
 			? { id: id(u.id, `Das Rezept in ${was}`), faktor: zahl(u.faktor, `Der Anteil in ${was}`, 0.01, 100) ?? 1 }
 			: null,
 		dauer_gemessen_s: zahl(s.dauer_gemessen_s, `Die gemessene Zeit in ${was}`, 0, 30 * TAG_S, true),
-		zutaten: liste(s.zutaten, `Die Zutaten in ${was}`, HOECHSTENS.zutaten).map(zutat_pruefen)
+		zutaten: liste(s.zutaten, `Die Zutaten in ${was}`, g.zutaten).map(zutat_pruefen)
 	};
 }
 
 /**
  * Prüft ein Dokument von außen und gibt es bereinigt zurück. Wirft
  * `DokumentFehler`. Der Titel darf leer sein: Ein Entwurf hat oft noch
- * keinen.
+ * keinen. `g`: siehe `grenzen_fuer()`.
  */
-export function dokument_pruefen(x: unknown): Rezeptdokument {
+export function dokument_pruefen(x: unknown, g: Grenzen = HOECHSTENS): Rezeptdokument {
 	const d = objekt(x, 'Das Rezept');
 	const dokument: Rezeptdokument = {
 		titel: text(d.titel, 'Der Name', HOECHSTENS.titel) ?? '',
-		beschreibung: text(d.beschreibung, 'Die Beschreibung', HOECHSTENS.text),
+		beschreibung: text(d.beschreibung, 'Die Beschreibung', g.text),
 		portionen: zahl(d.portionen, 'Portionen', 1, 99, true) ?? 4,
 		dauer_minuten: zahl(d.dauer_minuten, 'Die Dauer', 1, 30 * 1440, true),
 		quelle: text(d.quelle, 'Die Quelle', HOECHSTENS.text),
-		schritte: liste(d.schritte, 'Schritte', HOECHSTENS.schritte).map(schritt_pruefen),
-		zutaten: liste(d.zutaten, 'Zutaten', HOECHSTENS.zutaten).map(zutat_pruefen)
+		schritte: liste(d.schritte, 'Schritte', g.schritte).map((s, nr) => schritt_pruefen(s, nr, g)),
+		zutaten: liste(d.zutaten, 'Zutaten', g.zutaten).map(zutat_pruefen)
 	};
 	const zutaten = alle_zutaten(dokument);
-	if (zutaten.length > HOECHSTENS.zutaten) falsch(`Zutaten: höchstens ${HOECHSTENS.zutaten}.`);
+	if (zutaten.length > g.zutaten) falsch(`Zutaten: höchstens ${g.zutaten}.`);
 	const ids = [...dokument.schritte.map((s) => s.id), ...zutaten.map((z) => z.id)];
 	if (new Set(ids).size !== ids.length) falsch('Zwei Einträge haben dieselbe Id.');
 

@@ -25,6 +25,7 @@ import {
 	type Rezeptschritt,
 	type Zutatzeile
 } from '#lib/rezept_dokument';
+import { schritt_einfuegen } from '#lib/rezept_bearbeiten';
 import { zutaten_lesen } from '#lib/rezept_lesen';
 import { satz_lesen } from '#lib/satz_lesen';
 import { ablauf_ableiten } from '#lib/verben';
@@ -280,7 +281,7 @@ export async function schritt_hinzufuegen(rezeptId: string, a: Schrittangabe, vo
 	const id = crypto.randomUUID();
 	await rezept_aendern(rezeptId, wer, (d) => {
 		const s = { ...schritt_aus_satz(a, d.zutaten), id };
-		d.schritte.splice(ziel === null ? d.schritte.length : stelle_von(d, ziel), 0, s);
+		d.schritte = schritt_einfuegen(d, s, ziel === null ? d.schritte.length : stelle_von(d, ziel)).schritte;
 	});
 	return id;
 }
@@ -298,9 +299,9 @@ export async function schritt_aendern(rezeptId: string, k: string, a: Schrittaen
 	await rezept_aendern(rezeptId, wer, (d) => {
 		const s = d.schritte[stelle_von(d, id)];
 		if (a.text !== undefined) {
-			// Kam die Zeit aus dem alten Satz, kommt sie jetzt aus dem neuen.
+			// Kam die Zeit aus dem alten Satz, kommt sie jetzt aus dem neuen. Eine entfernte bleibt weg, solange der Satz dieselbe nennt.
 			const [alt, neu] = [angaben_aus_text(s.text), angaben_aus_text(a.text)];
-			if (s.dauer_s === null || s.dauer_s === alt.dauer_s) s.dauer_s = neu.dauer_s;
+			if (neu.dauer_s !== alt.dauer_s && (s.dauer_s === null || s.dauer_s === alt.dauer_s)) s.dauer_s = neu.dauer_s;
 			if (s.grad === alt.grad && s.hitze === alt.hitze) [s.grad, s.hitze] = [neu.grad, neu.hitze];
 			s.text = a.text;
 		}
@@ -355,11 +356,12 @@ export async function rezept_einsetzen(
 	if (faktor !== undefined && portionen !== undefined) throw new Fachfehler('Bitte „faktor“ oder „portionen“ angeben, nicht beides.');
 	const [stand, innen] = [await gelesen(rezeptId), await dokument_lesen(anderes)];
 	if (!innen) throw new Fachfehler('Das Rezept zum Einsetzen gibt es nicht.', 404);
+	if (innen.entwurf) throw new Fachfehler('Das Rezept zum Einsetzen ist noch ein Entwurf.');
 	const ziel = vor === undefined ? null : eigener_schritt(stand, vor, true);
 	const mal = portionen === undefined ? (faktor ?? 1) : Number((portionen / innen.dokument.portionen).toFixed(4));
 	const s = neuer_schritt({ abschnitt: abschnitt ?? null, unterrezept: { id: anderes, faktor: mal } });
 	await rezept_aendern(rezeptId, wer, (d) => {
-		d.schritte.splice(ziel === null ? d.schritte.length : stelle_von(d, ziel), 0, s);
+		d.schritte = schritt_einfuegen(d, s, ziel === null ? d.schritte.length : stelle_von(d, ziel)).schritte;
 	});
 	return s.id;
 }

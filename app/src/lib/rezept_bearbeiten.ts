@@ -55,6 +55,13 @@ export function ist_gleichzeitig(schritte: readonly Rezeptschritt[], i: number):
 	return gleiche_menge(vor[i], vor[i - 1]);
 }
 
+/** Die Schritte bis `bis`, die nebeneinander laufen. Einer allein ist seine eigene Gruppe. */
+function nebeneinander(schritte: readonly Rezeptschritt[], bis: number): string[] {
+	let von = bis;
+	while (ist_gleichzeitig(schritte, von)) von--;
+	return schritte.slice(von, bis + 1).map((s) => s.id);
+}
+
 /**
  * „Gleichzeitig mit dem vorigen“ an oder aus. Der Schritt danach wartet
  * dann auf alle, die nebeneinander laufen: Gemischt wird, wenn Nudeln und
@@ -65,12 +72,7 @@ export function gleichzeitig_setzen(d: Rezeptdokument, id: string, an: boolean):
 	if (i <= 0 || ist_gleichzeitig(d.schritte, i) === an) return d;
 	const { schritte } = d;
 	const vor = warten_auf(schritte);
-	/** Der erste und letzte Schritt der Gruppe, die nebeneinander läuft. */
-	const gruppe = (bis: number) => {
-		let von = bis;
-		while (ist_gleichzeitig(schritte, von)) von--;
-		return schritte.slice(von, bis + 1).map((s) => s.id);
-	};
+	const gruppe = (bis: number) => nebeneinander(schritte, bis);
 	const danach = schritte[i + 1] && !ist_gleichzeitig(schritte, i + 1) ? i + 1 : null;
 	if (an) {
 		const alle = [...gruppe(i - 1), id];
@@ -90,10 +92,23 @@ export function schritt_aendern(d: Rezeptdokument, id: string, teil: Partial<Rez
 	return mit_schritten(d, d.schritte.map((s) => (s.id === id ? { ...s, ...teil } : s)));
 }
 
+/**
+ * Fügt einen Schritt ein. Kommt er hinter Schritte, die nebeneinander
+ * laufen, wartet er auf alle davon, und wer bisher auf sie wartete, wartet
+ * auf ihn.
+ */
 export function schritt_einfuegen(d: Rezeptdokument, schritt: Rezeptschritt, stelle: number): Rezeptdokument {
+	const i = Math.min(Math.max(0, stelle), d.schritte.length);
 	const schritte = [...d.schritte];
-	schritte.splice(Math.min(Math.max(0, stelle), schritte.length), 0, schritt);
-	return mit_schritten(d, schritte);
+	schritte.splice(i, 0, schritt);
+	// Mitten in einer Gruppe bleibt, was da ist.
+	const gruppe = schritt.nach === null && i > 0 && !ist_gleichzeitig(d.schritte, i) ? nebeneinander(d.schritte, i - 1) : [];
+	if (gruppe.length < 2) return mit_schritten(d, schritte);
+	const vor = warten_auf(d.schritte);
+	vor.splice(i, 0, gruppe);
+	const danach = vor[i + 1];
+	if (danach && gruppe.every((x) => danach.includes(x))) vor[i + 1] = [...danach.filter((x) => !gruppe.includes(x)), schritt.id];
+	return mit_schritten(d, warten_setzen(schritte, vor));
 }
 
 /** Entfernt Schritte. Was auf einen davon wartete, wartet danach auf das davor. */
@@ -173,8 +188,14 @@ export const verbindbar = (d: Rezeptdokument, id: string) => {
 	return i > 0 && !d.schritte[i].unterrezept && !d.schritte[i - 1].unterrezept;
 };
 
-/** Verbindet einen Schritt mit dem davor. `stelle` ist, wo im neuen Satz der zweite beginnt. */
-export function schritt_verbinden(d: Rezeptdokument, id: string): { dokument: Rezeptdokument; id: string; stelle: number } | null {
+/** Haben beide ein Foto? Einer davon passt nur an den verbundenen Schritt, das muss jemand entscheiden. */
+export function zwei_fotos(d: Rezeptdokument, id: string): boolean {
+	const i = stelle_von(d, id);
+	return i > 0 && d.schritte[i].bildId !== null && d.schritte[i - 1].bildId !== null;
+}
+
+/** Verbindet einen Schritt mit dem davor. `stelle` ist, wo im neuen Satz der zweite beginnt. `foto`: welches bleibt, wenn beide eins haben. */
+export function schritt_verbinden(d: Rezeptdokument, id: string, foto: 'vorn' | 'hinten' = 'vorn'): { dokument: Rezeptdokument; id: string; stelle: number } | null {
 	if (!verbindbar(d, id)) return null;
 	const i = stelle_von(d, id);
 	const a = d.schritte[i - 1];
@@ -196,7 +217,7 @@ export function schritt_verbinden(d: Rezeptdokument, id: string): { dokument: Re
 		platz: b.platz ?? a.platz,
 		grad: b.grad ?? a.grad,
 		hitze: b.grad !== null || b.hitze ? b.hitze : a.hitze,
-		bildId: a.bildId ?? b.bildId,
+		bildId: foto === 'vorn' ? (a.bildId ?? b.bildId) : (b.bildId ?? a.bildId),
 		zutaten
 	};
 	const vor = warten_auf(d.schritte).map((v) => v.map((x) => (x === id ? a.id : x)));
@@ -256,7 +277,7 @@ export function zutat_umhaengen(d: Rezeptdokument, z: Zutatzeile, von: string | 
 export function satz_uebernehmen(d: Rezeptdokument, id: string, vorher: string): Rezeptdokument {
 	const s = d.schritte[stelle_von(d, id)];
 	if (!s || s.unterrezept || s.text.trim() === vorher.trim()) return d;
-	const g = satz_lesen(s.text);
+	const g = satz_lesen(s.text, vorher);
 	const alt = angaben_aus_text(vorher);
 	const zutaten = [...s.zutaten];
 	for (const z of g.zutaten) {
