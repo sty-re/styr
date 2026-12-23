@@ -1,0 +1,20 @@
+/** Bilder: erkannt an den ersten Bytes, wie es auch der Server tut. */
+import { Abbruch, AUFRUF } from './fehler.mjs';
+
+const HOECHSTENS = 3 * 1024 * 1024;
+const ANFAENGE = [
+	[0xff, 0xd8, 0xff],
+	[0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
+	[0x47, 0x49, 0x46, 0x38]
+];
+
+const ist_bild = (b) =>
+	ANFAENGE.some((a) => a.every((x, i) => b[i] === x)) ||
+	(b.subarray(0, 4).toString('latin1') === 'RIFF' && b.subarray(8, 12).toString('latin1') === 'WEBP');
+
+/** Was kein Bild ist, verlässt den Rechner nicht. */
+export function bild_als_base64(bytes, woher) {
+	if (!ist_bild(bytes)) throw new Abbruch(`${woher === '-' ? 'Die Standardeingabe' : woher} ist kein Bild (JPEG, PNG, WebP oder GIF).`, AUFRUF);
+	if (bytes.length > HOECHSTENS) throw new Abbruch(`${woher === '-' ? 'Das Bild' : woher} ist zu groß (höchstens 3 MB).`, AUFRUF);
+	return bytes.toString('base64');
+}

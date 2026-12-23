@@ -1,0 +1,61 @@
+/** Hilfetexte, gebaut aus dem Verzeichnis des Servers. */
+import { strich } from './argumente.mjs';
+import { sauber } from './ausgabe.mjs';
+
+const paare = (zeilen) => {
+	const breite = Math.max(...zeilen.map(([a]) => a.length));
+	return zeilen.map(([a, b]) => `  ${a.padEnd(breite)}  ${b}`.trimEnd()).join('\n');
+};
+const kurz = (t) => sauber(t).split(/(?<=[.!?]) /)[0];
+
+export function hilfe(befehle) {
+	const eigene = paare([
+		['styr anmelden <adresse>', 'Dieses Terminal mit Styr verbinden, bestätigt im Browser'],
+		['styr status', 'Mit welchem Styr und als wer'],
+		['styr abmelden', 'Schlüssel widerrufen und vergessen'],
+		['styr mcp', 'MCP-Server für Assistenten (stdio)'],
+		['styr hilfe <bereich> [befehl]', 'Mehr dazu']
+	]);
+	const optionen = paare([
+		['--json', 'Antwort als JSON'],
+		['--ja', 'Vor dem Löschen nicht nachfragen'],
+		['--ausgabe <datei>', 'Bild in eine Datei schreiben, - für die Standardausgabe']
+	]);
+	const teile = [`Aufruf: styr <bereich> <befehl> [angaben]\n\n${eigene}`];
+	if (befehle) {
+		const gruppen = Map.groupBy(befehle, (b) => b.gruppe);
+		teile.push(`Bereiche\n${paare([...gruppen].map(([g, bs]) => [g, bs.map((b) => strich(b.name.slice(g.length + 1))).join(', ')]))}`);
+	} else teile.push('Die Bereiche und Befehle zeigt styr nach dem Anmelden.');
+	teile.push(`Optionen\n${optionen}`);
+	return teile.join('\n\n');
+}
+
+export function gruppe_hilfe(befehle, gruppe) {
+	const eigene = befehle.filter((b) => b.gruppe === gruppe);
+	return `${paare(eigene.map((b) => [`styr ${gruppe} ${strich(b.name.slice(gruppe.length + 1))}`, kurz(b.beschreibung)]))}\n\nAngaben zu einem Befehl: styr hilfe ${gruppe} <befehl>`;
+}
+
+function art(s) {
+	if (s.writeOnly) return 'geheim';
+	if (s.contentEncoding) return 'bilddatei';
+	if (s.enum) return s.enum.filter((x) => x !== null).join('|');
+	const t = [s.type].flat()[0];
+	if (s.format === 'date') return 'JJJJ-MM-TT';
+	if (s.format === 'uuid') return 'id';
+	return { string: 'text', number: 'zahl', integer: 'zahl', boolean: '', array: s.items?.type === 'object' ? 'json' : 'text …', object: 'json' }[t] ?? t;
+}
+
+export function befehl_hilfe(b) {
+	const felder = Object.entries(b.eingabe.properties ?? {});
+	const pflicht = new Set(b.eingabe.required ?? []);
+	const [gruppe, name] = b.name.split('.');
+	const aufruf = ['styr', gruppe, strich(name), ...felder.filter(([n]) => pflicht.has(n)).map(([n]) => `<${strich(n)}>`)].join(' ');
+	const teile = [sauber(b.beschreibung), `Aufruf: ${aufruf}${felder.length > pflicht.size ? ' [optionen]' : ''}`];
+	if (felder.length > 0) {
+		teile.push(
+			paare(felder.map(([n, s]) => [`--${strich(n)}${art(s) ? ` <${art(s)}>` : ''}`, `${sauber(s.description ?? '')}${pflicht.has(n) ? ' (nötig)' : ''}`]))
+		);
+		teile.push('Jedes Feld geht auch aus einer Datei oder der Standardeingabe: --feld-datei <pfad|->.');
+	}
+	return teile.join('\n\n');
+}
