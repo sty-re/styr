@@ -446,7 +446,9 @@
 		document.addEventListener('visibilitychange', zeit_da);
 		window.addEventListener('online', wieder_da);
 		window.addEventListener('pagehide', weg);
-		void editor.fotos_nachholen().then(() => editor.zustand === 'offen' && editor.aufholen());
+		void editor.fotos_nachholen().then(async () => {
+			if (editor.zustand === 'offen') await editor.aufholen();
+		});
 		if (blick) void blick.holen();
 
 		// Schreibt jemand anderes am selben Rezept, kommt es hier an.
