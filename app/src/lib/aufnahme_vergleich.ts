@@ -7,7 +7,7 @@
 import { gramm, menge_im_satz, schritt_leer, type Aufnahme } from './aufnahme';
 import { falten } from './eingabe';
 import { menge_glaetten, zeit_glaetten } from './glaetten';
-import { gleiche_einheit, menge_zeigen } from './menge';
+import { gleiche_einheit } from './menge';
 import { menge_umrechnen, text_umrechnen, zutat_umrechnen } from './portionen';
 import { alle_zutaten, type Rezeptdokument, type Rezeptschritt, type Zutatzeile } from './rezept_dokument';
 import { dauer_text } from './schritt_details';
@@ -89,7 +89,7 @@ function stellen(original: Rezeptdokument, { dokument: d, lage }: Aufnahme, foto
 			const menge = andere_menge(z.gemessen, soll, alt.einheit);
 			if (menge === null) continue;
 			aus.push({
-				a: { id: `menge:${z.id}`, art: 'menge', schritt: satz(s), name: z.name, alt: menge_zeigen(soll, alt.einheit), neu: menge_zeigen(menge, alt.einheit) },
+				a: { id: `menge:${z.id}`, art: 'menge', schritt: satz(s), name: z.name, alt: menge_im_satz({ menge: soll, einheit: alt.einheit }), neu: menge_im_satz({ menge, einheit: alt.einheit }) },
 				tun: (r) => void Object.assign(zutat_im(r, alt.id) ?? {}, { menge: alt.skaliert ? menge_umrechnen(menge, alt.einheit, 1 / faktor) : menge })
 			});
 		}

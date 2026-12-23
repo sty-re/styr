@@ -58,7 +58,7 @@ it('kocht ein Rezept nach und übernimmt nur Gewähltes', async () => {
 	await geht(t, 'aufnahme.schritt_beginnen', { schritt: '2' });
 	await geht(t, 'aufnahme.beenden');
 	const { aufnahme } = await geht(t, 'aufnahme.zeigen');
-	expect(aufnahme.abweichungen.map((x: any) => [x.name, x.alt, x.neu])).toEqual([['Mehl', '250 g', '300 g'], ['Eier', '2 Stück', '3 Stück']]);
+	expect(aufnahme.abweichungen.map((x: any) => [x.name, x.alt, x.neu])).toEqual([['Mehl', '250 g', '300 g'], ['Eier', '2', '3']]);
 	expect((await befehl(t, 'aufnahme.runden', { runden: true })).status).toBe(409);
 	await geht(t, 'aufnahme.uebernehmen', { ohne: [aufnahme.abweichungen[1].id] });
 	expect((await geht(t, 'rezepte.zeigen', { rezept: 'Pfannkuchen' })).rezept.zutaten).toMatchObject([{ menge: 300 }, { menge: 2 }]);

@@ -320,7 +320,7 @@ export const befehle = [
 		tun: async (e) => {
 			const r = await tun(await finden(e.aufnahme), { art: 'beenden' });
 			const a = await finden(r.aufnahme.id);
-			return { ...r, gemessen: a.original ? [] : pruefliste(a.dokument).flatMap((s) => s.zeilen.map((z) => ({ ...z, schritt: s.titel }))) };
+			return { ...r, gemessen: a.original ? [] : pruefliste(a.dokument).flatMap((s) => s.zeilen.flatMap((z) => (z.genau === null ? [] : [{ ...z, schritt: s.titel }]))) };
 		},
 		anzeige: (r) => [
 			...[lage_text(r)].flat(),
@@ -329,8 +329,8 @@ export const befehle = [
 				{
 					Schritt: (z) => z.schritt,
 					Wert: (z) => z.name,
-					Gemessen: (z) => (z.art === 'zeit' ? dauer(z.genau) : menge(z.genau, z.einheit)),
-					Geglättet: (z) => (z.art === 'zeit' ? dauer(z.rund) : menge(z.rund, z.einheit))
+					Gemessen: (z) => (z.art === 'zeit' ? dauer(z.genau) : menge(z.genau, 'g')),
+					Geglättet: (z) => (z.art === 'zeit' ? dauer(z.rund) : menge(z.rund, 'g'))
 				},
 				null
 			)

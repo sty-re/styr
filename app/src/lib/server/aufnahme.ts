@@ -107,15 +107,14 @@ export async function aufnahme_lesen(rezeptId: string): Promise<Stand | null> {
 	return z ? stand_von(z) : null;
 }
 
-/** Die Aufnahme, die gerade in der Küche läuft: die mit der letzten Handlung. Danach noch kurz die zum Durchsehen. */
+/** Die Aufnahme, die gerade in der Küche läuft: die mit der letzten Handlung, zum Durchsehen nur noch kurz. */
 export async function laufende_aufnahme(jetzt = Date.now()): Promise<Stand | null> {
 	const zeilen = await db
 		.select()
 		.from(aufnahme)
 		.where(gt(aufnahme.zuletztAm, new Date(jetzt - FRIST_LAEUFT)))
 		.orderBy(desc(aufnahme.zuletztAm));
-	const z =
-		zeilen.find((x) => x.lage.phase === 'laeuft') ?? zeilen.find((x) => jetzt - x.zuletztAm.getTime() < FRIST_DURCHSEHEN);
+	const z = zeilen.find((x) => x.lage.phase === 'laeuft' || jetzt - x.zuletztAm.getTime() < FRIST_DURCHSEHEN);
 	return z ? stand_von(z) : null;
 }
 
@@ -137,10 +136,12 @@ export async function aufnahmen_lesen() {
 		.orderBy(desc(aufnahme.zuletztAm));
 }
 
-/** Welche dieser Rezepte gerade aufgenommen werden. */
-export async function in_aufnahme(rezeptIds: string[]): Promise<Set<string>> {
-	if (rezeptIds.length === 0) return new Set();
-	return new Set((await db.select({ id: aufnahme.rezeptId }).from(aufnahme).where(inArray(aufnahme.rezeptId, rezeptIds))).map((x) => x.id));
+/** Wo es mit einem Entwurf weitergeht: in seiner Aufnahme oder im Editor. */
+export async function entwurf_wege<R extends { id: string }>(entwuerfe: R[]): Promise<(R & { weg: string })[]> {
+	if (entwuerfe.length === 0) return [];
+	const ids = entwuerfe.map((r) => r.id);
+	const auf = new Set((await db.select({ id: aufnahme.rezeptId }).from(aufnahme).where(inArray(aufnahme.rezeptId, ids))).map((x) => x.id));
+	return entwuerfe.map((r) => ({ ...r, weg: `/rezepte/${r.id}/${auf.has(r.id) ? 'aufnehmen' : 'bearbeiten'}` }));
 }
 
 /** Was Rückgängig als Nächstes zurücknimmt, oder null. */

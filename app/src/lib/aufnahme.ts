@@ -149,7 +149,8 @@ export function titel_vorschlag(d: Rezeptdokument): string {
 export type Satzteil = { text: string; zutat: string | null };
 
 /** „500 g Hackfleisch anbraten.“ aus dem Satz ohne Mengen. Was der Satz nicht nennt, steht in `dazu`. */
-export function satz_mit_mengen(s: Pick<Rezeptschritt, 'text' | 'zutaten'>, menge = menge_im_satz): { teile: Satzteil[]; dazu: Satzteil[] } {
+export function satz_mit_mengen(s: Pick<Rezeptschritt, 'text' | 'zutaten'>): { teile: Satzteil[]; dazu: Satzteil[] } {
+	const menge = (z: Zutatzeile) => menge_im_satz(hineingekommen(z));
 	const teile: Satzteil[] = [];
 	const genannt = new Set<string>();
 	const { teile: roh } = schritt_details(s.text, s.zutaten.map((z) => ({ id: z.id, bezeichnung: z.name, menge: z.menge, einheit: z.einheit })));
@@ -522,26 +523,27 @@ function runden(d: Rezeptdokument, rund: boolean, eintrag?: string) {
 		if (z.gemessen !== null && gleiche_einheit(z.einheit, 'g') && (!eintrag || eintrag === z.id)) z.menge = rund ? menge_glaetten(z.gemessen) : z.gemessen;
 }
 
-/** Eine Zeile beim Durchsehen. `genau` und `rund` gleich: nichts zu wählen. */
-export type Pruefzeile = { id: string; art: 'zutat' | 'zeit'; name: string; genau: number; rund: number; einheit: string; gerundet: boolean };
-export type Pruefschritt = { schritt: string; titel: string; zeilen: Pruefzeile[]; fest: { id: string; art: Pruefzeile['art']; name: string; wert: string }[] };
+type Zeile = { id: string; art: 'zutat' | 'zeit'; name: string };
+/** Gemessen und geglättet. Sind beide gleich, gibt es nichts zu wählen. `gerundet`: was gerade gilt. */
+export type Messzeile = Zeile & { genau: number; rund: number; gerundet: boolean };
+/** `genau` null: getippt, nicht gemessen. */
+export type Pruefzeile = Messzeile | (Zeile & { genau: null; wert: string; gerundet?: undefined });
+export type Pruefschritt = { schritt: string; titel: string; zeilen: Pruefzeile[] };
 
-/** Was beim Durchsehen steht: je Schritt die gemessenen Werte, dahinter, was getippt ist. */
+/** Was beim Durchsehen steht: je Schritt die Zutaten, dahinter die Zeit. */
 export function pruefliste(d: Rezeptdokument): Pruefschritt[] {
 	return d.schritte.map((s) => {
-		const zeilen: Pruefzeile[] = [];
-		const fest: Pruefschritt['fest'] = [];
-		for (const z of s.zutaten) {
-			if (z.gemessen !== null && z.menge !== null) {
-				const rund = menge_glaetten(z.gemessen);
-				zeilen.push({ id: z.id, art: 'zutat', name: z.name, genau: z.gemessen, rund, einheit: 'g', gerundet: z.menge === rund });
-			} else fest.push({ id: z.id, art: 'zutat', name: z.name, wert: menge_im_satz(z) });
-		}
-		const zeit = s.dauer_gemessen_s ? zeit_glaetten(s.dauer_gemessen_s) : null;
-		if (zeit !== null && s.dauer_s !== null)
-			zeilen.push({ id: s.id, art: 'zeit', name: 'Zeit', genau: s.dauer_gemessen_s!, rund: zeit, einheit: 's', gerundet: s.dauer_s === zeit });
-		else if (s.dauer_s !== null) fest.push({ id: s.id, art: 'zeit', name: 'Zeit', wert: dauer_text(s.dauer_s) });
-		return { schritt: s.id, titel: s.text.replace(/\.$/, ''), zeilen, fest };
+		const zeilen = s.zutaten.map((z): Pruefzeile => {
+			const kopf = { id: z.id, art: 'zutat' as const, name: z.name };
+			if (z.gemessen === null || z.menge === null) return { ...kopf, genau: null, wert: menge_im_satz(z) };
+			const rund = menge_glaetten(z.gemessen);
+			return { ...kopf, genau: z.gemessen, rund, gerundet: z.menge === rund };
+		});
+		const kopf = { id: s.id, art: 'zeit' as const, name: 'Zeit' };
+		const rund = s.dauer_gemessen_s ? zeit_glaetten(s.dauer_gemessen_s) : null;
+		if (s.dauer_s !== null)
+			zeilen.push(rund === null ? { ...kopf, genau: null, wert: dauer_text(s.dauer_s) } : { ...kopf, genau: s.dauer_gemessen_s!, rund, gerundet: s.dauer_s === rund });
+		return { schritt: s.id, titel: s.text.replace(/\.$/, ''), zeilen };
 	});
 }
 

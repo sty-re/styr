@@ -6,6 +6,7 @@ import { rezept, rezeptBild } from '#lib/server/db/schema';
 import { name_aufraeumen } from '#lib/eingabe';
 import { neues_dokument } from '#lib/rezept_dokument';
 import { kochbare_rezepte } from '#lib/server/kochbar';
+import { entwurf_wege } from '#lib/server/aufnahme';
 import { rezept_anlegen } from '#lib/server/rezept_dokument';
 import { alle_entfalten } from '#lib/server/rezept_entfalten';
 import { rezepte_mit_gedaechtnis } from '#lib/server/gedaechtnis';
@@ -47,7 +48,7 @@ export const load: PageServerLoad = async ({ cookies }) => {
 	// Was davon eingeklappt ist, merkt sich jedes Gerät, +page.svelte.
 	const zu = zu_lesen(cookies.get('styr_vorrat_zu'));
 
-	return { rezepte, entwuerfe: liste.filter((r) => r.entwurf), abschnitte, heute, zu };
+	return { rezepte, entwuerfe: await entwurf_wege(liste.filter((r) => r.entwurf)), abschnitte, heute, zu };
 };
 
 export const actions: Actions = {

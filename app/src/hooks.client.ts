@@ -1,4 +1,9 @@
 import type { HandleClientError } from '@sveltejs/kit/hooks';
+import { aufnahmen_nachholen } from '#lib/aufnahme_schlange';
+
+/* Was beim Aufnehmen ohne Netz im Gerät blieb, geht hoch, auch wenn die Seite dazu längst zu ist. */
+void aufnahmen_nachholen();
+window.addEventListener('online', () => void aufnahmen_nachholen());
 
 /**
  * Netzfehler kennzeichnen (2026-12-06, styr-intern #6).

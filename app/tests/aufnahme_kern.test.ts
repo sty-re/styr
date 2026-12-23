@@ -173,9 +173,9 @@ describe('Handlungen', () => {
 				titel: 'Hackfleisch und Öl anbraten',
 				zeilen: [
 					{ name: 'Hackfleisch', genau: 503, rund: 500, gerundet: true },
+					{ name: 'Öl', genau: null, wert: '2 EL' },
 					{ name: 'Zeit', genau: 492, rund: 480, gerundet: true }
-				],
-				fest: [{ name: 'Öl', wert: '2 EL' }]
+				]
 			}
 		]);
 		const genau = spielen([[9, { art: 'runden', runden: false, eintrag: d.schritte[0].zutaten[0].id }]], a).d.schritte[0];
@@ -252,7 +252,7 @@ describe('Nachkochen', () => {
 			['menge', 'Mehl', '0,5 kg', '0,6 kg'],
 			['zutat_neu', 'Salz', '', '12 g'],
 			['zeit', 'Zeit', '10 Min.', '15 Min.'],
-			['menge', 'Tomate', '3 Stück', '4 Stück'],
+			['menge', 'Tomate', '3', '4'],
 			['zeit', 'Zeit', '', '5 Min.']
 		]);
 		const neu = abweichungen_uebernehmen(r, a, new Set([v[4].id, v[3].id]));
