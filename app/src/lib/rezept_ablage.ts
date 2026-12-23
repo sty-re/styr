@@ -152,7 +152,8 @@ export class Ablagen {
 		const da = await this.#tun('readwrite', async (laden) => {
 			const d = (await ergebnis(laden('bearbeitungen').get(gesehen.id))) as Datensatz | undefined;
 			if (!d || d.stempel !== gesehen.stempel) return null;
-			const datensatz = { ...d, besitz, stempel: neue_id() };
+			// Eine eigene Id für die nächste Fassung: Lebt der andere Editor noch, überschriebe sonst eine die andere.
+			const datensatz = { ...d, besitz, stempel: neue_id(), stand: { ...d.stand, fassung: neue_id() } };
 			await ergebnis(laden('bearbeitungen').put(datensatz));
 			const fotos = (await ergebnis(laden('fotos').getAll(fotos_von(d.id)))) as Fotosatz[];
 			return { datensatz, fotos: new Map(fotos.map(({ id, bytes, typ }) => [id, { bytes, typ }])) };

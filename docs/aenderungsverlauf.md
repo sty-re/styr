@@ -12,6 +12,9 @@ Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
   - Fotos hängen sofort am gewählten Schritt, „Fertig“ wartet auf
     Verkleinern und Hochladen. Ein abgelehntes Foto übersteht auch einen
     Streit um seinen Schritt.
+  - Eine Fassung nennt jedes Foto, auch wenn es mit einem gelöschten Rezept
+    verschwunden war. Übernimmt ohne Tab-Sperren ein zweiter Tab die
+    Änderungen eines noch offenen, legt jeder seine eigene Fassung an.
   - Eine blockierte Ablage hält das Sichern nicht mehr auf. Ein altes
     Angebot verwirft nichts, was seither dazukam. Abmelden beendet Editoren
     in anderen Tabs.

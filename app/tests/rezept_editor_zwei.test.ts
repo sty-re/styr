@@ -42,6 +42,8 @@ const LAEUFE = Number(process.env.LAEUFE ?? 160);
 /** Zum Weitersuchen mit anderen Folgen: `AB=1000 LAEUFE=800`. */
 const AB = Number(process.env.AB ?? 0);
 const GRUPPEN = 8;
+/** Folgen, die beim Suchen einmal etwas gefunden haben. Sie laufen immer mit. */
+const FRUEHERE = [5227, 80413, 90423, 100657, 100737, 101298, 101416];
 const SCHRITTE = 45;
 const REZEPT = '11111111-1111-4111-8111-111111111111';
 const PERSONEN = ['anna', 'ben'];
@@ -416,15 +418,21 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 });
 
-const nur = process.env.LAUF;
-it.each(nur ? [Number(nur)] : Array.from({ length: GRUPPEN }, (_, i) => i))('verliert keine Eingabe spurlos (%i)', { timeout: 120_000 }, async (teil) => {
-	const je = LAEUFE / GRUPPEN;
-	for (let saat = nur ? teil : AB + teil * je + 1; saat <= (nur ? teil : AB + (teil + 1) * je); saat++) {
-		vi.clearAllTimers();
-		try {
-			await lauf(saat);
-		} catch (f) {
-			throw new Error(`Lauf ${saat}: ${(f as Error).message}`, { cause: f });
-		}
+async function pruefen(saat: number) {
+	vi.clearAllTimers();
+	try {
+		await lauf(saat);
+	} catch (f) {
+		throw new Error(`Lauf ${saat}: ${(f as Error).message}`, { cause: f });
 	}
+}
+
+const nur = process.env.LAUF;
+it.skipIf(nur)('verliert auch in früher gescheiterten Folgen nichts', { timeout: 120_000 }, async () => {
+	for (const saat of FRUEHERE) await pruefen(saat);
+});
+it.each(nur ? [Number(nur)] : Array.from({ length: GRUPPEN }, (_, i) => i))('verliert keine Eingabe spurlos (%i)', { timeout: 120_000 }, async (teil) => {
+	if (nur) return pruefen(teil);
+	const je = LAEUFE / GRUPPEN;
+	for (let saat = AB + teil * je + 1; saat <= AB + (teil + 1) * je; saat++) await pruefen(saat);
 });

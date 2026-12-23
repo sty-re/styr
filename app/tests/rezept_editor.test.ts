@@ -292,6 +292,41 @@ describe('Nichts verschwindet spurlos', () => {
 		const [{ dokument }] = server.fassungen.values();
 		expect([dokument.schritte[0].text, dokument.schritte[0].bildId, server.ohne_bytes]).toEqual(['A', bild, []]);
 	});
+	it('schickt für die Fassung auch ein Foto noch einmal, das mit dem gelöschten Rezept verschwunden ist', async () => {
+		const { editor, server, tab } = aufbau();
+		tab.statt = (weg) => (weg.includes('schrittbild') ? null : seite_html(504));
+		editor.aendern((d) => text(d, 0, 'A'));
+		editor.foto_setzen(editor.dok.schritte[0].id, new Blob(['x']));
+		const bild = editor.dok.schritte[0].bildId!;
+		await warten();
+		expect(server.fotos.has(bild)).toBe(true);
+		// Das Rezept geht, samt Foto. Ein anderer Tab legt es wieder an und schreibt hinein.
+		server.loeschen();
+		server.wieder_anlegen();
+		server.fremd(() => dok('Ganz anders.'));
+		tab.statt = null;
+		await warten(60_000);
+		const [{ dokument }] = server.fassungen.values();
+		expect([dokument.schritte[0].text, dokument.schritte[0].bildId, server.ohne_bytes]).toEqual(['A', bild, []]);
+	});
+	it('nennt in der Fassung auch das Foto, das schon oben war, während das nächste noch hochlädt', async () => {
+		const { editor, server, tab } = aufbau();
+		editor.foto_setzen(editor.dok.schritte[0].id, new Blob(['eins']));
+		editor.foto_setzen(editor.dok.schritte[1].id, new Blob(['zwei']));
+		const [eins, zwei] = editor.dok.schritte.map((s) => s.bildId);
+		tab.statt = (weg) => {
+			if (weg.includes(eins!) && !server.fotos.has(eins!)) {
+				// Nur das zweite Foto braucht lange. Inzwischen hat jemand anderes dieselben Schritte geändert.
+				tab.hin = 2500;
+				setTimeout(() => (tab.hin = 0), 2);
+				server.fremd((d) => ({ ...d, schritte: [neuer_schritt({ text: 'Fremd' })] }));
+			}
+			return null;
+		};
+		await warten(60_000);
+		const [{ dokument }] = server.fassungen.values();
+		expect([dokument.schritte.map((s) => s.bildId), server.ohne_bytes]).toEqual([[eins, zwei, null], []]);
+	});
 
 	it.each([
 		['noch nicht angekommen', true],

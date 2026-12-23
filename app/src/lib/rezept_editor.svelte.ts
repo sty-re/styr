@@ -714,9 +714,16 @@ export class RezeptEditor {
 	/** Legt ein Dokument als Fassung ab, erst seine Fotos, dann den Text. null: ist oben. Was der Server nicht nimmt, nennt sie auch nicht. */
 	async #behalten(id: string, d: Rezeptdokument): Promise<Scheitern | null> {
 		await Promise.all(this.#liest);
-		await this.#fotos_hochladen();
 		if (this.#zu) return { art: 'netz' };
 		const seine = new Set(alle_fotos(d));
+		// Wurde das Rezept inzwischen gelöscht und neu angelegt, sind auch Fotos weg, die schon oben waren. Der Server
+		// ließe sie in der Fassung stillschweigend aus. Hat er sie doch noch, ändert ein zweites Mal nichts.
+		for (const id of seine) {
+			const f = this.#fotos.get(id);
+			if (f?.bytes && f.zustand === 'da') this.#fotos.set(id, { ...f, zustand: 'laedt' });
+		}
+		await this.#fotos_hochladen();
+		if (this.#zu) return { art: 'netz' };
 		const nicht_oben = new Set([...this.#fotos].filter(([x, f]) => seine.has(x) && f.zustand !== 'da').map(([x]) => x));
 		if ([...nicht_oben].some((x) => this.#fotos.get(x)!.zustand === 'wartet')) return this.#foto_grund;
 		const a = await this.#leitung.behalten(id, ohne_fotos(d, nicht_oben));
@@ -909,7 +916,7 @@ export class RezeptEditor {
 	#fotos_hochladen(): Promise<void> {
 		this.#laedt_hoch ??= (async () => {
 			await null;
-			/** In diesem Durchgang schon dran gewesen. */
+			/** In diesem Durchgang ohne Erfolg dran gewesen. Eins, das oben war und wieder fehlt, darf noch einmal. */
 			const versucht = new Set<string>();
 			for (;;) {
 				const naechstes = [...this.#fotos].find(([id, f]) => f.bytes && (f.zustand === 'laedt' || f.zustand === 'wartet') && !versucht.has(id));
@@ -919,8 +926,10 @@ export class RezeptEditor {
 				const a = await this.#leitung.hochladen(id, { bytes: bytes!, typ });
 				if (this.#zu) break;
 				this.#foto_zustand(id, a.art === 'gesichert' ? 'da' : a.art === 'abgelehnt' ? 'fehler' : 'wartet');
-				if (a.art === 'gesichert') void this.sichern();
-				else if (a.art === 'abgelehnt') this.#sagen(`${this.#foto_name(id)} ließ sich nicht hochladen: ${a.fehler}`);
+				if (a.art === 'gesichert') {
+					versucht.delete(id);
+					void this.sichern();
+				} else if (a.art === 'abgelehnt') this.#sagen(`${this.#foto_name(id)} ließ sich nicht hochladen: ${a.fehler}`);
 				else {
 					this.#foto_grund = a;
 					// Die übrigen brauchen es gar nicht erst zu versuchen.

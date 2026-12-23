@@ -455,6 +455,31 @@ describe('Ohne Web Locks', () => {
 		// Jeder hat die Bytes bei sich, auch wenn der andere fertig wird und aufräumt.
 		expect(fotos().map((f) => f.schluessel).sort()).toEqual(im_geraet().map((d) => `${d.id}/${a.editor.dok.bildId}`).sort());
 	});
+	it('geraten beide danach in Streit mit dem Server, bleibt von jedem eine Fassung', async () => {
+		const { oeffnen, nachholen, server, im_geraet } = welt({ mit_locks: false });
+		const [a, b] = [oeffnen(), oeffnen()];
+		a.tab.netz = b.tab.netz = false;
+		a.tippen('Meins');
+		await warten();
+		// B will es nehmen. Es widerspricht, und ohne Verbindung geht keine Fassung: Es bleibt liegen.
+		b.tippen('Etwas anderes');
+		const [angebot] = await zeit(b.tab.seite.angebote('anna', REZEPT));
+		const e = b.tab.seite.uebernehmen(angebot, b.editor);
+		await warten(20);
+		expect(await e).toBe('netz');
+		b.tab.abstuerzen();
+		// A nimmt sein erstes Wort zurück und schreibt etwas Neues. Dann bringt derselbe Tab beides hoch.
+		a.editor.rueckgaengig();
+		a.tippen('Meins, ganz neu');
+		await warten(20);
+		server.fremd((d) => schritt_aendern(d, d.schritte[0].id, { text: 'Fremd' }));
+		await zeit(a.zu());
+		a.tab.netz = true;
+		await nachholen('anna', a.tab);
+		expect([...server.fassungen.values()].map((f) => f.dokument.schritte[0].text).sort()).toEqual(['Meins', 'Meins, ganz neu']);
+		// Was B selbst getippt hat, liegt noch da, bis jemand es übernimmt.
+		expect(im_geraet().map((d) => d.stand.dokument.schritte[0].text)).toEqual(['Etwas anderes']);
+	});
 });
 
 it('im Editor fragt niemand an der Leitung vorbei', () => {
