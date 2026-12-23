@@ -34,7 +34,13 @@
  * gebucht wird der Unterschied über `buchen()`. Ein Angebot ohne Auftrag
  * steht fünf Minuten bereit und bucht nichts.
  *
- * Alles im Speicher des einen Prozesses, wie das Mitkochen: Ein Gewicht
+ * **Aufnehmen** (2026-12-23, lib/server/aufnahme.ts, waage_aufnahme.ts):
+ * Läuft eine Aufnahme, trägt der Stand sie unter `aufnahme`, samt Namen
+ * für das, was gerade liegt. Sie geht dem Kochen vor: Die Telefone zeigen
+ * im Kochmodus solange kein Gewicht. `kochen` bleibt im Stand, für Waagen,
+ * deren Firmware `aufnahme` noch nicht kennt.
+ *
+ * Alles andere im Speicher des einen Prozesses, wie das Mitkochen: Ein Gewicht
  * von vor einem Neustart ist wertlos.
  */
 import { randomUUID } from 'node:crypto';
@@ -50,6 +56,7 @@ import { fuers_log } from './log';
 import { buchen, vorrat_geaendert, type Gebucht } from './vorrat';
 import { firmware_alle, waage_zustand, PLATINEN, waagen_lesen, WaagenFehler } from './waage_geraet';
 import { ist_uuid } from '#lib/uuid';
+import { aufnahme_bauen, aufnahme_melden, kochen_kuerzen, zu_gross, type Aufnahmestand } from './waage_aufnahme';
 
 /** Auf diese Größe verkleinert Styr die Schrittfotos, wenn die Waage nichts anderes verlangt. */
 export const BILD_BREITE = 800;
@@ -72,6 +79,8 @@ export type Standinhalt = {
 	vorrat: { auftrag: string; name: string; bisher_g: number; rest_ms: number } | null;
 	/** Bereitliegende Fassung je Platine; jede Waage liest ihre. */
 	fassungen: Record<string, string>;
+	/** Fehlt, wenn niemand aufnimmt. */
+	aufnahme?: Aufnahmestand;
 };
 export type Stand = { nr: number } & Standinhalt;
 
@@ -105,6 +114,8 @@ let fassungen_bereit: Record<string, string> | undefined;
 let auftrag_wecker: ReturnType<typeof setTimeout> | undefined;
 let angebot_wecker: ReturnType<typeof setTimeout> | undefined;
 let kochen_abmelden: (() => void) | null = null;
+/** Das Gewicht, zu dem die Namen im Stand passen. */
+let geraten_g: number | null = null;
 
 function geraet(w: { id: string; name: string }): Geraet {
 	let g = geraete.get(w.id);
@@ -158,28 +169,43 @@ async function kochen_bauen(jetzt: number): Promise<Standinhalt['kochen']> {
 async function stand_bauen(jetzt: number): Promise<Standinhalt> {
 	fassungen_bereit ??= Object.fromEntries((await firmware_alle()).map((f) => [f.platine, f.fassung]));
 	const a = auftrag;
-	return {
+	const inhalt: Standinhalt = {
 		kochen: await kochen_bauen(jetzt),
 		vorrat: a
 			? { auftrag: a.id, name: a.name, bisher_g: a.bisher_g, rest_ms: Math.max(0, a.zuletzt + AUFTRAG_MS - jetzt) }
 			: null,
 		fassungen: fassungen_bereit
 	};
+	geraten_g = liegt_g();
+	const aufnahme = await aufnahme_bauen(geraten_g, jetzt);
+	if (!aufnahme) return inhalt;
+	// Beides zusammen muss in den Puffer der Waage passen. Was dort ohnehin abgeschnitten würde, fällt hier weg.
+	return zu_gross({ ...inhalt, aufnahme }) ? { ...inhalt, kochen: inhalt.kochen && kochen_kuerzen(inhalt.kochen), aufnahme } : { ...inhalt, aufnahme };
 }
+
+/** Was gerade ruhig auf einer Waage liegt, in g. null: nichts. */
+function liegt_g(): number | null {
+	const g = neuestes_gewicht()?.gewicht;
+	return g?.stabil && !g.ueberlast && g.g >= 2 ? g.g : null;
+}
+const neuestes_gewicht = () => verbunden().filter((g) => g.gewicht).sort((a, b) => b.gewicht!.wann - a.gewicht!.wann)[0];
 
 const ereignis = (nr: number, inhalt: Standinhalt) => `event: stand\ndata: ${JSON.stringify({ nr, ...inhalt })}\n\n`;
 
 async function bauen_und_senden(jetzt = Date.now()) {
 	const inhalt = await stand_bauen(jetzt);
-	// Restzeiten laufen von selbst ab, die zählt die Waage selbst herunter.
-	const vergleich = JSON.stringify(inhalt, (k, v) => (k === 'rest_ms' ? undefined : v));
+	// Rest- und Laufzeiten laufen von selbst, die zählt die Waage selbst weiter.
+	const vergleich = JSON.stringify(inhalt, (k, v) => (k === 'rest_ms' || k === 'gelaufen_ms' ? undefined : v));
 	if (letzter?.vergleich === vergleich) {
 		letzter.inhalt = inhalt;
 		return;
 	}
+	// Gewogen: Die Waage geht auf null und meldet sich dann neu. Bis dahin läge dasselbe noch einmal da.
+	const tara = letzter?.inhalt.aufnahme?.tara.nr;
+	if (tara !== undefined && inhalt.aufnahme && inhalt.aufnahme.tara.nr !== tara) for (const g of geraete.values()) g.gewicht = null;
 	letzter = { nr: ++nr, inhalt, vergleich };
-	// Ohne Rezept und Auftrag schickt die Waage keine Gewichte mehr; das letzte gilt nicht weiter.
-	if (!inhalt.kochen && !inhalt.vorrat) for (const g of geraete.values()) g.gewicht = null;
+	// Ohne Rezept, Auftrag und Aufnahme schickt die Waage keine Gewichte mehr; das letzte gilt nicht weiter.
+	if (!inhalt.kochen && !inhalt.vorrat && !inhalt.aufnahme) for (const g of geraete.values()) g.gewicht = null;
 	const text = ereignis(letzter.nr, inhalt);
 	for (const g of geraete.values())
 		for (const k of g.kanaele) {
@@ -214,7 +240,8 @@ export function waage_verbinden(w: { id: string; name: string }, schreiben: (tex
 	const kanal: Kanal = { schreiben, nr: 0 };
 	g.kanaele.add(kanal);
 	kochen_abmelden ??= zuhoeren((b) => {
-		if (b === 'kochen') void stand_auffrischen();
+		// `rezepte`: Am Entwurf, der aufgenommen wird, schreibt vielleicht jemand im Editor.
+		if (b === 'kochen' || b === 'aufnahme' || (b === 'rezepte' && letzter?.inhalt.aufnahme)) void stand_auffrischen();
 	});
 	void stand_auffrischen().then(() => {
 		if (letzter && g.kanaele.has(kanal) && kanal.nr < letzter.nr) {
@@ -244,10 +271,41 @@ const ganz = (x: unknown, von: number, bis: number): x is number =>
 	typeof x === 'number' && Number.isInteger(x) && x >= von && x <= bis;
 const ID_MUSTER = /^[0-9a-fA-F]{16}$/;
 
+/* Was in einer Meldung stehen darf. Fehlen kann ein Feld, falsch sein nicht: Aus einem falschen „nur wenn leer“ würde sonst ein Löschen. */
+const ein = (hoechstens: number) => (x: unknown) => typeof x === 'string' && x.length <= hoechstens;
+const an_aus = (x: unknown) => typeof x === 'boolean';
+const ganze = (x: unknown) => Number.isSafeInteger(x);
+const eine_id = (x: unknown) => typeof x === 'string' && ist_uuid(x);
+const FELDER: Record<string, (x: unknown) => boolean> = {
+	stabil: an_aus,
+	ueberlast: an_aus,
+	laedt: an_aus,
+	dazu: an_aus,
+	runden: an_aus,
+	nur_leer: an_aus,
+	akku: ganze,
+	rssi: ganze,
+	tara_nr: ganze,
+	sekunden: ganze,
+	menge: (x) => x === null || (typeof x === 'number' && x > 0 && x <= 1_000_000),
+	auftrag: (x) => x === null || ein(120)(x),
+	fassung: ein(120),
+	platine: ein(120),
+	name: ein(120),
+	titel: ein(120),
+	verb: ein(60),
+	einheit: ein(40),
+	rezept: eine_id,
+	schritt: eine_id,
+	zutat: eine_id
+};
+
 /** Eine Meldung von `POST /waage/v1/melden`. */
 export async function meldung(w: { id: string; name: string }, m: unknown, jetzt = Date.now()): Promise<Antwort> {
 	if (!m || typeof m !== 'object' || Array.isArray(m)) return fehler(400, 'Unverständlich.');
 	const n = m as Record<string, unknown>;
+	const falsch = Object.keys(FELDER).find((f) => n[f] !== undefined && !FELDER[f](n[f]));
+	if (falsch) return fehler(400, `${falsch} ist nicht zu verstehen.`);
 	const g = geraet(w);
 
 	if (n.art === 'gewicht') {
@@ -255,6 +313,11 @@ export async function meldung(w: { id: string; name: string }, m: unknown, jetzt
 		g.gewicht = { g: n.g, stabil: n.stabil === true, ueberlast: n.ueberlast === true, wann: jetzt };
 		if (auftrag) auftrag.zuletzt = jetzt;
 		melden('waage');
+		// Liegt etwas anderes da, passen auch andere Namen.
+		if (letzter?.inhalt.aufnahme) {
+			const g = liegt_g();
+			if (g !== geraten_g && (g === null || geraten_g === null || Math.abs(g - geraten_g) > Math.max(2, geraten_g * 0.03))) await stand_auffrischen();
+		}
 		return ok();
 	}
 	if (n.art === 'zustand') {
@@ -348,6 +411,14 @@ async function handeln(g: Geraet, n: Record<string, unknown>, id: string, jetzt:
 		angebot_wecker.unref?.();
 		melden('waage');
 		return ok();
+	}
+
+	if (typeof n.art === 'string' && n.art.startsWith('aufnahme_')) {
+		const a = await aufnahme_melden(n, id, jetzt);
+		if (a) {
+			await stand_auffrischen();
+			return a.status === 200 ? ok() : a;
+		}
 	}
 
 	return fehler(400, 'Diese Meldung kennt Styr nicht.');
@@ -473,17 +544,21 @@ export async function gewicht_uebernehmen(e: {
 /** Was Kochmodus und Vorratsseite von der Waage zeigen (`GET /waage`). */
 export function waage_sicht(jetzt = Date.now()) {
 	const da = verbunden();
-	const mit = da.filter((g) => g.gewicht).sort((a, b) => b.gewicht!.wann - a.gewicht!.wann)[0];
+	const mit = neuestes_gewicht();
+	const nimmt_auf = letzter?.inhalt.aufnahme;
 	const a = auftrag;
 	const o = angebot && jetzt - angebot.wann < ANGEBOT_MS ? angebot : null;
 	return {
 		verbunden: da.length,
 		gewicht: mit?.gewicht ? { g: mit.gewicht.g, stabil: mit.gewicht.stabil, ueberlast: mit.gewicht.ueberlast, waage: mit.name } : null,
-		kochen: kochinfo && letzter?.inhalt.kochen ? { rezeptId: kochinfo.rezeptId, seite: kochinfo.seite } : null,
+		/** Nur, solange nichts aufgenommen wird: Dann zeigt die Waage die Aufnahme. */
+		kochen: kochinfo && letzter?.inhalt.kochen && !nimmt_auf ? { rezeptId: kochinfo.rezeptId, seite: kochinfo.seite } : null,
 		auftrag: a
 			? { id: a.id, vorratId: a.vorratId, name: a.name, bisher_g: a.bisher_g, leergewicht_g: a.leergewicht_g, rest_ms: Math.max(0, a.zuletzt + AUFTRAG_MS - jetzt) }
 			: null,
 		auftrag_ende,
+		/** Welche Aufnahme die Waage zeigt, was da liegen könnte, und zu welcher Null das Gewicht gehört. */
+		aufnahme: nimmt_auf ? { rezeptId: nimmt_auf.rezept, vorschlaege: nimmt_auf.vorschlaege, tara_nr: nimmt_auf.tara.nr } : null,
 		angebot: o ? { id: o.id, g: o.g, waage: o.waage, rest_ms: o.wann + ANGEBOT_MS - jetzt } : null
 	};
 }
@@ -547,6 +622,7 @@ export function waage_vergessen() {
 	angebot = null;
 	letzter = null;
 	kochinfo = null;
+	geraten_g = null;
 	fassungen_bereit = undefined;
 	kochen_abmelden?.();
 	kochen_abmelden = null;

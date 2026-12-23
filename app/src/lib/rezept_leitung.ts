@@ -1,6 +1,6 @@
 /**
- * Die Leitung des Rezepteditors (2026-12-23): **alles**, was er an den
- * Server schickt, und die Bearbeitungen, die im Gerät liegen geblieben
+ * Die Leitung des Rezepteditors und des Aufnehmens beim Kochen
+ * (2026-12-23): **alles**, was sie an den Server schicken, und die Bearbeitungen, die im Gerät liegen geblieben
  * sind. Was eine Bearbeitung ist, steht in lib/rezept_editor.svelte.ts, wie
  * sie abgelegt wird, in lib/rezept_ablage.ts.
  *
@@ -24,11 +24,14 @@
  * etwas offen ist. Editoren in anderen Tabs erfahren es sofort und hören auf
  * (`bei_abmeldung()`).
  */
+import { als_aufnahme, als_gemerkt, Schlange, ZU_SPAET, type Aufnahmewege, type Ergebnis, type Handlungen } from './aufnahme_schlange';
 import { am_netz, offline } from './netz';
 import { pfad } from './pfad';
-import { Ablagen, type Datensatz } from './rezept_ablage';
+import { Ablagen, ist_aufnahme, type Datensatz, type EineAblage, type Irgendeiner, type Uebernommen } from './rezept_ablage';
 import type { Anlass, Fassungsinhalt, Rezeptdokument } from './rezept_dokument';
-import { RezeptEditor, type Ablage, type Antwort, type Leitung, type Scheitern, type Sicherung, type Stand } from './rezept_editor.svelte';
+import { RezeptEditor, type Antwort, type Foto, type Gemerkt, type Leitung, type Scheitern, type Sicherung, type Stand } from './rezept_editor.svelte';
+import type { Aufnahmeantwort } from './server/aufnahme_weg';
+import { neue_id } from './uuid';
 import type { Ablaufschritt } from './zeitplan';
 
 const GEDULD_MS = 15_000;
@@ -77,6 +80,11 @@ const ist_stand = (x: unknown): x is Stand => {
 	const s = x as Stand | null;
 	return !!s && Number.isInteger(s.version) && typeof s.entwurf === 'boolean' && Array.isArray(s.dokument?.schritte);
 };
+const ist_antwort = (x: any): x is Aufnahmeantwort =>
+	!!x && (Array.isArray(x.sicht?.dokument?.schritte) || x.ende === null || typeof x.ende === 'string');
+/** Was dasteht, solange nichts hinausgeht. */
+export const verbindung_meldung = (zustand: 'ohne_netz' | 'abgemeldet', ablage_geht: boolean) =>
+	`${zustand === 'abgemeldet' ? 'Du bist nicht mehr angemeldet' : 'Ohne Verbindung'}. ${ablage_geht ? 'Dein Stand bleibt auf diesem Gerät.' : 'Dein Stand steht nur auf dieser Seite, lass sie offen.'}`;
 const mit = (method: string, koerper: object): RequestInit => ({ method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(koerper) });
 const sperre = (id: string) => `styr-editor/${id}`;
 
@@ -168,6 +176,43 @@ export function seite_im(browser: Browser) {
 		return typeof a.inhalt?.id === 'string' ? { art: 'da', id: a.inhalt.id } : { art: 'netz' };
 	}
 
+	/** Dasselbe für eine Aufnahme (lib/aufnahme.svelte.ts). */
+	function aufnahmewege_fuer({ rezept, wer }: Pick<Bearbeitung, 'rezept' | 'wer'>): Aufnahmewege {
+		const fragen = fragen_fuer(wer, rezept);
+		const kern = { offen: true };
+		const antwort = (a: { status: number; inhalt: any } | Scheitern): Ergebnis => {
+			if ('art' in a) return a;
+			if (ist_antwort(a.inhalt)) return { art: 'da', antwort: a.inhalt };
+			return a.status === 409 && typeof a.inhalt?.fehler === 'string' ? { art: 'abgelehnt', fehler: a.inhalt.fehler } : { art: 'netz' };
+		};
+		const hier = `/rezepte/${rezept}/aufnehmen`;
+		const post = async (n: object) => antwort(await fragen(`${hier}/stand`, mit('POST', n), kern));
+		return {
+			lesen: async () => antwort(await fragen(`${hier}/stand`, {}, kern)),
+			async senden(w, foto) {
+				const her_ms = Math.max(0, browser.jetzt() - w.wann);
+				const h = w.handlung;
+				if (!foto || h.art !== 'foto') return post({ id: w.id, her_ms, ...h });
+				const q = new URLSearchParams({ id: w.id, her_ms: String(her_ms), ...(h.schritt ? { schritt: h.schritt } : {}) });
+				return antwort(await fragen(`${hier}/foto?${q}`, { method: 'POST', headers: { 'content-type': foto.typ }, body: foto.bytes }, { geduld: FOTO_GEDULD_MS, offen: true }));
+			},
+			nachtragen: (n) => post({ id: neue_id(), art: 'nachtrag', ...n }),
+			abschliessen: (was) => post({ id: neue_id(), ...was }),
+			async namen(frage, signal) {
+				const a = await fragen(`${hier}/namen?${new URLSearchParams(frage)}`, { signal });
+				return 'art' in a || !Array.isArray(a.inhalt?.namen) ? [] : a.inhalt.namen;
+			}
+		};
+	}
+
+	/** Beginnt eine Aufnahme, ohne `rezept` eine neue. Dieselbe `id` noch einmal beginnt nichts Neues. */
+	async function aufnahme_beginnen(wer: string, n: { id: string; rezept?: string }): Promise<Mit<{ rezept: string }>> {
+		const a = await fragen_fuer(wer, n.rezept ?? null)('/rezepte/aufnehmen', mit('POST', n));
+		if ('art' in a) return a;
+		if (typeof a.inhalt?.rezept === 'string') return { art: 'da', rezept: a.inhalt.rezept };
+		return typeof a.inhalt?.fehler === 'string' ? { art: 'abgelehnt', fehler: a.inhalt.fehler } : { art: 'netz' };
+	}
+
 	/* --- Wem gehört eine Bearbeitung? ----------------------------------- */
 
 	/** In diesem Tab offen oder gerade in Arbeit. */
@@ -181,8 +226,8 @@ export function seite_im(browser: Browser) {
 	/** Ihre heutige Kennung, falls jemand ihren Datensatz übernommen hat. */
 	const heisst = new Map<string, string>();
 
-	const ablage_fuer = (b: Bearbeitung): Ablage =>
-		ablagen.fuer(b, (neu) => {
+	const ablage_fuer = <S = Gemerkt>(b: Bearbeitung): EineAblage<S> =>
+		ablagen.fuer<S>(b, (neu) => {
 			heisst.set(b.id, neu);
 			if (hier_offen.has(b.id)) hier_offen.add(neu);
 			else hier_geschlossen.add(neu);
@@ -216,7 +261,7 @@ export function seite_im(browser: Browser) {
 	}
 
 	/** Tut etwas mit einem Datensatz, den niemand mehr offen hat. Hat ihn noch ein anderer Tab, kommt `spaeter`, sobald der zugeht. */
-	async function verwaist({ id }: Datensatz, tun: () => Promise<void>, spaeter: () => void) {
+	async function verwaist({ id }: Irgendeiner, tun: () => Promise<void>, spaeter: () => void) {
 		if (hier_offen.has(id)) return;
 		const locks = browser.locks();
 		if (!locks && !hier_geschlossen.has(id)) return;
@@ -240,7 +285,8 @@ export function seite_im(browser: Browser) {
 	let laeuft: Promise<void> = Promise.resolve();
 	let uhr: ReturnType<typeof setTimeout> | undefined;
 	let gesagt = false;
-	const name = (d: Datensatz) => (d.stand.dokument.titel ? `„${d.stand.dokument.titel}“` : 'Ein Rezept ohne Namen');
+	const titel = (d: Irgendeiner) => (ist_aufnahme(d) ? d.stand.basis.dokument : d.stand.dokument).titel;
+	const name = (d: Irgendeiner) => (titel(d) ? `„${titel(d)}“` : ist_aufnahme(d) ? 'Eine Aufnahme' : 'Ein Rezept ohne Namen');
 
 	/**
 	 * Bringt hoch, was frühere Bearbeitungen dieser Person im Gerät gelassen
@@ -258,14 +304,14 @@ export function seite_im(browser: Browser) {
 				for (const d of alle)
 					await verwaist(
 						d,
-						async () => void (nochmal = (await eine_nachholen(d, sagen)) || nochmal),
+						async () => void (nochmal = (await (ist_aufnahme(d) ? aufnahme_nachholen(d, sagen) : eine_nachholen(d, sagen))) || nochmal),
 						() => void nachholen(wer, sagen)
 					);
 				// Ohne Sperren weiß niemand, ob daran noch jemand tippt. Einmal je Seite steht es wenigstens da.
 				const fremd = browser.locks() ? undefined : alle.find((d) => !rezepte_offen.has(d.rezept) && !hier_geschlossen.has(d.id));
 				if (fremd && !gesagt) {
 					gesagt = true;
-					sagen(`${name(fremd)}: Auf diesem Gerät liegen Änderungen, die noch nicht gesichert sind. Beim Bearbeiten kannst du sie übernehmen.`);
+					sagen(`${name(fremd)}: Auf diesem Gerät liegen Änderungen, die noch nicht gesichert sind. Beim ${ist_aufnahme(fremd) ? 'Aufnehmen oder ' : ''}Bearbeiten kannst du sie übernehmen.`);
 				}
 				clearTimeout(uhr);
 				if (nochmal) uhr = setTimeout(() => void nachholen(wer, sagen), NOCHMAL_MS);
@@ -276,7 +322,7 @@ export function seite_im(browser: Browser) {
 
 	/** true: Es lag an der Verbindung, später noch einmal. */
 	async function eine_nachholen(gesehen: Datensatz, sagen: Sagen): Promise<boolean> {
-		const da = await ablagen.uebernehmen(gesehen).catch(() => null);
+		const da = (await ablagen.uebernehmen(gesehen).catch(() => null)) as Uebernommen | null;
 		if (!da) return false;
 		const { datensatz, fotos, ablage } = da;
 		const editor = new RezeptEditor(datensatz.stand, {
@@ -309,18 +355,52 @@ export function seite_im(browser: Browser) {
 		return !sauber && !haengt && zustand !== 'abgemeldet';
 	}
 
+	/** Dasselbe für das, was eine Aufnahme zurückließ. */
+	async function aufnahme_nachholen(gesehen: Datensatz<Handlungen>, sagen: Sagen): Promise<boolean> {
+		const da = (await ablagen.uebernehmen(gesehen).catch(() => null)) as Uebernommen<Handlungen> | null;
+		return !!da && (await handlungen_schicken(da, sagen)) === 'netz';
+	}
+	/** Schickt Handlungen, die ihre Seite zurückließ. Der Rest bleibt liegen. */
+	async function handlungen_schicken({ datensatz, fotos, ablage }: Uebernommen<Handlungen>, sagen: Sagen): Promise<'da' | 'netz' | 'abgemeldet' | 'geloescht'> {
+		let spaet = false;
+		let { basis } = datensatz.stand;
+		const schlange = new Schlange({
+			wege: aufnahmewege_fuer(datensatz),
+			ablage,
+			basis: () => basis,
+			gemerkt: { stand: datensatz.stand, fotos },
+			sagen: (text) => sagen(`${name(datensatz)}: ${text}`),
+			angekommen: (a) => {
+				if ('sicht' in a) basis = als_aufnahme(a.sicht, browser.jetzt());
+				else if (a.spaet) spaet = true;
+			}
+		});
+		const e = await schlange.schicken();
+		const haengt = schlange.abgelehnt[0]?.grund;
+		const eigenes = schlange.wartet.length + schlange.abgelehnt.length > 0;
+		await schlange.schliessen(e?.art === 'fehlt');
+		if (spaet) sagen(ZU_SPAET);
+		if (e?.art === 'fehlt') {
+			if (eigenes && schlange.wartet.length + schlange.abgelehnt.length > 0) sagen(`${name(datensatz)} wurde gelöscht. Unter Rezepte kannst du deine Änderungen als neues Rezept behalten.`, 'geloescht');
+			return 'geloescht';
+		}
+		if (e) return e.art === 'abgemeldet' ? 'abgemeldet' : 'netz';
+		if (haengt) sagen(`${name(datensatz)}: Ein Foto ließ sich nicht hochladen. ${haengt} Es liegt noch auf diesem Gerät, beim Aufnehmen oder Bearbeiten kannst du es übernehmen.`);
+		return 'da';
+	}
+
 	/* --- Anbieten -------------------------------------------------------- */
 
 	/** Datensätze dieser Person, die kein Tab mehr offen hat, das Älteste zuerst. */
-	async function herrenlose(wer: string): Promise<Datensatz[]> {
+	async function herrenlose(wer: string): Promise<Irgendeiner[]> {
 		const gehalten = new Set((await browser.locks()?.query())?.held?.map((s) => s.name));
 		return (await ablagen.alle(wer).catch(() => [])).filter((d) => !hier_offen.has(d.id) && !gehalten.has(sperre(d.id))).sort((a, b) => a.wann - b.wann);
 	}
-	const anbieten = (d: Datensatz): Angebot => ({ id: d.id, stempel: d.stempel, rezept: d.rezept, titel: d.stand.dokument.titel, wann: d.wann, grund: d.angehalten });
+	const anbieten = (d: Irgendeiner): Angebot => ({ id: d.id, stempel: d.stempel, rezept: d.rezept, titel: titel(d), wann: d.wann, grund: d.angehalten });
 
-	/** Was zu diesem Rezept im Gerät liegt und nicht von selbst hochgeht. */
-	const angebote = async (wer: string, rezept: string): Promise<Angebot[]> =>
-		(await herrenlose(wer)).filter((d) => d.rezept === rezept && (!browser.locks() || d.angehalten !== null)).map(anbieten);
+	/** Was zu diesem Rezept im Gerät liegt und nicht von selbst hochgeht. Ein Dokument nimmt nur der Editor. */
+	const angebote = async (wer: string, rezept: string, nur_aufnahmen = false): Promise<Angebot[]> =>
+		(await herrenlose(wer)).filter((d) => d.rezept === rezept && (!nur_aufnahmen || ist_aufnahme(d)) && (!browser.locks() || d.angehalten !== null)).map(anbieten);
 
 	/** Was zu keinem dieser Rezepte gehört: Seins ist gelöscht. */
 	const verwaiste = async (wer: string, rezepte: ReadonlySet<string>): Promise<Angebot[]> =>
@@ -330,13 +410,20 @@ export function seite_im(browser: Browser) {
 	 * Nimmt ein Angebot in den offenen Editor. Nur ein Tab bekommt es.
 	 * `weg`: Es gibt es so nicht mehr, jemand hat es genommen oder daran
 	 * weitergeschrieben. `netz`: Es widerspricht dem Stand, und für die
-	 * Fassung fehlt die Verbindung. Es liegt weiter da.
+	 * Fassung fehlt die Verbindung. Es liegt weiter da. Handlungen einer
+	 * Aufnahme gehen an den Server und kommen von dort, auch ohne Editor.
 	 */
-	async function uebernehmen(a: Angebot, editor: RezeptEditor): Promise<'da' | 'weg' | 'netz'> {
+	async function uebernehmen(a: Angebot, editor: RezeptEditor | null, sagen: Sagen = () => {}): Promise<'da' | 'weg' | 'netz'> {
 		const da = await ablagen.uebernehmen(a).catch(() => null);
 		if (!da) return 'weg';
 		kanal?.postMessage({ genommen: a.id });
-		return (await editor.hereinnehmen(a.id, da.datensatz.stand, da.fotos)) ? 'da' : 'netz';
+		if (ist_aufnahme(da.datensatz)) {
+			hier_offen.add(a.id);
+			const e = await handlungen_schicken(da as Uebernommen<Handlungen>, sagen).finally(() => hier_offen.delete(a.id));
+			await editor?.holen();
+			return e === 'netz' || e === 'abgemeldet' ? 'netz' : 'da';
+		}
+		return editor && (await editor.hereinnehmen(a.id, da.datensatz.stand as Gemerkt, da.fotos)) ? 'da' : 'netz';
 	}
 	/** false: Es gibt es so nicht mehr, siehe oben. Dann ist auch nichts verworfen. */
 	async function verwerfen(a: Angebot): Promise<boolean> {
@@ -349,15 +436,23 @@ export function seite_im(browser: Browser) {
 	async function behalten(a: Angebot): Promise<'da' | 'weg' | 'netz'> {
 		const da = await ablagen.uebernehmen(a).catch(() => null);
 		if (!da) return 'weg';
-		const { datensatz, fotos, ablage } = da;
-		hier_offen.add(a.id);
-		const editor = new RezeptEditor(datensatz.stand, { leitung: leitung_fuer(datensatz.rezept, datensatz.wer), ablage, gemerkt: { stand: datensatz.stand, fotos } });
+		const { datensatz, fotos } = da;
+		const stand = ist_aufnahme(datensatz) ? als_gemerkt(datensatz.stand, fotos) : datensatz.stand;
+		return (await neu_beginnen(datensatz, stand, fotos, da.ablage as EineAblage)) ? 'da' : 'netz';
+	}
+	/** Dasselbe für eine Aufnahme, die hier noch offen ist. Ihre Seite legt danach nichts mehr ab. */
+	const aufnahme_behalten = (b: Bearbeitung, stand: Handlungen, fotos: ReadonlyMap<string, Foto>): Promise<boolean> =>
+		neu_beginnen(b, als_gemerkt(stand, fotos), fotos, ablage_fuer(b));
+
+	async function neu_beginnen({ id, rezept, wer }: Bearbeitung, stand: Gemerkt, fotos: ReadonlyMap<string, Foto>, ablage: EineAblage): Promise<boolean> {
+		hier_offen.add(id);
+		const editor = new RezeptEditor(stand, { leitung: leitung_fuer(rezept, wer), ablage, gemerkt: { stand, fotos } });
 		const ging = await editor.wiederherstellen();
 		if (ging) await editor.alles_oben();
 		await editor.schliessen();
-		hier_offen.delete(a.id);
-		hier_geschlossen.add(a.id);
-		return ging ? 'da' : 'netz';
+		hier_offen.delete(id);
+		hier_geschlossen.add(id);
+		return ging;
 	}
 
 	/* --- Abmelden --------------------------------------------------------- */
@@ -386,6 +481,9 @@ export function seite_im(browser: Browser) {
 
 	return {
 		leitung_fuer,
+		aufnahmewege_fuer,
+		aufnahme_beginnen,
+		aufnahme_behalten,
 		neues_rezept,
 		verwaiste,
 		behalten,
@@ -402,7 +500,7 @@ export function seite_im(browser: Browser) {
 	};
 }
 
-export const { leitung_fuer, ablage_fuer, neues_rezept, festhalten, nachholen, angebote, verwaiste, uebernehmen, verwerfen, behalten, ungesichert, vergessen, bei_abmeldung } = seite_im({
+export const { leitung_fuer, aufnahmewege_fuer, aufnahme_beginnen, aufnahme_behalten, ablage_fuer, neues_rezept, festhalten, nachholen, angebote, verwaiste, uebernehmen, verwerfen, behalten, ungesichert, vergessen, bei_abmeldung } = seite_im({
 	indexedDB: () => (typeof indexedDB === 'undefined' ? undefined : indexedDB),
 	kanal: () => (typeof window === 'undefined' || typeof BroadcastChannel === 'undefined' ? undefined : new BroadcastChannel('styr-editor')),
 	locks: () => (typeof navigator === 'undefined' ? undefined : navigator.locks),

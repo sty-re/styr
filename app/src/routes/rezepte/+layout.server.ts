@@ -3,6 +3,7 @@ import type { LayoutServerLoad } from './$types';
 import { db } from '#lib/server/db';
 import { rezept } from '#lib/server/db/schema';
 import { kochbare_rezepte } from '#lib/server/kochbar';
+import { entwurf_wege } from '#lib/server/aufnahme';
 
 /**
  * Die Rezeptspalte der geteilten Ansicht (2026-12-05, +layout.svelte).
@@ -33,5 +34,5 @@ export const load: LayoutServerLoad = async () => {
 					: { text: `${k.fehlt.length} Zutaten fehlen`, fehlt: true };
 		return { ...r, hinweis };
 	});
-	return { spalte, entwuerfe: liste.filter((r) => r.entwurf) };
+	return { spalte, entwuerfe: await entwurf_wege(liste.filter((r) => r.entwurf)) };
 };

@@ -107,9 +107,9 @@ export type Gemerkt = {
 	unterwegs: { id: string; dokument: Rezeptdokument }[];
 };
 /** Die Ablage **einer** Bearbeitung (lib/rezept_ablage.ts). */
-export interface Ablage {
+export interface Ablage<S = Gemerkt> {
 	/** Dokument und Fotos in einem Zug, fertig erst nach dem Abschluss. `null` räumt weg. `ohne`: Datensätze, die darin aufgingen. */
-	schreiben(stand: Gemerkt | null, fotos: ReadonlyMap<string, Foto>, ohne?: Iterable<string>): Promise<'da' | 'abgemeldet' | 'geht_nicht'>;
+	schreiben(stand: S | null, fotos: ReadonlyMap<string, Foto>, ohne?: Iterable<string>): Promise<'da' | 'abgemeldet' | 'geht_nicht'>;
 }
 
 export type Lokalfoto = { url: string; zustand: 'laedt' | 'wartet' | 'fehler' | 'da' };

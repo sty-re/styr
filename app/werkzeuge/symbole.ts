@@ -65,7 +65,9 @@ const SYMBOLE: Record<string, [strich: string, gefuellt?: string]> = {
 	'winkel-rechts': ['chevron_right'],
 	'winkel-unten': ['chevron_down'],
 	'pfeil-hoch': ['arrow_up'],
-	'pfeil-runter': ['arrow_down']
+	'pfeil-runter': ['arrow_down'],
+	// Beim Kochen aufnehmen (2026-12-23)
+	aufnehmen: ['smallcircle_fill_circle']
 };
 
 /**

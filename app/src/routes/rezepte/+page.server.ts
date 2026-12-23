@@ -3,6 +3,7 @@ import type { PageServerLoad } from './$types';
 import { db } from '#lib/server/db';
 import { rezept } from '#lib/server/db/schema';
 import { kochbare_rezepte } from '#lib/server/kochbar';
+import { entwurf_wege } from '#lib/server/aufnahme';
 import { alle_entfalten } from '#lib/server/rezept_entfalten';
 import { rezepte_mit_gedaechtnis } from '#lib/server/gedaechtnis';
 import { abschnitte_bilden, zu_lesen } from '#lib/rezept_uebersicht';
@@ -41,5 +42,5 @@ export const load: PageServerLoad = async ({ cookies }) => {
 	// Was davon eingeklappt ist, merkt sich jedes Gerät, +page.svelte.
 	const zu = zu_lesen(cookies.get('styr_vorrat_zu'));
 
-	return { rezepte, entwuerfe: liste.filter((r) => r.entwurf), abschnitte, heute, zu };
+	return { rezepte, entwuerfe: await entwurf_wege(liste.filter((r) => r.entwurf)), abschnitte, heute, zu };
 };

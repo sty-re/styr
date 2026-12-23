@@ -26,7 +26,9 @@ Fassungen, Varianten, Quelle und Löschen stehen deshalb hinter „…“.
 - **Neu:** „+“ legt einen leeren Entwurf an und öffnet gleich den Editor.
   Vorher fragte ein Dialog nach „Name oder Link“. Das Namensfeld nimmt
   beides, ein Link holt das Rezept von dort. Ein Entwurf, in den nichts
-  kam, verschwindet beim Verlassen.
+  kam, verschwindet beim Verlassen. Solange er leer ist, steht oben
+  „Aufnehmen“, danach unter „…“ ([aufnehmen.md](aufnehmen.md)). Wird ein
+  Entwurf gerade aufgenommen, führen „Zurück“ und „Fertig“ dorthin.
 - **„Was passiert als Nächstes?“** ist das Textfeld selbst, grau, solange
   es leer ist. Darunter stehen die Verben. „oder schreiben“ unten setzt
   nur den Cursor hinein. Verben, mit denen in diesem Haushalt mindestens

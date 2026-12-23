@@ -1,5 +1,18 @@
 import { defineConfig } from 'vitest/config';
+import { transformWithOxc, type Plugin } from 'vite';
+import { compileModule } from 'svelte/compiler';
 import { fileURLToPath } from 'node:url';
+
+/** Runen in `*.svelte.ts`, wie im Browser. Das übernimmt sonst das SvelteKit-Plugin. */
+const runen: Plugin = {
+	name: 'runen',
+	enforce: 'pre',
+	async transform(code, id) {
+		if (!id.endsWith('.svelte.ts')) return;
+		const js = await transformWithOxc(code, id, { target: 'esnext', tsconfig: false } as any);
+		return compileModule(js.code, { filename: id, generate: 'client' }).js;
+	}
+};
 
 /**
  * Eigene Konfiguration ohne das SvelteKit-Plugin: Die Tests laufen
@@ -8,6 +21,7 @@ import { fileURLToPath } from 'node:url';
  * in Betrieb.
  */
 export default defineConfig({
+	plugins: [runen],
 	// tsconfig.json erbt von $app/tsconfig, das nur das SvelteKit-Plugin kennt.
 	oxc: { tsconfig: false } as any,
 	resolve: {

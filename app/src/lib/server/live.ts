@@ -18,11 +18,12 @@ import { liste_spiegeln } from './ha';
  * `liste`, `vorrat`, `kochen` (Browser `/live` und `/api/v1/ereignisse`),
  * sowie `essensplan` und `rezepte` (für `/api/v1/ereignisse`).
  * Seit 2026-12-18 auch `waage`: ein neues Gewicht, Auftrag oder Angebot der
- * Küchenwaage (lib/server/waage.ts).
+ * Küchenwaage (lib/server/waage.ts). Seit 2026-12-23 `aufnahme`: Beim
+ * Aufnehmen ist etwas geschehen (lib/server/aufnahme.ts).
  */
-export type Bereich = 'liste' | 'vorrat' | 'kochen' | 'essensplan' | 'rezepte' | 'waage';
+export type Bereich = 'liste' | 'vorrat' | 'kochen' | 'essensplan' | 'rezepte' | 'waage' | 'aufnahme';
 
-const BEREICHE = new Set<string>(['liste', 'vorrat', 'kochen', 'essensplan', 'rezepte', 'waage']);
+const BEREICHE = new Set<string>(['liste', 'vorrat', 'kochen', 'essensplan', 'rezepte', 'waage', 'aufnahme']);
 
 /** Strukturierte Ereignisse auf dem gemeinsamen Bus (für `/api/v1/ereignisse`). */
 export type Ereignis =
@@ -32,7 +33,7 @@ export type Ereignis =
 	| { art: 'essensplan'; daten: Record<string, never> }
 	| { art: 'rezepte'; daten: Record<string, never> }
 	/** Nur für `/live` und die Waage selbst, nicht für `/api/v1/ereignisse`. */
-	| { art: 'waage'; daten: Record<string, never> }
+	| { art: 'waage' | 'aufnahme'; daten: Record<string, never> }
 	| {
 			art: 'bestand_unter_minimum';
 			daten: {

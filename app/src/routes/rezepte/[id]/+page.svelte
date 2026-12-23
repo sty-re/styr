@@ -261,6 +261,7 @@
 <Seite>
 	<ZurueckLeiste zurueck={{ text: 'Rezepte', href: '/rezepte' }}>
 		{#snippet rechts()}
+			<a class="leistenknopf" href={pfad(`/rezepte/aufnehmen?rezept=${data.rezept.id}`)} aria-label="Beim Kochen aufnehmen" title="Beim Kochen aufnehmen"><Symbol name="aufnehmen" groesse="1.4em" /></a>
 			<a class="leistenknopf" href={bearbeiten}>Bearbeiten</a>
 		{/snippet}
 	</ZurueckLeiste>

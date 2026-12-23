@@ -361,8 +361,12 @@ export function zutat_vorbereiten(zeile: string): { text: string; frei: boolean 
 	return { text: frei ? zeile.replace(/\s+/g, ' ').trim() : t, frei };
 }
 
-/** Taugt ein Name nicht als Lebensmittel („Salz und Pfeffer“, „Salz, Pfeffer“)? Dann bleibt er Freitext am Rezept. */
-export const ist_freitext = (name: string) => name.includes(',') || zutat_vorbereiten(name).frei;
+/**
+ * Taugt ein Name nicht als Lebensmittel („Salz und Pfeffer“, „Salz, Pfeffer“)?
+ * Dann bleibt er Freitext am Rezept. „Zutat 1“ heißt beim Aufnehmen, was
+ * noch niemand benannt hat (lib/aufnahme.ts).
+ */
+export const ist_freitext = (name: string) => name.includes(',') || /^Zutat \d+$/.test(name) || zutat_vorbereiten(name).frei;
 
 /** Die Zutatenzeilen einer Webseite als Zutaten eines Rezeptdokuments. */
 export function zutaten_lesen(zeilen: readonly string[]): Zutatzeile[] {

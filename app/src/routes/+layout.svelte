@@ -220,9 +220,10 @@
 
 	/**
 	 * Die Scanstation im HWR (2026-12-06) läuft als Vollbild ohne Tab-Leiste
-	 * und Seitenleiste: ein Gerät an der Wand, kein Ort zum Wechseln.
+	 * und Seitenleiste: ein Gerät an der Wand, kein Ort zum Wechseln. Ebenso
+	 * das Aufnehmen beim Kochen (rezepte/[id]/aufnehmen).
 	 */
-	const station = $derived(pfad_ohne.startsWith('/vorrat/station'));
+	const station = $derived(pfad_ohne.startsWith('/vorrat/station') || /^\/rezepte\/(?:[^/]+\/)?aufnehmen/.test(pfad_ohne));
 
 	/** Der Rezepteditor füllt am Telefon den Bildschirm, ab 768 px bleibt die Seitenleiste daneben. */
 	const editor = $derived(/^\/rezepte\/[^/]+\/bearbeiten/.test(pfad_ohne));
