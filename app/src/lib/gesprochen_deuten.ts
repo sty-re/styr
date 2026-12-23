@@ -11,7 +11,7 @@
  * **Nichts Zerstörendes:** Löschen, Zurücknehmen und Beenden gehen nur mit
  * dem Finger. Alles andere nimmt Rückgängig wieder zurück.
  */
-import { anwenden, AufnahmeFehler, laeufe, naechster_schritt, ohne_namen, schritt_von, type Aufnahme, type Handlung } from './aufnahme';
+import { anwenden, AufnahmeFehler, laeufe, naechster_schritt, ohne_namen, SCHON_EINGETRAGEN, SchonEingetragen, schritt_von, type Aufnahme, type Handlung } from './aufnahme';
 import { eingabe_zerlegen, einheit_lesen, falten, name_aufraeumen } from './eingabe';
 import { teilschritte } from './kochschritte';
 import { namensvarianten } from './mehrzahl';
@@ -52,6 +52,9 @@ const als_satz = (t: string) => `${gross(t.trim())}${/[.!?]$/.test(t.trim()) ? '
 /** Mengen, die nur beim Erzählen vorkommen. Umgerechnet wird nichts. */
 const GEFUEHLT = /^(handvoll|schuss|spritzer|klecks|schluck|pfund)$/i;
 
+/** „Mit Deckel drauf“ und „ohne Fett“ sind keine Zutaten. */
+const KEIN_NAME = /^(?:mit|ohne|bei|auf|aus|nach|vor|für|bis|zum|zur|vom|über|unter|neben|durch|gegen)$/iu;
+
 /** „2 EL Olivenöl“, „Salz“, „400 g“ (ohne Namen). null: Das ist keine Zutat. */
 function zutat_lesen(teil: string): Zutat | null {
 	const t = teil.trim().replace(/^(?:etwas|ein\s+bisschen|ein\s+wenig|ein\s+paar|circa|ca\.|etwa|ungefähr|rund|genau|den|die|das|der)\s+/i, '');
@@ -63,7 +66,7 @@ function zutat_lesen(teil: string): Zutat | null {
 	name = name.replace(/^(?:vo[nm]|an)\s+(?:de[mnr]\s+)?/i, '');
 	const worte = name.split(' ');
 	const haupt = worte.at(-1) ?? '';
-	if (!/^\p{Lu}[\p{L}-]+$/u.test(haupt) || worte.length > 4 || worte.slice(0, -1).some((w) => !/^[\p{L}-]{3,}$/u.test(w) || kennt_verb(w))) return null;
+	if (!/^\p{Lu}[\p{L}-]+$/u.test(haupt) || worte.length > 4 || DRUMHERUM.test(haupt) || worte.slice(0, -1).some((w) => !/^[\p{L}-]{3,}$/u.test(w) || KEIN_NAME.test(w) || kennt_verb(w))) return null;
 	return { name: name_aufraeumen(name), menge, einheit };
 }
 
@@ -218,6 +221,28 @@ function stuecke(text: string): string[] {
 }
 
 /**
+ * Welches Gewicht mit „Mehl“ gemeint ist: was am Ende des Sprechens liegt.
+ * Hat es währenddessen jemand an der Waage bestätigt, ist sie auf null, und
+ * gemeint ist das von eben (`dabei`). Was nur wieder herunterkam, nicht.
+ */
+export const gemeintes_gewicht = (liegt: Umgebung['liegt'], dabei: Umgebung['liegt'], tara_nr: number): Umgebung['liegt'] =>
+	liegt ?? (dabei?.tara_nr !== undefined && dabei.tara_nr !== tara_nr ? dabei : null);
+
+/**
+ * Ein Verb oder Satz zu einem Gewicht, das schon in Schritt `da` stand: Tut
+ * der bereits dasselbe, gehört es dorthin und beginnt nichts Neues. null: Es
+ * ist nichts mehr zu tun.
+ */
+function zum_schritt(h: Handlung, da: Rezeptschritt | undefined): Handlung | null {
+	if (!da || (h.art !== 'verb' && h.art !== 'satz') || h.schritt) return h;
+	const verb = verb_des_satzes(da.text, da.zutaten.map((z) => z.name));
+	const gesagt = h.art === 'verb' ? h.verb : h.text;
+	if (!verb || ![verb.name, kurz_verb(da.text)].some((x) => falten(x) === falten(kurz_verb(gesagt)))) return h;
+	if (h.art === 'verb') return null;
+	return nur_verb(gesagt) ? (h.sekunden ? { art: 'zeit', schritt: da.id, sekunden: h.sekunden } : null) : { ...h, schritt: da.id, alt: da.text };
+}
+
+/**
  * Deutet alles der Reihe nach, jedes Stück auf dem Stand nach dem vorigen.
  * Angewendet wird hier nichts. `teile`: schon zerlegt.
  */
@@ -225,6 +250,9 @@ export function gesprochenes_deuten(gesagt: string | readonly string[], a: Aufna
 	const bekannte = new Set(k.bekannte.map(falten));
 	const aus: Gedeutet = { handlungen: [], sicher: true, sagen: null };
 	let liegt = k.liegt;
+	/** Der Schritt, in dem das gemeinte Gewicht schon stand, bis zum nächsten Verb. */
+	let schon_in: string | undefined;
+	let schon = false;
 	for (const stueck of typeof gesagt === 'string' ? stuecke(gesagt) : gesagt.flatMap(stuecke)) {
 		const e = deuten(stueck, a, { ...k, liegt }, bekannte);
 		if ('sagen' in e) {
@@ -233,11 +261,30 @@ export function gesprochenes_deuten(gesagt: string | readonly string[], a: Aufna
 			break;
 		}
 		if (e.sicher === false) aus.sicher = false;
-		for (const handlung of e.handlungen) {
+		for (const roh of e.handlungen) {
+			let handlung = zum_schritt(roh, schritt_von(a.dokument, schon_in));
+			if (roh.art === 'verb' || roh.art === 'satz') {
+				schon_in = undefined;
+				// Trägt die Waage dasselbe Gewicht gerade ein, weiß der Server so, wozu das Verb gehört.
+				if (handlung && (handlung.art === 'verb' || handlung.art === 'satz') && !handlung.schritt && a.lage.jetzt?.beginn === null) handlung = { ...handlung, zu: a.lage.jetzt.schritt };
+			}
+			if (!handlung) continue;
 			const id = neue_id();
 			try {
 				a = anwenden(a, handlung, id, jetzt);
 			} catch (f) {
+				if (f instanceof SchonEingetragen && handlung.art === 'wiegen') {
+					// Das Gewicht steht schon da. Der Name gilt, wenn es noch keinen hat, und was danach gesagt ist, sowieso.
+					const da = alle_zutaten(a.dokument).find((z) => z.id === a.lage.gewogen?.[(handlung as { tara_nr?: number }).tara_nr ?? -1]);
+					schon_in = a.dokument.schritte.find((s) => s.zutaten.some((z) => z.id === da?.id))?.id;
+					schon = true;
+					liegt = null;
+					if (!da || !ohne_namen(da.name) || !handlung.name) continue;
+					const benennen: Handlung = { art: 'benennen', zutat: da.id, name: handlung.name };
+					a = anwenden(a, benennen, id, jetzt);
+					aus.handlungen.push({ id, handlung: benennen });
+					continue;
+				}
 				if (!(f instanceof AufnahmeFehler)) throw f;
 				return { ...aus, sagen: f.message };
 			}
@@ -245,5 +292,6 @@ export function gesprochenes_deuten(gesagt: string | readonly string[], a: Aufna
 			aus.handlungen.push({ id, handlung });
 		}
 	}
+	if (schon && aus.handlungen.length === 0) aus.sagen ??= SCHON_EINGETRAGEN;
 	return aus;
 }

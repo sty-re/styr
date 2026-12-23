@@ -1,7 +1,7 @@
 /** Beim Kochen gesprochen (lib/gesprochen_deuten.ts): was daraus wird, und was nie daraus wird. */
 import { describe, expect, it } from 'vitest';
 import { anwenden, neue_lage, satz_mit_mengen, type Aufnahme, type Handlung } from '#lib/aufnahme';
-import { gesprochenes_deuten } from '#lib/gesprochen_deuten';
+import { gemeintes_gewicht, gesprochenes_deuten } from '#lib/gesprochen_deuten';
 import { dokument_pruefen, neue_zutat, neuer_schritt, neues_dokument } from '#lib/rezept_dokument';
 import { zahlen_aus_worten } from '#lib/zahlworte';
 
@@ -10,7 +10,7 @@ const neu = (): Aufnahme => ({ dokument: neues_dokument(), lage: neue_lage('neu'
 const nach = (a: Aufnahme, ...h: Handlung[]) => h.reduce((x, y, i) => anwenden(x, y, crypto.randomUUID(), i * 60_000), a);
 const deuten = (t: string, a = neu(), g: number | null = null) => gesprochenes_deuten(t, a, { liegt: g === null ? null : { g, tara_nr: a.lage.tara.nr }, bekannte });
 /** Ohne Ids: Was wird getan? */
-const was = (t: string, a?: Aufnahme, liegt?: number | null) => deuten(t, a, liegt).handlungen.map(({ handlung: { zutat: _, schritt: __, ...h } }: any) => h);
+const was = (t: string, a?: Aufnahme, liegt?: number | null) => deuten(t, a, liegt).handlungen.map(({ handlung: { zutat: _, schritt: __, zu: ___, ...h } }: any) => h);
 /** Alles angewendet: die Schritte, wie sie auf dem Schirm stehen. */
 function steht(texte: string[], a = neu(), liegt: number | null = null) {
 	for (const t of texte) {
@@ -63,10 +63,32 @@ describe('Zutaten', () => {
 		// Hat es inzwischen jemand an der Waage bestätigt, zählt es nicht noch einmal.
 		const schon = nach(neu(), { art: 'wiegen', g: 503, name: 'Mehl' });
 		expect(gesprochenes_deuten('Mehl', schon, { liegt: { g: 503, tara_nr: 0 }, bekannte })).toMatchObject({ handlungen: [], sagen: 'Das ist schon eingetragen.' });
+		expect(gemeintes_gewicht(null, { g: 503, tara_nr: 0 }, 1)).toEqual({ g: 503, tara_nr: 0 });
+		// Es wurde nur wieder heruntergenommen, oder das Nächste liegt schon da.
+		expect(gemeintes_gewicht(null, { g: 503, tara_nr: 1 }, 1)).toBeNull();
+		expect(gemeintes_gewicht({ g: 7, tara_nr: 1 }, { g: 503, tara_nr: 0 }, 1)).toEqual({ g: 7, tara_nr: 1 });
 		// Genannt ist genannt. Und dasselbe Gewicht zählt nur einmal.
 		expect(was('200 Gramm Mehl', neu(), 503)).toMatchObject([{ art: 'zutat_dazu', menge: 200 }]);
 		expect(was('Mehl. Salz.', neu(), 503)).toMatchObject([{ art: 'wiegen' }, { art: 'zutat_dazu', name: 'Salz', menge: null }]);
 	});
+});
+
+describe('Das Gewicht hat die Waage beim Sprechen schon eingetragen', () => {
+	/** Was danach dasteht: Schritt, Zutaten, Zeit. */
+	const danach = (t: string, name: string | undefined, verb?: string) => {
+		let a = nach(neu(), { art: 'wiegen', g: 503, name }, ...(verb ? [{ art: 'verb', verb } as const] : []));
+		const e = gesprochenes_deuten(t, a, { liegt: { g: 503, tara_nr: 0 }, bekannte });
+		for (const { id, handlung } of e.handlungen) a = anwenden(a, handlung, id, 60_000);
+		return a.dokument.schritte.map((s) => [s.text, s.zutaten.map((z) => `${z.menge} ${z.name}`).join(), s.dauer_s]);
+	};
+	it.each([
+		['Mehl. Jetzt anbraten.', undefined, undefined, [['Mehl anbraten.', '503 Mehl', null]]],
+		['Mehl. Jetzt anbraten.', 'Dinkel', undefined, [['Dinkel anbraten.', '503 Dinkel', null]]],
+		['Mehl. Jetzt anbraten.', undefined, 'Anbraten', [['Mehl anbraten.', '503 Mehl', null]]],
+		['Mehl. Fünf Minuten anbraten.', 'Mehl', 'Anbraten', [['Mehl anbraten.', '503 Mehl', 300]]],
+		['Mehl. In der Pfanne vorsichtig anbraten.', 'Mehl', 'Anbraten', [['In der Pfanne vorsichtig anbraten.', '503 Mehl', null]]],
+		['Mehl. Jetzt mischen.', 'Mehl', 'Anbraten', [['Mehl anbraten.', '503 Mehl', null], ['Alles mischen.', '', null]]]
+	])('%s (an der Waage: %s, %s)', (t, name, verb, soll) => expect(danach(t, name, verb)).toEqual(soll));
 });
 
 describe('Berichtigen', () => {
@@ -123,6 +145,12 @@ describe('Freie Sätze', () => {
 		expect(a.lage.jetzt).toEqual({ schritt: a.dokument.schritte[0].id, beginn: 0 });
 	});
 
+	it('„mit Deckel drauf“ und „ohne Fett“ sind keine Zutaten', () => {
+		const a = ['Zwei Zwiebeln', 'anbraten'];
+		expect(steht([...a, 'Mit Deckel drauf.'])).toEqual(['2 Zwiebeln anbraten. Mit Deckel drauf.']);
+		expect(steht([...a, 'Ohne Fett.'])).toEqual(['2 Zwiebeln anbraten. Ohne Fett.']);
+	});
+
 	it('zählt „eine Zwiebel“, aber nicht „eine Pfanne“', () => {
 		expect(steht(['Eine Zwiebel in einer Pfanne mit zwei Zehen Knoblauch anbraten.'])).toEqual(['1 Zwiebel in einer Pfanne mit 2 Zehen Knoblauch anbraten.']);
 	});
@@ -152,11 +180,14 @@ describe('Freie Sätze', () => {
 		expect(steht(['Zwei Zwiebeln', 'anbraten', 'Den Knoblauch kurz anbraten.'])).toEqual(['2 Zwiebeln anbraten.', 'Den Knoblauch kurz anbraten.']);
 	});
 
-	it('hat inzwischen jemand anderes den Satz geschrieben, bleibt er', () => {
+	it('hat inzwischen jemand anderes den Satz geschrieben, bleibt er, und das Gesagte steht dahinter', () => {
 		const a = nach(neu(), { art: 'zutat_dazu', name: 'Zwiebeln', menge: 2 }, { art: 'verb', verb: 'Anbraten' });
 		const [{ id, handlung }] = deuten('Die Zwiebeln langsam anbraten.', a).handlungen;
 		const anders = nach(a, { art: 'text', schritt: a.dokument.schritte[0].id, text: 'Mein Satz.' });
-		expect(() => anwenden(anders, handlung, id, 0)).toThrow(/inzwischen/);
+		expect(anwenden(anders, handlung, id, 0).dokument.schritte.map((s) => s.text)).toEqual(['Mein Satz. Die Zwiebeln langsam anbraten.']);
+		// Eine Ergänzung kommt genauso dahinter, ohne den alten Satz mitzubringen.
+		const mehr = deuten('Mit Deckel drauf.', a).handlungen[0];
+		expect(anwenden(anders, mehr.handlung, mehr.id, 0).dokument.schritte.map((s) => s.text)).toEqual(['Mein Satz. Mit Deckel drauf.']);
 	});
 
 	it('Erzähltes und übrige Zahlen sind unsicher: Dann kann ein Modell helfen', () => {

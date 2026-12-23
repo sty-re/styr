@@ -107,6 +107,16 @@ diese Vorlage.
   der Null, auf die es sich bezieht. Hat inzwischen jemand eingetragen, ist
   sie eine andere: 409 „Das ist schon eingetragen.“ Ohne das Feld wird
   eingetragen wie bisher.
+- **Was am Telefon danach geschah, bleibt.** Ohne Netz hat das Telefon mit
+  dem doppelten Gewicht vielleicht schon einen Schritt begonnen. In der
+  Schüssel ist es einmal, also kommen Text, Zeit, Foto und Name an den
+  Schritt und die Zutat, wo es schon steht (`statt` in der Lage,
+  `doppeltes_gewicht()`). Hat die Zutat noch keinen Namen, gilt der aus der
+  abgelehnten Meldung, vom Telefon wie von der Waage. Rückgängig nimmt
+  dieses Benennen für sich zurück. Dasselbe Verb an beiden Geräten ist ein Schritt.
+  Ein anderes Verb wird ein eigener Schritt ohne die Zutat, ebenso alles am
+  Telefon, wenn jemand den anderen Schritt inzwischen weggenommen hat. Die
+  Absage bringt den Stand gleich mit.
 - **Die Waage beginnt nur Neues oder ein fertiges Rezept.** Einen Entwurf
   aus dem Editor macht sie nicht zur Aufnahme (409). Läuft in ihm schon
   eine, steigt sie ein, löschen kann sie ihn nicht (`aus_entwurf`).
@@ -208,7 +218,12 @@ ist, steht in [ki.md](ki.md) › Entscheidungen.
   anbraten“ wird „Die Zwiebeln langsam anbraten“), und nur, wenn darin nichts
   anderes vorkommt. Hat jemand den Satz selbst gesagt oder geschrieben,
   beginnt derselbe Handgriff einen neuen Schritt.
-- **Das Gewicht** ist das vom Ende des Sprechens, nicht das von danach.
+- **Das Gewicht** ist das vom Ende des Sprechens, nicht das von danach. Hat
+  es beim Sprechen oder Aufschreiben schon jemand an der Waage bestätigt,
+  zählt es nicht noch einmal: Name, Verb, Satz und Zeit gehen an die Zutat und
+  den Schritt, wo es steht, wie bei getippten Handlungen.
+- **Hat inzwischen jemand anderes den Satz geschrieben,** bleibt er, und das
+  Gesagte steht dahinter.
 - **Unsicheres** geht an ein Modell, wenn eines eingerichtet ist, sonst gilt,
   was Styr verstanden hat ([ki.md](ki.md) › Entscheidungen).
 - **Aufschreiben braucht Netz.** Ohne sagt es das, und Tippen geht weiter.

@@ -37,7 +37,7 @@ import {
 } from './rezept_dokument';
 import { angaben_aus_text, dauer_text, schritt_details } from './schritt_details';
 import { schritt_entfernen } from './rezept_bearbeiten';
-import { ablauf_ableiten, eigenes_verb, kurz_text, satz_bauen, verb_des_satzes, verb_finden, type Verb } from './verben';
+import { ablauf_ableiten, eigenes_verb, kurz_text, kurz_verb, satz_bauen, verb_des_satzes, verb_finden, type Verb } from './verben';
 
 export type Art = 'neu' | 'nachkochen';
 export type Lauf = { schritt: string; beginn: number };
@@ -58,6 +58,10 @@ export type Aufnahmelage = {
 	von_hand?: string[];
 	/** Begonnen in einem Entwurf, in dem schon etwas stand. Der gehört nicht der Aufnahme. */
 	aus_entwurf?: boolean;
+	/** Nummer der Null → die Zutat, in die das Gewicht dazu ging. */
+	gewogen?: Record<string, string>;
+	/** Zutat und Schritt eines Gewichts, das schon eingetragen war → wo es wirklich steht (`doppeltes_gewicht()`). `g`: das Gewicht. */
+	statt?: Record<string, { id: string; g?: number }>;
 };
 export type Aufnahme = { dokument: Rezeptdokument; lage: Aufnahmelage };
 
@@ -71,14 +75,16 @@ export type Handlung =
 	| { art: 'menge_aendern'; zutat: string; menge: number | null; einheit: string | null }
 	| { art: 'zutat_weg'; zutat: string }
 	/** Mit `schritt`: das Verb dieses Schritts ist ein anderes, die Uhr läuft weiter. */
-	| { art: 'verb'; verb: string; schritt?: string }
+	/** `zu`: der Schritt, der auf diesem Gerät auf sein Verb wartete. */
+	| { art: 'verb'; verb: string; schritt?: string; zu?: string }
 	/**
 	 * Gesagt statt angetippt: ein Satz oder ein Verb, mit den Zutaten und der
-	 * Zeit, die darin vorkamen. Beginnt einen Schritt wie `verb`. Mit
-	 * `schritt` ist es der neue Satz dieses Schritts, wenn dort noch `alt`
-	 * steht. Sonst hat ihn inzwischen jemand geschrieben, und das bleibt.
+	 * Zeit, die darin vorkamen. Beginnt einen Schritt wie `verb`, auch mit
+	 * `zu`. Mit `schritt` ist es der neue Satz dieses Schritts, wenn dort noch
+	 * `alt` steht. Hat ihn inzwischen jemand geschrieben, bleibt der, und das
+	 * Gesagte steht dahinter.
 	 */
-	| { art: 'satz'; text: string; schritt?: string; alt?: string; zutaten?: { name: string; menge: number | null; einheit: string | null }[]; sekunden?: number }
+	| { art: 'satz'; text: string; schritt?: string; zu?: string; alt?: string; zutaten?: { name: string; menge: number | null; einheit: string | null }[]; sekunden?: number }
 	| { art: 'text'; schritt: string; text: string }
 	/** Mehrere Sätze auf einmal, nach „Sätze glätten“. Wer inzwischen einen anderen schrieb, behält ihn. */
 	| { art: 'saetze'; saetze: { schritt: string; alt: string; neu: string }[] }
@@ -99,6 +105,12 @@ export class AufnahmeFehler extends Error {}
 const geht_nicht = (satz: string): never => {
 	throw new AufnahmeFehler(satz);
 };
+/** Das Gewicht steht schon da. `danach` weiß, wo: Was sich auf diese Zutat und ihren Schritt bezieht, kommt dorthin. */
+export class SchonEingetragen extends AufnahmeFehler {
+	constructor(readonly danach: Aufnahme) {
+		super(SCHON_EINGETRAGEN);
+	}
+}
 
 export const neue_lage = (art: Art, herkunft: Record<string, string> = {}): Aufnahmelage => ({
 	art,
@@ -385,6 +397,37 @@ function zutat_eintragen(a: Aufnahme, id: string, neu: Zutatzeile, h: Wohin, t: 
 	if (l.phase === 'durchsehen' && l.art === 'neu' && neu.gemessen !== null) neu.menge = menge_glaetten(neu.gemessen);
 }
 
+/**
+ * Der Schritt für ein Verb oder einen gesagten Satz: der, der darauf wartet,
+ * sonst ein neuer. `zu` siehe `Handlung`. `beginnt`: Danach läuft seine Uhr.
+ * `schon`: Das Gewicht, zu dem es gehört, stand schon da, und sein Schritt
+ * tut bereits `dasselbe`.
+ */
+function neuer_griff(a: Aufnahme, zu: string | undefined, id: string, t: number, dasselbe: (s: Rezeptschritt) => boolean): { s: Rezeptschritt; beginnt: boolean; schon: boolean } {
+	const { dokument: d, lage: l } = a;
+	const doppelt = zu && l.statt?.[zu] ? zu : undefined;
+	const eigener = schritt_von(d, doppelt);
+	if (eigener) return { s: eigener, beginnt: false, schon: false };
+	const seiner = doppelt && schritt_von(d, l.statt![doppelt].id);
+	if (seiner && dasselbe(seiner)) return { s: seiner, beginnt: false, schon: true };
+	if (l.phase === 'durchsehen') return { s: fertiger_schritt(a, doppelt ?? schritt_id(id)), beginnt: false, schon: false };
+	const wartet = l.jetzt?.beginn === null ? schritt_von(d, l.jetzt.schritt) : undefined;
+	// Hier wartet etwas anderes auf sein Verb.
+	if (wartet && doppelt && wartet !== seiner) return { s: daneben(a, doppelt), beginnt: false, schon: false };
+	if (wartet) return { s: wartet, beginnt: true, schon: false };
+	beiseite(a, t);
+	return { s: anlegen(a, doppelt ?? schritt_id(id)), beginnt: true, schon: false };
+}
+
+/** Der Satz `heute` und dahinter, was `neu` gegenüber `alt` dazutut. Einen Satz von Styr ersetzt ein ganzer neuer. */
+function dahinter(heute: string, alt: string, neu: string, von_styr: boolean): string {
+	const klein = (t: string) => t.toLocaleLowerCase('de');
+	const ergaenzt = klein(neu).startsWith(klein(alt));
+	const mehr = ergaenzt ? neu.slice(alt.length).replace(/^[\s.]+/, '') : neu;
+	if (von_styr && !ergaenzt) return neu;
+	return !mehr || heute.includes(mehr) ? heute : `${heute}${/[.!?]$/.test(heute) ? '' : '.'} ${mehr}`;
+}
+
 /** Handlungen, die nur die laufende Aufnahme betreffen und am Rezept nichts hinzufügen. */
 export const OHNE_INHALT: readonly Handlung['art'][] = ['beenden', 'runden', 'schritt_fertig', 'schritt_beginnen'];
 
@@ -394,6 +437,62 @@ export const foto_schritt = ({ dokument: d, lage: l }: Aufnahme): Rezeptschritt 
 	d.schritte.findLast(fertig) ??
 	schritt_von(d, l.nebenbei.at(-1)?.schritt) ??
 	(l.phase === 'durchsehen' ? d.schritte.at(-1) : undefined);
+
+/* --- Dasselbe Gewicht zweimal ----------------------------------------- */
+
+/**
+ * Telefon und Waage haben dasselbe Gewicht bestätigt, und die Waage war
+ * schneller. Eingetragen wird es nicht noch einmal. Ein Telefon ohne Netz
+ * hat damit aber vielleicht schon einen Schritt begonnen, mit Text, Zeit und
+ * Foto daran. In der Schüssel ist es einmal, also gehört das alles an den
+ * Schritt, in dem es steht. Ist der weg, oder tut das Telefon etwas anderes
+ * damit, entsteht der Schritt doch, ohne die Zutat.
+ */
+export function doppeltes_gewicht(a: Aufnahme, h: { g: number; tara_nr?: number }, id: string): Aufnahme {
+	const zutat = a.lage.gewogen?.[h.tara_nr ?? -1] ?? '';
+	const schritt = a.dokument.schritte.find((s) => s.zutaten.some((z) => z.id === zutat))?.id ?? '';
+	return { ...a, lage: { ...a.lage, statt: { ...a.lage.statt, [zutat_id(id)]: { id: zutat, g: h.g }, [schritt_id(id)]: { id: schritt } } } };
+}
+
+/**
+ * Nannte die abgelehnte Meldung einen Namen, und die Zutat, in der das
+ * Gewicht steht, hat noch keinen, bekommt sie ihn. `a` kommt aus
+ * `doppeltes_gewicht()`. Zurücknehmen lässt sich das für sich, deshalb hat es
+ * eine eigene Id: `benennen_id()`. null: Es gibt nichts zu benennen.
+ */
+export function doppeltes_benennen(a: Aufnahme, h: { name?: string }, id: string, t: number): (Aufnahme & { was: string }) | null {
+	const da = alle_zutaten(a.dokument).find((z) => z.id === a.lage.statt?.[zutat_id(id)]?.id);
+	if (!da || !ohne_namen(da.name) || !h.name || ohne_namen(name_aufraeumen(h.name))) return null;
+	return anwenden(a, { art: 'benennen', zutat: da.id, name: h.name }, benennen_id(id), t);
+}
+export const benennen_id = (handlung: string) => schritt_id(handlung);
+
+/** Die Handlung mit den Ids, die es hier gibt. */
+function umleiten(a: Aufnahme, h: Handlung): Handlung {
+	const { dokument: d, lage: l } = a;
+	if (!l.statt || h.art === 'schritt_weg' || h.art === 'zutat_weg') return h;
+	if ('zutat' in h) {
+		const z = l.statt[h.zutat];
+		const da = z && alle_zutaten(d).find((x) => x.id === z.id);
+		if (!da) return h;
+		// Kam inzwischen etwas dazu oder hat jemand die Menge berichtigt, meint die Berichtigung vom Telefon nicht mehr diese.
+		if (h.art === 'menge_aendern' && da.gemessen !== z.g) return geht_nicht(SCHON_EINGETRAGEN);
+		return { ...h, zutat: z.id };
+	}
+	if (!('schritt' in h) || !h.schritt || !l.statt[h.schritt] || schritt_von(d, h.schritt)) return h;
+	const da = schritt_von(d, l.statt[h.schritt].id);
+	if (da) return { ...h, schritt: da.id };
+	if (h.art !== 'schritt_fertig' && h.art !== 'schritt_beginnen') daneben(a, h.schritt);
+	return h;
+}
+
+/** Ein fertiger Schritt, der nicht stört, woran gerade gearbeitet wird. */
+function daneben(a: Aufnahme, id: string): Rezeptschritt {
+	const { jetzt } = a.lage;
+	const s = fertiger_schritt(a, id);
+	a.lage.jetzt = jetzt;
+	return s;
+}
 
 /* --- Eine Handlung ---------------------------------------------------- */
 
@@ -412,14 +511,20 @@ export function anwenden(vorher: Aufnahme, h: Handlung, id: string, t: number): 
 	// Kam mit einem behaltenen Rezept schon herein.
 	if (alle_zutaten(d).some((z) => z.id === zutat_id(id)) || d.schritte.some((s) => s.id === schritt_id(id) || (h.art === 'foto' && h.bild !== null && s.bildId === h.bild))) return { ...a, was };
 
+	h = umleiten(a, h);
 	switch (h.art) {
 		case 'wiegen': {
 			// Weiter als dieser Stand kann nur sein, wer mehr weiß. Der Server nimmt nur genau seine (lib/server/aufnahme.ts).
-			if (h.tara_nr !== undefined && h.tara_nr < l.tara.nr) geht_nicht(SCHON_EINGETRAGEN);
+			if (h.tara_nr !== undefined && h.tara_nr < l.tara.nr) {
+				const da = doppeltes_gewicht(vorher, h, id);
+				throw new SchonEingetragen(doppeltes_benennen(da, h, id, t) ?? da);
+			}
 			if (!(h.g > 0)) geht_nicht('Auf der Waage liegt nichts.');
 			const z = neue_zutat({ id: zutat_id(id), name: name_lesen(d, h.name), menge: h.g, einheit: 'g', gemessen: h.g });
-			l.tara = { nr: Math.max(l.tara.nr, h.tara_nr ?? 0) + 1, g: h.g };
+			const nr = Math.max(l.tara.nr, h.tara_nr ?? 0);
+			l.tara = { nr: nr + 1, g: h.g };
 			zutat_eintragen(a, id, z, h, t);
+			l.gewogen = { ...l.gewogen, [nr]: l.zuletzt! };
 			was = zutat_text(z);
 			break;
 		}
@@ -437,8 +542,12 @@ export function anwenden(vorher: Aufnahme, h: Handlung, id: string, t: number): 
 			was = `Name ${name}`;
 			// Gewogen und danach benannt, und das Rezept nennt es schon: dann gehört das Gewicht dorthin.
 			mit_satz(a, s, () => {
-				if (!l.herkunft[z.id] && im_rezept(a, name, z.menge, z.einheit)) liste.splice(liste.indexOf(z), 1);
-				else if (z.name !== name) {
+				const im = l.herkunft[z.id] ? null : im_rezept(a, name, z.menge, z.einheit);
+				if (im) {
+					liste.splice(liste.indexOf(z), 1);
+					for (const [nr, x] of Object.entries(l.gewogen ?? {})) if (x === z.id) l.gewogen![nr] = im;
+					for (const x of Object.values(l.statt ?? {})) if (x.id === z.id) x.id = im;
+				} else if (z.name !== name) {
 					z.name = name;
 					z.lebensmittelId = null;
 				}
@@ -478,32 +587,21 @@ export function anwenden(vorher: Aufnahme, h: Handlung, id: string, t: number): 
 				verb_setzen(schritt(h.schritt), h.verb);
 				break;
 			}
-			if (l.phase === 'durchsehen') {
-				verb_setzen(fertiger_schritt(a, schritt_id(id)), h.verb);
-				break;
-			}
-			let s = l.jetzt?.beginn === null ? schritt_von(d, l.jetzt.schritt) : undefined;
-			if (!s) {
-				beiseite(a, t);
-				s = anlegen(a, schritt_id(id));
-			}
+			const { s, beginnt, schon } = neuer_griff(a, h.zu, id, t, (x) => verb_des_satzes(x.text, namen(x))?.name === was);
+			if (schon) break;
 			verb_setzen(s, h.verb);
-			beginnen(a, s, t);
+			if (beginnt) beginnen(a, s, t);
 			break;
 		}
 		case 'satz': {
 			const text = h.text.replace(/\s+/g, ' ').trim().slice(0, HOECHSTENS.text);
 			if (!text) geht_nicht('Was wird getan?');
-			const ziel = h.schritt ? schritt(h.schritt) : undefined;
-			if (ziel && h.alt !== undefined && ziel.text !== h.alt) geht_nicht('Diesen Satz hat inzwischen jemand geändert.');
-			let s = ziel ?? (l.jetzt?.beginn === null && l.phase === 'laeuft' ? schritt_von(d, l.jetzt.schritt) : undefined);
-			if (!s) {
-				if (l.phase === 'durchsehen') s = fertiger_schritt(a, schritt_id(id));
-				else {
-					beiseite(a, t);
-					s = anlegen(a, schritt_id(id));
-				}
-			}
+			const nur_verb = /^\p{L}+(?: lassen| stellen)?$/u.test(text);
+			const gebaut = (x: Rezeptschritt) => verb_des_satzes(x.text, namen(x));
+			const dasselbe = (x: Rezeptschritt) => !!gebaut(x) && (nur_verb ? gebaut(x)!.name === verb_lesen(text).name : falten(kurz_verb(x.text)) === falten(kurz_verb(text)));
+			const { s, beginnt, schon } = h.schritt ? { s: schritt(h.schritt), beginnt: false, schon: false } : neuer_griff(a, h.zu, id, t, dasselbe);
+			/** Der Satz danach. Was inzwischen jemand anderes schrieb, bleibt davor stehen. */
+			const satz = h.alt === undefined || !s.text || s.text === h.alt ? text : dahinter(s.text, h.alt, text, gebaut(s) !== null);
 			(h.zutaten ?? []).forEach((z, i) => {
 				const da = im_rezept(a, z.name, z.menge, z.einheit);
 				if (da) return void (l.zuletzt = da);
@@ -512,18 +610,19 @@ export function anwenden(vorher: Aufnahme, h: Handlung, id: string, t: number): 
 				s.zutaten.push(neu);
 				l.zuletzt = neu.id;
 			});
-			if (/^\p{L}+(?: lassen| stellen)?$/u.test(text)) verb_setzen(s, text);
-			else {
+			if (nur_verb) {
+				if (!schon) verb_setzen(s, text);
+			} else {
 				const { dauer_s: _, ...hitze } = angaben_aus_text(text);
-				s.text = text;
+				s.text = satz.slice(0, HOECHSTENS.text);
 				if (hitze.grad !== null || hitze.hitze !== null) Object.assign(s, hitze);
-				Object.assign(s, ablauf_ableiten(text, s));
+				Object.assign(s, ablauf_ableiten(s.text, s));
 			}
 			if (h.sekunden) {
 				s.dauer_s = Math.max(1, Math.round(h.sekunden));
 				if (l.art === 'nachkochen') l.von_hand = [...new Set([...(l.von_hand ?? []), s.id])];
 			}
-			if (!h.schritt && l.phase === 'laeuft') beginnen(a, s, t);
+			if (beginnt) beginnen(a, s, t);
 			was = kurz_text(s.text);
 			break;
 		}

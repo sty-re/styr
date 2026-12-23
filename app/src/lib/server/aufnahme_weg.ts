@@ -4,7 +4,7 @@
  * `/rezepte/[id]/aufnehmen/stand`.
  */
 import { einheit_grundform } from '#lib/menge';
-import { OHNE_INHALT, type Handlung } from '#lib/aufnahme';
+import { OHNE_INHALT, SCHON_EINGETRAGEN, type Handlung } from '#lib/aufnahme';
 import { HOECHSTENS } from '#lib/rezept_dokument';
 import { ist_uuid } from '#lib/uuid';
 import {
@@ -61,12 +61,13 @@ export function handlung_lesen(n: Roh): Handlung {
 		case 'zutat_weg':
 			return { art: n.art, zutat: id(n.zutat) };
 		case 'verb':
-			return { art: n.art, verb: text(n.verb, HOECHSTENS.kurz), schritt: wo.schritt };
+			return { art: n.art, verb: text(n.verb, HOECHSTENS.kurz), schritt: wo.schritt, zu: oder(n.zu, id) };
 		case 'satz':
 			return {
 				art: n.art,
 				text: text(n.text, HOECHSTENS.text),
 				...(wo.schritt ? { schritt: wo.schritt } : {}),
+				zu: oder(n.zu, id),
 				alt: oder(n.alt, (x) => text(x, HOECHSTENS.text)),
 				zutaten: oder(n.zutaten, (x) => liste(x, 20, eintrag))?.map((z) => ({ name: name(z.name), menge: leer_oder(z.menge, menge), einheit: leer_oder(z.einheit, einheit) })),
 				sekunden: oder(n.sekunden, (x) => zahl(x, 1, 30 * 86_400))
@@ -147,6 +148,12 @@ export async function aufnahme_nachricht(rezeptId: string, n: unknown, wer: stri
 		const e = await aufnahme_vorbei(rezeptId, r.id, OHNE_INHALT.includes(h.art));
 		return e && { ende: e.ziel };
 	}
-	await aufnahme_handeln(rezeptId, h, r.id, wann);
+	try {
+		await aufnahme_handeln(rezeptId, h, r.id, wann);
+	} catch (f) {
+		// Mit dem Stand, in dem es schon steht: Was am Telefon danach kam, bezieht sich darauf.
+		if (f instanceof Fachfehler && f.message === SCHON_EINGETRAGEN) throw new Fachfehler(f.message, f.status, { ...(await aufnahme_holen(rezeptId)) });
+		throw f;
+	}
 	return aufnahme_holen(rezeptId);
 }

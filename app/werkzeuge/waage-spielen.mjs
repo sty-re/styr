@@ -90,7 +90,7 @@ const liegt = () => {
 	}
 };
 const merken = (x) => writeFileSync(LIEGT, JSON.stringify(x));
-const gewicht = (g, stabil = true) => melden({ art: 'gewicht', g, stabil, ueberlast: false });
+const gewicht = (g, stabil = true, tara_nr = liegt().tara?.nr) => melden({ art: 'gewicht', g, stabil, ueberlast: false, tara_nr });
 
 /**
  * Folgt der Tara aus dem Stand: Mit einer neuen Nummer geht die Null um `g`
@@ -158,12 +158,14 @@ async function aufnahme_melden(art, felder = {}) {
 async function legen(g) {
 	const { aufnahme: a } = await stand_holen();
 	const l = liegt();
+	if (a && l.tara?.id !== a.id) l.tara = { id: a.id, nr: a.tara.nr };
 	const von = l.g;
+	merken(l);
 	for (let i = 1; i <= 4; i++) {
 		await gewicht(Math.round(von + ((g - von) * i) / 5), false);
 		await warten(120);
 	}
-	merken({ ...l, g, tara: a && l.tara?.id !== a.id ? { id: a.id, nr: a.tara.nr } : l.tara });
+	merken({ ...l, g });
 	await gewicht(g);
 	return a ? zeigen() : undefined;
 }

@@ -7,7 +7,7 @@
 	 */
 	import { onDestroy } from 'svelte';
 	import type { Aufnahmeleitung } from '#lib/aufnahme.svelte';
-	import { gesprochenes_deuten, type Umgebung } from '#lib/gesprochen_deuten';
+	import { gemeintes_gewicht, gesprochenes_deuten, type Umgebung } from '#lib/gesprochen_deuten';
 	import { hinweis_zeigen } from '#lib/hinweis.svelte';
 	import type { Hinweise } from '#lib/ki_hinweise.svelte';
 	import { Mikrofon } from '#lib/mikrofon.svelte';
@@ -49,6 +49,13 @@
 		aktiv = mikrofon.zustand !== 'aus' || schreibt !== null;
 	});
 
+	/** Das Letzte, was beim Sprechen auf der Waage lag. */
+	let dabei: Umgebung['liegt'] = null;
+	$effect(() => {
+		if (mikrofon.zustand === 'fragt') dabei = null;
+		else if (mikrofon.zustand === 'hoert' && liegt) dabei = liegt;
+	});
+
 	export async function beginnen() {
 		if (schreibt) return sagen('Das Letzte wird noch aufgeschrieben.');
 		if (hinweise.muss('sprache')) return void (frage = { knopf: 'Sprechen', tun: () => void beginnen() });
@@ -71,8 +78,8 @@
 		a.art === 'netz' ? 'Keine Verbindung. Tippen geht auch ohne.' : a.art === 'abgemeldet' ? 'Du bist nicht mehr angemeldet.' : a.art === 'fehlt' ? 'Dieses Rezept gibt es nicht mehr.' : a.fehler;
 
 	async function fertig() {
-		// Was jetzt auf der Waage liegt, ist gemeint, nicht was nach dem Aufschreiben dort liegt.
-		const gewicht = liegt;
+		// Was jetzt auf der Waage liegt, ist gemeint, oder was beim Sprechen dort bestätigt wurde, nicht was nach dem Aufschreiben dort liegt.
+		const gewicht = gemeintes_gewicht(liegt, dabei, leitung.lage.tara.nr);
 		const ton = await mikrofon.fertig();
 		if (ton === 'weg') return;
 		if (ton === 'stumm') return sagen('Darauf war nichts zu hören.');

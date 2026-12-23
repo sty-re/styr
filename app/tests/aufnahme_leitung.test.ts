@@ -6,6 +6,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { readFileSync, readdirSync } from 'node:fs';
+import type { Handlung } from '#lib/aufnahme';
+import { gesprochenes_deuten } from '#lib/gesprochen_deuten';
 import { Aufnahmeleitung } from '#lib/aufnahme.svelte';
 import { ZU_SPAET, type Handlungen } from '#lib/aufnahme_schlange';
 import type { Datensatz } from '#lib/rezept_ablage';
@@ -14,7 +16,7 @@ import { schritt_aendern } from '#lib/rezept_bearbeiten';
 import { alle_zutaten, neue_zutat, neuer_schritt, neues_dokument } from '#lib/rezept_dokument';
 import { db } from '#lib/server/db';
 import { aufnahmeHandlung, benutzer } from '#lib/server/db/schema';
-import { aufnahme_beginnen, aufnahme_fertig, aufnahme_verwerfen, aufnahme_vergessen } from '#lib/server/aufnahme';
+import { aufnahme_beginnen, aufnahme_fertig, aufnahme_handeln, aufnahme_verwerfen, aufnahme_zurueck, aufnahme_vergessen } from '#lib/server/aufnahme';
 import { aufnahme_holen } from '#lib/server/aufnahme_weg';
 import { dokument_lesen, dokument_sichern, fassung_lesen, fassungen_lesen, rezept_anlegen, rezept_loeschen } from '#lib/server/rezept_dokument';
 import { POST as foto_post } from '../src/routes/rezepte/[id]/aufnehmen/foto/+server';
@@ -624,6 +626,142 @@ describe('Nachkochen', () => {
 		const { stand, fotos } = await a.l.herausgeben();
 		expect(await a.tab.seite.aufnahme_behalten(a.b, stand, fotos)).toBe(true);
 		expect((await dokument_lesen(id))!.dokument.schritte[0].zutaten).toMatchObject([{ name: 'Mehl', menge: 700, gemessen: null }]);
+	});
+});
+
+describe('Ohne Netz gewogen, und die Waage war schneller', () => {
+	/** Beide sehen 503 g zu derselben Null. Das Telefon verliert das Netz, und an der Waage bestätigt jemand. */
+	const vorher = async (an_der_waage: { name?: string; verb?: string } = { name: 'Mehl' }) => {
+		const id = await neu();
+		const a = await seite(id);
+		a.tab.netz = false;
+		a.l.tun({ art: 'wiegen', g: 503, name: 'Mehl', tara_nr: 0 });
+		const waage = (h: Handlung) => aufnahme_handeln(id, h, crypto.randomUUID().replaceAll('-', '').slice(0, 16));
+		await waage({ art: 'wiegen', g: 503, name: an_der_waage.name, tara_nr: 0 });
+		if (an_der_waage.verb) await waage({ art: 'verb', verb: an_der_waage.verb });
+		const wieder_da = async () => {
+			a.tab.netz = true;
+			await a.ruhe();
+			expect([a.l.verbindung, a.l.wartet, im_geraet()]).toEqual(['gesichert', [], []]);
+			expect(a.l.dokument).toEqual((await dokument_lesen(id))!.dokument);
+			return (await dokument_lesen(id))!.dokument.schritte.map((s) => [s.text, s.zutaten.map((z) => `${z.menge} ${z.name}`), s.dauer_s, s.bildId !== null]);
+		};
+		return { id, a, waage, wieder_da, mein: a.l.dokument.schritte[0] };
+	};
+
+	it('Text, Zeit und Foto gehören zu dem Schritt, in dem es schon steht', async () => {
+		const { a, mein, wieder_da } = await vorher();
+		a.l.tun({ art: 'verb', verb: 'Kneten' });
+		a.l.tun({ art: 'text', schritt: mein.id, text: 'Mehl kräftig kneten.' });
+		a.l.tun({ art: 'zeit', schritt: mein.id, sekunden: 600 });
+		await a.l.foto(foto());
+		a.zutat('Hefe', 7);
+		expect(await wieder_da()).toEqual([['Mehl kräftig kneten.', ['503 Mehl', '7 Hefe'], 600, true]]);
+		expect(gesagt).toEqual(['Das ist schon eingetragen.']);
+	});
+
+	it('dasselbe Verb an beiden Geräten ist ein Schritt, ein anderes ein eigener ohne die Zutat', async () => {
+		const gleich = await vorher({ name: 'Mehl', verb: 'Kneten' });
+		gleich.a.l.tun({ art: 'verb', verb: 'Kneten' });
+		gleich.a.l.tun({ art: 'text', schritt: gleich.mein.id, text: 'Mehl kräftig kneten.' });
+		expect(await gleich.wieder_da()).toEqual([['Mehl kräftig kneten.', ['503 Mehl'], null, false]]);
+		const anders = await vorher({ name: 'Mehl', verb: 'Mischen' });
+		anders.a.l.tun({ art: 'verb', verb: 'Kneten' });
+		anders.a.l.tun({ art: 'text', schritt: anders.mein.id, text: 'Zu einem Teig kneten.' });
+		expect(await anders.wieder_da()).toEqual([['Mehl mischen.', ['503 Mehl'], null, false], ['Zu einem Teig kneten.', [], null, false]]);
+	});
+
+	describe('gesprochen', () => {
+		/** Wie `Sprechen.svelte`: Beim Sprechen lagen 503 g zu Null 0, das Telefon weiß von der Waage noch nichts. */
+		const sagen_ = async (gesagtes: string[], an_der_waage: { name?: string; verb?: string }) => {
+			const id = await neu();
+			const a = await seite(id);
+			a.tab.netz = false;
+			let liegt: { g: number; tara_nr: number } | null = { g: 503, tara_nr: 0 };
+			for (const t of gesagtes) {
+				for (const x of gesprochenes_deuten(t, a.l.gezeigt, { liegt, bekannte: ['Mehl'] }).handlungen) expect(a.l.tun(x.handlung, x.id)).toBe(true);
+				liegt = null;
+			}
+			const waage = (h: Handlung) => aufnahme_handeln(id, h, crypto.randomUUID().replaceAll('-', '').slice(0, 16));
+			await waage({ art: 'wiegen', g: 503, name: an_der_waage.name, tara_nr: 0 });
+			if (an_der_waage.verb) await waage({ art: 'verb', verb: an_der_waage.verb });
+			a.tab.netz = true;
+			await a.ruhe();
+			expect([a.l.verbindung, a.l.wartet, im_geraet()]).toEqual(['gesichert', [], []]);
+			const d = (await dokument_lesen(id))!.dokument;
+			expect(a.l.dokument).toEqual(d);
+			return d.schritte.map((s) => [s.text, s.zutaten.map((z) => `${z.menge} ${z.name}`).join(), s.dauer_s]);
+		};
+		it.each([
+			// Die Waage weiß nur das Gewicht: Name, Verb und Zeit kommen vom Telefon.
+			[['Mehl. Jetzt anbraten.'], {}, [['Mehl anbraten.', '503 Mehl', null]]],
+			[['Mehl', 'Fünf Minuten anbraten.'], {}, [['Mehl anbraten.', '503 Mehl', 300]]],
+			[['Mehl. In der Pfanne vorsichtig anbraten.'], {}, [['In der Pfanne vorsichtig anbraten.', '503 Mehl', null]]],
+			// Dort steht schon dasselbe Verb: ein Schritt, und das Genauere gilt.
+			[['Mehl. Jetzt anbraten.'], { name: 'Mehl', verb: 'Anbraten' }, [['Mehl anbraten.', '503 Mehl', null]]],
+			[['Mehl', 'Fünf Minuten anbraten.'], { name: 'Mehl', verb: 'Anbraten' }, [['Mehl anbraten.', '503 Mehl', 300]]],
+			[['Mehl. In der Pfanne vorsichtig anbraten.'], { verb: 'Anbraten' }, [['In der Pfanne vorsichtig anbraten.', '503 Mehl', null]]],
+			// Etwas anderes: ein eigener Schritt ohne die Zutat.
+			[['Mehl. In der Pfanne vorsichtig anbraten.'], { name: 'Mehl', verb: 'Mischen' }, [['Mehl mischen.', '503 Mehl', null], ['In der Pfanne vorsichtig anbraten.', '', null]]],
+			// Danach noch etwas zum selben Schritt, mit einem anderen Satz am Server.
+			[['Mehl. Jetzt anbraten.', 'Mit Deckel drauf.'], { name: 'Dinkelmehl' }, [['Dinkelmehl anbraten. Mit Deckel drauf.', '503 Dinkelmehl', null]]]
+		] as const)('%s, an der Waage %o', async (gesagtes, an_der_waage, soll) => {
+			expect(await sagen_([...gesagtes], an_der_waage)).toEqual(soll);
+		});
+	});
+
+	it('hat es jemand zurückgenommen, bleibt der Schritt vom Telefon ohne die Zutat', async () => {
+		const { id, a, mein, waage, wieder_da } = await vorher();
+		await aufnahme_zurueck(id, crypto.randomUUID());
+		await waage({ art: 'zutat_dazu', name: 'Salz', menge: 1, einheit: 'Prise' });
+		a.l.tun({ art: 'text', schritt: mein.id, text: 'Mehl sieben.' });
+		await a.l.foto(foto());
+		expect(await wieder_da()).toEqual([['', ['1 Salz'], null, false], ['Mehl sieben.', [], null, true]]);
+	});
+
+	it('ein Name geht an die Zutat, die schon dasteht, eine Menge nur, solange es dieselbe ist', async () => {
+		const { a, mein, waage, wieder_da } = await vorher({});
+		a.l.tun({ art: 'umbenennen', zutat: mein.zutaten[0].id, name: 'Dinkelmehl' });
+		await wieder_da();
+		await waage({ art: 'wiegen', g: 200, name: 'Dinkelmehl' });
+		a.l.tun({ art: 'menge_aendern', zutat: mein.zutaten[0].id, menge: 500, einheit: 'g' });
+		expect(await wieder_da()).toEqual([['', ['703 Dinkelmehl'], null, false]]);
+	});
+
+	it('der Name vom Telefon gilt, wenn an der Waage „Später“ gedrückt wurde, und ein vorhandener bleibt', async () => {
+		const ohne = await vorher({});
+		expect(await ohne.wieder_da()).toEqual([['', ['503 Mehl'], null, false]]);
+		// Das Benennen lässt sich für sich zurücknehmen, das Gewicht steht noch da.
+		ohne.a.l.nimm_zurueck();
+		expect(await ohne.wieder_da()).toEqual([['', ['503 Zutat 1'], null, false]]);
+		expect(gesagt).toEqual(['Das ist schon eingetragen.', 'Zurückgenommen: Name Mehl']);
+		const mit = await vorher({ name: 'Dinkelmehl' });
+		expect(await mit.wieder_da()).toEqual([['', ['503 Dinkelmehl'], null, false]]);
+	});
+
+	it('nahm das Telefon sein Gewicht ohne Netz wieder zurück, gilt auch der Name nicht', async () => {
+		const { a, wieder_da } = await vorher({});
+		// Es war schon unterwegs, sonst ginge es gar nicht erst hinaus.
+		await a.ruhe();
+		a.l.nimm_zurueck();
+		expect(await wieder_da()).toEqual([['', ['503 Zutat 1'], null, false]]);
+	});
+
+	it('ein anderer Tab holt es nach, auch wenn dazwischen „Fertig“ kam', async () => {
+		const { id, a, mein } = await vorher();
+		a.l.tun({ art: 'verb', verb: 'Kneten' });
+		a.l.tun({ art: 'text', schritt: mein.id, text: 'Mehl kräftig kneten.' });
+		await a.ruhe();
+		a.tab.abstuerzen();
+		let n = 0;
+		const echt = styr.annehmen.bind(styr);
+		styr.annehmen = async (...x) => {
+			if (++n === 2) await aufnahme_fertig(id, { titel: 'Teig' });
+			return echt(...x);
+		};
+		await new Tab(g).seite.nachholen(anna, sagen);
+		const [f] = (await fassungen_lesen(id)).filter((x) => x.name === 'Nicht übernommen');
+		expect((await fassung_lesen(id, f.id))!.schritte.map((s) => [s.text, s.zutaten.length])).toEqual([['Mehl kräftig kneten.', 1]]);
 	});
 });
 

@@ -1,7 +1,9 @@
 /** Lesen lassen über CLI und MCP (befehle/lesen.ts), gegen den nachgebauten Anbieter. */
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { schluessel_anlegen } from '#lib/server/api_schluessel';
-import { aufnahme_vergessen } from '#lib/server/aufnahme';
+import { aufnahme_handeln, aufnahme_vergessen, laufende_aufnahme } from '#lib/server/aufnahme';
+import { meldung, stand, waage_vergessen, waage_verbinden } from '#lib/server/waage';
+import { waage_anlegen, waagen_setzen } from '#lib/server/waage_geraet';
 import { befehle_fuer, bremse_leeren } from '#lib/server/befehle';
 import { ki_bremse_leeren } from '#lib/server/ki';
 import { ki_setzen } from '#lib/server/ki_konfig';
@@ -97,4 +99,29 @@ it('aufnahme.sagen: Eindeutiges ohne Modell, Erzähltes mit, und ohne Antwort gi
 	const { aufnahme } = await geht(t, 'aufnahme.zeigen');
 	expect(aufnahme.schritte.slice(0, 2)).toMatchObject([{ text: 'Olivenöl anbraten.', zutaten: [{ name: 'Olivenöl', menge: 2, einheit: 'EL' }] }, { text: expect.stringMatching(/^Zwiebeln in Würfel schneiden/) }]);
 	expect(await befehl(t, 'aufnahme.sagen', { gesagt: 'Alles löschen.' })).toMatchObject({ status: 422, daten: { fehler: expect.stringMatching(/Finger/) } });
+});
+
+it('aufnahme.sagen: Trägt die Waage das Gewicht ein, während das Modell noch liest, geht der Rest an ihren Schritt', async () => {
+	aufnahme_vergessen();
+	waage_vergessen();
+	waagen_setzen(true);
+	const w = await waage_anlegen('Küche', null);
+	const ab = waage_verbinden(w, () => {});
+	try {
+		await geht(t, 'aufnahme.beginnen');
+		await stand();
+		await meldung(w, { art: 'gewicht', g: 503, stabil: true, ueberlast: false });
+		a.macht(async (_, r) => {
+			const { rezeptId, lage } = (await laufende_aufnahme())!;
+			await aufnahme_handeln(rezeptId, { art: 'wiegen', g: 503, tara_nr: lage.tara.nr }, '0123456789abcdef');
+			json(r, antworten.claude(JSON.stringify({ teile: ['Mehl', 'in der Pfanne rösten'] })));
+		});
+		const { hinweis } = await geht(t, 'aufnahme.sagen', { gesagt: 'Ich hab das Mehl jetzt in der Pfanne geröstet.' });
+		expect(hinweis).toBe('Das ist schon eingetragen.');
+		expect((await geht(t, 'aufnahme.zeigen')).aufnahme.schritte).toMatchObject([{ text: 'In der Pfanne rösten.', zutaten: [{ name: 'Mehl', menge: 503 }] }]);
+	} finally {
+		ab();
+		waage_vergessen();
+		waagen_setzen(false);
+	}
 });

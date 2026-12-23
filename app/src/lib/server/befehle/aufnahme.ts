@@ -8,7 +8,7 @@ import { befehl, person, type Zugriff } from './befehl';
 import { bild, bild_auspacken, frei, ganzzahl, ja_nein, leerbar, mehrere, text, zahl } from './felder';
 import { kennung, rezept_id } from './kennung';
 import { MINUTEN, PORTIONEN } from './rezept_felder';
-import { hineingekommen, pruefliste, type Handlung } from '#lib/aufnahme';
+import { hineingekommen, pruefliste, SCHON_EINGETRAGEN, type Handlung } from '#lib/aufnahme';
 import { eingabe_zerlegen, falten } from '#lib/eingabe';
 import { alle_zutaten, HOECHSTENS } from '#lib/rezept_dokument';
 import {
@@ -244,8 +244,17 @@ export const befehle = [
 			const liegt = w.aufnahme?.rezeptId === a.rezeptId && w.gewicht?.stabil && !w.gewicht.ueberlast && w.gewicht.g >= 2 ? { g: w.gewicht.g, tara_nr: w.aufnahme.tara_nr } : null;
 			const { handlungen, sagen } = await gesagtes_deuten(e.gesagt, a, { liegt, bekannte: (await bekannte_lebensmittel()).map((l) => l.name) }, benutzer_id(z));
 			if (handlungen.length === 0) throw new Fachfehler(sagen ?? 'Das hat Styr nicht verstanden.', 422);
-			for (const { id, handlung } of handlungen) a = await aufnahme_handeln(a.rezeptId, handlung, id);
-			return { ...(await lage(a)), hinweis: sagen };
+			let hinweis = sagen;
+			for (const { id, handlung } of handlungen) {
+				try {
+					a = await aufnahme_handeln(a.rezeptId, handlung, id);
+				} catch (f) {
+					// Das Gewicht hat gerade die Waage eingetragen. Was danach gesagt ist, gehört dorthin.
+					if (!(f instanceof Fachfehler) || f.message !== SCHON_EINGETRAGEN) throw f;
+					hinweis ??= f.message;
+				}
+			}
+			return { ...(await lage(await finden(a.rezeptId))), hinweis };
 		},
 		anzeige: (r) => [r.hinweis, ...[lage_text(r)].flat()]
 	}),
