@@ -2,6 +2,20 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2026-12-23: **Rezepte erzählen, Schritte ändern, lesbare Antworten im
+  Terminal.** Die Rezeptbefehle arbeiten auf dem Rezeptdokument:
+  `rezepte.anlegen` macht aus erzählten Sätzen ein ganzes Rezept, kleine
+  Befehle ändern einzelne Schritte und Zutaten
+  (`lib/server/rezept_handgriffe.ts`), dazu Entwürfe, Fassungen,
+  Varianten, Rezepte im Rezept, Umrechnen und ein Zeitplan zur
+  Essenszeit. Essensplan und Kochen nehmen Portionen. `styr` zeigt Sätze
+  und Tabellen statt Feldnamen, IDs nur mit `--ids`; was dasteht, sagt
+  jeder Befehl selbst (`befehle/anzeige.ts`). `rezepte.schritte` ist weg,
+  `rezepte.zeigen` nennt die Schritte mit Nummer. „1 Ei“ und „2 EL Öl“
+  zählen in einem getippten Satz jetzt als Zutat. Geprüft: Migration 0034
+  auf leerer Datenbank und auf Stand 0033 mit alten Rezepten samt Umzug
+  beim Start, die CLI gegen den Dev-Server
+  ([mcp-cli.md](mcp-cli.md) › Rezepte).
 - 2026-12-23: **Rezepte bestehen aus Schritten.** Die Grundlage für den
   Rezepteditor (Migration `0034_rezeptschritte`). Ein Schritt ist ein
   Datensatz mit Zutaten, Zeit, Hitze und Foto und im Kochmodus, auf der

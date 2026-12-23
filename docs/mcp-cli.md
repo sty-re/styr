@@ -16,7 +16,7 @@ drei Wege lesen es.
 `app/src/lib/server/befehle/` hat je Bereich eine Datei, `index.ts`
 sammelt sie ein. Ein Befehl nennt Namen (`liste.eintragen`),
 Beschreibung, Eingabefelder, Geltungsbereich, ob er liest, schreibt oder
-zerstört, und die Funktion dahinter:
+zerstört, die Funktion dahinter und was ein Mensch davon sieht:
 
 ```ts
 befehl({
@@ -27,7 +27,8 @@ befehl({
 	idempotent: true,
 	felder: { posten: kennung('Posten'), erledigt: frei(ja_nein('Standard true')) },
 	deckt: ['/liste?/umschalten', 'POST /api/v1/liste/[id]/umschalten'],
-	tun: async (e, z) => { … }
+	tun: async (e, z) => { … },
+	anzeige: (r) => `${r.posten.name} ist abgehakt.`
 })
 ```
 
@@ -40,6 +41,12 @@ befehl({
   (`lib/server/fehler.ts`) mit einem Satz und einem HTTP-Status.
 - **„ID oder Name“** (`befehle/kennung.ts`): Ein genauer Name reicht,
   solange er eindeutig ist. Sonst nennt der Fehler (409) die IDs.
+- **`anzeige`** sagt, was im Terminal steht: ein Satz oder eine schlichte
+  Tabelle, nie Feldnamen oder IDs (`befehle/anzeige.ts`). Pflicht für jeden
+  Befehl. Sie steht im Server, weil nur er Mengen, Tage und Mehrzahl
+  kennt; die CLI setzt sie in die Breite des Fensters. Eine ID gibt man
+  als `id` mit, sie erscheint nur mit `--ids`. Der Test prüft jede
+  Anzeige, die er zu sehen bekommt.
 - **`an`** blendet Befehle aus, deren Dienst ausgeschaltet ist
   (Scanstationen, Küchenwaagen).
 - **`schmal`** ist die Fassung für den Bereich `liste`, wenn der weniger
@@ -53,6 +60,38 @@ befehl({
   Schema. Wer der Oberfläche etwas Neues gibt, gibt ihm also auch einen
   Befehl. Was `liste` und `haushalt` dürfen, steht dort noch einmal von
   Hand, damit ein falscher `geltungsbereich` auffällt.
+
+## Rezepte
+
+Ein Rezept ist ein Dokument aus Schritten ([architektur.md](architektur.md)
+› Rezepte als Dokument aus Schritten). Dafür gibt es drei Wege:
+
+- **`rezepte.anlegen`** macht aus einer Erzählung ein ganzes Rezept, in
+  einem Aufruf. Jeder Schritt ist ein Satz, „800 g Tomaten dazugeben,
+  45 Minuten köcheln“; Zutat, Menge, Zeit, Hitze und Platz liest
+  `satz_lesen()` heraus. Stehen die Mengen in `zutaten` und die Sätze
+  nennen nur Namen, ordnet Styr zu. Steht dieselbe Menge in Liste und
+  Satz, zählt sie einmal.
+- **Handgriffe** (`schritt_…`, `zutat_…`, `rezept_einfuegen`,
+  `lib/server/rezept_handgriffe.ts`) ändern eine Stelle. Sie lesen das
+  Dokument, ändern es und sichern mit seiner Version. War jemand anderes
+  schneller, lesen sie neu, höchstens dreimal, danach 409.
+- **`rezepte.dokument_lesen` und `rezepte.dokument_sichern`** für große
+  Umbauten. Das Schema beschreibt jedes Feld und trägt ein Beispiel
+  (`befehle/rezept_felder.ts`), ein Test hält es mit dem Dokument gleich.
+  IDs dürfen bei Neuem fehlen, `nach` darf Schritte mit ihrer Nummer
+  nennen. Ist die Version überholt, ändert sich nichts, und der Fehler
+  (409) nennt die neue, über HTTP mit dem jetzigen Dokument.
+
+Schritte heißen in den Handgriffen nach ihrer **Nummer** aus
+`rezepte.zeigen`, derselben wie auf der Rezeptseite und im Kochmodus.
+Schritte eines eingesetzten Rezepts zählen mit, ändern lassen sie sich nur
+in ihrem eigenen Rezept.
+
+`rezepte.zeigen` rechnet mit `portionen` oder `nach_zutat` („730 g Mehl“)
+um, ohne etwas zu speichern. Ein Entwurf steht in `rezepte.liste` mit
+`entwurf: true`; planen, einkaufen und kochen lässt er sich erst nach
+`rezepte.fertig`.
 
 ## Rechte
 
@@ -96,7 +135,8 @@ curl -X POST https://styr.example.org/api/v1/befehle/liste.eintragen \
 ```
 
 Die Antwort ist `{ "befehl": "…", "ergebnis": { … } }`, ein Fehler
-`{ "fehler": "…" }`. Bilder gehen in beide Richtungen als base64:
+`{ "fehler": "…" }`. Mit `?anzeige=1` steht daneben unter `anzeige`, was die
+CLI zeigt, als Blöcke `{ text, id? }` und `{ spalten, zeilen }`. Bilder gehen in beide Richtungen als base64:
 `{ "bild": { "typ": "image/jpeg", "groesse": 240758, "base64": "…" } }`.
 Angenommen werden JPEG, PNG, WebP und GIF bis 3 MB, erkannt an den ersten
 Bytes. `BODY_SIZE_LIMIT` muss dafür groß genug sein (in der Compose-Datei
@@ -109,8 +149,8 @@ Streamable HTTP unter `/api/mcp`, zustandslos, mit dem Schlüssel im Kopf
 (`liste_eintragen`), weil etliche Clients keinen Punkt zulassen.
 
 - **Eingrenzen:** `/api/mcp?bereiche=liste,rezepte` zeigt nur diese
-  Bereiche. Alle Werkzeuge zusammen sind gut 60 kB Beschreibung, die ein
-  Modell mitliest.
+  Bereiche. Alle Werkzeuge zusammen sind gut 90 kB Beschreibung, die ein
+  Modell mitliest, `rezepte` allein 30 kB.
 - **Fassungen:** 2026-07-28 ohne Handschlag, dazu 2025-11-25 und
   2025-06-18 mit `initialize` für ältere Clients. Sitzungen, Ereignisse
   vom Server und Ressourcen gibt es nicht.
@@ -160,7 +200,9 @@ styr liste                                    # zeigt die Liste
 styr liste eintragen 2 l Milch von ALDI
 styr liste abhaken Milch
 styr vorrat buchen -1 --vorrat Milch
-styr rezepte bearbeiten Dal --anleitung-datei dal.txt
+styr rezepte zeigen Dal --portionen 6
+styr rezepte anlegen Dal --zutaten '250 g Linsen' --anleitung-datei dal.txt
+styr rezepte schritt-hinzufuegen Dal 400 ml Kokosmilch dazugeben, 20 Minuten köcheln
 styr rezepte bild-setzen Dal foto.jpg
 styr rezepte bild-zeigen Dal --ausgabe dal.jpg
 styr liste entfernen Milch --json > weg.json && styr liste wiederherstellen --zeilen-datei weg.json
@@ -173,7 +215,8 @@ styr hilfe vorrat buchen
   `--feld wert`. `--feld-datei <pfad>` liest aus einer Datei, `-` aus der
   Standardeingabe, `--eingabe-json <pfad>` die ganze Eingabe. `--feld=`
   leert einen Wert, `--kein-feld` schaltet aus.
-- `--json` gibt die Antwort als JSON aus. Vor dem Löschen fragt `styr`
+- Im Terminal stehen Sätze und Tabellen. `--ids` zeigt die IDs dazu, wenn
+  ein Name nicht eindeutig ist, `--json` gibt alles als JSON aus. Vor dem Löschen fragt `styr`
   nach, wenn jemand davorsitzt; `--ja` lässt die Frage weg.
 - Passwörter und Schlüssel nimmt sie nie als Argument. Im Terminal fragt
   sie verdeckt danach, Skripte geben sie über die Standardeingabe:
@@ -220,7 +263,8 @@ und bestätigt, dann holt sich die CLI einen eigenen Schlüssel ab
 ## Prüfen
 
 - `npm test` in `app/`: `befehle.test.ts` (Vollständigkeit, jeder Bereich
-  gegen jeden Befehl, Herkunft), `cli_anmeldung.test.ts`, `mcp.test.ts`.
+  gegen jeden Befehl, Herkunft, jede Anzeige ohne IDs und Feldnamen),
+  `befehle_rezepte.test.ts`, `cli_anmeldung.test.ts`, `mcp.test.ts`.
 - `npm test` in `cli/`: Argumente, Ausgabe, Adressen, und das ganze
   Programm gegen einen nachgestellten Server: wohin der Schlüssel geht und
   welche Dateien `styr mcp` hergibt.

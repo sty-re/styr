@@ -194,7 +194,11 @@ Sitzung erreichbar – nur Einkaufsliste-artige Dinge dorthin legen.
 `/api/v1/befehle` ([docs/mcp-cli.md](docs/mcp-cli.md)). Eine neue
 Formularaktion oder ein schreibender Endpunkt braucht dort einen Befehl
 mit `deckt`, sonst wird `tests/befehle.test.ts` rot. Die Logik steht in
-einem Modul in `lib/server`, Aktion und Befehl rufen sie nur auf.
+einem Modul in `lib/server`, Aktion und Befehl rufen sie nur auf. Was
+Menschen im Terminal sehen, sagt `anzeige` am Befehl: Sätze und
+Tabellen, keine IDs und Feldnamen. Einzelne Handgriffe am Rezept stehen
+in `lib/server/rezept_handgriffe.ts`, auch sie sichern über
+`dokument_sichern()`.
 Schlüssel mit Bereich `alles` handeln als ihre Person.
 
 **Das Cookie `styr_station` ist der dritte Weg** (styr-intern #74, nur mit

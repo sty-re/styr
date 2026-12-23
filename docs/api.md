@@ -89,7 +89,7 @@ Verbunden liest Pleje den Vorrat an Batterien und setzt fehlende auf die Einkauf
 ### Befehle und MCP
 
 - **`GET /api/v1/befehle`**: Verzeichnis der Befehle, die dieser Schlüssel darf, im Bereich `liste` in einer knapperen Fassung, je mit JSON Schema der Eingabe, `lesend`, `zerstoerend` und `idempotent`.
-- **`POST /api/v1/befehle/{name}`**: führt einen Befehl aus. Antwort `{ "befehl", "ergebnis" }`.
+- **`POST /api/v1/befehle/{name}`**: führt einen Befehl aus. Antwort `{ "befehl", "ergebnis" }`, mit `?anzeige=1` dazu `anzeige`: Sätze und Tabellen, wie `styr` sie im Terminal zeigt.
 - **`POST /api/mcp`** (optional `?bereiche=liste,rezepte`): dieselben Befehle als MCP-Werkzeuge.
 
 Diese drei verlangen einen Schlüssel, eine Browser-Sitzung genügt nicht. Alles Weitere, auch Rechte und die CLI, steht in [mcp-cli.md](mcp-cli.md).

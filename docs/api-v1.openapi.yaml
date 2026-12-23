@@ -837,6 +837,13 @@ paths:
           description: Name aus dem Verzeichnis, etwa `liste.eintragen`
           schema:
             type: string
+        - name: anzeige
+          in: query
+          required: false
+          description: Steht es da, kommt das Ergebnis zusätzlich als Text für Menschen
+          schema:
+            type: string
+            enum: ['1']
       requestBody:
         required: false
         content:
@@ -859,6 +866,11 @@ paths:
                     type: string
                   ergebnis:
                     type: object
+                  anzeige:
+                    type: array
+                    description: Nur mit `?anzeige=1`
+                    items:
+                      $ref: '#/components/schemas/Anzeigeblock'
         '400':
           $ref: '#/components/responses/UngueltigeAnfrage'
         '401':
@@ -950,11 +962,35 @@ components:
         eingabe:
           type: object
           description: JSON Schema 2020-12 der Eingabe
-        spalten:
-          type: array
-          description: Vorschlag, welche Spalten eine Liste zeigt
-          items:
-            type: string
+    Anzeigeblock:
+      description: Ein Text oder eine Tabelle. `id` gehört zu dem, was dasteht.
+      oneOf:
+        - type: object
+          required: [text]
+          properties:
+            text:
+              type: string
+            id:
+              type: string
+        - type: object
+          required: [spalten, zeilen]
+          properties:
+            spalten:
+              type: array
+              items:
+                type: string
+            zeilen:
+              type: array
+              items:
+                type: object
+                required: [werte]
+                properties:
+                  werte:
+                    type: array
+                    items:
+                      type: string
+                  id:
+                    type: string
     Fehler:
       type: object
       required: [fehler]
