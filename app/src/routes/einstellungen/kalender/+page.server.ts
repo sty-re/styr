@@ -1,12 +1,10 @@
 import type { Actions, PageServerLoad } from './$types';
-import { abo_beenden, abo_einrichten, abo_erneuern, abo_token, TAGE_ZURUECK } from '#lib/server/kalender_abo';
+import { abo_adressen, abo_beenden, abo_einrichten, abo_erneuern, TAGE_ZURUECK } from '#lib/server/kalender_abo';
 
 /** Kalender-Abo des ganzen Haushalts (lib/server/kalender_abo.ts), für alle gleich. */
 export const load: PageServerLoad = async ({ url }) => {
-	const token = await abo_token();
-	const pfad = token ? `${url.host}/kalender/abo/${token}.ics` : null;
 	return {
-		abo: pfad ? { https: `${url.protocol}//${pfad}`, webcal: `webcal://${pfad}` } : null,
+		abo: await abo_adressen(url),
 		tage_zurueck: TAGE_ZURUECK
 	};
 };

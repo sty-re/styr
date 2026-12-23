@@ -2,12 +2,10 @@ import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { ist_uuid } from '#lib/uuid';
 import {
-	koppelcode_erzeugen,
-	KOPPEL_VORSATZ,
-	koppelcode_zeigen,
+	koppelangaben,
 	station_anlegen,
 	station_entfernen,
-	stationen_lesen,
+	stationen_zeigen,
 	StationsFehler,
 	stationen_an
 } from '#lib/server/station_geraet';
@@ -20,18 +18,9 @@ import { erster_ort, lagerorte_lesen } from '#lib/server/lagerorte';
  */
 export const load: PageServerLoad = async () => {
 	if (!stationen_an()) redirect(303, '/einstellungen');
-	const jetzt = Date.now();
 	return {
 		orte: await lagerorte_lesen(),
-		stationen: (await stationen_lesen()).map((s) => ({
-			id: s.id,
-			name: s.name,
-			ort: s.ort,
-			gekoppelt: s.schluesselHash !== null,
-			gekoppeltAm: s.gekoppeltAm?.toISOString() ?? null,
-			zuletztGesehen: s.zuletztGesehen?.toISOString() ?? null,
-			codeOffen: s.koppelBis !== null && s.koppelBis.getTime() > jetzt
-		}))
+		stationen: await stationen_zeigen()
 	};
 };
 
@@ -56,16 +45,7 @@ export const actions: Actions = {
 		const id = String((await request.formData()).get('id') ?? '');
 		if (!ist_uuid(id)) return fail(400);
 		try {
-			const { code, bis } = await koppelcode_erzeugen(id);
-			return {
-				koppeln: {
-					id,
-					code: koppelcode_zeigen(code),
-					strichcode: KOPPEL_VORSATZ + code,
-					adresse: `${url.protocol}//${url.host}/station/koppeln?code=${code}`,
-					bis: bis.toISOString()
-				}
-			};
+			return { koppeln: await koppelangaben(id, url.origin) };
 		} catch (f) {
 			if (f instanceof StationsFehler) return fail(404, { fehler: f.message });
 			throw f;

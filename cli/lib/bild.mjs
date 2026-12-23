@@ -1,0 +1,27 @@
+/** Bilder: erkannt an den ersten Bytes, wie es auch der Server tut. */
+import { Abbruch, AUFRUF } from './fehler.mjs';
+
+export const BILD_HOECHSTENS = 3 * 1024 * 1024;
+export const FIRMWARE_HOECHSTENS = 4 * 1024 * 1024;
+const ANFAENGE = [
+	[0xff, 0xd8, 0xff],
+	[0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
+	[0x47, 0x49, 0x46, 0x38]
+];
+
+const ist_bild = (b) =>
+	ANFAENGE.some((a) => a.every((x, i) => b[i] === x)) ||
+	(b.subarray(0, 4).toString('latin1') === 'RIFF' && b.subarray(8, 12).toString('latin1') === 'WEBP');
+
+/** Firmware der Küchenwaage: ein Abbild für den ESP32 beginnt mit 0xE9. */
+export function firmware_als_base64(bytes, woher) {
+	if (bytes[0] !== 0xe9 || bytes.length > FIRMWARE_HOECHSTENS) throw new Abbruch(`${woher} ist keine Firmware für die Waage (.bin, höchstens 4 MB).`, AUFRUF);
+	return bytes.toString('base64');
+}
+
+/** Was kein Bild ist, verlässt den Rechner nicht. */
+export function bild_als_base64(bytes, woher) {
+	if (!ist_bild(bytes)) throw new Abbruch(`${woher === '-' ? 'Die Standardeingabe' : woher} ist kein Bild (JPEG, PNG, WebP oder GIF).`, AUFRUF);
+	if (bytes.length > BILD_HOECHSTENS) throw new Abbruch(`${woher === '-' ? 'Das Bild' : woher} ist zu groß (höchstens 3 MB).`, AUFRUF);
+	return bytes.toString('base64');
+}

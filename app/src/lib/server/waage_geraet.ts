@@ -25,6 +25,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { WAAGEN } from '$app/env/private';
 import { and, asc, eq, gt, isNotNull } from 'drizzle-orm';
 import { db } from './db';
+import { Fachfehler } from './fehler';
 import { alle_stroeme_schliessen } from './live';
 import { waage, waageFirmware, type Waage } from './db/schema';
 import { KOPPEL_MS, koppel_hash, koppelcode_lesen, koppelcode_neu } from './station_geraet';
@@ -50,7 +51,7 @@ export const KOPPEL_VERSUCHE = 5;
 export const FIRMWARE_HOECHSTENS = 4 * 1024 * 1024;
 const FASSUNG_MUSTER = /^\d{1,3}\.\d{1,3}\.\d{1,3}$/;
 
-export class WaagenFehler extends Error {}
+export class WaagenFehler extends Fachfehler {}
 
 export async function waage_anlegen(name: string, benutzerId: string | null): Promise<Waage> {
 	const n = name.trim();

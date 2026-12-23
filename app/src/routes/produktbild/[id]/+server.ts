@@ -1,10 +1,13 @@
 import { error, json } from '@sveltejs/kit';
-import { eq } from 'drizzle-orm';
 import type { RequestHandler } from './$types';
-import { db } from '#lib/server/db';
-import { produkt, produktBild } from '#lib/server/db/schema';
 import { bild_koepfe, bildtyp } from '#lib/server/bildtyp';
-import { EIGEN_HOECHSTENS, produktbild_speichern } from '#lib/server/produktbild';
+import { Fachfehler } from '#lib/server/fehler';
+import {
+	EIGEN_HOECHSTENS,
+	eigenes_produktbild_setzen,
+	produktbild_entfernen,
+	produktbild_lesen
+} from '#lib/server/produktbild';
 import { ist_uuid } from '#lib/uuid';
 
 /**
@@ -18,7 +21,7 @@ import { ist_uuid } from '#lib/uuid';
  */
 export const GET: RequestHandler = async ({ params, url, request }) => {
 	if (!ist_uuid(params.id)) error(404, 'Kein Foto.');
-	const [bild] = await db.select().from(produktBild).where(eq(produktBild.produktId, params.id)).limit(1);
+	const bild = await produktbild_lesen(params.id);
 	if (!bild) error(404, 'Kein Foto.');
 
 	const marke = `"${bild.id}"`;
@@ -45,16 +48,18 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 	const daten = new Uint8Array(await request.arrayBuffer());
 	if (daten.byteLength === 0) error(400, 'Das Bild ist leer.');
 	if (daten.byteLength > EIGEN_HOECHSTENS) error(413, 'Das Bild ist zu groß.');
-	const [gibt_es] = await db.select({ id: produkt.id }).from(produkt).where(eq(produkt.id, params.id));
-	if (!gibt_es) error(404, 'Dieses Produkt gibt es nicht mehr.');
-	return json({ foto: await produktbild_speichern(params.id, daten, typ, 'eigen') });
+	try {
+		return json({ foto: await eigenes_produktbild_setzen(params.id, daten, typ) });
+	} catch (f) {
+		if (f instanceof Fachfehler) error(f.status, f.message);
+		throw f;
+	}
 };
 
 /** Foto entfernen. Open Food Facts wird danach nicht noch einmal gefragt. */
 export const DELETE: RequestHandler = async ({ params, locals }) => {
 	if (!locals.benutzer) error(401, 'Nicht angemeldet.');
 	if (!ist_uuid(params.id)) error(404, 'Kein Foto.');
-	await db.delete(produktBild).where(eq(produktBild.produktId, params.id));
-	await db.update(produkt).set({ bildNachschlag: 'keins' }).where(eq(produkt.id, params.id));
+	await produktbild_entfernen(params.id);
 	return json({ foto: null });
 };

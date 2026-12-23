@@ -3,10 +3,10 @@ import { and, asc, eq, gte, lte, sql } from 'drizzle-orm';
 import type { Actions, PageServerLoad } from './$types';
 import { db } from '#lib/server/db';
 import { essensplan, rezept, rezeptBild } from '#lib/server/db/schema';
-import { name_aufraeumen } from '#lib/eingabe';
-import { ab_heute, abschnitt_anfang, heute_als_text, tag_gueltig, tag_verschieben, woche_ab } from '#lib/termine';
-import { liste_geaendert, melden } from '#lib/server/live';
-import { ablauf_hinweise, auf_die_liste, bedarf_fuer, fehlendes } from '#lib/server/essensplan';
+import { ab_heute, abschnitt_anfang, heute_als_text, tag_gueltig, woche_ab } from '#lib/termine';
+import { ablauf_hinweise, bedarf_fuer, fehlendes } from '#lib/server/essensplan';
+import { als_fail } from '#lib/server/fehler';
+import { essen_entfernen, essen_planen, essen_verschieben, fehlendes_eintragen } from '#lib/server/plan';
 import { rezepte_mit_gedaechtnis } from '#lib/server/gedaechtnis';
 import { lange_nicht } from '#lib/gedaechtnis';
 
@@ -73,38 +73,20 @@ export const actions: Actions = {
 				.getAll('rezept_id')
 				.map((v) => String(v).trim())
 				.find(Boolean) ?? '';
-		const freitext = name_aufraeumen(String(daten.get('freitext') ?? '').trim());
+		const freitext = String(daten.get('freitext') ?? '');
 
-		// Eins von beidem muss es sein. Das Rezept hat Vorrang: Wer eins
-		// gewaehlt hat, meint es auch, selbst wenn im Textfeld noch
-		// etwas stehen geblieben ist.
-		if (!rezept_id && !freitext) {
-			return fail(400, { fehler: 'Bitte ein Rezept wählen oder etwas eintragen.' });
+		try {
+			await essen_planen({ datum, rezept_id, freitext }, locals.benutzer?.id);
+		} catch (f) {
+			return als_fail(f);
 		}
-
-		const [letzter] = await db
-			.select({ hoechste: sql<number>`coalesce(max(${essensplan.position}), -1)` })
-			.from(essensplan)
-			.where(eq(essensplan.datum, datum));
-
-		await db.insert(essensplan).values({
-			datum,
-			rezeptId: rezept_id || null,
-			freitext: rezept_id ? null : freitext,
-			position: (letzter?.hoechste ?? -1) + 1,
-			angelegtVon: locals.benutzer?.id
-		});
-		melden('essensplan');
-
 		return { erfolg: true };
 	},
 
 	entfernen: async ({ request }) => {
-		const daten = await request.formData();
-		const id = String(daten.get('id') ?? '');
+		const id = String((await request.formData()).get('id') ?? '');
 		if (!id) return fail(400);
-		await db.delete(essensplan).where(eq(essensplan.id, id));
-		melden('essensplan');
+		await essen_entfernen(id);
 		return { erfolg: true };
 	},
 
@@ -114,13 +96,11 @@ export const actions: Actions = {
 		const id = String(daten.get('id') ?? '');
 		const um = Number(daten.get('um'));
 		if (!id || (um !== 1 && um !== -1)) return fail(400);
-		const [e] = await db.select({ datum: essensplan.datum }).from(essensplan).where(eq(essensplan.id, id));
-		if (!e) return fail(404);
-		await db
-			.update(essensplan)
-			.set({ datum: tag_verschieben(e.datum, um) })
-			.where(eq(essensplan.id, id));
-		melden('essensplan');
+		try {
+			await essen_verschieben(id, um);
+		} catch (f) {
+			return als_fail(f);
+		}
 		return { erfolg: true };
 	},
 
@@ -136,8 +116,6 @@ export const actions: Actions = {
 		const heute = heute_als_text();
 		const tage = woche_ab(tag_gueltig(ab) ? ab : heute);
 		const bedarf = await bedarf_fuer(ab_heute(tage, heute));
-		const anzahl = await auf_die_liste(bedarf, locals.benutzer?.id);
-		if (anzahl > 0) liste_geaendert();
-		return { erfolg: true, eingetragen: anzahl };
+		return { erfolg: true, eingetragen: await fehlendes_eintragen(bedarf, locals.benutzer?.id) };
 	}
 };

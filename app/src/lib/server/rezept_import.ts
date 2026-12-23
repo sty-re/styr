@@ -15,6 +15,7 @@
  */
 import { eq } from 'drizzle-orm';
 import { db } from './db';
+import { Fachfehler } from './fehler';
 import { rezept, rezeptBild, rezeptSchrittBild, rezeptZutat } from './db/schema';
 import { bildtyp } from './bildtyp';
 import { AbrufFehler, holen as abrufen } from './abruf';
@@ -29,7 +30,7 @@ const ZEIT_MS = 10_000;
 /** Allgemein gehalten: keine Angaben über Haushalt oder Personen. */
 const KENNUNG = 'Mozilla/5.0 (compatible; Styr-Rezeptimport/1.0)';
 
-export class ImportFehler extends Error {}
+export class ImportFehler extends Fachfehler {}
 
 /** Der geprüfte Abruf aus lib/server/abruf.ts mit Zeitgrenze und Kennung des Imports. */
 async function holen(url: URL, grenze: number, akzeptiert: string) {

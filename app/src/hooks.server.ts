@@ -11,7 +11,7 @@ import {
 } from '#lib/server/auth';
 import { anmeldung_konfig } from '#lib/server/anmeldung_konfig';
 import { abgleich_wenn_faellig, alle_wenn_faellig } from '#lib/server/abgleich';
-import { schluessel_aufloesen } from '#lib/server/api_schluessel';
+import { bereich_reicht, schluessel_aufloesen } from '#lib/server/api_schluessel';
 import { STATION_COOKIE, station_darf, station_pruefen, stationen_an, stations_cookie_optionen } from '#lib/server/station_geraet';
 import { koppeln_bremsen, waage_pruefen, waagen_an } from '#lib/server/waage_geraet';
 import { akzent_css, akzent_oder_standard } from '#lib/akzente';
@@ -160,6 +160,15 @@ export const handle: Handle = async ({ event, resolve }) => {
 	// Auch der Weg zählt: In der Adresse kann `/waage/v1/` verschlüsselt stehen (`%761`).
 	if (event.url.pathname.startsWith('/waage/v1/') || event.route?.id?.startsWith('/waage/v1/')) return waage_einlass(event, resolve);
 
+	// MCP (lib/server/mcp.ts): Eine Webseite schickt immer einen Origin, ein MCP-Client meist keinen.
+	// Vor allem anderen, damit ein fremder nicht einmal erfährt, ob ein Schlüssel gilt (DNS-Rebinding).
+	if (event.url.pathname === '/api/mcp' || event.route?.id === '/api/mcp') {
+		const origin = event.request.headers.get('origin');
+		if (origin !== null && origin !== event.url.origin) {
+			return json({ jsonrpc: '2.0', error: { code: -32600, message: 'Diese Herkunft ist nicht erlaubt.' } }, { status: 403 });
+		}
+	}
+
 	/*
 	 * Home Assistant Ingress (lib/server/ingress.ts): Nur wenn HA_INGRESS=an
 	 * UND die Gegenstelle in HA_INGRESS_VERTRAUT steht, gelten X-Ingress-Path
@@ -197,11 +206,14 @@ export const handle: Handle = async ({ event, resolve }) => {
 	 * (lib/server/api_schluessel.ts): Ein Schlüssel öffnet nur `/api/` und
 	 * `/metrics`, keine Seite. Ein Schlüssel mit Bereich `liste` darf nur
 	 * `/api/liste` und `/metrics`, für `/api/v1/` ist der Bereich `haushalt`
-	 * nötig. Ohne Schlüssel gilt unter `/api/` wie überall die Sitzung.
+	 * nötig. Die Befehle (`/api/v1/befehle`, `/api/mcp`) prüfen den Bereich je
+	 * Befehl selbst (lib/server/befehle/). Ohne Schlüssel gilt unter `/api/`
+	 * wie überall die Sitzung.
 	 */
 	const ist_api = event.url.pathname.startsWith('/api/');
 	const ist_metrics = event.url.pathname === '/metrics';
 	const ist_api_v1 = event.url.pathname === '/api/v1' || event.url.pathname.startsWith('/api/v1/');
+	const ist_befehl = /^\/api\/v1\/befehle(\/|$)/.test(event.url.pathname);
 	if (ist_api || ist_metrics) {
 		const kopf = event.request.headers.get('authorization')?.match(/^Bearer\s+(\S+)$/i);
 		if (kopf) {
@@ -211,7 +223,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 			if (treffer.system) event.locals.apiSystem = { id: treffer.id, name: treffer.name };
 			event.locals.apiBereich = treffer.bereich;
 			event.locals.apiSchluessel = treffer.herkunft;
-			if (ist_api_v1 && treffer.bereich !== 'haushalt') {
+			if (ist_api_v1 && !ist_befehl && !bereich_reicht(treffer.bereich, 'haushalt')) {
 				return json(
 					{
 						fehler:

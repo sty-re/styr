@@ -1,14 +1,9 @@
 import { error, json } from '@sveltejs/kit';
-import { eq } from 'drizzle-orm';
 import type { RequestHandler } from './$types';
-import { db } from '#lib/server/db';
-import { rezept, rezeptBild } from '#lib/server/db/schema';
 import { bild_koepfe, bildtyp } from '#lib/server/bildtyp';
 import { ist_uuid } from '#lib/uuid';
-import { melden } from '#lib/server/live';
-
-/** Dasselbe Mass wie im Browser, hier als Grenze gegen alles andere. */
-const HOECHSTGROESSE = 3 * 1024 * 1024;
+import { Fachfehler } from '#lib/server/fehler';
+import { REZEPTBILD_HOECHSTENS, rezeptbild_entfernen, rezeptbild_lesen, rezeptbild_setzen } from '#lib/server/rezepte';
 
 /**
  * Liefert das Bild aus. Es haengt an der Sitzung wie jede andere Seite
@@ -21,11 +16,7 @@ const HOECHSTGROESSE = 3 * 1024 * 1024;
  */
 export const GET: RequestHandler = async ({ params, request, setHeaders }) => {
 	if (!ist_uuid(params.id)) error(404, 'Kein Bild.');
-	const [bild] = await db
-		.select()
-		.from(rezeptBild)
-		.where(eq(rezeptBild.rezeptId, params.id))
-		.limit(1);
+	const bild = await rezeptbild_lesen(params.id);
 
 	if (!bild) error(404, 'Kein Bild.');
 
@@ -57,21 +48,14 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 
 	const daten = new Uint8Array(await request.arrayBuffer());
 	if (daten.byteLength === 0) error(400, 'Das Bild ist leer.');
-	if (daten.byteLength > HOECHSTGROESSE) error(413, 'Das Bild ist zu groß.');
+	if (daten.byteLength > REZEPTBILD_HOECHSTENS) error(413, 'Das Bild ist zu groß.');
 
-	const [gibt_es] = await db.select({ id: rezept.id }).from(rezept).where(eq(rezept.id, params.id));
-	if (!gibt_es) error(404, 'Dieses Rezept gibt es nicht mehr.');
-
-	await db.transaction(async (tx) => {
-		await tx.delete(rezeptBild).where(eq(rezeptBild.rezeptId, params.id));
-		await tx.insert(rezeptBild).values({
-			rezeptId: params.id,
-			daten,
-			typ,
-			groesse: daten.byteLength
-		});
-	});
-	melden('rezepte');
+	try {
+		await rezeptbild_setzen(params.id, daten, typ);
+	} catch (f) {
+		if (f instanceof Fachfehler) error(f.status, f.message);
+		throw f;
+	}
 
 	return json({ erfolg: true, groesse: daten.byteLength });
 };
@@ -79,7 +63,6 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 export const DELETE: RequestHandler = async ({ params, locals }) => {
 	if (!locals.benutzer) error(401, 'Nicht angemeldet.');
 	if (!ist_uuid(params.id)) error(404, 'Kein Bild.');
-	await db.delete(rezeptBild).where(eq(rezeptBild.rezeptId, params.id));
-	melden('rezepte');
+	await rezeptbild_entfernen(params.id);
 	return json({ erfolg: true });
 };

@@ -3,26 +3,21 @@ import { and, asc, eq, gte, lte, max, sql } from 'drizzle-orm';
 import type { Actions, PageServerLoad } from './$types';
 import { db } from '#lib/server/db';
 import { essensplan, lebensmittel, rezept, rezeptBild, rezeptZutat } from '#lib/server/db/schema';
-import { eingabe_zerlegen, name_aufraeumen, einheit_waehlen } from '#lib/eingabe';
-import { bekannte_lebensmittel, lebensmittel_finden } from '#lib/server/lebensmittel';
-import { auf_die_liste, bedarf_fuer_rezept, einkaufsstand, fehlendes } from '#lib/server/essensplan';
-import { liste_geaendert, melden } from '#lib/server/live';
+import { bekannte_lebensmittel } from '#lib/server/lebensmittel';
+import { als_fail } from '#lib/server/fehler';
+import { essen_planen, rezept_einkaufen } from '#lib/server/plan';
+import {
+	rezept_bearbeiten,
+	rezept_loeschen,
+	rezept_vorhanden,
+	zutat_entfernen,
+	zutat_hinzufuegen
+} from '#lib/server/rezepte';
+import { bedarf_fuer_rezept, einkaufsstand, fehlendes } from '#lib/server/essensplan';
 import { heute_als_text, tag_gueltig, tag_verschieben, wochenanfang } from '#lib/termine';
-import { schrittbilder_nachziehen, schrittbilder_von } from '#lib/server/schrittbilder';
+import { schrittbilder_von } from '#lib/server/schrittbilder';
 import { gekoppelte_waagen } from '#lib/server/waage_geraet';
 import { ist_uuid } from '#lib/uuid';
-
-/**
- * Gibt es das Rezept (noch)? Wer es in einem anderen Fenster gelöscht
- * hat, bekommt sonst beim Sichern einen Fehler 500 statt eines Satzes
- * (styr-intern #22).
- */
-async function gibt_es(id: string) {
-	if (!ist_uuid(id)) return false;
-	const [r] = await db.select({ id: rezept.id }).from(rezept).where(eq(rezept.id, id));
-	return Boolean(r);
-}
-const WEG = { fehler: 'Dieses Rezept gibt es nicht mehr.' };
 
 export const load: PageServerLoad = async ({ params }) => {
 	// Eine kaputte Adresse ist „gibt es nicht“, kein Serverfehler
@@ -127,101 +122,48 @@ export const actions: Actions = {
 	 * Einkaufsliste und Vorrat, und dasselbe Lebensmittel dahinter.
 	 * Genau das ist spaeter die Grundlage fuer "was kann ich kochen".
 	 */
-	zutat_hinzufuegen: async ({ request, params }) => {
-		const daten = await request.formData();
-		const eingabe = String(daten.get('eingabe') ?? '').trim();
-		if (!eingabe) return fail(400, { fehler: 'Bitte etwas eintragen.' });
-		if (eingabe.length > 200) return fail(400, { fehler: 'Das ist zu lang.' });
-
-		const zerlegt = eingabe_zerlegen(eingabe);
-		const name = name_aufraeumen(zerlegt.name);
-		if (!name) return fail(400, { fehler: 'Bitte etwas eintragen.' });
-		if (!(await gibt_es(params.id))) return fail(404, WEG);
-
-		const eintrag = await lebensmittel_finden(name, zerlegt.einheit);
-
-		// Ans Ende der Liste: Die Reihenfolge der Zutaten ist beim Kochen
-		// die Reihenfolge, in der man sie hinstellt.
-		const [letzte] = await db
-			.select({ hoechste: sql<number>`coalesce(max(${rezeptZutat.position}), -1)` })
-			.from(rezeptZutat)
-			.where(eq(rezeptZutat.rezeptId, params.id));
-
-		await db.insert(rezeptZutat).values({
-			rezeptId: params.id,
-			lebensmittelId: eintrag.id,
-			menge: zerlegt.menge,
-			einheit: einheit_waehlen(zerlegt.menge, zerlegt.einheit, eintrag.standardEinheit),
-			position: (letzte?.hoechste ?? -1) + 1
-		});
-		melden('rezepte');
-
-		return { erfolg: true };
-	},
+	zutat_hinzufuegen: async ({ request, params }) =>
+		tun(async () => {
+			await zutat_hinzufuegen(params.id, String((await request.formData()).get('eingabe') ?? ''));
+			return { erfolg: true };
+		}),
 
 	zutat_entfernen: async ({ request }) => {
-		const daten = await request.formData();
-		const id = String(daten.get('id') ?? '');
+		const id = String((await request.formData()).get('id') ?? '');
 		if (!ist_uuid(id)) return fail(400);
-		await db.delete(rezeptZutat).where(eq(rezeptZutat.id, id));
-		melden('rezepte');
+		await zutat_entfernen(id);
 		return { erfolg: true };
 	},
 
-	zubereitung_sichern: async ({ request, params }) => {
-		const daten = await request.formData();
-		const anleitung = String(daten.get('anleitung') ?? '').trim();
-		if (!ist_uuid(params.id)) return fail(404, WEG);
-		const [vorher] = await db.select({ anleitung: rezept.anleitung }).from(rezept).where(eq(rezept.id, params.id));
-		if (!vorher) return fail(404, WEG);
-		await db
-			.update(rezept)
-			.set({ anleitung: anleitung || null })
-			.where(eq(rezept.id, params.id));
-		// Schrittfotos folgen ihrem Schritt (lib/server/schrittbilder.ts).
-		await schrittbilder_nachziehen(params.id, vorher?.anleitung ?? null, anleitung || null);
-		melden('rezepte');
-		return { erfolg: true, gesichert: true };
-	},
+	zubereitung_sichern: async ({ request, params }) =>
+		tun(async () => {
+			await rezept_bearbeiten(params.id, { anleitung: String((await request.formData()).get('anleitung') ?? '') });
+			return { erfolg: true, gesichert: true };
+		}),
 
 	/**
 	 * Name und Portionen aus dem Blatt "Bearbeiten" (Paket B). Löschen
 	 * bleibt eine eigene Aktion, nach Rückfrage im Aktionsblatt.
 	 */
-	bearbeiten: async ({ request, params }) => {
-		const daten = await request.formData();
-		const titel = name_aufraeumen(String(daten.get('titel') ?? '').trim());
-		if (!titel) return fail(400, { fehler: 'Ohne Namen geht es nicht.' });
-		if (titel.length > 120) return fail(400, { fehler: 'Das ist zu lang.' });
-		const portionen = Number(daten.get('portionen'));
-		if (!Number.isInteger(portionen) || portionen < 1 || portionen > 99) {
-			return fail(400, { fehler: 'Portionen bitte als ganze Zahl von 1 bis 99.' });
-		}
-		// Seit 2026-12-05 bearbeitet man alles an einer Stelle (wie in
-		// Kontakte); die Zubereitung kommt dann mit. Fehlt das Feld, bleibt sie.
-		const anleitung = daten.has('anleitung') ? String(daten.get('anleitung') ?? '').trim() || null : undefined;
-		if (!ist_uuid(params.id)) return fail(404, WEG);
-		const [vorher] = await db.select({ anleitung: rezept.anleitung }).from(rezept).where(eq(rezept.id, params.id));
-		if (!vorher) return fail(404, WEG);
-		await db
-			.update(rezept)
-			.set({ titel, portionen, ...(anleitung !== undefined ? { anleitung } : {}) })
-			.where(eq(rezept.id, params.id));
-		// Schrittfotos folgen ihrem Schritt (lib/server/schrittbilder.ts).
-		if (anleitung !== undefined && anleitung !== (vorher?.anleitung ?? null)) {
-			await schrittbilder_nachziehen(params.id, vorher?.anleitung ?? null, anleitung);
-		}
-		melden('rezepte');
-		return { erfolg: true, bearbeitet: true };
-	},
+	bearbeiten: async ({ request, params }) =>
+		tun(async () => {
+			const daten = await request.formData();
+			await rezept_bearbeiten(params.id, {
+				titel: String(daten.get('titel') ?? ''),
+				portionen: Number(daten.get('portionen')),
+				// Seit 2026-12-05 bearbeitet man alles an einer Stelle (wie in
+				// Kontakte); die Zubereitung kommt dann mit. Fehlt das Feld, bleibt sie.
+				...(daten.has('anleitung') ? { anleitung: String(daten.get('anleitung') ?? '') } : {})
+			});
+			return { erfolg: true, bearbeitet: true };
+		}),
 
 	/** "Einkaufen" in der Knopfreihe: Was fehlt oder knapp ist, auf die Liste. */
-	einkaufen: async ({ params, locals }) => {
-		if (!(await gibt_es(params.id))) return fail(404, WEG);
-		const eingetragen = await auf_die_liste(await bedarf_fuer_rezept(params.id), locals.benutzer?.id);
-		if (eingetragen > 0) liste_geaendert();
-		return { erfolg: true, eingetragen };
-	},
+	einkaufen: async ({ params, locals }) =>
+		tun(async () => {
+			await rezept_vorhanden(params.id);
+			return { erfolg: true, eingetragen: await rezept_einkaufen(params.id, locals.benutzer?.id) };
+		}),
 
 	/**
 	 * "Auf den Essensplan …" (Paket B, wie "Torte für …" in der Torterei):
@@ -234,34 +176,30 @@ export const actions: Actions = {
 		const datum = String(daten.get('datum') ?? '');
 		if (!tag_gueltig(datum)) return fail(400, { fehler: 'Bitte einen Tag wählen.' });
 		if (datum < heute_als_text()) return fail(400, { fehler: 'Dieser Tag ist schon vorbei.' });
-
-		if (!(await gibt_es(params.id))) return fail(404, WEG);
-
-		const [letzter] = await db
-			.select({ hoechste: sql<number>`coalesce(max(${essensplan.position}), -1)` })
-			.from(essensplan)
-			.where(eq(essensplan.datum, datum));
-		await db.insert(essensplan).values({
-			datum,
-			rezeptId: params.id,
-			position: (letzter?.hoechste ?? -1) + 1,
-			angelegtVon: locals.benutzer?.id
+		return tun(async () => {
+			await rezept_vorhanden(params.id);
+			await essen_planen({ datum, rezept_id: params.id }, locals.benutzer?.id);
+			const eingetragen = daten.get('liste') === 'an' ? await rezept_einkaufen(params.id, locals.benutzer?.id) : 0;
+			return { erfolg: true, geplant: datum, eingetragen };
 		});
-		melden('essensplan');
-
-		let eingetragen = 0;
-		if (daten.get('liste') === 'an') {
-			eingetragen = await auf_die_liste(await bedarf_fuer_rezept(params.id), locals.benutzer?.id);
-			if (eingetragen > 0) liste_geaendert();
-		}
-		return { erfolg: true, geplant: datum, eingetragen };
 	},
 
 	/** Zutaten und Bild haengen am Fremdschluessel und gehen mit. */
 	loeschen: async ({ params }) => {
-		if (!ist_uuid(params.id)) return fail(404, WEG);
-		await db.delete(rezept).where(eq(rezept.id, params.id));
-		melden('rezepte');
+		try {
+			await rezept_loeschen(params.id);
+		} catch (f) {
+			return als_fail(f);
+		}
 		redirect(303, '/rezepte');
 	}
 };
+
+/** Führt eine Änderung aus; ein Fachfehler wird zur Meldung auf der Seite. */
+async function tun<T>(f: () => Promise<T>) {
+	try {
+		return await f();
+	} catch (e) {
+		return als_fail(e);
+	}
+}

@@ -45,6 +45,7 @@ import { load as kurzbefehle_load, actions as kurzbefehle_actions } from '../src
 import { alles_vergessen, nachricht, timer_melden } from '#lib/server/kochen';
 import { scan_verarbeiten } from '#lib/server/station';
 import { heute_als_text, tag_verschieben } from '#lib/termine';
+import { zuhoeren } from '#lib/server/live';
 import { leeren } from './hilfe';
 
 beforeEach(async () => {
@@ -841,5 +842,32 @@ describe('Systemschlüssel, Validierung, Essensplan-PATCH, Heute-Tage und Shutdo
 		await herunterfahren();
 		const ende = await reader.read();
 		expect(ende.done).toBe(true);
+	});
+});
+
+describe('Eingaben, die schon immer so beantwortet wurden', () => {
+	it('lehnt ein leeres „bis“ ab und sagt bei fehlendem Inhalt, welche Felder es braucht', async () => {
+		const anna = await person('anna');
+		const ruf = (query: string) =>
+			plan_get({ locals: { benutzer: anna }, url: new URL(`http://styr.test/api/v1/essensplan${query}`) } as never) as Promise<Response>;
+		expect((await ruf('')).status).toBe(200);
+		expect((await ruf('?bis=')).status).toBe(400);
+		expect((await ruf('?von=')).status).toBe(400);
+		const r = (await plan_post({ locals: { benutzer: anna }, request: json_req('/api/v1/essensplan', 'POST', { datum: '2030-01-05' }) } as never)) as Response;
+		expect([r.status, (await r.json()).fehler]).toEqual([400, 'Bitte „rezept_id“ oder „freitext“ angeben.']);
+	});
+
+	it('meldet die Liste auch, wenn sich an etwas Vorhandenem nur der Laden ändert', async () => {
+		const anna = await person('anna');
+		const eintragen = (eingabe: string) =>
+			liste_post({ locals: { benutzer: anna }, request: json_req('/api/v1/liste', 'POST', { eingabe, doppelt: false }) } as never);
+		await eintragen('Milch');
+		let gemeldet = 0;
+		const ab = zuhoeren((bereich) => void (bereich === 'liste' && gemeldet++));
+		await eintragen('Milch');
+		expect(gemeldet).toBe(0);
+		await eintragen('Milch von ALDI');
+		ab();
+		expect(gemeldet).toBe(1);
 	});
 });

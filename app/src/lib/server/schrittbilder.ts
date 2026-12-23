@@ -145,3 +145,21 @@ export async function schrittbilder_nachziehen(
 		}
 	});
 }
+
+/** Ein Schrittfoto mit seinen Bytes, oder `null`. */
+export async function schrittbild_lesen(rezeptId: string, id: string) {
+	const [bild] = await db
+		.select({ daten: rezeptSchrittBild.daten, typ: rezeptSchrittBild.typ, groesse: rezeptSchrittBild.groesse })
+		.from(rezeptSchrittBild)
+		.where(and(eq(rezeptSchrittBild.id, id), eq(rezeptSchrittBild.rezeptId, rezeptId)))
+		.limit(1);
+	return bild ?? null;
+}
+
+export async function schrittbild_entfernen(rezeptId: string, id: string): Promise<boolean> {
+	const weg = await db
+		.delete(rezeptSchrittBild)
+		.where(and(eq(rezeptSchrittBild.id, id), eq(rezeptSchrittBild.rezeptId, rezeptId)))
+		.returning({ id: rezeptSchrittBild.id });
+	return weg.length > 0;
+}
