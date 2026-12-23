@@ -51,6 +51,12 @@ const SYMBOLE: Record<string, [strich: string, gefuellt?: string]> = {
 	haken: ['checkmark_alt'],
 	kreuz: ['xmark'],
 	'ohne-netz': ['wifi_slash'],
+	// Rezepteditor (2026-12-23)
+	zurueck: ['arrow_uturn_left'],
+	vor: ['arrow_uturn_right'],
+	mehr: ['ellipsis'],
+	blatt: ['doc_text'],
+	waage: ['gauge'],
 	// Seitenleiste ein- und ausklappen (iPad, 2026-12-10)
 	seitenleiste: ['sidebar_left'],
 

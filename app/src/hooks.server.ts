@@ -22,6 +22,7 @@ import { fuers_log } from '#lib/server/log';
 import { metriken_starten, metriken_stoppen } from '#lib/server/metriken';
 import { morgen_starten, morgen_stoppen } from '#lib/server/morgen';
 import { off_an, produktbilder_nachziehen } from '#lib/server/open_food_facts';
+import { rezepte_umziehen } from '#lib/server/rezept_umzug';
 import {
 	antwort_fuer_ingress,
 	csrf_erlaubt,
@@ -58,9 +59,10 @@ export async function herunterfahren(): Promise<void> {
  * und die Morgenmitteilung (nur mit VAPID-Schlüsseln). Eine halbe Minute
  * nach dem Start holt Styr fehlende Produktfotos nach
  * (lib/server/produktbild.ts), im Hintergrund und nur mit
- * OPEN_FOOD_FACTS=an.
+ * OPEN_FOOD_FACTS=an. Vorher ziehen alte Rezepte in Schritte um
+ * (lib/server/rezept_umzug.ts); solange nimmt der Server nichts an.
  */
-export const init: ServerInit = () => {
+export const init: ServerInit = async () => {
 	// Wirft mit einer Anleitung, wenn die Anmeldung nicht stimmig
 	// eingerichtet ist (OIDC halb, oder gar kein Weg hinein).
 	const anmeldung = anmeldung_konfig();
@@ -68,6 +70,7 @@ export const init: ServerInit = () => {
 	console.log(
 		`Styr: Anmeldung ${[anmeldung.lokal && 'mit lokalen Konten', anmeldung.oidc && `über ${anmeldung.oidc.name} (${anmeldung.oidc.issuer})`, ingress.aktiv && `über Home Assistant Ingress (vertraut: ${ingress.vertraut.join(', ')})`].filter(Boolean).join(' und ')}.`
 	);
+	await rezepte_umziehen();
 	metriken_starten();
 	morgen_starten();
 	if (off_an()) {
@@ -99,6 +102,13 @@ export const handleError: HandleServerError = ({ kind, error, event }) => {
 
 /** Aendert sich nur mit dem Code, also einmal beim Start. */
 const AKZENT_CSS = akzent_css();
+
+/** Kommt die Anfrage aus einem Skript, das eine Antwort liest, und nicht aus der Navigation oder einem Formular? */
+function will_daten(anfrage: Request, ist_action_oder_data: boolean): boolean {
+	const accept = anfrage.headers.get('accept') ?? '';
+	if (ist_action_oder_data || accept.includes('text/html')) return false;
+	return accept.includes('application/json') || !['GET', 'HEAD'].includes(anfrage.method);
+}
 
 /** Wege, die ohne Anmeldung erreichbar sein muessen. */
 const offen = [
@@ -156,7 +166,19 @@ async function waage_einlass(event: RequestEvent, resolve: Parameters<Handle>[0]
 	return resolve(event);
 }
 
-export const handle: Handle = async ({ event, resolve }) => {
+/**
+ * Nennt eine Anfrage ihre Person (`x-styr-person`, lib/rezept_leitung.ts),
+ * trägt die Antwort das Kennzeichen `x-styr`, gleich mit welchem Status.
+ * Daran unterscheidet der Rezepteditor eine Antwort von Styr von der eines
+ * Proxys, einer Anmeldeseite davor oder einer falschen Adresse.
+ */
+export const handle: Handle = async (anfrage) => {
+	const antwort = await einlass(anfrage);
+	if (anfrage.event.request.headers.has('x-styr-person')) antwort.headers.set('x-styr', '1');
+	return antwort;
+};
+
+const einlass: Handle = async ({ event, resolve }) => {
 	// Auch der Weg zählt: In der Adresse kann `/waage/v1/` verschlüsselt stehen (`%761`).
 	if (event.url.pathname.startsWith('/waage/v1/') || event.route?.id?.startsWith('/waage/v1/')) return waage_einlass(event, resolve);
 
@@ -319,8 +341,21 @@ export const handle: Handle = async ({ event, resolve }) => {
 		return json({ fehler: 'Bitte mit einem Schlüssel aus Styr › Einstellungen › Kurzbefehle.' }, { status: 401 });
 	}
 
+	/*
+	 * Dasselbe für jede Anfrage, die keine Seite will, sondern Daten: Einer
+	 * Umleitung folgt `fetch` von selbst, und die Anmeldeseite mit Status 200
+	 * sah für den Rezepteditor aus wie „gesichert“. `x-styr-person` sagt, für
+	 * wen die Daten sind: Meldet sich am selben Gerät jemand anderes an,
+	 * landet nichts in dessen Namen.
+	 */
+	const fuer = event.request.headers.get('x-styr-person');
+	if (fuer && event.locals.benutzer && fuer !== event.locals.benutzer.id) {
+		return json({ fehler: 'Hier ist inzwischen jemand anderes angemeldet.' }, { status: 401 });
+	}
+
 	const ist_offen = offen.some((pfad) => event.url.pathname.startsWith(pfad));
 	if (!event.locals.benutzer && !ist_offen) {
+		if (will_daten(event.request, ist_action_oder_data)) return json({ fehler: 'Bitte anmelden.' }, { status: 401 });
 		// Wohin der Nutzer wollte, merken – nach der Anmeldung geht es
 		// dorthin zurueck statt stumpf auf die Startseite.
 		const ziel = event.url.pathname + event.url.search;

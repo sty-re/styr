@@ -5,6 +5,7 @@
  * `/api/v1/` mit `als_antwort()`, die Befehle in befehle/index.ts.
  */
 import { fail, json } from '@sveltejs/kit';
+import { DokumentFehler } from '#lib/rezept_dokument';
 
 export class Fachfehler extends Error {
 	constructor(
@@ -18,14 +19,20 @@ export class Fachfehler extends Error {
 	}
 }
 
+/** Ein Rezept, das `dokument_pruefen()` ablehnt, ist auch eine falsche Eingabe. `null` bei allem, woran niemand etwas ändern kann. */
+export const als_fachfehler = (f: unknown): Fachfehler | null =>
+	f instanceof Fachfehler ? f : f instanceof DokumentFehler ? new Fachfehler(f.message) : null;
+
 /** Für Formularaktionen: Fachfehler wird `fail()`, alles andere fliegt weiter. */
 export function als_fail(f: unknown) {
-	if (f instanceof Fachfehler) return fail(f.status, { fehler: f.message });
+	const fach = als_fachfehler(f);
+	if (fach) return fail(fach.status, { fehler: fach.message });
 	throw f;
 }
 
 /** Für `/api/v1/`: Fachfehler wird JSON mit `fehler`, alles andere fliegt weiter. */
 export function als_antwort(f: unknown): Response {
-	if (f instanceof Fachfehler) return json({ ...f.daten, fehler: f.message }, { status: f.status });
+	const fach = als_fachfehler(f);
+	if (fach) return json({ ...fach.daten, fehler: fach.message }, { status: fach.status });
 	throw f;
 }

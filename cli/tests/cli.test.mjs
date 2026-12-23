@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { adresse_lesen, unverschluesselt } from '../lib/anmelden.mjs';
 import { befehl_finden, eingabe_lesen, optionen_trennen } from '../lib/argumente.mjs';
-import { als_json, ergebnis_zeigen, melden, tabelle, zeile } from '../lib/ausgabe.mjs';
+import { als_json, anzeige_zeigen, melden, zeile } from '../lib/ausgabe.mjs';
 import { befehl_hilfe, gruppe_hilfe, hilfe } from '../lib/hilfe.mjs';
 
 const text = { type: 'string' };
@@ -14,7 +14,7 @@ const b = (name, properties = {}, required = []) => ({ name, gruppe: name.split(
 const eintragen = b('liste.eintragen', { eingabe: text, notiz: text, doppelt: { type: 'boolean' } }, ['eingabe']);
 const buchen = b('vorrat.buchen', { menge: { type: 'number' }, vorrat: text, ort: { type: ['string', 'null'] } }, ['menge']);
 const zutat = b('rezepte.zutat_hinzufuegen', { rezept: text, eingabe: text }, ['rezept', 'eingabe']);
-const BEFEHLE = [b('liste.zeigen', { laden: text }), eintragen, buchen, zutat];
+const BEFEHLE = [b('liste.zeigen', { laden: text }), eintragen, buchen, zutat, b('rezepte.zeigen', { rezept: text }, ['rezept']), b('rezepte.liste', { suche: text })];
 const ordner = mkdtempSync(join(tmpdir(), 'styr-cli-'));
 const datei = (name, inhalt) => {
 	writeFileSync(join(ordner, name), inhalt);
@@ -24,6 +24,7 @@ const datei = (name, inhalt) => {
 test('findet Befehle mit Leerzeichen, Punkt, Bindestrich und Umlaut', () => {
 	for (const worte of [['rezepte', 'zutat-hinzufügen'], ['rezepte.zutat_hinzufuegen']]) assert.equal(befehl_finden(BEFEHLE, worte).befehl, zutat);
 	assert.equal(befehl_finden(BEFEHLE, ['liste', '--laden', 'aldi']).befehl.name, 'liste.zeigen');
+	assert.equal(befehl_finden(BEFEHLE, ['rezepte']).befehl.name, 'rezepte.liste');
 	assert.throws(() => befehl_finden(BEFEHLE, ['liste', 'foo']), { code: 2 });
 });
 
@@ -32,6 +33,9 @@ test('verteilt Wörter auf Pflichtfelder und hängt lose Wörter ans letzte', as
 	assert.deepEqual(await eingabe_lesen(zutat, ['Dal', '250', 'g', 'Linsen']), { rezept: 'Dal', eingabe: '250 g Linsen' });
 	assert.deepEqual(await eingabe_lesen(buchen, ['-1,5', '--vorrat=Milch', '--ort=']), { menge: -1.5, vorrat: 'Milch', ort: null });
 	assert.deepEqual(await eingabe_lesen(BEFEHLE[0], ['aldi']), { laden: 'aldi' });
+	const warten = b('rezepte.schritt_aendern', { wartet_auf: { type: ['array', 'null'], items: text } });
+	assert.deepEqual(await eingabe_lesen(warten, ['--wartet-auf', '1', '--wartet-auf', '3']), { wartet_auf: ['1', '3'] });
+	assert.deepEqual(await eingabe_lesen(warten, ['--wartet-auf=']), { wartet_auf: [] });
 	await assert.rejects(eingabe_lesen(buchen, ['viel']), { code: 2 });
 	await assert.rejects(eingabe_lesen(buchen, ['1', 'zu', 'viel']), { code: 2 });
 	await assert.rejects(eingabe_lesen(eintragen, []), /Es fehlt: eingabe/);
@@ -62,17 +66,23 @@ test('nimmt Geheimes nicht als Argument und wiederholt es nicht', async () => {
 });
 
 test('trennt gemeinsame Optionen ab', () => {
-	assert.deepEqual(optionen_trennen(['liste', '--json', 'eintragen', '--', '--json']), { optionen: { json: true }, worte: ['liste', 'eintragen', '--', '--json'] });
+	assert.deepEqual(optionen_trennen(['liste', '--json', '--ids', 'eintragen', '--', '--json']), { optionen: { json: true, ids: true }, worte: ['liste', 'eintragen', '--', '--json'] });
 });
 
-test('zeigt Tabellen ohne Steuerzeichen und kürzt nie die ID', () => {
+test('zeigt Sätze und Tabellen, IDs nur auf Wunsch und dann ganz', () => {
 	const id = '662440d3-7fe7-4ea5-8b11-cc1c95c9d9e9';
-	const zeilen = [{ name: `Milch\x1b[2J\x07 ${'x'.repeat(80)}`, id }];
-	const t = tabelle(zeilen, ['name', 'id'], 60);
-	assert.doesNotMatch(t, /[\x00-\x09\x0b-\x1f]/);
-	assert.ok(t.includes(id) && t.split('\n').every((z) => z.length <= 60));
-	assert.equal(ergebnis_zeigen({ posten: { name: 'Milch', menge: 1.5 } }, ['name', 'menge']), 'name   menge\nMilch  1,5');
-	assert.doesNotMatch(ergebnis_zeigen({ anleitung: 'a\n\x1b]0;x\x07b' }), /\x1b/);
+	const bloecke = [{ text: 'Milch steht jetzt auf der Liste.', id }, { spalten: ['Posten', 'Menge'], zeilen: [{ werte: [`Milch\x1b[2J\x07 ${'x'.repeat(80)}`, '2 l'], id }] }];
+	const ohne = anzeige_zeigen(bloecke, { breite: 60 });
+	assert.ok(!ohne.includes(id));
+	assert.match(ohne, /^Milch steht jetzt auf der Liste\.\n\nPosten +Menge\nMilch/);
+	const mit = anzeige_zeigen(bloecke, { ids: true, breite: 60 });
+	assert.equal(mit.split(id).length, 3);
+	for (const t of [ohne, mit]) {
+		assert.doesNotMatch(t, /[\x00-\x09\x0b-\x1f]/);
+		assert.ok(t.split('\n').every((z) => z.length <= 60));
+	}
+	// Ein Schritt bricht unter seinem Text um, nicht unter der Nummer.
+	assert.equal(anzeige_zeigen([{ text: '3.  Tomaten dazugeben und köcheln' }], { breite: 20 }), '3.  Tomaten\n    dazugeben und\n    köcheln');
 });
 
 test('nimmt immer https, http nur ausgeschrieben, und warnt dann', () => {
@@ -88,7 +98,7 @@ test('nimmt immer https, http nur ausgeschrieben, und warnt dann', () => {
 test('schreibt nichts vom Server mit Steuerzeichen ins Terminal, auch keine Feldnamen und Hilfetexte', () => {
 	const boese = '\x1b[2J\x9b31m\u202eneg';
 	const b = { name: `x.${boese}`, gruppe: 'x', beschreibung: boese, zerstoerend: true, eingabe: { type: 'object', properties: { [boese]: { type: 'string', enum: [boese], description: boese } }, required: [] } };
-	const alles = [befehl_hilfe(b), gruppe_hilfe([b], 'x'), hilfe([b]), ergebnis_zeigen({ [boese]: boese, liste: [{ [boese]: 1 }] })];
+	const alles = [befehl_hilfe(b), gruppe_hilfe([b], 'x'), hilfe([b]), anzeige_zeigen([{ text: boese, id: boese }, { spalten: [boese], zeilen: [{ werte: [boese], id: boese }] }], { ids: true })];
 	const geschrieben = [];
 	const { stdout, stderr } = process;
 	const echt = [stdout.write, stderr.write];

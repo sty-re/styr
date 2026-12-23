@@ -29,15 +29,26 @@ styr liste eintragen 2 l Milch
 styr liste abhaken Milch
 styr vorrat --nur-nachschub
 styr essensplan planen 2027-01-05 --rezept Lasagne --fehlendes-auf-die-liste
-styr rezepte zeigen Lasagne
+styr rezepte zeigen Lasagne --portionen 6
+styr rezepte zeitplan Lasagne 18:30
 ```
 
-`styr hilfe` zeigt alle Bereiche, `styr hilfe liste eintragen` einen einzelnen Befehl. Namen reichen statt IDs, solange sie eindeutig sind. Lange Texte und Bilder kommen aus Dateien:
+`styr hilfe` zeigt alle Bereiche, `styr hilfe liste eintragen` einen einzelnen Befehl. Namen reichen statt IDs, solange sie eindeutig sind. Gibt es etwas zweimal, zeigt `--ids` die IDs dazu. Lange Texte und Bilder kommen aus Dateien:
 
 ```sh
-styr rezepte bearbeiten Lasagne --anleitung-datei lasagne.txt
+styr rezepte anlegen Lasagne --anleitung-datei lasagne.txt
 styr rezepte bild-setzen Lasagne foto.jpg
 ```
+
+Einzelne Schritte und Zutaten ändern sich mit einem Satz. Die Nummer ist die aus `styr rezepte zeigen`:
+
+```sh
+styr rezepte schritt-hinzufuegen Lasagne 800 g Tomaten dazugeben, 45 Minuten köcheln
+styr rezepte schritt-aendern Lasagne 3 --dauer-minuten 10
+styr rezepte zutat-aendern Lasagne Käse --menge 200
+```
+
+Vor jeder Bearbeitung hält Styr den alten Stand fest. `styr rezepte fassungen Lasagne` zeigt ihn, `styr rezepte fassung-zurueckholen Lasagne 1` holt ihn zurück.
 
 Passwörter nimmt `styr` nicht als Argument, sondern fragt verdeckt danach: `styr profil passwort-aendern`.
 
@@ -50,6 +61,8 @@ Nach `styr anmelden` genügt für Claude Code eine Zeile:
 ```sh
 claude mcp add styr -- styr mcp
 ```
+
+Erzähl dem Assistenten ein Rezept, so wie du es jemandem in der Küche sagen würdest. Er legt es mit Schritten, Mengen und Zeiten an, und du änderst es danach mit ihm oder in Styr.
 
 An Dateien auf deinem Rechner kommt ein Assistent so nicht. Soll er Fotos zu Rezepten hinzufügen, gib einen Ordner frei: `styr mcp --dateien ~/Bilder/Rezepte`. Mehr als Bilder aus diesem Ordner schickt `styr` nicht.
 

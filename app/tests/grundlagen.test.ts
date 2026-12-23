@@ -2,6 +2,9 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { eq, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db';
 import { lebensmittel, rezept, rezeptZutat, vorrat } from '#lib/server/db/schema';
+import { anleitung_schreiben } from '#lib/anleitung';
+import { dokument_lesen } from '#lib/server/rezept_dokument';
+import { zutaten_lesen } from '#lib/rezept_lesen';
 import { lebensmittel_finden } from '#lib/server/lebensmittel';
 import { leeren } from './hilfe';
 import { rezepte, rezepte_anlegen, vorrat_anlegen, vorratsliste } from './daten';
@@ -64,14 +67,14 @@ describe('Alle Items sinnvoll anlegen', () => {
 		for (const z of zeilen) expect(z.name).not.toMatch(/\d/);
 	});
 
-	it('legt jedes Rezept mit Zutaten in der richtigen Reihenfolge und Zubereitung an', async () => {
+	it('legt jedes Rezept mit allen Zutaten und der Zubereitung an', async () => {
 		await rezepte_anlegen();
 		const alle = await db.select().from(rezept);
 		expect(alle).toHaveLength(rezepte.length);
 
 		for (const vorgabe of rezepte) {
 			const r = alle.find((x) => x.titel === vorgabe.titel)!;
-			expect(r.anleitung).toBe(vorgabe.anleitung);
+			expect(anleitung_schreiben((await dokument_lesen(r.id))!.dokument.schritte)).toBe(vorgabe.anleitung);
 			const zutaten = await db
 				.select({ name: lebensmittel.name, position: rezeptZutat.position })
 				.from(rezeptZutat)
@@ -79,7 +82,8 @@ describe('Alle Items sinnvoll anlegen', () => {
 				.where(eq(rezeptZutat.rezeptId, r.id))
 				.orderBy(rezeptZutat.position);
 			expect(zutaten.map((z) => z.position)).toEqual(vorgabe.zutaten.map((_, i) => i));
-			expect(zutaten).toHaveLength(vorgabe.zutaten.length);
+			// Zuerst, was die Schritte nennen, dahinter der Rest.
+			expect(zutaten.map((z) => z.name).sort()).toEqual(zutaten_lesen(vorgabe.zutaten).map((z) => z.name).sort());
 		}
 	});
 

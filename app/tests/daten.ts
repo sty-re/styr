@@ -1,16 +1,11 @@
 /**
  * Ein glaubwuerdiger Haushalt: was in einer Familie wirklich im Schrank
  * steht und in Rezepten vorkommt. Alles laeuft ueber die echten
- * Aktionen der Seiten, nicht ueber direktes Einfuegen – so wird auch
+ * Wege, nicht ueber direktes Einfuegen – so wird auch
  * die Zerlegung ("500 g Mehl") und das Finden-oder-Anlegen mitgetestet.
  */
-import { eq } from 'drizzle-orm';
-import { db } from '#lib/server/db';
-import { rezept } from '#lib/server/db/schema';
-import { aktion } from './hilfe';
+import { aktion, rezept_aus_text } from './hilfe';
 import { actions as vorratAktionen } from '../src/routes/vorrat/+page.server';
-import { actions as rezeptAktionen } from '../src/routes/rezepte/+page.server';
-import { actions as zutatAktionen } from '../src/routes/rezepte/[id]/+page.server';
 
 /** Was im Schrank liegt: [Eingabe, Ort]. */
 export const vorratsliste: [string, string][] = [
@@ -71,21 +66,5 @@ export async function vorrat_anlegen() {
 
 /** Legt alle Rezepte mit ihren Zutaten und der Zubereitung an. */
 export async function rezepte_anlegen(auswahl: Rezeptvorgabe[] = rezepte) {
-	for (const r of auswahl) {
-		// `anlegen` endet in einem redirect – genau das faengt der Test ab.
-		await aktion(rezeptAktionen, 'anlegen', { titel: r.titel }).catch(() => {});
-		const [angelegt] = await db
-			.select({ id: rezept.id })
-			.from(rezept)
-			.where(eq(rezept.titel, r.titel));
-		for (const z of r.zutaten) {
-			await aktion(zutatAktionen, 'zutat_hinzufuegen', { eingabe: z }, { id: angelegt.id });
-		}
-		await aktion(
-			zutatAktionen,
-			'zubereitung_sichern',
-			{ anleitung: r.anleitung },
-			{ id: angelegt.id }
-		);
-	}
+	for (const r of auswahl) await rezept_aus_text(r);
 }

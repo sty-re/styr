@@ -5,7 +5,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { asc, eq } from 'drizzle-orm';
 import { db } from '#lib/server/db';
-import { lebensmittel, rezept, rezeptBild, rezeptZutat } from '#lib/server/db/schema';
+import { rezeptbild_lesen } from '#lib/server/rezepte';
+import { lebensmittel, rezept, rezeptZutat } from '#lib/server/db/schema';
 import { dauer_lesen, portionen_lesen, rezept_aus_html, zutat_vorbereiten } from '#lib/rezept_lesen';
 import { ist_adresse, rezept_uebernehmen } from '#lib/server/rezept_import';
 import { leeren } from './hilfe';
@@ -179,8 +180,8 @@ describe('Rezept übernehmen', () => {
 			{ name: null, freitext: 'etwas Öl zum Braten', menge: null, einheit: null }
 		]);
 
-		const [bild] = await db.select().from(rezeptBild).where(eq(rezeptBild.rezeptId, id));
-		expect(bild.typ).toBe('image/webp');
+		const bild = await rezeptbild_lesen(id);
+		expect(bild?.typ).toBe('image/webp');
 	});
 
 	it('dieselbe Adresse ein zweites Mal führt zum vorhandenen Rezept', async () => {
@@ -193,7 +194,7 @@ describe('Rezept übernehmen', () => {
 
 	it('ohne Bild geht es auch', async () => {
 		const { id } = await rezept_uebernehmen(url, undefined, holer, async () => null);
-		expect(await db.select().from(rezeptBild).where(eq(rezeptBild.rezeptId, id))).toHaveLength(0);
+		expect(await rezeptbild_lesen(id)).toBeNull();
 	});
 });
 

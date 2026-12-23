@@ -9,17 +9,17 @@
 	import { langer_druck } from '#lib/druck';
 	import { absenden } from '#lib/netz';
 	import { hinweis_zeigen } from '#lib/hinweis.svelte';
+	import GeloeschteRezepte from '#lib/components/GeloeschteRezepte.svelte';
 	import Kontextmenue, { type Eintrag } from '#lib/components/Kontextmenue.svelte';
-	import { neues_rezept_oeffnen } from '#lib/neues_rezept.svelte';
+	import { neues_rezept } from '#lib/neues_rezept.svelte';
 	import { slide } from 'svelte/transition';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
 
 	/* Neue Rezepte (seit 2026-12-06): das „+“ – am iPhone hier im Kopf,
-	   breit in der Spalte links. Name oder Link, der Dialog hängt am
-	   Layout (lib/neues_rezept.svelte.ts). Vorher stand hier ein
-	   Eingabefeld, das wie eine zweite Suche aussah. */
+	   breit in der Spalte links. Es öffnet gleich den Editor
+	   (lib/neues_rezept.svelte.ts). */
 
 	/* --- Gruppierte Liste mit Suche (2026-12-05) ----------------------
 	   Vorher Karten im Raster: Rezepte ohne Bild waren schmale Streifen,
@@ -119,21 +119,21 @@
 			: undefined}
 	>
 		{#snippet aktion()}
-			<button type="button" class="neu" aria-label="Neues Rezept" onclick={neues_rezept_oeffnen}>
+			<button type="button" class="neu" aria-label="Neues Rezept" onclick={neues_rezept}>
 				<Symbol name="plus" groesse="1.5em" />
 			</button>
 		{/snippet}
 	</Seitenkopf>
 
-	{#if data.rezepte.length === 0}
+	<GeloeschteRezepte rezepte={[...data.rezepte, ...data.entwuerfe].map((r) => r.id)} />
+
+	{#if data.rezepte.length + data.entwuerfe.length === 0}
 		<div class="leer">
 			<Symbol name="rezepte" groesse="2.4em" />
 			<p class="leer-titel">Noch keine Rezepte</p>
 			<p class="leer-text">
-				Mit + legst du eins an: Ein Name genügt, Zutaten, Bild und Zubereitung
-				kommen auf die Seite des Rezepts. Oder füg den Link zu einem Rezept im
-				Netz ein, dann holt Styr alles von dort. Was du als Zutat schreibst, kennt Styr auch im
-				Vorrat und auf der Einkaufsliste.
+				Mit + schreibst du eins auf. Füg statt des Namens den Link zu einem Rezept im
+				Netz ein, dann holt Styr alles von dort.
 			</p>
 		</div>
 	{/if}
@@ -212,6 +212,27 @@
 			</ul>
 		</section>
 	{/each}
+
+	{#if data.entwuerfe.length > 0 && !suche.trim()}
+		<section class="abschnitt">
+			<h2>Entwürfe</h2>
+			<ul class="zeilen">
+				{#each data.entwuerfe as r (r.id)}
+					<li>
+						<a href={pfad(`/rezepte/${r.id}/bearbeiten`)}>
+							{#if r.hatBild}
+								<img src={pfad(`/rezepte/${r.id}/bild`)} alt="" loading="lazy" />
+							{:else}
+								<span class="ohne-bild" aria-hidden="true"><Symbol name="rezepte" groesse="1.2em" /></span>
+							{/if}
+							<span class="text"><span class="name">{r.titel || 'Ohne Titel'}</span></span>
+							<span class="weiter"><Symbol name="winkel-rechts" groesse="22px" /></span>
+						</a>
+					</li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
 	</div>
 
 	{#if data.rezepte.length > 0 && alles_zu}

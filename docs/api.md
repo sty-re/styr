@@ -59,15 +59,15 @@ Alle Fehlerantworten liefern JSON mit dem Feld `fehler`:
 ### Essensplan
 
 - **`GET /api/v1/essensplan`** (`?von=JJJJ-MM-TT&bis=JJJJ-MM-TT`, Standard heute bis +6 Tage, höchstens 90 Tage) – liefert geplante Einträge, berechneten Bedarf gegen den Vorrat und `fehlt_anzahl`.
-- **`POST /api/v1/essensplan`** – plant ein Rezept (`rezept_id`) oder Freitext (`freitext`) für `datum`.
-- **`PATCH /api/v1/essensplan/{id}`** – verschiebt ein geplantes Essen auf ein anderes `datum` und/oder wechselt zwischen `rezept_id` und `freitext`.
+- **`POST /api/v1/essensplan`** – plant ein Rezept (`rezept_id`) oder Freitext (`freitext`) für `datum`. Mit `portionen` (1 bis 99) für so viele, sonst wie im Rezept. Der Bedarf rechnet damit.
+- **`PATCH /api/v1/essensplan/{id}`** – verschiebt ein geplantes Essen auf ein anderes `datum` und/oder wechselt zwischen `rezept_id` und `freitext`. `portionen` ändert, für wie viele gekocht wird, `null` heißt wie im Rezept. Ein anderes Rezept beginnt wieder mit seinen eigenen.
 - **`DELETE /api/v1/essensplan/{id}`** – entfernt einen Eintrag.
 - **`POST /api/v1/essensplan/auf-die-liste`** – übernimmt fehlende Zutaten für `von`..`bis` (oder ein einzelnes `rezept_id`) über `auf_die_liste()` auf die Einkaufsliste.
 
 ### Rezepte
 
-- **`GET /api/v1/rezepte`** – Liste aller Rezepte mit `id`, `name`, `bild_url` (`/api/v1/rezepte/{id}/bild`), `dauer_minuten`, `portionen`, `kochbar` und Planungsdaten.
-- **`GET /api/v1/rezepte/{id}`** – vollständiges Rezept mit Zutaten (inkl. Vorrats-/Listenstatus) und Anleitung.
+- **`GET /api/v1/rezepte`** – Liste aller fertigen Rezepte (Entwürfe fehlen) mit `id`, `name`, `bild_url` (`/api/v1/rezepte/{id}/bild`), `dauer_minuten`, `portionen`, `kochbar` und Planungsdaten.
+- **`GET /api/v1/rezepte/{id}`** – vollständiges Rezept mit Zutaten (inkl. Vorrats-/Listenstatus), `anleitung` als Text und `schritte`. Jeder Schritt hat `text`, `abschnitt`, `dauer_sekunden`, `laeuft_allein`, `platz`, `grad`, `hitze`, `wartet_auf` (Ids) und seine Zutaten. Steckt ein Rezept in einem anderen, stehen seine Schritte an ihrer Stelle und nennen es unter `unterrezept`. Unter `zutaten` ist dieselbe Zutat aus mehreren Schritten eine Zeile.
 - **`GET /api/v1/rezepte/{id}/bild`** – Bildbytes mit `ETag` / `If-None-Match` (304), geschützt durch denselben Schlüsselbereich `haushalt`.
 
 ### Verbund mit anderen Apps
@@ -89,7 +89,7 @@ Verbunden liest Pleje den Vorrat an Batterien und setzt fehlende auf die Einkauf
 ### Befehle und MCP
 
 - **`GET /api/v1/befehle`**: Verzeichnis der Befehle, die dieser Schlüssel darf, im Bereich `liste` in einer knapperen Fassung, je mit JSON Schema der Eingabe, `lesend`, `zerstoerend` und `idempotent`.
-- **`POST /api/v1/befehle/{name}`**: führt einen Befehl aus. Antwort `{ "befehl", "ergebnis" }`.
+- **`POST /api/v1/befehle/{name}`**: führt einen Befehl aus. Antwort `{ "befehl", "ergebnis" }`, mit `?anzeige=1` dazu `anzeige`: Sätze und Tabellen, wie `styr` sie im Terminal zeigt.
 - **`POST /api/mcp`** (optional `?bereiche=liste,rezepte`): dieselben Befehle als MCP-Werkzeuge.
 
 Diese drei verlangen einen Schlüssel, eine Browser-Sitzung genügt nicht. Alles Weitere, auch Rechte und die CLI, steht in [mcp-cli.md](mcp-cli.md).

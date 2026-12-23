@@ -1,7 +1,7 @@
 /** Mitkochen (lib/server/kochen.ts, 2026-12-14). */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { db } from '#lib/server/db';
-import { benutzer, rezept } from '#lib/server/db/schema';
+import { benutzer, rezept, rezeptSchritt } from '#lib/server/db/schema';
 import type { Mitteilung } from '#lib/server/push';
 import { alles_vergessen, nachricht, timer_melden, wird_gekocht } from '#lib/server/kochen';
 import { zuhoeren } from '#lib/server/live';
@@ -11,7 +11,18 @@ import { POST } from '../src/routes/rezepte/[id]/kochen/+server';
 const R = '11111111-1111-4111-8111-111111111111';
 const MIN = 60_000;
 const leer = { seite: 0, haken: [], timer: [] };
-const uhr10 = { id: '1-0-0', nr: 1, teil: 0, sekunden: 600, laeuft: true, rest_ms: 600_000 };
+/** Zwei Schritte des Rezepts. */
+const S1 = '22222222-2222-4222-8222-222222222221';
+const S2 = '22222222-2222-4222-8222-222222222222';
+const uhr10 = { id: `${S2}-0`, schritt: S2, sekunden: 600, laeuft: true, rest_ms: 600_000 };
+
+async function lasagne(erster: string, zweiter: string) {
+	await db.insert(rezept).values({ id: R, titel: 'Lasagne' });
+	await db.insert(rezeptSchritt).values([
+		{ id: S1, rezeptId: R, position: 0, text: erster },
+		{ id: S2, rezeptId: R, position: 1, text: zweiter }
+	]);
+}
 
 const BEN = { id: 'j', name: 'Ben', farbe: '#d13438', bildUrl: null };
 const ANNA = { id: 'c', name: 'Anna', farbe: '#2f9e44', bildUrl: null };
@@ -69,7 +80,7 @@ describe('Mitkochen', () => {
 	});
 
 	it('wer geht, lässt die anderen weiterkochen; der Letzte räumt ab', async () => {
-		await db.insert(rezept).values({ id: R, titel: 'Lasagne', anleitung: 'Schichten. Backen.' });
+		await lasagne('Schichten.', 'Backen.');
 		const { sitzung } = los('a', BEN);
 		los('b', ANNA);
 		nachricht(R, BEN, { art: 'gehen', geraet: 'a', sitzung }, 0);
@@ -79,7 +90,7 @@ describe('Mitkochen', () => {
 	});
 
 	it('mit laufendem Timer bleibt die Kachel, bis er eine Weile um ist', async () => {
-		await db.insert(rezept).values({ id: R, titel: 'Lasagne', anleitung: 'Schichten. Backen.' });
+		await lasagne('Schichten.', 'Backen.');
 		const { sitzung } = los('a', BEN, { seite: 1 });
 		nachricht(R, BEN, { art: 'timer', geraet: 'a', sitzung, timer: uhr10 }, 0);
 		nachricht(R, BEN, { art: 'gehen', geraet: 'a', sitzung }, 0);
@@ -110,24 +121,32 @@ describe('Mitkochen', () => {
 		const { sitzung } = los('a', BEN);
 		los('b', ANNA);
 		const nimm = (wer: typeof BEN, geraet: string, an: boolean) =>
-			nachricht(R, wer, { art: 'nehmen', geraet, sitzung, schritt: '0-1', an }, 0)!.stand!.uebernommen;
+			nachricht(R, wer, { art: 'nehmen', geraet, sitzung, schritt: S2, an }, 0)!.stand!.uebernommen;
 		nimm(BEN, 'a', true);
 		nimm(BEN, 'a', true);
-		expect(nimm(ANNA, 'b', true)).toEqual({ '0-1': [BEN, ANNA] });
-		expect(nimm(BEN, 'a', false)).toEqual({ '0-1': [ANNA] });
+		expect(nimm(ANNA, 'b', true)).toEqual({ [S2]: [BEN, ANNA] });
+		expect(nimm(BEN, 'a', false)).toEqual({ [S2]: [ANNA] });
 		expect(nimm(ANNA, 'b', false)).toEqual({});
 	});
 
 	it('nach einer Lücke spricht ein Gerät nur für die eigene Person', () => {
 		const a = los('a', BEN);
-		nachricht(R, ANNA, { art: 'nehmen', geraet: 'b', sitzung: a.sitzung, schritt: '0-0', an: true }, 0);
+		nachricht(R, ANNA, { art: 'nehmen', geraet: 'b', sitzung: a.sitzung, schritt: S1, an: true }, 0);
 		const s = los('a', BEN, {
 			sitzung: a.sitzung,
 			version: a.version + 1,
 			geaendert: true,
-			meine: ['2-0', '../x', 7]
+			meine: [S2, '../x', 7]
 		});
-		expect(s.uebernommen).toEqual({ '0-0': [ANNA], '2-0': [BEN] });
+		expect(s.uebernommen).toEqual({ [S1]: [ANNA], [S2]: [BEN] });
+	});
+
+	it('die Portionen gelten für alle und ändern sich nur mit einer eigenen Handlung', () => {
+		const { sitzung } = los('a', BEN, { portionen: 6 });
+		expect(los('b', ANNA, { portionen: 4 }).portionen).toBe(6);
+		expect(nachricht(R, ANNA, { art: 'portionen', geraet: 'b', sitzung, portionen: 2 }, 0)!.stand!.portionen).toBe(2);
+		alles_vergessen();
+		expect(los('a', BEN).portionen).toBeNull();
 	});
 
 	it('weist Unsinn ab', () => {
@@ -137,6 +156,8 @@ describe('Mitkochen', () => {
 			{ art: 'seite', seite: '3' },
 			{ art: 'timer', timer: { ...uhr10, sekunden: 0 } },
 			{ art: 'timer', timer: null },
+			{ art: 'timer', timer: { ...uhr10, schritt: '1-0' } },
+			{ art: 'portionen', portionen: 0 },
 			{ art: 'nehmen', schritt: '__proto__', an: true },
 			{ art: 'quatsch' }
 		])
@@ -173,7 +194,7 @@ describe('Mitteilung bei Timerende', () => {
 	beforeEach(() => void (gesendet = []));
 
 	async function kueche() {
-		await db.insert(rezept).values({ id: R, titel: 'Lasagne', anleitung: 'Zwiebeln schneiden.\n\n10 Minuten anschwitzen.' });
+		await lasagne('Zwiebeln schneiden.', '10 Minuten anschwitzen.');
 		const person = async (name: string, meldenTimer: boolean) => {
 			const [b] = await db
 				.insert(benutzer)

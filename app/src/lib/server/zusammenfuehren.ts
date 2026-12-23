@@ -19,12 +19,14 @@
 import { and, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import { db } from './db';
 import { Fachfehler } from './fehler';
-import { einkaufsposten, kauf, lebensmittel, produkt, rezeptZutat, vorrat, vorratBuchung } from './db/schema';
+import { einkaufsposten, kauf, lebensmittel, produkt, rezept, rezeptZutat, vorrat, vorratBuchung } from './db/schema';
 import { name_aufraeumen } from '#lib/eingabe';
 import { gleiche_einheit } from '#lib/menge';
 import { namensvarianten } from '#lib/mehrzahl';
+import { melden } from './live';
 import { buchen, vorrat_geaendert, type Abfrage } from './vorrat';
 import { angleichen, chargen_laden, merkmale_von } from './chargen';
+import { lebensmittel_in_fassungen_ersetzen } from './rezept_dokument';
 
 export class UmbenennFehler extends Fachfehler {}
 
@@ -116,7 +118,14 @@ export async function lebensmittel_zusammenfuehren(quelleId: string, zielId: str
 		await tx.update(einkaufsposten).set({ lebensmittelId: zielId }).where(eq(einkaufsposten.lebensmittelId, quelleId));
 
 		await tx.update(produkt).set({ lebensmittelId: zielId }).where(eq(produkt.lebensmittelId, quelleId));
+		// Neue Version: Ein Editor, der das Rezept offen hat, sicherte sonst die alte Zuordnung zurück.
+		const rezepte = tx.select({ id: rezeptZutat.rezeptId }).from(rezeptZutat).where(eq(rezeptZutat.lebensmittelId, quelleId));
+		await tx
+			.update(rezept)
+			.set({ version: sql`${rezept.version} + 1` })
+			.where(inArray(rezept.id, rezepte));
 		await tx.update(rezeptZutat).set({ lebensmittelId: zielId }).where(eq(rezeptZutat.lebensmittelId, quelleId));
+		await lebensmittel_in_fassungen_ersetzen(quelleId, zielId, tx);
 		await tx.update(kauf).set({ lebensmittelId: zielId }).where(eq(kauf.lebensmittelId, quelleId));
 		await tx.update(vorratBuchung).set({ lebensmittelId: zielId }).where(eq(vorratBuchung.lebensmittelId, quelleId));
 
@@ -124,6 +133,7 @@ export async function lebensmittel_zusammenfuehren(quelleId: string, zielId: str
 		return { name: ziel.name };
 	});
 	vorrat_geaendert(true);
+	melden('rezepte');
 	return ergebnis;
 }
 

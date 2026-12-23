@@ -1,0 +1,1 @@
+ALTER TABLE "gekocht" ALTER COLUMN "portionen" SET DATA TYPE double precision;

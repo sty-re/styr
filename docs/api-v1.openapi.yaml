@@ -837,6 +837,13 @@ paths:
           description: Name aus dem Verzeichnis, etwa `liste.eintragen`
           schema:
             type: string
+        - name: anzeige
+          in: query
+          required: false
+          description: Steht es da, kommt das Ergebnis zusätzlich als Text für Menschen
+          schema:
+            type: string
+            enum: ['1']
       requestBody:
         required: false
         content:
@@ -859,6 +866,11 @@ paths:
                     type: string
                   ergebnis:
                     type: object
+                  anzeige:
+                    type: array
+                    description: Nur mit `?anzeige=1`
+                    items:
+                      $ref: '#/components/schemas/Anzeigeblock'
         '400':
           $ref: '#/components/responses/UngueltigeAnfrage'
         '401':
@@ -950,11 +962,35 @@ components:
         eingabe:
           type: object
           description: JSON Schema 2020-12 der Eingabe
-        spalten:
-          type: array
-          description: Vorschlag, welche Spalten eine Liste zeigt
-          items:
-            type: string
+    Anzeigeblock:
+      description: Ein Text oder eine Tabelle. `id` gehört zu dem, was dasteht.
+      oneOf:
+        - type: object
+          required: [text]
+          properties:
+            text:
+              type: string
+            id:
+              type: string
+        - type: object
+          required: [spalten, zeilen]
+          properties:
+            spalten:
+              type: array
+              items:
+                type: string
+            zeilen:
+              type: array
+              items:
+                type: object
+                required: [werte]
+                properties:
+                  werte:
+                    type: array
+                    items:
+                      type: string
+                  id:
+                    type: string
     Fehler:
       type: object
       required: [fehler]
@@ -1435,7 +1471,7 @@ components:
 
     EssensplanEintrag:
       type: object
-      required: [id, datum, position, rezept_id, freitext, name, hat_bild, bild_url]
+      required: [id, datum, position, rezept_id, freitext, portionen, name, hat_bild, bild_url]
       properties:
         id:
           type: string
@@ -1450,6 +1486,9 @@ components:
           format: uuid
         freitext:
           type: [string, 'null']
+        portionen:
+          type: [integer, 'null']
+          description: Für wie viele gekocht wird. `null` heißt wie im Rezept.
         name:
           type: string
         hat_bild:
@@ -1517,10 +1556,14 @@ components:
         freitext:
           type: string
           maxLength: 120
+        portionen:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 99
 
     EssensplanAendernAnfrage:
       type: object
-      description: Mindestens eins der Felder `datum`, `rezept_id` oder `freitext` muss angegeben sein.
+      description: Mindestens eins der Felder `datum`, `rezept_id`, `freitext` oder `portionen` muss angegeben sein.
       properties:
         datum:
           type: string
@@ -1531,6 +1574,11 @@ components:
         freitext:
           type: [string, 'null']
           maxLength: 120
+        portionen:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 99
+          description: '`null` heißt wie im Rezept.'
 
     RezeptKurz:
       type: object
@@ -1602,6 +1650,7 @@ components:
         - angelegt_am
         - geaendert_am
         - zutaten
+        - schritte
       properties:
         id:
           type: string
@@ -1616,6 +1665,7 @@ components:
           type: [integer, 'null']
         anleitung:
           type: [string, 'null']
+          description: Die Schritte als nummerierter Text, mit Überschriften.
         quelle:
           type: [string, 'null']
         hat_bild:
@@ -1658,6 +1708,71 @@ components:
               status:
                 type: [string, 'null']
                 enum: [da, knapp, fehlt, liste, unklar, null]
+        schritte:
+          type: array
+          items:
+            $ref: '#/components/schemas/RezeptSchritt'
+
+    RezeptSchritt:
+      type: object
+      required: [id, abschnitt, text, dauer_sekunden, laeuft_allein, platz, grad, hitze, wartet_auf, unterrezept, hat_bild, zutaten]
+      properties:
+        id:
+          type: string
+          format: uuid
+        abschnitt:
+          type: [string, 'null']
+          description: Überschrift, die mit diesem Schritt beginnt.
+        text:
+          type: string
+        dauer_sekunden:
+          type: [integer, 'null']
+        laeuft_allein:
+          type: boolean
+          description: Läuft ohne einen weiter, etwa Backen.
+        platz:
+          type: [string, 'null']
+          description: '`haende`, `herd`, `ofen` oder ein eigener Name.'
+        grad:
+          type: [integer, 'null']
+        hitze:
+          type: [string, 'null']
+        wartet_auf:
+          type: array
+          description: Ids der Schritte, die vorher fertig sein müssen.
+          items:
+            type: string
+            format: uuid
+        unterrezept:
+          type: [object, 'null']
+          description: Das Rezept im Rezept, zu dem der Schritt gehört.
+          required: [id, name]
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+        hat_bild:
+          type: boolean
+        zutaten:
+          type: array
+          items:
+            type: object
+            required: [id, lebensmittel_id, name, menge, einheit]
+            properties:
+              id:
+                type: string
+                format: uuid
+              lebensmittel_id:
+                type: [string, 'null']
+                format: uuid
+              name:
+                type: string
+              menge:
+                type: [number, 'null']
+              einheit:
+                type: [string, 'null']
 
     EreignisBestandUnterMinimum:
       type: object

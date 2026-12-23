@@ -19,9 +19,9 @@
  * das heute bis in drei Tagen abläuft, rücken in ihrem Abschnitt nach
  * vorn, das früheste zuerst (`bald`, lib/bald.ts).
  */
-import { eq } from 'drizzle-orm';
 import { db } from './db';
-import { lebensmittel, rezept, rezeptZutat, vorrat } from './db/schema';
+import { vorrat } from './db/schema';
+import { alle_entfalten } from './rezept_entfalten';
 import { einheit_grundform, gleiche_einheit } from '#lib/menge';
 import { bald_je_lebensmittel, type Packung } from '#lib/bald';
 import { packungen_lesen } from './bald';
@@ -133,18 +133,7 @@ export function sortieren(liste: Kochbar[]): Kochbar[] {
 }
 
 export async function kochbare_rezepte(jetzt = new Date()): Promise<Kochbar[]> {
-	const rezepte = await db.select({ id: rezept.id, titel: rezept.titel }).from(rezept);
-
-	const zutaten = await db
-		.select({
-			rezeptId: rezeptZutat.rezeptId,
-			lebensmittelId: rezeptZutat.lebensmittelId,
-			name: lebensmittel.name,
-			menge: rezeptZutat.menge,
-			einheit: rezeptZutat.einheit
-		})
-		.from(rezeptZutat)
-		.leftJoin(lebensmittel, eq(lebensmittel.id, rezeptZutat.lebensmittelId));
+	const rezepte = await alle_entfalten();
 
 	const bestand = bestand_bilden(
 		(
@@ -161,10 +150,10 @@ export async function kochbare_rezepte(jetzt = new Date()): Promise<Kochbar[]> {
 	const bald_je = bald_je_lebensmittel((await packungen_lesen()).mit_datum, jetzt);
 
 	const ergebnis: Kochbar[] = [];
-	for (const r of rezepte) {
+	for (const r of rezepte.values()) {
 		const k = bewerten(
 			r,
-			zutaten.filter((z) => z.rezeptId === r.id),
+			r.liste.map((z) => ({ ...z, name: z.bezeichnung })),
 			bestand,
 			bald_je
 		);

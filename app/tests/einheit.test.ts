@@ -2,12 +2,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { db } from '#lib/server/db';
-import { einkaufsposten, lebensmittel, rezept, rezeptZutat, vorrat } from '#lib/server/db/schema';
+import { einkaufsposten, lebensmittel, rezeptZutat, vorrat } from '#lib/server/db/schema';
 import { einheit_waehlen } from '#lib/eingabe';
-import { aktion, leeren } from './hilfe';
+import { aktion, leeren, rezept_aus_text } from './hilfe';
 import { actions as liste } from '../src/routes/liste/+page.server';
 import { actions as vorrat_aktionen } from '../src/routes/vorrat/+page.server';
-import { actions as zutat } from '../src/routes/rezepte/[id]/+page.server';
 
 beforeEach(leeren);
 
@@ -31,8 +30,7 @@ describe('Einheit wählen', () => {
 		await aktion(liste, 'hinzufuegen', { eingabe: '6 Tomaten' });
 		await aktion(liste, 'hinzufuegen', { eingabe: 'Tomaten' });
 
-		const [r] = await db.insert(rezept).values({ titel: 'Salat' }).returning();
-		await aktion(zutat, 'zutat_hinzufuegen', { eingabe: '4 Tomaten' }, { id: r.id });
+		await rezept_aus_text({ titel: 'Salat', zutaten: ['4 Tomaten'] });
 
 		const name_von = async (id: string | null) =>
 			(await db.select().from(lebensmittel).where(eq(lebensmittel.id, id!)))[0].name;

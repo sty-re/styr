@@ -1,7 +1,7 @@
 import { asc, eq, sql } from 'drizzle-orm';
 import type { LayoutServerLoad } from './$types';
 import { db } from '#lib/server/db';
-import { rezept, rezeptBild } from '#lib/server/db/schema';
+import { rezept } from '#lib/server/db/schema';
 import { kochbare_rezepte } from '#lib/server/kochbar';
 
 /**
@@ -15,14 +15,14 @@ export const load: LayoutServerLoad = async () => {
 		.select({
 			id: rezept.id,
 			titel: rezept.titel,
-			hatBild: sql<boolean>`${rezeptBild.id} is not null`
+			entwurf: rezept.entwurf,
+			hatBild: sql<boolean>`${rezept.bildId} is not null`
 		})
 		.from(rezept)
-		.leftJoin(rezeptBild, eq(rezeptBild.rezeptId, rezept.id))
 		.orderBy(asc(rezept.titel));
 
 	const stand = new Map((await kochbare_rezepte()).map((k) => [k.rezeptId, k]));
-	const spalte = liste.map((r) => {
+	const spalte = liste.filter((r) => !r.entwurf).map((r) => {
 		const k = stand.get(r.id);
 		const hinweis = !k
 			? null
@@ -33,5 +33,5 @@ export const load: LayoutServerLoad = async () => {
 					: { text: `${k.fehlt.length} Zutaten fehlen`, fehlt: true };
 		return { ...r, hinweis };
 	});
-	return { spalte };
+	return { spalte, entwuerfe: liste.filter((r) => r.entwurf) };
 };

@@ -1,6 +1,7 @@
 /**
  * GET /api/v1/rezepte – Liste aller Rezepte mit ID, Name, Bild-URL
  * (über API-Schlüssel abrufbar), Dauer, Portionen und Kochbarkeitsstand.
+ * Entwürfe fehlen.
  */
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';

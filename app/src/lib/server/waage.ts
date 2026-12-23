@@ -38,10 +38,12 @@
  * von vor einem Neustart ist wertlos.
  */
 import { randomUUID } from 'node:crypto';
-import { asc, eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { db } from './db';
-import { lebensmittel, rezept, rezeptSchrittBild, rezeptZutat, vorrat } from './db/schema';
-import { kochseiten, seite_inhalt, ziel_gramm, zu_wiegen } from '#lib/kochseiten';
+import { lebensmittel, rezept, vorrat } from './db/schema';
+import { abgehakt, seite_inhalt, seitenzahl, ziel_gramm, zu_wiegen } from '#lib/kochseiten';
+import { geplante_portionen } from './essensplan';
+import { rezept_entfalten } from './rezept_entfalten';
 import { geraet_beenden, geraet_beginnen, geraet_handlung, neueste_sitzung } from './kochen';
 import { melden, zuhoeren } from './live';
 import { fuers_log } from './log';
@@ -118,66 +120,34 @@ const verbunden = () => [...geraete.values()].filter((g) => g.kanaele.size > 0);
 
 /* --- Stand bauen ---------------------------------------------------- */
 
-/** Ein Rezept mit Zutaten und Schrittfotos, für den Stand und für „Entdecken“ (lib/server/waage_rezepte.ts). */
-export async function rezept_laden(id: string) {
-	const [r] = await db
-		.select({ titel: rezept.titel, anleitung: rezept.anleitung, portionen: rezept.portionen, minuten: rezept.dauerMinuten })
-		.from(rezept)
-		.where(eq(rezept.id, id));
-	if (!r) return null;
-	const zutaten = await db
-		.select({
-			id: rezeptZutat.id,
-			menge: rezeptZutat.menge,
-			einheit: rezeptZutat.einheit,
-			freitext: rezeptZutat.freitext,
-			name: lebensmittel.name
-		})
-		.from(rezeptZutat)
-		.leftJoin(lebensmittel, eq(rezeptZutat.lebensmittelId, lebensmittel.id))
-		.where(eq(rezeptZutat.rezeptId, id))
-		.orderBy(asc(rezeptZutat.position), asc(rezeptZutat.id));
-	const bilder = await db
-		.select({ id: rezeptSchrittBild.id, nr: rezeptSchrittBild.nr, typ: rezeptSchrittBild.typ })
-		.from(rezeptSchrittBild)
-		.where(eq(rezeptSchrittBild.rezeptId, id));
-	return {
-		...r,
-		// Wie die Rezeptseite: Der Name kommt aus dem Lebensmittel.
-		zutaten: zutaten.map((z) => ({ id: z.id, menge: z.menge, einheit: z.einheit, bezeichnung: z.name ?? z.freitext ?? 'Ohne Namen' })),
-		bilder
-	};
-}
-
 async function kochen_bauen(jetzt: number): Promise<Standinhalt['kochen']> {
 	const k = neueste_sitzung(jetzt);
-	const r = k ? await rezept_laden(k.rezeptId) : null;
+	const r = k ? await rezept_entfalten(k.rezeptId, k.stand.portionen) : null;
 	if (!k || !r) {
 		kochinfo = null;
 		return null;
 	}
-	const ks = kochseiten(r.anleitung, r.zutaten);
-	const seite = Math.min(k.stand.seite, ks.seiten - 1);
-	const inhalt = seite_inhalt(ks, seite, r.zutaten);
+	const seiten = seitenzahl(r);
+	const seite = Math.min(k.stand.seite, seiten - 1);
+	const inhalt = seite_inhalt(r, seite);
 	const wiegen = zu_wiegen(inhalt);
 	const schritt = inhalt.art === 'schritt' ? inhalt.schritt : null;
-	// Das Foto steht wie im Kochmodus beim ersten Satz seines Schritts.
-	const foto = schritt?.teil === 0 ? r.bilder.find((b) => b.nr === schritt.nr && b.typ === 'image/jpeg') : undefined;
+	const foto = schritt?.bildTyp === 'image/jpeg' ? schritt.bildId : null;
 	kochinfo = {
 		rezeptId: k.rezeptId,
 		sitzung: k.stand.sitzung,
 		seite,
-		seiten: ks.seiten,
+		seiten,
 		zutaten: new Set(wiegen.map((w) => w.zutat.id))
 	};
 	return {
 		rezept: { id: k.rezeptId, titel: r.titel },
 		seite,
-		seiten: ks.seiten,
-		text: schritt ? schritt.text : r.titel,
-		...(foto ? { bild: `/waage/v1/bild/schritt/${foto.id}?b=${BILD_BREITE}&h=${BILD_HOEHE}` } : {}),
+		seiten,
+		text: schritt?.text || r.titel,
+		...(foto ? { bild: `/waage/v1/bild/schritt/${foto}?b=${BILD_BREITE}&h=${BILD_HOEHE}` } : {}),
 		wiegen: wiegen.map(({ zutat, ziel_g }) => {
-			const erledigt = k.stand.haken.includes(zutat.id);
+			const erledigt = abgehakt(zutat.id, k.stand.haken, r.liste);
 			const g = gewogen.get(`${k.stand.sitzung}:${zutat.id}`);
 			return { id: zutat.id, name: zutat.bezeichnung, ziel_g, erledigt, ...(erledigt && g !== undefined ? { gewogen_g: g } : {}) };
 		}),
@@ -324,9 +294,12 @@ async function handeln(g: Geraet, n: Record<string, unknown>, id: string, jetzt:
 
 	if (n.art === 'kochen') {
 		if (typeof n.rezept !== 'string' || !ist_uuid(n.rezept)) return fehler(400, 'rezept fehlt.');
-		const [r] = await db.select({ id: rezept.id }).from(rezept).where(eq(rezept.id, n.rezept));
+		const [r] = await db
+			.select({ id: rezept.id })
+			.from(rezept)
+			.where(and(eq(rezept.id, n.rezept), eq(rezept.entwurf, false)));
 		if (!r) return fehler(404, 'Dieses Rezept gibt es nicht (mehr).');
-		geraet_beginnen(r.id, jetzt);
+		geraet_beginnen(r.id, await geplante_portionen(r.id), jetzt);
 		await stand_auffrischen();
 		return ok();
 	}

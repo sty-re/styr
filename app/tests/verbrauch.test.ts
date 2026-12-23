@@ -147,6 +147,14 @@ describe('Abbuchen', () => {
 	});
 });
 
+describe('Für andere Portionen gekocht', () => {
+	it('schlägt vor und fragt, was dafür verbraucht ist', async () => {
+		// Im Rezept stehen vier Portionen und 400 g.
+		await gekocht_merken(R, ben.id, Date.now(), 2);
+		expect((await oeffnen()).posten[0]).toMatchObject({ name: 'Hackfleisch', rezept: 200 });
+	});
+});
+
 describe('Die Frage unter Heute', () => {
 	it('bleibt zwei Tage, steht je Rezept einmal da und nur, wenn etwas im Vorrat ist', async () => {
 		const jetzt = Date.now();

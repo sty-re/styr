@@ -23,9 +23,12 @@
 
 	let {
 		rezeptId,
+		portionen,
 		onzu
 	}: {
 		rezeptId: string;
+		/** Für so viele wurde gekocht. Gilt, solange der Server es nicht selbst weiß. */
+		portionen: number;
 		/** Das Blatt ist zu oder ging gar nicht erst auf. */
 		onzu?: () => void;
 	} = $props();
@@ -65,7 +68,7 @@
 
 	/** `neu`: gleich vom Schlussbild aus, sonst über die Kachel unter Heute. */
 	export async function oeffnen(neu: boolean) {
-		const a = await fragen<Geoeffnet>(rezeptId, { art: 'oeffnen', neu });
+		const a = await fragen<Geoeffnet>(rezeptId, { art: 'oeffnen', neu, portionen });
 		if (a?.art === 'offen') {
 			id = a.verbrauch.id;
 			zeilen = a.verbrauch.posten.map((p) => ({ ...p, an: true, menge: p.rezept, text: zahl_zeigen(p.rezept) }));

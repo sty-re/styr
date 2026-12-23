@@ -32,6 +32,7 @@
 	import ProduktFoto from '#lib/components/ProduktFoto.svelte';
 	import type { PageData } from './$types';
 	import type { BuchungAnzeige, ProduktAnzeige, ScanErgebnis, Richtung } from '#lib/server/station';
+	import { neue_id } from '#lib/uuid';
 
 	let { data }: { data: PageData } = $props();
 
@@ -222,7 +223,7 @@
 		const f = faktor_aktiv ?? 1;
 		faktor = null;
 		return {
-			schluessel: crypto.randomUUID(),
+			schluessel: neue_id(),
 			code,
 			zeit: new Date().toISOString(),
 			richtung: im_runde ? 'ein' : 'auto',
@@ -361,7 +362,7 @@
 	}
 
 	async function trotzdem_entnehmen(s: Scan) {
-		await scan_senden({ ...s, schluessel: crypto.randomUUID(), richtung: 'aus' });
+		await scan_senden({ ...s, schluessel: neue_id(), richtung: 'aus' });
 	}
 
 	/* --- Korrektur der letzten Buchung --------------------------------- */
@@ -401,7 +402,7 @@
 		if (runde) runde.teile = runde.teile.filter((t) => t.id !== b.id);
 		const p = r.daten.produkt;
 		zuordnen_oeffnen(p, {
-			schluessel: crypto.randomUUID(),
+			schluessel: neue_id(),
 			code: p.code,
 			zeit: new Date().toISOString(),
 			richtung: r.daten.richtung,

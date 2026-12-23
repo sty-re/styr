@@ -2,6 +2,7 @@
  * Befehle für die Küchenwaage (../waage.ts, docs/waage.md), nur mit
  * WAAGEN=an. Was unter `/waage/v1/` liegt, gehört dem Gerät selbst.
  */
+import { menge, tabelle, zeitpunkt } from './anzeige';
 import { befehl, person, type Zugriff } from './befehl';
 import { auswahl, datei, frei, text, zahl } from './felder';
 import { kennung, vorrat_id, waage_id } from './kennung';
@@ -73,7 +74,18 @@ export const befehle = [
 		beschreibung: 'Was die Küchenwaage gerade wiegt, ob ein Auftrag läuft und ob jemand an ihr ein Gewicht anbietet.',
 		art: 'lesend',
 		felder: {},
-		tun: async () => waage_sicht()
+		tun: async () => waage_sicht(),
+		anzeige: (r) => [
+			r.verbunden === 0
+				? 'Gerade ist keine Waage verbunden.'
+				: !r.gewicht
+					? 'Die Waage ist verbunden und wiegt gerade nichts.'
+					: r.gewicht.ueberlast
+						? `${r.gewicht.waage} ist überladen.`
+						: `Auf ${r.gewicht.waage} liegen ${menge(r.gewicht.g, 'g')}${r.gewicht.stabil ? '' : ', sie steht noch nicht still'}.`,
+			r.auftrag && { text: `Zu wiegen ist ${r.auftrag.name}, bisher ${menge(r.auftrag.bisher_g, 'g')}${r.auftrag.leergewicht_g ? `, Leergewicht ${menge(r.auftrag.leergewicht_g, 'g')}` : ''}.`, id: r.auftrag.id },
+			r.angebot && { text: `${r.angebot.waage} bietet ${menge(r.angebot.g, 'g')} an.`, id: r.angebot.id }
+		]
 	}),
 	befehl({
 		name: 'waage.liste',
@@ -81,8 +93,21 @@ export const befehle = [
 		beschreibung: 'Die Küchenwaagen mit Akku und Fassung, dazu die Firmware, die für sie bereitliegt.',
 		art: 'lesend',
 		felder: {},
-		spalten: ['name', 'gekoppelt', 'verbunden', 'akku', 'fassung', 'platine', 'id'],
-		tun: async () => ({ waagen: await waagen_zeigen(), firmware: await firmware_alle() })
+		tun: async () => ({ waagen: await waagen_zeigen(), firmware: await firmware_alle() }),
+		anzeige: (r) => [
+			tabelle(
+				r.waagen,
+				{
+					Waage: (w) => w.name,
+					Stand: (w) => (w.verbunden ? 'verbunden' : w.gekoppelt ? 'nicht erreichbar' : 'nicht gekoppelt'),
+					Zuletzt: (w) => (w.verbunden ? '' : zeitpunkt(w.zuletztGesehen)),
+					Akku: (w) => (w.akku === null ? '' : `${w.akku} %${w.laedt ? ', lädt' : ''}`),
+					Firmware: (w) => w.fassung
+				},
+				'Es gibt noch keine Waage.'
+			),
+			tabelle(r.firmware, { Bereit: (f) => f.fassung, Platine: (f) => PLATINEN[f.platine] ?? f.platine }, null)
+		]
 	}),
 	befehl({
 		name: 'waage.anlegen',
@@ -94,7 +119,8 @@ export const befehle = [
 		tun: async (e, z) => {
 			const w = await waage_anlegen(e.name, person(z).id);
 			return { waage: { id: w.id, name: w.name } };
-		}
+		},
+		anzeige: (r) => ({ text: `„${r.waage.name}“ ist angelegt. Als Nächstes: styr waage koppeln "${r.waage.name}"`, id: r.waage.id })
 	}),
 	befehl({
 		name: 'waage.koppeln',
@@ -106,7 +132,8 @@ export const befehle = [
 		tun: async (e) => {
 			const { code, bis } = await waage_koppelcode(await waage_id(e.waage));
 			return { code: koppelcode_zeigen(code), bis: bis.toISOString() };
-		}
+		},
+		anzeige: (r) => `Code für die Waage: ${r.code} (gilt bis ${zeitpunkt(r.bis)})`
 	}),
 	befehl({
 		name: 'waage.entfernen',
@@ -118,7 +145,8 @@ export const befehle = [
 		tun: async (e) => {
 			if (!(await waage_entfernen(await waage_id(e.waage)))) throw new Fachfehler('Diese Waage gibt es nicht.', 404);
 			return { entfernt: true };
-		}
+		},
+		anzeige: () => 'Die Waage ist entfernt.'
 	}),
 	befehl({
 		name: 'waage.firmware_hochladen',
@@ -132,7 +160,8 @@ export const befehle = [
 			const f = await firmware_speichern(new Uint8Array(Buffer.from(e.abbild, 'base64')), person(z).id);
 			await firmware_geaendert();
 			return { firmware: { platine: f.platine, fassung: f.fassung, groesse: f.groesse, sha256: f.sha256 } };
-		}
+		},
+		anzeige: (r) => `Firmware ${r.firmware.fassung} für ${PLATINEN[r.firmware.platine] ?? r.firmware.platine} liegt bereit.`
 	}),
 	befehl({
 		name: 'waage.firmware_zurueckziehen',
@@ -145,7 +174,8 @@ export const befehle = [
 			if (!(await firmware_loeschen(e.platine))) throw new Fachfehler('Für diese Platine liegt keine Firmware bereit.', 404);
 			await firmware_geaendert();
 			return { zurueckgezogen: true };
-		}
+		},
+		anzeige: () => 'Die Firmware ist zurückgezogen.'
 	}),
 	befehl({
 		name: 'waage.auftrag',
@@ -157,7 +187,8 @@ export const befehle = [
 		tun: async (e, z) => {
 			const auftrag_id = await auftrag_anlegen(await vorrat_id(e.vorrat), person(z).id);
 			return { auftrag_id, ...waage_sicht() };
-		}
+		},
+		anzeige: (r) => ({ text: `${r.auftrag?.name ?? 'Die Vorratszeile'} jetzt auf die Waage stellen, danach: styr waage uebernehmen`, id: r.auftrag_id })
 	}),
 	befehl({
 		name: 'waage.leergewicht',
@@ -170,7 +201,8 @@ export const befehle = [
 		tun: async (e) => {
 			if (!leergewicht_setzen(auftrag().id, e.g)) throw new Fachfehler(AUFTRAG_FEHLT, 409);
 			return { leergewicht_g: Math.round(e.g) };
-		}
+		},
+		anzeige: (r) => `Das Leergewicht ist ${menge(r.leergewicht_g, 'g')}.`
 	}),
 	befehl({
 		name: 'waage.uebernehmen',
@@ -188,7 +220,8 @@ export const befehle = [
 		tun: async (e, z) => {
 			const { buchung, nachher } = await uebernehmen(e, z);
 			return { buchung_id: buchung, nachher };
-		}
+		},
+		anzeige: (r) => ({ text: r.buchung_id ? 'Der Bestand ist auf das neue Gewicht gesetzt.' : 'Der Bestand stimmte schon.', id: r.buchung_id ?? undefined })
 	}),
 	befehl({
 		name: 'waage.abbrechen',
@@ -198,7 +231,8 @@ export const befehle = [
 		idempotent: true,
 		felder: {},
 		deckt: ['/vorrat?/waage_abbrechen'],
-		tun: async () => ({ abgebrochen: auftrag_beenden() })
+		tun: async () => ({ abgebrochen: auftrag_beenden() }),
+		anzeige: (r) => (r.abgebrochen ? 'Der Auftrag ist abgebrochen.' : 'Es lief kein Auftrag.')
 	}),
 	befehl({
 		name: 'waage.angebot_verwerfen',
@@ -208,6 +242,7 @@ export const befehle = [
 		idempotent: true,
 		felder: { angebot_id: frei(text('Nur dieses Angebot, „angebot.id“ aus waage.zeigen', { hoechstens: 100 })) },
 		deckt: ['/vorrat?/waage_angebot_verwerfen'],
-		tun: async (e) => ({ verworfen: angebot_verwerfen(e.angebot_id) })
+		tun: async (e) => ({ verworfen: angebot_verwerfen(e.angebot_id) }),
+		anzeige: (r) => (r.verworfen ? 'Das Gewicht ist verworfen.' : 'Es gab nichts zu verwerfen.')
 	})
 ];

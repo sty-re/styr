@@ -129,6 +129,10 @@ const einheiten: Record<string, string> = {
 	dl: 'dl'
 };
 
+/** „Prisen“ → „Prise“, „Gramm“ → „g“; null, wenn das Wort keine Einheit ist. */
+export const einheit_lesen = (wort: string): string | null =>
+	Object.hasOwn(einheiten, wort.toLowerCase()) ? einheiten[wort.toLowerCase()] : null;
+
 const BRUCHZEICHEN: Record<string, number> = { '½': 0.5, '¼': 0.25, '¾': 0.75, '⅓': 1 / 3, '⅔': 2 / 3, '⅛': 0.125 };
 const auf_hundertstel = (x: number) => Math.round(x * 100) / 100;
 
@@ -154,6 +158,14 @@ function gemischte_zahl(ganz: string, bruch: string | undefined): number | null 
 	if (!bruch || !/^\d+$/.test(ganz) || !/^(?:\d+\/\d+|[½¼¾⅓⅔⅛])$/.test(bruch)) return null;
 	const teil = menge_lesen(bruch);
 	return teil !== null && teil < 1 ? auf_hundertstel(Number(ganz) + teil) : null;
+}
+
+/** Eine Zahl mitten im Text, als Muster: „2“, „1,5“, „1/2“, „1½“, „1 1/2“. Gelesen mit `zahl_lesen()`. */
+export const ZAHL_IM_TEXT = String.raw`\d+\s+\d+/\d+|\d+(?:[.,/]\d+)?(?:\s?[½¼¾⅓⅔⅛])?|[½¼¾⅓⅔⅛]`;
+
+export function zahl_lesen(text: string): number | null {
+	const teile = text.trim().match(/^(\d+)\s*(?:\s(\d+\/\d+)|([½¼¾⅓⅔⅛]))$/);
+	return teile ? gemischte_zahl(teile[1], teile[2] ?? teile[3]) : menge_lesen(text.trim());
 }
 
 export function eingabe_zerlegen(text: string): {

@@ -22,6 +22,7 @@ export function optionen_trennen(argv) {
 			break;
 		}
 		if (w === '--json') optionen.json = true;
+		else if (w === '--ids') optionen.ids = true;
 		else if (w === '--ja') optionen.ja = true;
 		else if (w === '--hilfe' || w === '--help' || w === '-h') optionen.hilfe = true;
 		else if (w === '--ausgabe' || w.startsWith('--ausgabe=')) {
@@ -50,7 +51,8 @@ export function befehl_finden(befehle, worte, bereich = 'alles') {
 		}
 		return { befehl, gruppe: g, uebrig, ausdruecklich: true };
 	}
-	const befehl = ['zeigen', 'liste', 'info'].map((n) => befehle.find((b) => b.name === `${g}.${n}`)).find(Boolean) ?? null;
+	// `styr rezepte` zeigt die Liste, nicht ein einzelnes Rezept: Das bräuchte einen Namen.
+	const befehl = ['zeigen', 'liste', 'info'].map((n) => befehle.find((b) => b.name === `${g}.${n}` && !b.eingabe.required?.length)).find(Boolean) ?? null;
 	return { befehl, gruppe: g, uebrig: worte.slice(1), ausdruecklich: false };
 }
 
@@ -150,6 +152,8 @@ export async function eingabe_lesen(befehl, worte) {
 	};
 	const lesen = (name, roh) => {
 		const s = felder[name];
+		// `--wartet-auf=` heißt: auf keinen.
+		if (roh === '' && ist(s, 'array')) return void (eingabe[name] = []);
 		return setzen(name, ist(s, 'array') && !ist(s.items ?? {}, 'object') ? wert_lesen(name, s.items ?? {}, roh) : wert_lesen(name, s, roh));
 	};
 

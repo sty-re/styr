@@ -10,7 +10,8 @@ import { lebensmittel_umbenennen, lebensmittel_zusammenfuehren, waise_entfernen 
 import { buchen, zuruecknehmen } from '#lib/server/vorrat';
 import { produkt_zuordnen } from '#lib/server/station';
 import { codes_lesen } from '#lib/server/codes';
-import { aktion, leeren } from './hilfe';
+import { dokument_lesen, dokument_sichern, fassung_zurueckholen, fassungen_lesen } from '#lib/server/rezept_dokument';
+import { aktion, leeren, rezept_aus_text } from './hilfe';
 import { actions as vorrat_seite } from '../src/routes/vorrat/+page.server';
 import { actions as station_seite } from '../src/routes/vorrat/station/+page.server';
 
@@ -90,6 +91,21 @@ describe('Zusammenführen', () => {
 		const zeilen = await db.select().from(vorrat);
 		expect(zeilen).toHaveLength(1);
 		expect(zeilen[0]).toMatchObject({ lebensmittelId: z.id, menge: 2 });
+	});
+
+	it('auch eine frühere Fassung nennt danach das Ziel und lässt sich zurückholen', async () => {
+		const id = await rezept_aus_text({ titel: 'Braten', zutaten: ['6 Kartoffelknödel'] });
+		const [q] = await db.select().from(lebensmittel);
+		const z = await ding('Semmelknödel');
+		const alt = (await dokument_lesen(id))!;
+		const danach = Date.now() + 3_600_000;
+		await dokument_sichern(id, { ...alt.dokument, zutaten: [] }, alt.version, null, 'bearbeitet', { jetzt: danach });
+
+		await lebensmittel_zusammenfuehren(q.id, z.id, null);
+		const [f] = await fassungen_lesen(id);
+		expect(await fassung_zurueckholen(id, f.id, alt.version + 1, null)).toMatchObject({ art: 'gesichert' });
+		expect((await dokument_lesen(id))!.dokument.zutaten).toMatchObject([{ lebensmittelId: z.id, name: 'Semmelknödel', menge: 6 }]);
+		expect(await db.select().from(lebensmittel)).toHaveLength(1);
 	});
 
 	it('legt Zeilen mit gleichem Ort und gleicher Einheit zusammen, andere bleiben', async () => {

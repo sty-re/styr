@@ -11,23 +11,27 @@
  * eigene Stand, sonst der gemeinsame.
  */
 import { pfad } from './pfad';
+import { neue_id } from './uuid';
 
 export type KochTimer = {
 	id: string;
-	nr: number;
-	teil: number;
+	/** Id des Schritts, wie ihn `rezept_entfalten()` ausgibt. */
+	schritt: string;
 	sekunden: number;
 	laeuft: boolean;
 	rest_ms: number;
 };
 /** Wer einen Schritt übernommen hat, mit allem für die Plakette. */
 export type Koch = { id: string; name: string; farbe: string; bildUrl: string | null };
-type Gemeinsam = { seite: number; haken: string[]; timer: KochTimer[] };
-/** `meine`: die Schritte, die ich übernommen habe („nr-teil“). Für andere spricht kein Gerät. */
-export type Kochinhalt = Gemeinsam & { meine: string[] };
+/** `essen_ms`: so lange noch bis zum Essen, null ohne gewählte Zeit. Als Rest, weil die Uhren der Geräte verschieden gehen. */
+type Gemeinsam = { seite: number; haken: string[]; timer: KochTimer[]; essen_ms: number | null };
+/** `meine`: die Schritte, die ich übernommen habe (Schritt-Ids). Für andere spricht kein Gerät. `portionen` gilt, wenn das Kochen damit beginnt. */
+export type Kochinhalt = Gemeinsam & { meine: string[]; portionen: number };
 export type Kochstand = Gemeinsam & {
 	sitzung: string;
 	version: number;
+	/** Für so viele wird gekocht. null: wie im Rezept. */
+	portionen: number | null;
 	geraete: number;
 	uebernommen: Record<string, Koch[]>;
 };
@@ -36,6 +40,8 @@ export type Handlung =
 	| { art: 'haken'; id: string; an: boolean }
 	| { art: 'timer'; timer: KochTimer }
 	| { art: 'timer_weg'; id: string }
+	| { art: 'portionen'; portionen: number }
+	| { art: 'essen'; essen_ms: number | null }
 	| { art: 'nehmen'; schritt: string; an: boolean };
 
 const NOCHMAL_MS = 4000;
@@ -52,7 +58,7 @@ export function mitkochen(o: {
 	/** Die Küchenwaage hat ein neues Gewicht (lib/waage.svelte.ts). Auch beim Öffnen des Kanals. */
 	waage?: () => void;
 }) {
-	const geraet = crypto.randomUUID();
+	const geraet = neue_id();
 	const adresse = pfad(`/rezepte/${o.rezeptId}/kochen`);
 	let sitzung: string | null = null;
 	let version: number | null = null;
@@ -168,7 +174,7 @@ export function mitkochen(o: {
 			if (zu) return;
 			schluss();
 			// Erst, was noch unterwegs ist: Vielleicht entsteht die Sitzung gerade.
-			void kette.then(() => (sitzung ? senden({ art: alle ? 'beenden' : 'gehen' }, true) : null)).catch(() => {});
+			void kette.then(() => (sitzung ? senden({ art: alle ? 'beenden' : 'gehen' }, true) : null)).then((a) => a?.text()).catch(() => {});
 		}
 	};
 }

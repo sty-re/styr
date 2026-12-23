@@ -39,6 +39,7 @@ before(async () => {
 			anfragen.push({ url: req.url, schluessel: req.headers.authorization, koerper: text ? JSON.parse(text) : null });
 			res.setHeader('content-type', 'application/json');
 			if (req.url === '/api/v1/befehle') return res.end(JSON.stringify({ version: '1', bereich: 'alles', person: 'Anna', befehle: BEFEHLE }));
+			if (req.url.startsWith('/api/v1/befehle/')) return res.end(JSON.stringify({ befehl: 'x', ergebnis: { eingetragen: 0 }, anzeige: [{ text: 'Es fehlt nichts.', id: 'id-1' }] }));
 			res.end(JSON.stringify({ jsonrpc: '2.0', id: 0, result: { ok: true } }));
 		});
 	});
@@ -74,6 +75,14 @@ test('schickt den Schlüssel nie über http, wenn das nicht dasteht', async () =
 	const mit = await styr(['anmelden', adresse, '--schluessel-stdin'], SCHLUESSEL);
 	assert.equal(mit.code, 0, mit.fehler);
 	assert.equal(anfragen[0].schluessel, `Bearer ${SCHLUESSEL}`);
+});
+
+test('zeigt Menschen den Satz vom Server, IDs mit --ids und Daten mit --json', async () => {
+	const zugang = { STYR_ADRESSE: adresse, STYR_SCHLUESSEL: SCHLUESSEL };
+	const zeigen = async (...mehr) => (await styr(['liste', 'eintragen', '--eingabe', 'Milch', ...mehr], '', zugang)).aus;
+	assert.equal(await zeigen(), 'Es fehlt nichts.\n');
+	assert.equal(await zeigen('--ids'), 'Es fehlt nichts.\nID id-1\n');
+	assert.deepEqual(JSON.parse(await zeigen('--json')), { eingetragen: 0 });
 });
 
 /** Schickt Nachrichten durch `styr mcp` und gibt die Antworten nach Id zurück. */

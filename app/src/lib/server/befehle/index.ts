@@ -9,8 +9,9 @@
  */
 import { bereich_reicht, type ApiBereich } from '../api_schluessel';
 import { drossel } from '../drossel';
-import { Fachfehler } from '../fehler';
+import { Fachfehler, als_fachfehler } from '../fehler';
 import { fuers_log } from '../log';
+import { bloecke, type Block } from './anzeige';
 import type { Befehl, Ergebnis, Zugriff } from './befehl';
 import { pruefen } from './felder';
 import { befehle as codes } from './codes';
@@ -64,8 +65,7 @@ export const befehl_zeigen = (b: Befehl) => ({
 	lesend: b.art === 'lesend',
 	zerstoerend: b.art === 'zerstoerend',
 	idempotent: b.idempotent,
-	eingabe: b.eingabe,
-	...(b.spalten ? { spalten: b.spalten } : {})
+	eingabe: b.eingabe
 });
 
 /** Wer die Anfrage schickt. Nur mit Schlüssel: Eine Sitzung im Browser gibt keine Befehle. */
@@ -92,6 +92,10 @@ function passt_nicht(f: unknown): boolean {
 	return typeof code === 'string' && /^2[23]/.test(code);
 }
 
+/** Das Ergebnis eines eben ausgeführten Befehls für Menschen. */
+export const anzeigen = (name: string, ergebnis: Ergebnis, eingabe: unknown, z: Zugriff): Block[] =>
+	bloecke(fassung(nach_name.get(name)!, z.bereich).anzeige(ergebnis, eingabe as Record<string, unknown>));
+
 /** Prüft Recht und Eingabe und führt aus. Wirft nur `Fachfehler`. */
 export async function ausfuehren(name: string, eingabe: unknown, z: Zugriff): Promise<Ergebnis> {
 	const voll = nach_name.get(name);
@@ -110,7 +114,8 @@ export async function ausfuehren(name: string, eingabe: unknown, z: Zugriff): Pr
 		if (b.art !== 'lesend') console.log(`[befehl] ${name} von ${z.benutzer?.benutzername ?? 'System'}`);
 		return ergebnis;
 	} catch (f) {
-		if (f instanceof Fachfehler) throw f;
+		const fach = als_fachfehler(f);
+		if (fach) throw fach;
 		if (passt_nicht(f)) throw new Fachfehler('Diese Angaben passen nicht zusammen. Gibt es alle genannten IDs?');
 		console.error(`[befehl] ${name}: ${fuers_log(f)}`);
 		throw new Fachfehler('Das hat nicht geklappt. Näheres steht im Log von Styr.', 500);

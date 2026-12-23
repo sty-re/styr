@@ -7,7 +7,7 @@
  */
 import { and, asc, eq, gte, lte, sql } from 'drizzle-orm';
 import { db } from './db';
-import { essensplan, rezept, rezeptBild } from './db/schema';
+import { essensplan, rezept } from './db/schema';
 import { auf_die_liste, bedarf_fuer, bedarf_fuer_rezept, fehlendes, type Bedarf } from './essensplan';
 import { Fachfehler } from './fehler';
 import { liste_geaendert, melden } from './live';
@@ -17,6 +17,7 @@ import { ist_uuid } from '#lib/uuid';
 
 const MAX_TAGE = 90;
 const REZEPT_FEHLT = 'Dieses Rezept gibt es nicht.';
+const REZEPT_ENTWURF = 'Dieses Rezept ist noch ein Entwurf. Planen und einkaufen lässt es sich, wenn es fertig ist.';
 const EINTRAG_FEHLT = 'Diesen Eintrag gibt es nicht.';
 
 /** Die Tage von `von` bis `bis`, Standard heute und sechs weitere. */
@@ -33,12 +34,20 @@ function zeitraum(von_roh?: string | null, bis_roh?: string | null) {
 	return { von, bis, tage };
 }
 
+/** Eine Zahl, oder null für „wie im Rezept“. */
+function portionen_pruefen(x: unknown): number | null {
+	if (x === undefined || x === null) return null;
+	if (typeof x === 'number' && Number.isInteger(x) && x >= 1 && x <= 99) return x;
+	throw new Fachfehler('„portionen“ muss eine ganze Zahl von 1 bis 99 sein.');
+}
+
 type Zeile = {
 	id: string;
 	datum: string;
 	position: number;
 	rezeptId: string | null;
 	freitext: string | null;
+	portionen: number | null;
 	titel: string | null | undefined;
 	hatBild: boolean | null | undefined;
 };
@@ -48,6 +57,7 @@ const eintrag_zeigen = (e: Zeile) => ({
 	position: e.position,
 	rezept_id: e.rezeptId,
 	freitext: e.freitext,
+	portionen: e.portionen,
 	name: e.titel ?? e.freitext ?? 'Ohne Namen',
 	hat_bild: Boolean(e.hatBild),
 	bild_url: e.rezeptId && e.hatBild ? `/api/v1/rezepte/${e.rezeptId}/bild` : null
@@ -64,12 +74,12 @@ export async function plan_lesen(von_roh?: string | null, bis_roh?: string | nul
 				position: essensplan.position,
 				rezeptId: essensplan.rezeptId,
 				freitext: essensplan.freitext,
+				portionen: essensplan.portionen,
 				titel: rezept.titel,
-				hatBild: sql<boolean>`${rezeptBild.id} is not null`
+				hatBild: sql<boolean>`${rezept.bildId} is not null`
 			})
 			.from(essensplan)
 			.leftJoin(rezept, eq(rezept.id, essensplan.rezeptId))
-			.leftJoin(rezeptBild, eq(rezeptBild.rezeptId, essensplan.rezeptId))
 			.where(and(gte(essensplan.datum, von), lte(essensplan.datum, bis)))
 			.orderBy(asc(essensplan.datum), asc(essensplan.position), asc(essensplan.angelegtAm)),
 		bedarf_fuer(ab_heute(tage, heute_als_text()))
@@ -92,14 +102,15 @@ export async function plan_lesen(von_roh?: string | null, bis_roh?: string | nul
 	};
 }
 
-async function rezept_info(id: string) {
+/** Name und Bild. Ein Entwurf zählt nur, wo er schon steht (`auch_entwurf`). */
+async function rezept_info(id: string, auch_entwurf = false) {
 	const [r] = await db
-		.select({ titel: rezept.titel, hatBild: sql<boolean>`${rezeptBild.id} is not null` })
+		.select({ titel: rezept.titel, entwurf: rezept.entwurf, hatBild: sql<boolean>`${rezept.bildId} is not null` })
 		.from(rezept)
-		.leftJoin(rezeptBild, eq(rezeptBild.rezeptId, rezept.id))
 		.where(eq(rezept.id, id))
 		.limit(1);
 	if (!r) throw new Fachfehler(REZEPT_FEHLT, 404);
+	if (r.entwurf && !auch_entwurf) throw new Fachfehler(REZEPT_ENTWURF, 404);
 	return r;
 }
 
@@ -112,14 +123,16 @@ async function naechste_position(datum: string): Promise<number> {
 	return (letzter?.hoechste ?? -1) + 1;
 }
 
-/** Plant ein Rezept oder Freitext. Ist beides da, gilt das Rezept. */
+/** Plant ein Rezept oder Freitext. Ist beides da, gilt das Rezept. `portionen` ohne Angabe: wie im Rezept. */
 export async function essen_planen(
-	{ datum, rezept_id, freitext: freitext_roh }: { datum: string; rezept_id?: string | null; freitext?: string | null },
+	e: { datum: string; rezept_id?: string | null; freitext?: string | null; portionen?: unknown },
 	benutzerId: string | undefined
 ) {
+	const { datum } = e;
 	if (!tag_gueltig(datum)) throw new Fachfehler('Kein gültiger Tag (JJJJ-MM-TT).');
-	const rezeptId = rezept_id?.trim() || null;
-	const freitext = name_aufraeumen((freitext_roh ?? '').trim());
+	const rezeptId = e.rezept_id?.trim() || null;
+	const freitext = name_aufraeumen((e.freitext ?? '').trim());
+	const portionen = portionen_pruefen(e.portionen);
 	if (!rezeptId && !freitext) throw new Fachfehler('Bitte ein Rezept wählen oder etwas eintragen.');
 	if (freitext.length > 120) throw new Fachfehler('Der Text ist zu lang.');
 	if (rezeptId && !ist_uuid(rezeptId)) throw new Fachfehler('Ungültige rezept_id.');
@@ -131,6 +144,7 @@ export async function essen_planen(
 			datum,
 			rezeptId,
 			freitext: rezeptId ? null : freitext,
+			portionen: rezeptId ? portionen : null,
 			position: await naechste_position(datum),
 			angelegtVon: benutzerId ?? null
 		})
@@ -139,14 +153,16 @@ export async function essen_planen(
 	return eintrag_zeigen({ ...angelegt, titel: info?.titel, hatBild: info?.hatBild });
 }
 
-/** Ändert Tag, Rezept oder Freitext eines Eintrags; was in `d` fehlt, bleibt. */
+/** Ändert Tag, Rezept, Freitext oder Portionen eines Eintrags; was in `d` fehlt, bleibt. */
 export async function essen_aendern(id: string, d: Record<string, unknown>) {
 	const hatDatum = 'datum' in d;
 	const hatRezept = 'rezept_id' in d;
 	const hatFreitext = 'freitext' in d;
-	if (!hatDatum && !hatRezept && !hatFreitext) {
-		throw new Fachfehler('Bitte mindestens „datum“, „rezept_id“ oder „freitext“ angeben.');
+	const hatPortionen = 'portionen' in d;
+	if (!hatDatum && !hatRezept && !hatFreitext && !hatPortionen) {
+		throw new Fachfehler('Bitte mindestens „datum“, „rezept_id“, „freitext“ oder „portionen“ angeben.');
 	}
+	const portionen = portionen_pruefen(d.portionen);
 
 	let neuesDatum: string | undefined;
 	if (hatDatum) {
@@ -195,9 +211,12 @@ export async function essen_aendern(id: string, d: Record<string, unknown>) {
 	if (!zielRezeptId && !zielFreitext) {
 		throw new Fachfehler('Ein Eintrag braucht entweder „rezept_id“ oder „freitext“.');
 	}
-	const info = zielRezeptId ? await rezept_info(zielRezeptId) : null;
+	// Ein schon geplantes Rezept bleibt; neu gewählt werden kann nur ein fertiges.
+	const info = zielRezeptId ? await rezept_info(zielRezeptId, !neueRezeptId) : null;
 
 	const aenderungen: Partial<typeof essensplan.$inferInsert> = { rezeptId: zielRezeptId, freitext: zielFreitext };
+	// Ein anderes Rezept fängt wieder mit seinen eigenen Portionen an.
+	if (hatPortionen || zielRezeptId !== vorhanden.rezeptId) aenderungen.portionen = zielRezeptId ? portionen : null;
 	if (neuesDatum && neuesDatum !== vorhanden.datum) {
 		aenderungen.datum = neuesDatum;
 		aenderungen.position = await naechste_position(neuesDatum);
@@ -228,10 +247,10 @@ export async function fehlendes_eintragen(bedarf: Bedarf[], benutzerId: string |
 	return n;
 }
 
-/** Fehlendes für ein Rezept auf die Liste. */
-export async function rezept_einkaufen(rezeptId: string, benutzerId: string | undefined): Promise<number> {
+/** Fehlendes für ein Rezept auf die Liste, für `portionen` oder wie es dasteht. */
+export async function rezept_einkaufen(rezeptId: string, benutzerId: string | undefined, portionen?: number | null): Promise<number> {
 	await rezept_info(rezeptId);
-	return fehlendes_eintragen(await bedarf_fuer_rezept(rezeptId), benutzerId);
+	return fehlendes_eintragen(await bedarf_fuer_rezept(rezeptId, portionen), benutzerId);
 }
 
 /** Fehlendes für einen Zeitraum ab heute auf die Liste. */

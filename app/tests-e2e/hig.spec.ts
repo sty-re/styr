@@ -47,6 +47,17 @@ async function jede_seite(page: Page, pruefen: (pfad: string) => Promise<void>) 
 	await expect(page.getByRole('heading', { level: 1, name: 'Lasagne' })).toBeVisible();
 	await bereit(page);
 	await pruefen('/rezepte/lasagne');
+
+	// Der Rezepteditor: ein Schritt mit Foto und Zeilen, dann der Zeitplan.
+	await page.getByRole('link', { name: 'Bearbeiten' }).click();
+	// Die Adresse wechselt einen Moment vor der Seite. Erst der Streifen der Schritte sagt, dass der Editor da ist.
+	await expect(page.getByRole('navigation', { name: 'Schritte' })).toBeVisible();
+	await bereit(page);
+	await pruefen('/rezepte/lasagne/bearbeiten');
+	await page.getByRole('button', { name: 'Mehr', exact: true }).click();
+	await page.getByRole('menuitem', { name: 'Zeitplan' }).click();
+	await expect(page.getByLabel('Essen um')).toBeVisible();
+	await pruefen('/rezepte/lasagne/bearbeiten, Zeitplan');
 }
 
 async function axe_pruefen(page: Page, info: TestInfo, pfad: string) {
@@ -162,7 +173,8 @@ test('iPhone: große Schrift (28 px statt 17 px) bricht kein Layout', async ({ p
 			.toBeGreaterThanOrEqual(50);
 		const ueber = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 		if (ueber > 0) breit.push(`${pfad}: ${ueber} px`);
-		await expect(page.getByRole('navigation', { name: 'Bereiche' })).toBeInViewport({ ratio: 1 });
+		// Der Rezepteditor füllt am iPhone den Bildschirm, dort gibt es keine Kapsel.
+		if (!pfad.includes('/bearbeiten')) await expect(page.getByRole('navigation', { name: 'Bereiche' })).toBeInViewport({ ratio: 1 });
 	});
 	expect(breit).toEqual([]);
 });

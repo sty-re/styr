@@ -11,6 +11,9 @@ Am Mac im Browser und mit Playwright durchgespielt, am iPhone und iPad
 offen. Die Schritte zum Abhaken stehen in
 [pruefliste-iphone.md](pruefliste-iphone.md).
 
+- **Rezepteditor:** Bleiben Satz und Knöpfe über der Tastatur, geht das
+  Ziehen im Streifen nach langem Druck, öffnet „Foto aufnehmen“ gleich die
+  Kamera, und stimmt das Wiegen mit einer echten Waage?
 - **Ohne Netz:** Der Flugmodus-Test der Liste, und ob der Start bei
   zähem Netz nach vier Sekunden zur gemerkten Liste springt
   (`start_laden` im Service Worker).
@@ -80,20 +83,24 @@ offen. Die Schritte zum Abhaken stehen in
 - **Einheiten umrechnen.** „1 Packung Mehl“ im Vorrat gegen „500 g“ im
   Rezept ergibt heute *andere Einheit*. Eine Umrechnung bräuchte
   Angaben je Lebensmittel. Erst, wenn es im Alltag stört.
-- **Kleinigkeiten an den Rezepten:** Reihenfolge der Zutaten ändern,
-  mehrere Bilder, Dauer.
+- **Aufnehmen beim Kochen.** Die Tabelle `aufnahme` ist angelegt, mehr
+  noch nicht.
+- **Alte Spalten entfernen:** `rezept.anleitung`, dazu `nr` und
+  `schritt_text` an `rezept_schritt_bild`, sobald keine Instanz mehr
+  umziehen muss. Fotos, zu denen der Umzug keinen Schritt fand, stehen
+  im Log und haben noch eine `nr`.
 - **Mehrzahl mit Umlaut.** „Apfel“ und „Äpfel“ sind weiter zwei
   Lebensmittel; `lib/mehrzahl.ts` kennt nur Endungen.
 - **Eintragen aus Home Assistant.** HA kann die Schnittstelle schon
   lesen. Ob Assist mit eigenem Schlüssel direkt in Styr einträgt, ist
   offen.
 
+- **Essensplan mit krummen Portionen.** „Nach einer Zutat gerechnet“
+  rundet beim Planen auf ganze Portionen, weil die Schnittstelle ganze
+  Zahlen zusagt.
+
 ## Entschieden, neu zu bewerten
 
-- **Portionen umrechnen** ist am 2026-12-14 verworfen.
-  `rezept.portionen` bleibt eine Angabe. Wer es aufgreift: In vielen
-  Rezepten steht das Wasser nur im Text der Zubereitung, die
-  Zutatenliste allein umzurechnen reicht nicht.
 - **Native iOS-App:** zunächst nein, siehe [ios-app.md](ios-app.md).
 - **Mitteilungen ohne Inhalt, Sicherungen verschlüsseln** (styr-intern #56):
   beides vorerst nein, siehe [architektur.md](architektur.md) ›

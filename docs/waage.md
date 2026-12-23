@@ -96,8 +96,10 @@ Faust: Ohne Auftrag bleibt ein Gewicht ein Angebot.
   der Waage, wo es steht.
 - **Dieselben Zutaten wie im Kochmodus.** `lib/kochseiten.ts` ist aus
   dem Kochmodus gezogen und wird von beiden benutzt: auf der
-  Zutatenseite alle Zutaten, auf einer Schrittseite die, die der Satz
-  nennt. Abgehakt wird unter der Id der Zutat, wie auf der Zutatenseite.
+  Zutatenseite alle Zutaten, auf einer Schrittseite die des Schritts,
+  umgerechnet auf die Portionen der Sitzung. Steht eine Zutat in mehreren
+  Schritten, ist sie auf der Zutatenseite eine Zeile; ist die abgehakt,
+  gilt das auch in den Schritten.
 - **Ziel nur für g und kg.** kg wird mal 1000 als g übertragen, sonst
   gibt es kein Ziel. Styr rechnet keine Einheiten um.
 - **Die Waage ist keine Person.** `geraet_handlung()` blättert und hakt
@@ -105,7 +107,7 @@ Faust: Ohne Auftrag bleibt ein Gewicht ein Angebot.
   „Ich mach das“) zu landen.
 - **Entdecken: Kochen beginnen ohne Person.** Die Meldung `kochen`
   beginnt die Sitzung wie „Kochen“ im Kochmodus (erste Seite, keine
-  Haken, keine Timer), über `geraet_beginnen()` und wie
+  Haken, keine Timer, für so viele, wie heute geplant ist), über `geraet_beginnen()` und wie
   `geraet_handlung()` ohne Eintrag in `geraete` oder `leute`. Läuft
   schon eine Sitzung für das Rezept, wird sie fortgesetzt und zur
   zuletzt geänderten, also der, die die Waage zeigt. Eine an der Waage
@@ -126,9 +128,8 @@ Faust: Ohne Auftrag bleibt ein Gewicht ein Angebot.
   passiert nichts, Antwort 200.
 - **Entdecken: Liste und Schritte.** Die Liste steht wie die
   Rezeptübersicht nach dem Titel, bei gleichem Titel nach der Id.
-  `anzahl` über 50 gilt als 50. Ein Rezept zerfällt in die Schritte von
-  `kochschritte()`, nicht in die Sätze des Kochmodus, weil an ihnen die
-  Fotos hängen. `minuten` eines Schritts ist die Summe der Zeiten, die
+  `anzahl` über 50 gilt als 50. Entwürfe fehlen. Ein Rezept hat dieselben
+  Schritte wie im Kochmodus. `minuten` eines Schritts ist die Summe der Zeiten, die
   der Kochmodus darin erkennt; `menge` ist `menge_zeigen()` wie auf der
   Rezeptseite. Ein Foto steht nur als JPEG darin, seine Adresse trägt
   die Id des Fotos, nicht die des Rezepts.

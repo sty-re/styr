@@ -1,9 +1,9 @@
 /**
- * Zubereitung in Schritte für den Kochmodus (2026-12-04).
+ * Eine Zubereitung aus freiem Text in Schritte (2026-12-04).
  *
- * Die Zubereitung ist freier Text aus einem Textfeld – getippt oder aus
- * dem Rezeptimport ("1. …" mit Leerzeilen dazwischen). Hier wird daraus
- * eine Folge von Schritten, die der Kochmodus einzeln groß zeigt.
+ * So kommt sie von Webseiten ("1. …" mit Leerzeilen dazwischen), und so
+ * stand sie bis 2026-12-23 in `rezept.anleitung`. `lib/anleitung.ts`
+ * macht daraus die Schritte eines Rezeptdokuments.
  *
  * - Leerzeilen trennen Schritte. Gibt es keine, trennt jede Zeile.
  * - Eine Nummer vorn ("1.", "2)") fällt weg; der Kochmodus zählt selbst.
@@ -11,6 +11,8 @@
  *   (2026-12-06, styr-intern #16) – nach der Nummer folgt keine Ziffer.
  * - Eine kurze Zeile mit Doppelpunkt am Ende ("Teig:") ist eine
  *   Abschnittsüberschrift und hängt sich an den folgenden Schritt.
+ *   Zwei hintereinander werden eine („Teig: Boden“). Folgt keiner mehr,
+ *   wird sie selbst der letzte Schritt, damit nichts verschwindet.
  */
 
 export type Kochschritt = { abschnitt: string | null; text: string };
@@ -34,7 +36,8 @@ export function kochschritte(anleitung: string | null | undefined): Kochschritt[
 
 		// "Teig:" allein oder als erste Zeile eines Blocks.
 		if (ist_ueberschrift(zeilen[0].replace(/^\d+[.)](?!\d)\s*/, ''))) {
-			abschnitt = zeilen.shift()!.replace(/^\d+[.)](?!\d)\s*/, '').slice(0, -1).trim();
+			const neu = zeilen.shift()!.replace(/^\d+[.)](?!\d)\s*/, '').slice(0, -1).trim();
+			abschnitt = abschnitt && neu ? `${abschnitt}: ${neu}` : neu || abschnitt;
 			if (zeilen.length === 0) continue;
 		}
 
@@ -43,12 +46,13 @@ export function kochschritte(anleitung: string | null | undefined): Kochschritt[
 		schritte.push({ abschnitt, text: inhalt });
 		abschnitt = null;
 	}
+	if (abschnitt) schritte.push({ abschnitt: null, text: `${abschnitt}:` });
 	return schritte;
 }
 
 /**
- * Ein Schritt in einzelne Sätze, für den Kochmodus (2026-12-06): je
- * Bildschirm eine Handlung, wie bei einem geführten Kochgerät.
+ * Ein Absatz in einzelne Sätze (2026-12-06): je Bildschirm eine
+ * Handlung, wie bei einem geführten Kochgerät.
  *
  * Getrennt wird nach Punkt, Ausrufe- oder Fragezeichen, wenn danach ein
  * großgeschriebenes Wort oder eine Zahl beginnt. Nicht nach einer
@@ -80,9 +84,8 @@ export function teilschritte(text: string): string[] {
 }
 
 /**
- * Die Seiten des Kochmodus nach den Zutaten: je Satz eines Schritts eine.
- * `nr` zählt wie `kochschritte()` (daran hängen die Fotos), `teil` den
- * Satz darin. Auch für die Kachel unter Heute („Schritt 3 von 9“).
+ * Je Satz eine Handlung. `nr` zählt wie `kochschritte()` (daran hingen
+ * die Fotos), `teil` den Satz darin.
  */
 export const handlungen = (anleitung: string | null | undefined) =>
 	kochschritte(anleitung).flatMap((s, nr) =>

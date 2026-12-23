@@ -21,7 +21,11 @@
  * Uhren der Geräte verschieden gehen.
  *
  * Seit Teil 2 trägt die Sitzung auch, wer welchen Schritt übernimmt. Wer
- * das ist, sagt die Anmeldung, nie das Gerät.
+ * das ist, sagt die Anmeldung, nie das Gerät. Seit 2026-12-23 trägt sie
+ * auch die Portionen: Alle Geräte und die Waage zeigen dieselben Mengen.
+ * Ebenso die Essenszeit, nach der die Telefone zeigen, was wann kommt.
+ * Timer und Übernommenes hängen an der Id des Schritts, wie ihn
+ * `rezept_entfalten()` ausgibt.
  *
  * Ist ein Timer um, geht eine Mitteilung an alle, die mitkochen und das
  * eingeschaltet haben: Ein gesperrtes iPhone hält die Seite an und
@@ -40,27 +44,33 @@
  * langen Schritt, den nur die Waage zeigt. Beenden kann die Waage sie
  * selbst (`geraet_beenden()`), wie „Beenden“ am Telefon.
  */
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { db } from './db';
-import { benutzer, rezept, rezeptZutat } from './db/schema';
-import { handlungen } from '#lib/kochschritte';
+import { benutzer } from './db/schema';
+import { seitenversatz } from '#lib/kochseiten';
 import type { Koch, Kochstand, KochTimer } from '#lib/mitkochen';
+import { ist_uuid } from '#lib/uuid';
+import { rezept_entfalten } from './rezept_entfalten';
 import { ereignis_melden, melden } from './live';
 import { an_benutzer } from './push';
 import { fuers_log } from './log';
 
-type Timer = { id: string; nr: number; teil: number; sekunden: number; ende: number | null; rest_ms: number; gemeldet: boolean };
+type Timer = { id: string; schritt: string; sekunden: number; ende: number | null; rest_ms: number; gemeldet: boolean };
 type Sitzung = {
 	id: string;
 	rezeptId: string;
 	version: number;
+	/** Für so viele wird gekocht. null: wie im Rezept. */
+	portionen: number | null;
+	/** Wann gegessen wird. null: niemand hat eine Zeit gewählt. */
+	essen: number | null;
 	seite: number;
 	haken: string[];
 	timer: Timer[];
 	geraete: Map<string, string>;
 	/** Alle, die dabei waren (Benutzer-IDs), auch wenn ihr Gerät inzwischen weg ist. */
 	leute: Set<string>;
-	/** „nr-teil“ → wer es macht. */
+	/** Schritt-Id → wer es macht. */
 	uebernommen: Map<string, Koch[]>;
 	/** Letztes Lebenszeichen irgendeines Geräts. */
 	zuletzt: number;
@@ -93,6 +103,8 @@ function aufraeumen(jetzt: number) {
 const nach_aussen = (s: Sitzung, jetzt: number): Kochstand => ({
 	sitzung: s.id,
 	version: s.version,
+	portionen: s.portionen,
+	essen_ms: s.essen === null ? null : s.essen - jetzt,
 	seite: s.seite,
 	haken: [...s.haken],
 	timer: s.timer.map(({ ende, rest_ms, gemeldet: _, ...t }) => ({
@@ -109,20 +121,25 @@ const ganz = (x: unknown, hoechstens: number): x is number =>
 	typeof x === 'number' && Number.isInteger(x) && x >= 0 && x <= hoechstens;
 const kurz = (x: unknown): x is string => typeof x === 'string' && x.length > 0 && x.length <= 64;
 
+/** Auch „5,84“: Nach einer Zutat gerechnet geht es selten auf. */
+export const portionen_lesen = (x: unknown): number | null =>
+	typeof x === 'number' && Number.isFinite(x) && x >= 0.1 && x <= 99 ? Math.round(x * 1000) / 1000 : null;
+const TAG_MS = 86_400_000;
+/** Wie lange noch bis zum Essen. Auch schon vorbei darf es sein. */
+const essen_lesen = (x: unknown, jetzt: number) => (typeof x === 'number' && Number.isFinite(x) && Math.abs(x) <= TAG_MS ? jetzt + x : null);
 const seite_lesen = (x: unknown) => (ganz(x, 999) ? x : null);
 const haken_lesen = (x: unknown) => (Array.isArray(x) ? [...new Set(x.filter(kurz))].slice(0, 200) : []);
 /** So nah am Ende gilt ein gemeldeter Timer noch als derselbe: Die Uhr eines Geräts hängt etwas nach. */
 const NACHLAUF_MS = 5000;
 function timer_lesen(x: unknown, jetzt: number, bisher: Timer[] = []): Timer | null {
 	const t = x as KochTimer | null;
-	if (!t || !kurz(t.id) || !ganz(t.nr, 999) || !ganz(t.teil, 999)) return null;
+	if (!t || !kurz(t.id) || !schritt_lesen(t.schritt)) return null;
 	if (!ganz(t.sekunden, 7 * 86_400) || t.sekunden === 0) return null;
 	if (typeof t.rest_ms !== 'number' || !Number.isFinite(t.rest_ms)) return null;
 	const rest_ms = Math.min(Math.max(0, t.rest_ms), t.sekunden * 1000);
 	return {
 		id: t.id,
-		nr: t.nr,
-		teil: t.teil,
+		schritt: t.schritt,
 		sekunden: t.sekunden,
 		ende: t.laeuft === true ? jetzt + rest_ms : null,
 		rest_ms,
@@ -136,7 +153,7 @@ const timerliste = (x: unknown, jetzt: number, bisher: Timer[] = []) =>
 		.map((t) => timer_lesen(t, jetzt, bisher))
 		.filter((t) => t !== null);
 
-const schritt_lesen = (x: unknown) => (typeof x === 'string' && /^\d{1,3}-\d{1,3}$/.test(x) ? x : null);
+const schritt_lesen = (x: unknown) => (typeof x === 'string' && ist_uuid(x) ? x : null);
 function nehmen(s: Sitzung, schritt: string, wer: Koch, an: boolean) {
 	const ohne = (s.uebernommen.get(schritt) ?? []).filter((k) => k.id !== wer.id);
 	const neu = an ? [...ohne, wer] : ohne;
@@ -158,13 +175,9 @@ export async function timer_melden(jetzt = Date.now(), senden: typeof an_benutze
 				faellig.push({ s, t });
 			}
 	for (const { s, t } of faellig) {
-		const [r] = await db
-			.select({ titel: rezept.titel, anleitung: rezept.anleitung })
-			.from(rezept)
-			.where(eq(rezept.id, s.rezeptId));
+		const r = await rezept_entfalten(s.rezeptId, s.portionen);
 		if (!r) continue;
-		const h = handlungen(r.anleitung);
-		const i = h.findIndex((x) => x.nr === t.nr && x.teil === t.teil);
+		const i = r.schritte.findIndex((x) => x.id === t.schritt);
 		ereignis_melden({
 			art: 'kochtimer_abgelaufen',
 			daten: {
@@ -172,7 +185,7 @@ export async function timer_melden(jetzt = Date.now(), senden: typeof an_benutze
 				rezept_titel: r.titel,
 				timer_id: t.id,
 				schritt: i >= 0 ? i + 1 : null,
-				text: i >= 0 ? h[i].text : null
+				text: i >= 0 ? r.schritte[i].text : null
 			}
 		});
 		if (s.leute.size === 0) continue;
@@ -183,7 +196,7 @@ export async function timer_melden(jetzt = Date.now(), senden: typeof an_benutze
 		if (wer.length === 0) continue;
 		const mitteilung = {
 			titel: `Zeit ist um: ${r.titel}`,
-			text: i >= 0 ? `Schritt ${i + 1}: ${h[i].text}` : undefined,
+			text: i >= 0 ? `Schritt ${i + 1}: ${r.schritte[i].text}` : undefined,
 			pfad: `/rezepte/${s.rezeptId}?kochen=1`,
 			marke: `styr-timer-${s.rezeptId}-${t.id}`
 		};
@@ -240,7 +253,8 @@ function verarbeiten(rezeptId: string, wer: Koch, n: Record<string, unknown>, je
 		const eigener = () => ({
 			seite: seite_lesen(n.seite) ?? 0,
 			haken: haken_lesen(n.haken),
-			timer: timerliste(n.timer, jetzt, s?.timer)
+			timer: timerliste(n.timer, jetzt, s?.timer),
+			essen: essen_lesen(n.essen_ms, jetzt)
 		});
 		const eigene_schritte = (x: Sitzung) => {
 			for (const schritt of [...x.uebernommen.keys()]) nehmen(x, schritt, wer, false);
@@ -251,7 +265,7 @@ function verarbeiten(rezeptId: string, wer: Koch, n: Record<string, unknown>, je
 		};
 		let neu = false;
 		if (!s) {
-			s = { id: crypto.randomUUID(), rezeptId, version: 1, ...eigener(), geraete: new Map(), leute: new Set(), uebernommen: new Map(), zuletzt: jetzt, geaendert: jetzt, waage: false };
+			s = { id: crypto.randomUUID(), rezeptId, version: 1, portionen: portionen_lesen(n.portionen), ...eigener(), geraete: new Map(), leute: new Set(), uebernommen: new Map(), zuletzt: jetzt, geaendert: jetzt, waage: false };
 			eigene_schritte(s);
 			sitzungen.set(rezeptId, s);
 			neu = true;
@@ -301,6 +315,12 @@ function verarbeiten(rezeptId: string, wer: Koch, n: Record<string, unknown>, je
 	} else if (n.art === 'timer_weg') {
 		if (!kurz(n.id)) return null;
 		s.timer = s.timer.filter((t) => t.id !== n.id);
+	} else if (n.art === 'portionen') {
+		const portionen = portionen_lesen(n.portionen);
+		if (portionen === null) return null;
+		s.portionen = portionen;
+	} else if (n.art === 'essen') {
+		s.essen = essen_lesen(n.essen_ms, jetzt);
 	} else if (n.art === 'nehmen') {
 		const schritt = schritt_lesen(n.schritt);
 		if (!schritt || (n.an === true && !s.uebernommen.has(schritt) && s.uebernommen.size >= 500)) return null;
@@ -357,13 +377,14 @@ export function geraet_handlung(
  * Sitzung auf der ersten Seite, ohne Haken und Timer. Läuft schon eine
  * für dieses Rezept, wird sie fortgesetzt, mit ihrem Stand. In beiden
  * Fällen ist sie danach die zuletzt geänderte, die die Waage zeigt.
- * Ob es das Rezept gibt, prüft der Aufrufer.
+ * Ob es das Rezept gibt, prüft der Aufrufer. `portionen` gilt nur für
+ * eine neue Sitzung.
  */
-export function geraet_beginnen(rezeptId: string, jetzt = Date.now()): Kochstand {
+export function geraet_beginnen(rezeptId: string, portionen: number | null = null, jetzt = Date.now()): Kochstand {
 	aufraeumen(jetzt);
 	let s = sitzungen.get(rezeptId);
 	if (!s) {
-		s = { id: crypto.randomUUID(), rezeptId, version: 1, seite: 0, haken: [], timer: [], geraete: new Map(), leute: new Set(), uebernommen: new Map(), zuletzt: jetzt, geaendert: jetzt, waage: true };
+		s = { id: crypto.randomUUID(), rezeptId, version: 1, portionen, essen: null, seite: 0, haken: [], timer: [], geraete: new Map(), leute: new Set(), uebernommen: new Map(), zuletzt: jetzt, geaendert: jetzt, waage: true };
 		sitzungen.set(rezeptId, s);
 	}
 	s.waage = true;
@@ -391,6 +412,13 @@ export function geraet_beenden(rezeptId: string, name: string, jetzt = Date.now(
 	return true;
 }
 
+/** Die laufende Sitzung eines Rezepts, oder null. */
+export function laufende_sitzung(rezeptId: string, jetzt = Date.now()): Kochstand | null {
+	aufraeumen(jetzt);
+	const s = sitzungen.get(rezeptId);
+	return s ? nach_aussen(s, jetzt) : null;
+}
+
 /** Die zuletzt geänderte Sitzung, für die Waage. null, wenn niemand kocht. */
 export function neueste_sitzung(jetzt = Date.now()): { rezeptId: string; stand: Kochstand } | null {
 	aufraeumen(jetzt);
@@ -399,30 +427,16 @@ export function neueste_sitzung(jetzt = Date.now()): { rezeptId: string; stand: 
 	return neueste ? { rezeptId: neueste.rezeptId, stand: nach_aussen(neueste, jetzt) } : null;
 }
 
-/** Der gemeinsame Stand eines Rezepts, das gerade gekocht wird, sonst `null`. */
-export function kochstand(rezeptId: string, jetzt = Date.now()): Kochstand | null {
-	aufraeumen(jetzt);
-	const s = sitzungen.get(rezeptId);
-	return s ? nach_aussen(s, jetzt) : null;
-}
-
 /** Was gerade gekocht wird, für die Kacheln unter Heute. */
 export async function wird_gekocht(jetzt = Date.now()) {
 	aufraeumen(jetzt);
 	const kacheln = await Promise.all(
 		[...sitzungen.values()].map(async (s) => {
-			const [r] = await db
-				.select({
-					titel: rezept.titel,
-					anleitung: rezept.anleitung,
-					zutaten: sql<number>`(select count(*)::int from ${rezeptZutat} where ${rezeptZutat.rezeptId} = ${s.rezeptId})`
-				})
-				.from(rezept)
-				.where(eq(rezept.id, s.rezeptId));
+			const r = await rezept_entfalten(s.rezeptId, s.portionen);
 			// Inzwischen gelöscht: Dann gibt es auch nichts mitzukochen.
 			if (!r) return null;
-			const h = handlungen(r.anleitung);
-			const nr = s.seite - (Number(r.zutaten) > 0 ? 1 : 0);
+			const h = r.schritte;
+			const nr = s.seite - seitenversatz(r);
 			return {
 				rezeptId: s.rezeptId,
 				titel: r.titel,

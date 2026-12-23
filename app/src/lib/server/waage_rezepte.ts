@@ -4,23 +4,23 @@
  * Nur lesen; hier wird nichts geändert und nichts gebucht.
  *
  * Die Liste steht wie die Rezeptübersicht nach dem Titel, bei gleichem
- * Titel nach der Id, damit Seiten nicht springen. Ein Rezept zerfällt
- * hier in die Schritte von `kochschritte()`, nicht in die Sätze des
- * Kochmodus: An ihnen hängen die Fotos. `minuten` eines Schritts ist die
- * Summe der Zeiten, die der Kochmodus darin als Timer erkennt
- * (`schritt_details()`), gerundet auf ganze Minuten.
+ * Titel nach der Id, damit Seiten nicht springen; Entwürfe fehlen. Ein
+ * Rezept hat hier dieselben Schritte wie im Kochmodus
+ * (`rezept_entfalten()`). `minuten` eines Schritts ist die Summe der
+ * Zeiten, die der Kochmodus dort als Timer zeigt, gerundet auf ganze
+ * Minuten.
  *
  * Fotos gibt es nur als JPEG, wie im Stand; ihre Adresse trägt die Id
  * des Fotos (lib/server/waage_bild.ts).
  */
-import { asc, count, eq } from 'drizzle-orm';
+import { and, asc, count, eq } from 'drizzle-orm';
 import { db } from './db';
-import { rezept, rezeptBild } from './db/schema';
-import { kochschritte } from '#lib/kochschritte';
+import { rezept, rezeptSchrittBild } from './db/schema';
 import { menge_zeigen } from '#lib/menge';
-import { schritt_details } from '#lib/schritt_details';
+import { zeit_und_hitze } from '#lib/schritt_details';
 import { ist_uuid } from '#lib/uuid';
-import { BILD_BREITE, BILD_HOEHE, rezept_laden } from './waage';
+import { rezept_entfalten } from './rezept_entfalten';
+import { BILD_BREITE, BILD_HOEHE } from './waage';
 
 /** Mehr Rezepte gibt eine Seite nicht her. */
 export const SEITE_HOECHSTENS = 50;
@@ -38,18 +38,19 @@ const mit_minuten = (m: number | null) => (m !== null && m > 0 ? { minuten: m } 
 
 /** Eine Seite der Rezeptliste, ab dem `ab`-ten Rezept. */
 export async function rezepte_fuer_waage(ab: number, anzahl: number): Promise<{ gesamt: number; rezepte: RezeptKurz[] }> {
-	const [{ gesamt }] = await db.select({ gesamt: count() }).from(rezept);
+	const [{ gesamt }] = await db.select({ gesamt: count() }).from(rezept).where(eq(rezept.entwurf, false));
 	const zeilen = await db
 		.select({
 			id: rezept.id,
 			titel: rezept.titel,
 			minuten: rezept.dauerMinuten,
 			portionen: rezept.portionen,
-			bildId: rezeptBild.id,
-			bildTyp: rezeptBild.typ
+			bildId: rezeptSchrittBild.id,
+			bildTyp: rezeptSchrittBild.typ
 		})
 		.from(rezept)
-		.leftJoin(rezeptBild, eq(rezeptBild.rezeptId, rezept.id))
+		.leftJoin(rezeptSchrittBild, eq(rezeptSchrittBild.id, rezept.bildId))
+		.where(eq(rezept.entwurf, false))
 		.orderBy(asc(rezept.titel), asc(rezept.id))
 		.limit(Math.min(Math.max(anzahl, 0), SEITE_HOECHSTENS))
 		.offset(Math.max(ab, 0));
@@ -68,29 +69,29 @@ export async function rezepte_fuer_waage(ab: number, anzahl: number): Promise<{ 
 /** Ein Rezept zum Ansehen an der Waage, oder null, wenn es das nicht gibt. */
 export async function rezept_fuer_waage(id: string): Promise<RezeptLang | null> {
 	if (!ist_uuid(id)) return null;
-	const r = await rezept_laden(id);
+	const [kopf] = await db
+		.select({ foto: rezeptSchrittBild.id, typ: rezeptSchrittBild.typ })
+		.from(rezept)
+		.leftJoin(rezeptSchrittBild, eq(rezeptSchrittBild.id, rezept.bildId))
+		.where(and(eq(rezept.id, id), eq(rezept.entwurf, false)));
+	const r = kopf ? await rezept_entfalten(id) : null;
 	if (!r) return null;
-	const [foto] = await db
-		.select({ id: rezeptBild.id, typ: rezeptBild.typ })
-		.from(rezeptBild)
-		.where(eq(rezeptBild.rezeptId, id));
 	return {
 		id,
 		titel: r.titel,
-		...mit_minuten(r.minuten),
+		...mit_minuten(r.dauer_minuten),
 		portionen: r.portionen,
-		...(foto?.typ === 'image/jpeg' ? { bild: bild('rezept', foto.id, BILD_BREITE, BILD_HOEHE) } : {}),
-		zutaten: r.zutaten.map((z) => {
+		...(kopf.foto && kopf.typ === 'image/jpeg' ? { bild: bild('rezept', kopf.foto, BILD_BREITE, BILD_HOEHE) } : {}),
+		zutaten: r.liste.map((z) => {
 			const menge = menge_zeigen(z.menge, z.einheit);
 			return menge ? { name: z.bezeichnung, menge } : { name: z.bezeichnung };
 		}),
-		schritte: kochschritte(r.anleitung).map((s, nr) => {
-			const sekunden = schritt_details(s.text, []).zeiten.reduce((summe, z) => summe + z.sekunden, 0);
-			const schrittfoto = r.bilder.find((b) => b.nr === nr && b.typ === 'image/jpeg');
+		schritte: r.schritte.map((s) => {
+			const sekunden = zeit_und_hitze(s).zeiten.reduce((summe, z) => summe + z.sekunden, 0);
 			return {
 				text: s.text,
 				...mit_minuten(Math.round(sekunden / 60)),
-				...(schrittfoto ? { bild: bild('schritt', schrittfoto.id, BILD_BREITE, BILD_HOEHE) } : {})
+				...(s.bildId && s.bildTyp === 'image/jpeg' ? { bild: bild('schritt', s.bildId, BILD_BREITE, BILD_HOEHE) } : {})
 			};
 		})
 	};

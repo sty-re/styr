@@ -2,6 +2,117 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2026-12-23: **Rezepteditor: dritte Prüfung.** Styr läuft im Browser auch
+  über http, dort gibt es `crypto.randomUUID` nicht (`neue_id()` in
+  `lib/uuid.ts`). Dazu:
+  - Wird ein Rezept gelöscht, während noch jemand daran schreibt, geht
+    nichts verloren: Ein aufgeräumter leerer Entwurf entsteht von selbst
+    wieder, sonst fragen Editor und Übersicht, ob die Änderungen ein neues
+    Rezept werden sollen.
+  - Fotos hängen sofort am gewählten Schritt, „Fertig“ wartet auf
+    Verkleinern und Hochladen. Ein abgelehntes Foto übersteht auch einen
+    Streit um seinen Schritt.
+  - Eine Fassung nennt jedes Foto, auch wenn es mit einem gelöschten Rezept
+    verschwunden war. Übernimmt ohne Tab-Sperren ein zweiter Tab die
+    Änderungen eines noch offenen, legt jeder seine eigene Fassung an.
+  - Eine blockierte Ablage hält das Sichern nicht mehr auf. Ein altes
+    Angebot verwirft nichts, was seither dazukam. Abmelden beendet Editoren
+    in anderen Tabs.
+  - `/rezepte/<id>/bild` ist nur noch zum Lesen da.
+  - „45 Minuten backen, danach 10 Minuten ruhen lassen“ belegt den Ofen.
+
+- 2026-12-23: **Rezepteditor: eine Ablage, eine Leitung.** Nach der zweiten
+  Prüfung vereinfacht, damit ganze Arten von Fehlern wegfallen. Was noch
+  nicht gesichert ist, liegt zusammen mit seinen Fotos in einer Transaktion
+  in IndexedDB. Jede Anfrage geht durch `lib/rezept_leitung.ts`, und nur
+  eine Antwort, die Styr als seine kennzeichnet, zählt. Bleibt sie aus,
+  gilt nichts als gesichert, bis geklärt ist, was daraus wurde
+  ([oberflaeche-rezepteditor.md](oberflaeche-rezepteditor.md) › Sichern).
+  Dazu:
+  - Das Titelbild ist ein Feld im Rezeptdokument, seine Bytes liegen bei den
+    anderen Fotos (Migration `0036_rezept_titelbild`). Es hat damit Version,
+    Fassungen und Varianten. Die Adressen der Bilder bleiben.
+  - „Fertig“ veröffentlicht nur, was auf dem Schirm stand.
+  - Ohne Web Locks (http) bietet der Editor liegen gebliebene Änderungen an,
+    statt sie einem anderen Tab wegzunehmen.
+  - Die Seite eines Entwurfs führt in den Editor, und verbraucht wird er
+    nicht. Eine Fassung zeigt auch Beschreibung, Quelle und Fotos im
+    Vergleich.
+  - `rezepte?/anlegen` ist weg, der Import läuft über `POST /rezepte/neu`
+    mit `{ link }`.
+
+- 2026-12-23: **Rezepteditor: Nichts geht verloren.** Nach einer Prüfung
+  neu gedacht, was im Gerät liegt und wann es als gesichert gilt: je
+  Person, Rezept und Tab getrennt, bestätigt erst durch eine gültige
+  Antwort des Servers. Zwei Tabs, eine abgelaufene Sitzung, ein
+  Personenwechsel oder Tippen mitten im Streit kosten keine Eingabe mehr,
+  und Rückgängig nimmt nur Eigenes zurück
+  ([oberflaeche-rezepteditor.md](oberflaeche-rezepteditor.md) › Sichern).
+  Dazu:
+  - Anfragen, die Daten wollen, bekommen ohne Sitzung 401 als JSON statt
+    der Umleitung zur Anmeldung.
+  - Ein Satz wird nur gelesen, wenn jemand darin getippt hat.
+  - Entwürfe lassen sich weder kochen noch in andere Rezepte einsetzen.
+  - Zusammengeführte Lebensmittel bleiben zusammengeführt, auch wenn ein
+    Editor offen ist.
+  - Eine entfernte Zeit oder Hitze ist auch im Kochmodus weg. Zwei Timer
+    an einem Schritt und Timer von Assistenten stehen richtig im Ablauf.
+  - Plan und Einkauf rechnen mit derselben Portionszahl, „etwas Mehl“
+    verdeckt nicht mehr, dass 500 g fehlen, und feste Mengen bleiben auch
+    im Satz, wie sie sind.
+
+- 2026-12-23: **Rezepteditor.** Rezepte lassen sich wieder schreiben und
+  ändern, mit einer Seite je Schritt: aus Verben, Zutaten und Fotos oder
+  getippt. Gesichert wird laufend, mit Rückgängig, auch ohne Netz, und zwei
+  Leute können gleichzeitig daran arbeiten. „+“ öffnet ihn gleich, ein Link
+  im Namensfeld holt das Rezept aus dem Netz. Hinter „…“ stehen Zeitplan,
+  Fassungen, Varianten, Quelle und Löschen
+  ([oberflaeche-rezepteditor.md](oberflaeche-rezepteditor.md)).
+  Dazu:
+  - Auf der Rezeptseite wählt man Portionen, auch nach einer Zutat („ich
+    habe 730 g Mehl“). Einkaufen, Planen und Kochen rechnen damit. Im
+    Essensplan hat jeder Eintrag seine eigenen.
+  - Der Kochmodus zeigt, was läuft und was wann kommt, gerechnet auf eine
+    gewählte Essenszeit.
+  - Import und Umzug wissen aus dem Satz, wo ein Schritt läuft und ob von
+    allein (`ablauf_ableiten()`), die Befehle benutzen dieselbe Regel.
+  - Neue Befehle `rezepte.fassung_benennen` und `kochen.essen_um`.
+    `gekocht.portionen` nimmt krumme Zahlen (Migration
+    `0035_gekocht_portionen`).
+
+- 2026-12-23: **Gleichzeitig dasselbe neue Lebensmittel.** Trugen zwei
+  Geräte oder zwei Befehle im selben Moment dasselbe neue Lebensmittel ein,
+  scheiterte einer der beiden. Jetzt gilt für beide dasselbe
+  (`lebensmittel_finden()`). Handgriffe am selben Rezept versuchen es bis zu
+  zwölfmal mit kurzer Pause, weil Assistenten oft mehrere Befehle zugleich
+  schicken. Das Update alter Rezepte ist mit zwei zugleich startenden Servern
+  gegen eine echte Postgres durchgespielt.
+
+- 2026-12-23: **Rezepte erzählen, Schritte ändern, lesbare Antworten im
+  Terminal.** Die Rezeptbefehle arbeiten auf dem Rezeptdokument:
+  `rezepte.anlegen` macht aus erzählten Sätzen ein ganzes Rezept, kleine
+  Befehle ändern einzelne Schritte und Zutaten
+  (`lib/server/rezept_handgriffe.ts`), dazu Entwürfe, Fassungen,
+  Varianten, Rezepte im Rezept, Umrechnen und ein Zeitplan zur
+  Essenszeit. Essensplan und Kochen nehmen Portionen. `styr` zeigt Sätze
+  und Tabellen statt Feldnamen, IDs nur mit `--ids`; was dasteht, sagt
+  jeder Befehl selbst (`befehle/anzeige.ts`). `rezepte.schritte` ist weg,
+  `rezepte.zeigen` nennt die Schritte mit Nummer. „1 Ei“ und „2 EL Öl“
+  zählen in einem getippten Satz jetzt als Zutat. Geprüft: Migration 0034
+  auf leerer Datenbank und auf Stand 0033 mit alten Rezepten samt Umzug
+  beim Start, die CLI gegen den Dev-Server
+  ([mcp-cli.md](mcp-cli.md) › Rezepte).
+- 2026-12-23: **Rezepte bestehen aus Schritten.** Die Grundlage für den
+  Rezepteditor (Migration `0034_rezeptschritte`). Ein Schritt ist ein
+  Datensatz mit Zutaten, Zeit, Hitze und Foto und im Kochmodus, auf der
+  Rezeptseite und an der Waage dieselbe Seite. Vorhandene Rezepte ziehen
+  beim ersten Start um, der alte Text bleibt als Fassung „Vor der
+  Umstellung“. Dazu kommen Fassungen, Varianten, Entwürfe, Rezepte im
+  Rezept und das Umrechnen auf andere Portionen. Die Kochsitzung trägt die
+  Portionen, der Essensplan kann eigene haben, und Bedarf und Abbuchen
+  rechnen damit. Die Schnittstelle liefert zu einem Rezept auch
+  `schritte`. Die alte Bearbeitungsansicht ist weg, der Editor folgt
+  ([architektur.md](architektur.md) › Rezepte als Dokument aus Schritten).
 - 2026-12-23: **Befehle, MCP und die CLI `styr`.** Alles, was die
   Oberfläche kann, geht jetzt auch über ein Verzeichnis von Befehlen
   (`lib/server/befehle/`): im Terminal mit `styr` (Ordner `cli/`), für

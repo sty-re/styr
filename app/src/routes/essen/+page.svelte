@@ -13,6 +13,9 @@
 	import { langer_druck } from '#lib/druck';
 	import { absenden, netz_sicher } from '#lib/netz';
 	import { pfad } from '#lib/pfad';
+	import { zuletzt } from '#lib/zuletzt.svelte';
+	import Blatt from '#lib/components/Blatt.svelte';
+	import Zahlfeld from '#lib/components/editor/Zahlfeld.svelte';
 	import Kontextmenue, { type Eintrag } from '#lib/components/Kontextmenue.svelte';
 	import type { PageData, ActionData } from './$types';
 
@@ -75,7 +78,11 @@
 			f();
 		};
 		const liste: Eintrag[] = [];
-		if (e.rezeptId) liste.push({ text: 'Rezept öffnen', tun: zu(() => goto(pfad(`/rezepte/${e.rezeptId}`))) });
+		if (e.rezeptId)
+			liste.push(
+				{ text: 'Rezept öffnen', tun: zu(() => goto(pfad(`/rezepte/${e.rezeptId}`))) },
+				{ text: 'Portionen', wert: String(portionen_von(e)), tun: zu(() => portionen_oeffnen(e)) }
+			);
 		liste.push(
 			{ text: 'Einen Tag früher', tun: zu(() => absenden('verschieben', { id: e.id, um: '-1' }, name)) },
 			{ text: 'Einen Tag später', tun: zu(() => absenden('verschieben', { id: e.id, um: '1' }, name)) },
@@ -87,6 +94,19 @@
 		);
 		return liste;
 	});
+
+	/* --- Für wie viele (2026-12-23) ---------------------------------- */
+	const portionen_von = (e: Geplant) => e.portionen ?? e.im_rezept ?? 1;
+	let fuer = $state<{ id: string; name: string; im_rezept: number | null; vorher: number; zahl: number } | null>(null);
+	const fuer_gezeigt = zuletzt(() => fuer);
+	function portionen_oeffnen(e: Geplant) {
+		fuer = { id: e.id, name: e.titel ?? 'Essen', im_rezept: e.im_rezept, vorher: portionen_von(e), zahl: portionen_von(e) };
+	}
+	function portionen_sichern() {
+		const f = fuer;
+		fuer = null;
+		if (f && f.zahl !== f.vorher) void absenden('portionen', { id: f.id, portionen: f.zahl === f.im_rezept ? '' : String(f.zahl) }, `„${f.name}“`);
+	}
 
 	/* --- Noch besorgen (2026-12-13, vorher „Was fehlt“ mit allem) ------
 	   Oben nur, was nicht reicht oder was Styr nicht vergleichen kann; was
@@ -187,6 +207,12 @@
 							</a>
 						{:else}
 							<span class="titel frei">{e.freitext}</span>
+						{/if}
+
+						{#if e.rezeptId}
+							<button type="button" class="fuer" aria-label="{e.titel}: {portionen_von(e)} {portionen_von(e) === 1 ? 'Portion' : 'Portionen'}, ändern" onclick={() => portionen_oeffnen(e)}>
+								<Symbol name="person" groesse="1.05em" />{portionen_von(e)}
+							</button>
 						{/if}
 
 						<form method="POST" action={aktion('entfernen')} use:enhance={netz_sicher(`„${e.titel ?? e.freitext}“`)}>
@@ -329,6 +355,24 @@
 		</section>
 	{/if}
 </Seite>
+
+<Blatt offen={fuer !== null} titel={fuer_gezeigt.wert?.name ?? ''} klein onschliessen={portionen_sichern} onweg={fuer_gezeigt.leeren}>
+	{#snippet rechts()}
+		<button type="button" class="kopfknopf fett" onclick={portionen_sichern}>Fertig</button>
+	{/snippet}
+	{#if fuer_gezeigt.wert}
+		{@const zahl = fuer?.zahl ?? fuer_gezeigt.wert.zahl}
+		<Zahlfeld
+			wert={zahl}
+			ganz
+			beschriftung="Portionen"
+			weiter={(w, r) => Math.min(99, Math.max(1, (w ?? 1) + r))}
+			onwert={(w) => fuer && w && (fuer.zahl = Math.min(99, Math.max(1, w)))}
+		>
+			<span class="wort">{zahl === 1 ? 'Portion' : 'Portionen'}</span>
+		</Zahlfeld>
+	{/if}
+</Blatt>
 
 <Kontextmenue
 	offen={menue !== null}
@@ -492,6 +536,34 @@
 
 	.essen .titel.frei {
 		color: var(--text);
+	}
+
+	/* Für wie viele: ruhig neben dem Namen, voll zu treffen. */
+	.fuer {
+		flex: 0 0 auto;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: 4px;
+		min-width: var(--treffflaeche);
+		min-height: var(--treffflaeche);
+		padding: 0;
+		border: none;
+		background: none;
+		color: var(--text-zweit);
+		font: inherit;
+		font-size: var(--unterzeile);
+		font-variant-numeric: tabular-nums;
+		cursor: pointer;
+		-webkit-tap-highlight-color: transparent;
+	}
+
+	.wort {
+		min-height: 44px;
+		line-height: 44px;
+		font-size: 1.2rem;
+		font-weight: 600;
+		color: var(--text-zweit);
 	}
 
 	.weg {

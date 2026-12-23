@@ -11,7 +11,7 @@
  */
 import { execFileSync } from 'node:child_process';
 
-const PORTS = ['5177', '54339'];
+const PORTS = [process.env.E2E_PORT ?? '5177', process.env.E2E_DB_PORT ?? '54339'];
 
 export default function aufraeumen() {
 	if (process.platform !== 'win32') return;

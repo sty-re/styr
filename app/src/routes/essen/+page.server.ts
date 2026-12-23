@@ -2,13 +2,14 @@ import { fail } from '@sveltejs/kit';
 import { and, asc, eq, gte, lte, sql } from 'drizzle-orm';
 import type { Actions, PageServerLoad } from './$types';
 import { db } from '#lib/server/db';
-import { essensplan, rezept, rezeptBild } from '#lib/server/db/schema';
+import { essensplan, rezept } from '#lib/server/db/schema';
 import { ab_heute, abschnitt_anfang, heute_als_text, tag_gueltig, woche_ab } from '#lib/termine';
 import { ablauf_hinweise, bedarf_fuer, fehlendes } from '#lib/server/essensplan';
 import { als_fail } from '#lib/server/fehler';
-import { essen_entfernen, essen_planen, essen_verschieben, fehlendes_eintragen } from '#lib/server/plan';
+import { essen_aendern, essen_entfernen, essen_planen, essen_verschieben, fehlendes_eintragen } from '#lib/server/plan';
 import { rezepte_mit_gedaechtnis } from '#lib/server/gedaechtnis';
 import { lange_nicht } from '#lib/gedaechtnis';
+import { ist_uuid } from '#lib/uuid';
 
 /**
  * Sieben Tage ab heute, oder der Abschnitt mit dem Tag aus der Adresse
@@ -29,12 +30,13 @@ export const load: PageServerLoad = async ({ url }) => {
 			datum: essensplan.datum,
 			rezeptId: essensplan.rezeptId,
 			freitext: essensplan.freitext,
+			portionen: essensplan.portionen,
+			im_rezept: rezept.portionen,
 			titel: rezept.titel,
-			hatBild: sql<boolean>`${rezeptBild.id} is not null`
+			hatBild: sql<boolean>`${rezept.bildId} is not null`
 		})
 		.from(essensplan)
 		.leftJoin(rezept, eq(rezept.id, essensplan.rezeptId))
-		.leftJoin(rezeptBild, eq(rezeptBild.rezeptId, essensplan.rezeptId))
 		.where(and(gte(essensplan.datum, tage[0]), lte(essensplan.datum, tage[6])))
 		.orderBy(asc(essensplan.datum), asc(essensplan.position), asc(essensplan.angelegtAm));
 
@@ -102,6 +104,20 @@ export const actions: Actions = {
 			return als_fail(f);
 		}
 		return { erfolg: true };
+	},
+
+	/** Für wie viele, je Eintrag (2026-12-23). Leer: wie im Rezept. */
+	portionen: async ({ request }) => {
+		const daten = await request.formData();
+		const id = String(daten.get('id') ?? '');
+		const portionen = String(daten.get('portionen') ?? '');
+		if (!ist_uuid(id)) return fail(400, { fehler: 'Diesen Eintrag gibt es nicht.' });
+		try {
+			await essen_aendern(id, { portionen: portionen ? Number(portionen) : null });
+			return { erfolg: true };
+		} catch (f) {
+			return als_fail(f);
+		}
 	},
 
 	/**

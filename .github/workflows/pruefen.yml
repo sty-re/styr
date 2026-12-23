@@ -86,17 +86,19 @@ jobs:
     needs: aenderungen
     if: needs.aenderungen.outputs.oberflaeche == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 20
+    # Browser und Systempakete sind im Abbild. Sie vom Paketspiegel des Runners
+    # zu holen, hing mehrmals bis zu einer halben Stunde.
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.0-noble
+      options: --ipc=host
+    env:
+      PLAYWRIGHT: 1.66.0
+      HOME: /root
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - projekt: iphone
-            browser: webkit
-          - projekt: ipad
-            browser: webkit
-          - projekt: mac
-            browser: chromium
+        projekt: [iphone, ipad, mac]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -105,17 +107,8 @@ jobs:
           cache: npm
           cache-dependency-path: app/package-lock.json
       - run: npm ci
-      - id: fassung
-        run: echo "playwright=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
-      - id: browser-cache
-        uses: actions/cache@v6
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ steps.fassung.outputs.playwright }}-${{ matrix.browser }}
-      - if: steps.browser-cache.outputs.cache-hit != 'true'
-        run: npx playwright install --with-deps ${{ matrix.browser }}
-      - if: steps.browser-cache.outputs.cache-hit == 'true'
-        run: npx playwright install-deps ${{ matrix.browser }}
+      # Passt das Abbild nicht zur Fassung im Lockfile, fände Playwright seine Browser nicht.
+      - run: test "$(node -p "require('@playwright/test/package.json').version")" = "$PLAYWRIGHT"
       - run: npx playwright test --project=${{ matrix.projekt }}
       - if: failure()
         uses: actions/upload-artifact@v7

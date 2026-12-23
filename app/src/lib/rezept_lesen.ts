@@ -12,6 +12,8 @@
  */
 
 import { kochschritte } from './kochschritte';
+import { eingabe_zerlegen, name_aufraeumen } from './eingabe';
+import { HOECHSTENS, neue_zutat, type Zutatzeile } from './rezept_dokument';
 
 export type GelesenesRezept = {
 	titel: string;
@@ -357,6 +359,19 @@ export function zutat_vorbereiten(zeile: string): { text: string; frei: boolean 
 		woerter > 5 ||
 		name.length > 40;
 	return { text: frei ? zeile.replace(/\s+/g, ' ').trim() : t, frei };
+}
+
+/** Taugt ein Name nicht als Lebensmittel („Salz und Pfeffer“, „Salz, Pfeffer“)? Dann bleibt er Freitext am Rezept. */
+export const ist_freitext = (name: string) => name.includes(',') || zutat_vorbereiten(name).frei;
+
+/** Die Zutatenzeilen einer Webseite als Zutaten eines Rezeptdokuments. */
+export function zutaten_lesen(zeilen: readonly string[]): Zutatzeile[] {
+	return zeilen.map((zeile) => {
+		const { text, frei } = zutat_vorbereiten(zeile);
+		const z = eingabe_zerlegen(text);
+		const name = name_aufraeumen(z.name);
+		return frei || !name ? neue_zutat({ name: text.slice(0, HOECHSTENS.name) }) : neue_zutat({ name, menge: z.menge, einheit: z.einheit });
+	});
 }
 
 /** Für die Anzeige: "chefkoch.de" statt der ganzen Adresse. */

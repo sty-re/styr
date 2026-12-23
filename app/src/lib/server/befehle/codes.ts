@@ -1,4 +1,5 @@
 /** Befehle für bekannte Strichcodes, Hauscodes und Produktfotos. */
+import { menge, tabelle, anzahl } from './anzeige';
 import { Bild, befehl } from './befehl';
 import { bild, bild_auspacken, frei, id, text, zeilen } from './felder';
 import { kennung, lebensmittel_id, ort_schluessel } from './kennung';
@@ -10,18 +11,26 @@ import { zeilen_pruefen } from '../rueckgaengig';
 
 const CODE = id('Code: „id“ aus codes.liste');
 
+type Code = Awaited<ReturnType<typeof codes_lesen>>[number];
+const SPALTEN = {
+	Code: (c: Code) => c.code,
+	Lebensmittel: (c: Code) => c.name,
+	'Je Scan': (c: Code) => menge(c.menge, c.einheit),
+	Produkt: (c: Code) => (c.haus ? 'Hauscode' : [c.marke, c.bezeichnung].filter(Boolean).join(' '))
+};
+
 export const befehle = [
 	befehl({
 		name: 'codes.liste',
 		beschreibung: 'Alle bekannten Codes und wozu sie gehören. haus=true sind eigene Hauscodes zum Ausdrucken.',
 		art: 'lesend',
 		felder: { suche: frei(text('Nur Codes und Namen, die das enthalten')) },
-		spalten: ['code', 'name', 'menge', 'einheit', 'haus', 'id'],
 		tun: async (e) => {
 			const s = e.suche?.trim().toLowerCase();
 			const alle = await codes_lesen();
 			return { codes: s ? alle.filter((c) => `${c.code} ${c.name} ${c.bezeichnung ?? ''}`.toLowerCase().includes(s)) : alle };
-		}
+		},
+		anzeige: (r, e) => tabelle(r.codes, SPALTEN, e.suche ? `Kein Code mit „${e.suche}“.` : 'Styr kennt noch keine Codes.')
 	}),
 	befehl({
 		name: 'codes.aendern',
@@ -37,7 +46,8 @@ export const befehle = [
 		tun: async (e) => {
 			await code_bearbeiten(e.code_id, { je_scan: e.je_scan, name: e.name });
 			return { code: (await codes_lesen()).find((c) => c.id === e.code_id) ?? null };
-		}
+		},
+		anzeige: (r) => r.code && tabelle([r.code], SPALTEN, null)
 	}),
 	befehl({
 		name: 'codes.entfernen',
@@ -49,7 +59,8 @@ export const befehle = [
 			const geloescht = await code_entfernen(e.code_id);
 			if (geloescht.length === 0) throw new Fachfehler('Diesen Code gibt es nicht mehr.', 404);
 			return { geloescht };
-		}
+		},
+		anzeige: () => 'Der Code ist vergessen. Mit --json gibt es, was zum Wiederherstellen nötig ist.'
 	}),
 	befehl({
 		name: 'codes.wiederherstellen',
@@ -62,7 +73,8 @@ export const befehle = [
 			const n = await codes_zuruecklegen(zeilen_pruefen(produkt, e.zeilen));
 			if (n === 0) throw new Fachfehler('Das sind keine Codes.');
 			return { wiederhergestellt: n };
-		}
+		},
+		anzeige: (r) => `${anzahl(r.wiederhergestellt, 'Code ist', 'Codes sind')} wieder da.`
 	}),
 	befehl({
 		name: 'codes.hauscode_anlegen',
@@ -80,7 +92,8 @@ export const befehle = [
 				e.je_scan,
 				e.ort === undefined ? null : await ort_schluessel(e.ort)
 			)
-		})
+		}),
+		anzeige: (r) => `Der Hauscode ist ${r.hauscode}. Drucken lässt er sich in Styr unter Vorrat › Codes.`
 	}),
 	befehl({
 		name: 'codes.foto_zeigen',
@@ -91,7 +104,8 @@ export const befehle = [
 			const b = await produktbild_lesen(e.code_id);
 			if (!b) throw new Fachfehler('Zu diesem Code gibt es kein Foto.', 404);
 			return { quelle: b.quelle === 'eigen' ? 'eigen' : 'Open Food Facts (CC BY-SA)', bild: new Bild(b.typ, b.daten) };
-		}
+		},
+		anzeige: (r) => `Foto: ${r.quelle}. Mit --ausgabe foto.jpg landet es in einer Datei.`
 	}),
 	befehl({
 		name: 'codes.foto_setzen',
@@ -103,7 +117,8 @@ export const befehle = [
 		tun: async (e) => {
 			const { daten, typ } = bild_auspacken(e.bild, EIGEN_HOECHSTENS);
 			return { foto: await eigenes_produktbild_setzen(e.code_id, daten, typ) };
-		}
+		},
+		anzeige: () => 'Das Foto ist gesetzt.'
 	}),
 	befehl({
 		name: 'codes.foto_entfernen',
@@ -115,6 +130,7 @@ export const befehle = [
 		tun: async (e) => {
 			await produktbild_entfernen(e.code_id);
 			return { entfernt: true };
-		}
+		},
+		anzeige: () => 'Das Foto ist weg.'
 	})
 ];

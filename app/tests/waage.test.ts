@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { isRedirect } from '@sveltejs/kit';
 import { db } from '#lib/server/db';
-import { benutzer, gekocht, lebensmittel, rezept, rezeptBild, rezeptZutat, vorrat, vorratBuchung, waage } from '#lib/server/db/schema';
+import { benutzer, gekocht, lebensmittel, rezept, vorrat, vorratBuchung, waage } from '#lib/server/db/schema';
 import { KOPPEL_MS } from '#lib/server/station_geraet';
 import {
 	bremse_vergessen,
@@ -32,7 +32,8 @@ import { GET as waage_stand } from '../src/routes/waage/+server';
 import { actions as waagen_seite, load as waagen_laden } from '../src/routes/einstellungen/waagen/+page.server';
 import { load as einstellungen_laden } from '../src/routes/einstellungen/+page.server';
 import { actions as vorrat_seite, load as vorrat_laden } from '../src/routes/vorrat/+page.server';
-import { leeren } from './hilfe';
+import { dokument_lesen } from '#lib/server/rezept_dokument';
+import { leeren, rezept_aus_text, titelbild_geben } from './hilfe';
 import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -287,24 +288,15 @@ describe('CA des Tors', () => {
 
 const ANNA = { id: 'a', name: 'Anna', farbe: '#d13438', bildUrl: null };
 
-/** Ein Rezept mit Zutaten in g, kg, ml und Stück und drei Sätzen. Gibt Rezept- und Zutat-Ids zurück. */
+/** Ein Rezept mit Zutaten in g, kg, ml und Stück und drei Schritten. Gibt Rezept- und Zutat-Ids zurück. */
 async function rezept_anlegen() {
-	const [r] = await db
-		.insert(rezept)
-		.values({ titel: 'Pizzateig', anleitung: 'Mehl und Zucker in die Schüssel geben. Milch dazu.\n\nEier unterrühren.' })
-		.returning();
-	const namen = ['Mehl', 'Zucker', 'Milch', 'Eier'];
-	const ls = await db.insert(lebensmittel).values(namen.map((name) => ({ name }))).returning();
-	const z = await db
-		.insert(rezeptZutat)
-		.values([
-			{ rezeptId: r.id, lebensmittelId: ls[0].id, menge: 500, einheit: 'g', position: 0 },
-			{ rezeptId: r.id, lebensmittelId: ls[1].id, menge: 0.2, einheit: 'kg', position: 1 },
-			{ rezeptId: r.id, lebensmittelId: ls[2].id, menge: 200, einheit: 'ml', position: 2 },
-			{ rezeptId: r.id, lebensmittelId: ls[3].id, menge: 2, einheit: 'Stück', position: 3 }
-		])
-		.returning();
-	return { r, mehl: z[0].id, zucker: z[1].id };
+	const id = await rezept_aus_text({
+		titel: 'Pizzateig',
+		anleitung: 'Mehl und Zucker in die Schüssel geben. Milch dazu.\n\nEier unterrühren.',
+		zutaten: ['500 g Mehl', '0,2 kg Zucker', '200 ml Milch', '2 Eier']
+	});
+	const { schritte } = (await dokument_lesen(id))!.dokument;
+	return { r: { id }, mehl: schritte[0].zutaten[0].id, zucker: schritte[0].zutaten[1].id };
 }
 
 function kochen(rezeptId: string, seite: number) {
@@ -391,7 +383,7 @@ describe('Entdecken an der Waage', () => {
 				{ titel: 'Linsensuppe', portionen: 2 }
 			])
 			.returning();
-		const [foto] = await db.insert(rezeptBild).values({ rezeptId: rs[1].id, daten: new Uint8Array([1]), typ: 'image/jpeg', groesse: 1 }).returning();
+		const foto = await titelbild_geben(rs[1].id);
 
 		const erste = await liste_holen('?ab=0&anzahl=2');
 		expect(erste.body).toEqual({
@@ -407,15 +399,10 @@ describe('Entdecken an der Waage', () => {
 	});
 
 	it('ein Rezept ohne Foto und ohne Menge', async () => {
-		const [r] = await db.insert(rezept).values({ titel: 'Brot', anleitung: 'Teig 10 Minuten kneten.\n\nBacken.' }).returning();
-		const [mehl] = await db.insert(lebensmittel).values({ name: 'Mehl' }).returning();
-		await db.insert(rezeptZutat).values([
-			{ rezeptId: r.id, lebensmittelId: mehl.id, menge: 500, einheit: 'g', position: 0 },
-			{ rezeptId: r.id, freitext: 'Salz', position: 1 }
-		]);
-		const a = await rezept_holen(r.id);
+		const id = await rezept_aus_text({ titel: 'Brot', anleitung: 'Teig 10 Minuten kneten.\n\nBacken.', zutaten: ['500 g Mehl', 'Salz'] });
+		const a = await rezept_holen(id);
 		expect(a.body).toEqual({
-			id: r.id,
+			id,
 			titel: 'Brot',
 			portionen: 4,
 			zutaten: [{ name: 'Mehl', menge: '500 g' }, { name: 'Salz' }],
@@ -423,7 +410,11 @@ describe('Entdecken an der Waage', () => {
 		});
 	});
 
-	it('ein unbekanntes Rezept gibt 404', async () => {
+	it('ein unbekanntes Rezept und ein Entwurf geben 404', async () => {
+		const [entwurf] = await db.insert(rezept).values({ titel: 'Halb fertig', entwurf: true }).returning();
+		expect((await liste_holen('')).body.gesamt).toBe(0);
+		expect((await rezept_holen(entwurf.id)).status).toBe(404);
+		expect((await meldung(W, { art: 'kochen', id: id(), rezept: entwurf.id })).status).toBe(404);
 		expect((await rezept_holen(crypto.randomUUID())).status).toBe(404);
 		expect((await rezept_holen('kein-rezept')).status).toBe(404);
 	});

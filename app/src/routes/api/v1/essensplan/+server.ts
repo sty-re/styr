@@ -2,7 +2,7 @@
  * /api/v1/essensplan – Essensplan für einen Zeitraum lesen und Essen planen.
  *
  * GET  ?von=JJJJ-MM-TT&bis=JJJJ-MM-TT (Standard: heute bis +6 Tage, max. 90 Tage)
- * POST { datum, rezept_id? , freitext? } – trägt ein Rezept oder Freitext ein.
+ * POST { datum, rezept_id?, freitext?, portionen? } – trägt ein Rezept oder Freitext ein.
  */
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
@@ -39,7 +39,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		return json({ fehler: 'Bitte „rezept_id“ oder „freitext“ angeben.' }, { status: 400 });
 	}
 	try {
-		const eintrag = await essen_planen({ datum, rezept_id, freitext }, zugang.benutzerId);
+		const eintrag = await essen_planen({ datum, rezept_id, freitext, portionen: d.portionen }, zugang.benutzerId);
 		return json({ eintrag }, { status: 201 });
 	} catch (f) {
 		return als_antwort(f);

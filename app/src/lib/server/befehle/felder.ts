@@ -26,6 +26,7 @@ export type JsonSchema = {
 	properties?: Record<string, JsonSchema>;
 	required?: string[];
 	additionalProperties?: boolean | JsonSchema;
+	examples?: unknown[];
 	contentEncoding?: 'base64';
 	contentMediaType?: string;
 	writeOnly?: boolean;
@@ -52,9 +53,10 @@ export const tag = (description: string) => feld<string>({ type: 'string', forma
 export const id = (description: string) => feld<string>({ type: 'string', format: 'uuid', description });
 export const auswahl = <const W extends string>(description: string, werte: readonly W[]) =>
 	feld<W>({ type: 'string', enum: werte, description });
-export const mehrere = <T>(description: string, einzeln: Feld<T, true>, hoechstens = 200) =>
-	feld<T[]>({ type: 'array', description, items: einzeln.schema, minItems: 1, maxItems: hoechstens });
-export const gruppe = <F extends Felder>(felder: F) => feld<Eingabe<F>>(objekt(felder));
+export const mehrere = <T>(description: string, einzeln: Feld<T, true>, hoechstens = 200, mindestens = 1) =>
+	feld<T[]>({ type: 'array', description, items: einzeln.schema, minItems: mindestens, maxItems: hoechstens });
+export const gruppe = <F extends Felder>(felder: F, extra: Pick<JsonSchema, 'description' | 'examples'> = {}) =>
+	feld<Eingabe<F>>({ ...objekt(felder), ...extra });
 /** Zeilen, wie sie eine frühere Antwort unter `geloescht` oder `buchungen` geliefert hat. */
 export const zeilen = (description: string, { mindestens = 1 } = {}) =>
 	feld<Record<string, unknown>[]>({ type: 'array', description, items: { type: 'object' }, minItems: mindestens, maxItems: 200 });

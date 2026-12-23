@@ -1,25 +1,22 @@
 import { error, fail, redirect } from '@sveltejs/kit';
-import { and, asc, eq, gte, lte, max, sql } from 'drizzle-orm';
+import { and, asc, eq, gte, lte, max, ne, or, sql } from 'drizzle-orm';
 import type { Actions, PageServerLoad } from './$types';
 import { db } from '#lib/server/db';
-import { essensplan, lebensmittel, rezept, rezeptBild, rezeptZutat } from '#lib/server/db/schema';
-import { bekannte_lebensmittel } from '#lib/server/lebensmittel';
+import { essensplan, rezept } from '#lib/server/db/schema';
 import { als_fail } from '#lib/server/fehler';
 import { essen_planen, rezept_einkaufen } from '#lib/server/plan';
-import {
-	rezept_bearbeiten,
-	rezept_loeschen,
-	rezept_vorhanden,
-	zutat_entfernen,
-	zutat_hinzufuegen
-} from '#lib/server/rezepte';
-import { bedarf_fuer_rezept, einkaufsstand, fehlendes } from '#lib/server/essensplan';
+import { rezept_vorhanden } from '#lib/server/rezepte';
+import { rezept_entfalten } from '#lib/server/rezept_entfalten';
+import { bedarf_fuer_rezept, einkaufsstand, fehlendes, geplante_portionen } from '#lib/server/essensplan';
+import { laufende_sitzung, portionen_lesen } from '#lib/server/kochen';
 import { heute_als_text, tag_gueltig, tag_verschieben, wochenanfang } from '#lib/termine';
-import { schrittbilder_von } from '#lib/server/schrittbilder';
 import { gekoppelte_waagen } from '#lib/server/waage_geraet';
 import { ist_uuid } from '#lib/uuid';
 
-export const load: PageServerLoad = async ({ params }) => {
+/** „6“, „5.84“ aus Adresse oder Formular. null: keine Angabe. */
+const gewaehlte_portionen = (x: unknown) => portionen_lesen(Number(x || NaN));
+
+export const load: PageServerLoad = async ({ params, url }) => {
 	// Eine kaputte Adresse ist „gibt es nicht“, kein Serverfehler
 	// (Postgres lehnt eine Nicht-UUID sonst mit 500 ab).
 	if (!ist_uuid(params.id)) error(404, 'Dieses Rezept gibt es nicht.');
@@ -27,36 +24,42 @@ export const load: PageServerLoad = async ({ params }) => {
 		.select({
 			id: rezept.id,
 			titel: rezept.titel,
-			anleitung: rezept.anleitung,
+			beschreibung: rezept.beschreibung,
+			varianteVon: rezept.varianteVon,
 			portionen: rezept.portionen,
 			dauerMinuten: rezept.dauerMinuten,
 			quelle: rezept.quelle,
-			hatBild: sql<boolean>`${rezeptBild.id} is not null`
+			entwurf: rezept.entwurf,
+			hatBild: sql<boolean>`${rezept.bildId} is not null`
 		})
 		.from(rezept)
-		.leftJoin(rezeptBild, eq(rezeptBild.rezeptId, rezept.id))
 		.where(eq(rezept.id, params.id))
 		.limit(1);
 
 	if (!gefunden) error(404, 'Dieses Rezept gibt es nicht.');
+	// Lesen, planen und kochen lässt sich nur ein fertiges.
+	if (gefunden.entwurf) redirect(303, `/rezepte/${params.id}/bearbeiten`);
 
-	// Der Name kommt aus `lebensmittel`, nicht aus der Zutat: Wird ein
-	// Lebensmittel spaeter einmal umbenannt, stimmt das Rezept mit.
-	// `freitext` traegt nur, was sich nicht als Lebensmittel fassen
-	// laesst ("eine Prise Liebe").
-	const zutaten = await db
-		.select({
-			id: rezeptZutat.id,
-			menge: rezeptZutat.menge,
-			einheit: rezeptZutat.einheit,
-			freitext: rezeptZutat.freitext,
-			lebensmittelId: rezeptZutat.lebensmittelId,
-			name: lebensmittel.name
-		})
-		.from(rezeptZutat)
-		.leftJoin(lebensmittel, eq(rezeptZutat.lebensmittelId, lebensmittel.id))
-		.where(eq(rezeptZutat.rezeptId, params.id))
-		.orderBy(asc(rezeptZutat.position), asc(rezeptZutat.id));
+	// Gelesen und eingekauft wird für so viele, wie gewählt sind, sonst wie
+	// gerade gekocht wird oder heute geplant ist. Kocht schon jemand, gilt im
+	// Kochmodus dessen Zahl.
+	const sitzung = laufende_sitzung(params.id);
+	const fuer = gewaehlte_portionen(url?.searchParams.get('portionen')) ?? (sitzung ? sitzung.portionen : await geplante_portionen(params.id));
+	const lesen = await rezept_entfalten(params.id, fuer);
+	if (!lesen) error(404, 'Dieses Rezept gibt es nicht.');
+	const beim_kochen = sitzung ? (sitzung.portionen ?? gefunden.portionen) : lesen.portionen;
+	const kochen = beim_kochen === lesen.portionen ? lesen : (await rezept_entfalten(params.id, beim_kochen))!;
+
+	// „Nach einer Zutat rechnen“ geht vom Rezept aus, nicht von schon gerundeten Mengen.
+	const wie_im_rezept = lesen.portionen === gefunden.portionen ? lesen : (await rezept_entfalten(params.id))!;
+
+	// Das Rezept, von dem es abstammt, und was sonst noch daraus wurde.
+	const stamm = gefunden.varianteVon ?? params.id;
+	const varianten = await db
+		.select({ id: rezept.id, titel: rezept.titel })
+		.from(rezept)
+		.where(and(or(eq(rezept.id, stamm), eq(rezept.varianteVon, stamm), eq(rezept.varianteVon, params.id)), ne(rezept.id, params.id), eq(rezept.entwurf, false)))
+		.orderBy(asc(rezept.titel));
 
 	// Für "Auf den Plan" (2026-12-04, Paket B): diese und nächste Woche
 	// als Tageschips, mit Punkt, wo schon etwas geplant ist.
@@ -77,11 +80,15 @@ export const load: PageServerLoad = async ({ params }) => {
 		.from(essensplan)
 		.where(and(eq(essensplan.rezeptId, params.id), gte(essensplan.datum, tag_verschieben(heute, 1))));
 
-	const bedarf = await bedarf_fuer_rezept(params.id);
+	const bedarf = await bedarf_fuer_rezept(params.id, lesen.portionen);
 	const stand = new Map(bedarf.map((b) => [b.lebensmittelId, b]));
 
 	return {
 		rezept: gefunden,
+		/** Für so viele stehen die Mengen da. */
+		portionen: lesen.portionen,
+		mengen_im_rezept: wie_im_rezept.liste.map(({ id, bezeichnung, menge, einheit, skaliert }) => ({ id, bezeichnung, menge, einheit, skaliert })),
+		varianten,
 		// Nur mit einer gekoppelten Küchenwaage holt der Kochmodus ihr Gewicht.
 		waage: (await gekoppelte_waagen()) > 0,
 		heute,
@@ -96,8 +103,8 @@ export const load: PageServerLoad = async ({ params }) => {
 		im_vorrat: bedarf.some((b) => b.zustand !== 'fehlt'),
 		// Je Zutat ein Wort fürs Lesen (2026-12-05, Kochbuch-Ansicht):
 		// "fehlt", "knapp" oder "auf der Liste" – nichts, wenn es da ist.
-		zutaten: zutaten.map(({ lebensmittelId, ...z }) => {
-			const b = lebensmittelId ? stand.get(lebensmittelId) : undefined;
+		zutaten: lesen.liste.map((z) => {
+			const b = z.lebensmittelId ? stand.get(z.lebensmittelId) : undefined;
 			const status: 'fehlt' | 'knapp' | 'liste' | null = !b
 				? null
 				: (b.zustand === 'fehlt' || b.zustand === 'knapp') && b.stehtAufDerListe
@@ -105,64 +112,21 @@ export const load: PageServerLoad = async ({ params }) => {
 					: b.zustand === 'fehlt' || b.zustand === 'knapp'
 						? b.zustand
 						: null;
-			return { ...z, status, bezeichnung: z.name ?? z.freitext ?? 'Ohne Namen' };
+			return { ...z, status };
 		}),
-		// Dieselbe Liste wie in der Einkaufsliste, fuer dieselben
-		// Vorschlaege beim Tippen. Nur Name und Einheit, ein paar
-		// Kilobyte.
-		bekannte: await bekannte_lebensmittel(),
-		// Fotos zu einzelnen Schritten (2026-12-06), nur Id und Stelle.
-		schrittbilder: await schrittbilder_von(params.id)
+		schritte: lesen.schritte,
+		/** Für den Kochmodus, umgerechnet auf die Portionen, für die gekocht wird. */
+		kochen
 	};
 };
 
 export const actions: Actions = {
-	/**
-	 * "500 g Mehl" in einem Feld – dieselbe Zerlegung wie in
-	 * Einkaufsliste und Vorrat, und dasselbe Lebensmittel dahinter.
-	 * Genau das ist spaeter die Grundlage fuer "was kann ich kochen".
-	 */
-	zutat_hinzufuegen: async ({ request, params }) =>
-		tun(async () => {
-			await zutat_hinzufuegen(params.id, String((await request.formData()).get('eingabe') ?? ''));
-			return { erfolg: true };
-		}),
-
-	zutat_entfernen: async ({ request }) => {
-		const id = String((await request.formData()).get('id') ?? '');
-		if (!ist_uuid(id)) return fail(400);
-		await zutat_entfernen(id);
-		return { erfolg: true };
-	},
-
-	zubereitung_sichern: async ({ request, params }) =>
-		tun(async () => {
-			await rezept_bearbeiten(params.id, { anleitung: String((await request.formData()).get('anleitung') ?? '') });
-			return { erfolg: true, gesichert: true };
-		}),
-
-	/**
-	 * Name und Portionen aus dem Blatt "Bearbeiten" (Paket B). Löschen
-	 * bleibt eine eigene Aktion, nach Rückfrage im Aktionsblatt.
-	 */
-	bearbeiten: async ({ request, params }) =>
-		tun(async () => {
-			const daten = await request.formData();
-			await rezept_bearbeiten(params.id, {
-				titel: String(daten.get('titel') ?? ''),
-				portionen: Number(daten.get('portionen')),
-				// Seit 2026-12-05 bearbeitet man alles an einer Stelle (wie in
-				// Kontakte); die Zubereitung kommt dann mit. Fehlt das Feld, bleibt sie.
-				...(daten.has('anleitung') ? { anleitung: String(daten.get('anleitung') ?? '') } : {})
-			});
-			return { erfolg: true, bearbeitet: true };
-		}),
-
 	/** "Einkaufen" in der Knopfreihe: Was fehlt oder knapp ist, auf die Liste. */
-	einkaufen: async ({ params, locals }) =>
+	einkaufen: async ({ params, request, locals }) =>
 		tun(async () => {
 			await rezept_vorhanden(params.id);
-			return { erfolg: true, eingetragen: await rezept_einkaufen(params.id, locals.benutzer?.id) };
+			const portionen = gewaehlte_portionen((await request.formData()).get('portionen'));
+			return { erfolg: true, eingetragen: await rezept_einkaufen(params.id, locals.benutzer?.id, portionen) };
 		}),
 
 	/**
@@ -176,23 +140,21 @@ export const actions: Actions = {
 		const datum = String(daten.get('datum') ?? '');
 		if (!tag_gueltig(datum)) return fail(400, { fehler: 'Bitte einen Tag wählen.' });
 		if (datum < heute_als_text()) return fail(400, { fehler: 'Dieser Tag ist schon vorbei.' });
+		// Der Plan kennt nur ganze Portionen. Eingekauft wird für dieselbe Zahl.
+		const gewaehlt = gewaehlte_portionen(daten.get('portionen'));
+		const portionen = gewaehlt && Math.max(1, Math.round(gewaehlt));
 		return tun(async () => {
 			await rezept_vorhanden(params.id);
-			await essen_planen({ datum, rezept_id: params.id }, locals.benutzer?.id);
-			const eingetragen = daten.get('liste') === 'an' ? await rezept_einkaufen(params.id, locals.benutzer?.id) : 0;
+			// Der Plan kennt nur ganze Portionen.
+			await essen_planen(
+				{ datum, rezept_id: params.id, portionen },
+				locals.benutzer?.id
+			);
+			const eingetragen = daten.get('liste') === 'an' ? await rezept_einkaufen(params.id, locals.benutzer?.id, portionen) : 0;
 			return { erfolg: true, geplant: datum, eingetragen };
 		});
 	},
 
-	/** Zutaten und Bild haengen am Fremdschluessel und gehen mit. */
-	loeschen: async ({ params }) => {
-		try {
-			await rezept_loeschen(params.id);
-		} catch (f) {
-			return als_fail(f);
-		}
-		redirect(303, '/rezepte');
-	}
 };
 
 /** Führt eine Änderung aus; ein Fachfehler wird zur Meldung auf der Seite. */

@@ -147,121 +147,184 @@ for (const [code, name, bezeichnung, menge, einheit] of PRODUKTE) {
 await sql`insert into produkt (code, lebensmittel_id, bezeichnung, menge, einheit, ort, nachschlag, bild_nachschlag)
 	values ('STRH0001', ${lm['Hackfleisch']}, 'Hackfleisch', 500, 'g', 'tiefkuehler', 'unbekannt', 'keins')`;
 
-// Rezepte mit Zutaten
-const REZEPTE: [string, string, [string, number, string][]][] = [
-	[
-		'Linsen-Dal',
-		'Zwiebeln anschwitzen, Linsen und Kokosmilch dazu, 20 Minuten köcheln.',
-		[
+// Rezepte: Schritte mit ihren Zutaten, `lose` gehört zu keinem Schritt
+type Zutat = [name: string | null, menge: number | null, einheit: string | null, freitext?: string];
+type Schritt = {
+	text: string;
+	abschnitt?: string;
+	sekunden?: number;
+	allein?: boolean;
+	platz?: string;
+	grad?: number;
+	hitze?: string;
+	/** Worauf er wartet, als Stellen. Fehlt es: auf den vorigen. */
+	nach?: number[];
+	foto?: string;
+	zutaten?: Zutat[];
+};
+const rz: Record<string, string> = {};
+let fotos = 0;
+
+/** Lädt ein Foto; ohne Netz fehlt es einfach. */
+async function foto_laden(adresse: string): Promise<Uint8Array | null> {
+	try {
+		const a = await fetch(adresse, { headers: { 'user-agent': 'styr-testdaten/1.0 (Testdaten für die Entwicklung)' } });
+		if (!a.ok || !(a.headers.get('content-type') ?? '').startsWith('image/jpeg')) throw new Error(String(a.status));
+		fotos++;
+		return new Uint8Array(await a.arrayBuffer());
+	} catch (e) {
+		console.warn(`Foto ${adresse.split('/').pop()} nicht geladen: ${(e as Error).message}`);
+		return null;
+	}
+}
+
+async function rezept_einspielen(titel: string, schritte: Schritt[], lose: Zutat[] = []) {
+	const [r] = await sql`insert into rezept (titel, angelegt_von) values (${titel}, ${anna.id}) returning id`;
+	rz[titel] = r.id;
+	const ids = schritte.map(() => crypto.randomUUID());
+	let position = 0;
+	const zutat_einspielen = ([name, menge, einheit, freitext]: Zutat, schritt: string | null) =>
+		sql`insert into rezept_zutat (rezept_id, schritt_id, lebensmittel_id, freitext, menge, einheit, position)
+			values (${r.id}, ${schritt}, ${name ? lm[name] : null}, ${freitext ?? null}, ${menge}, ${einheit}, ${position++})`;
+	for (const [i, s] of schritte.entries()) {
+		const daten = s.foto ? await foto_laden(s.foto) : null;
+		const [bild] = daten
+			? await sql`insert into rezept_schritt_bild (rezept_id, daten, typ, groesse)
+				values (${r.id}, ${daten}, 'image/jpeg', ${daten.byteLength}) returning id`
+			: [];
+		await sql`insert into rezept_schritt (id, rezept_id, position, abschnitt, text, dauer_sekunden, laeuft_allein, platz, grad, hitze, nach, bild_id)
+			values (${ids[i]}, ${r.id}, ${i}, ${s.abschnitt ?? null}, ${s.text}, ${s.sekunden ?? null}, ${s.allein ?? false}, ${s.platz ?? null},
+				${s.grad ?? null}, ${s.hitze ?? null}, ${s.nach ? `{${s.nach.map((n) => ids[n]).join(',')}}` : null}::text::uuid[], ${bild?.id ?? null})`;
+		for (const z of s.zutaten ?? []) await zutat_einspielen(z, ids[i]);
+	}
+	for (const z of lose) await zutat_einspielen(z, null);
+}
+
+await rezept_einspielen('Linsen-Dal', [
+	{
+		text: 'Zwiebeln anschwitzen, Linsen und Kokosmilch dazu, 20 Minuten köcheln.',
+		sekunden: 1200,
+		platz: 'herd',
+		zutaten: [
+			['Zwiebeln', 2, 'Stück'],
 			['Rote Linsen', 250, 'g'],
-			['Kokosmilch', 400, 'ml'],
-			['Zwiebeln', 2, 'Stück']
+			['Kokosmilch', 400, 'ml']
 		]
-	],
+	}
+]);
+await rezept_einspielen(
+	'Spaghetti Bolognese',
 	[
-		'Spaghetti Bolognese',
-		'Zwiebeln und Hack anbraten, Tomaten dazu, 20 Minuten köcheln.',
-		[
-			['Spaghetti', 400, 'g'],
-			['Hackfleisch', 500, 'g'],
-			['Tomaten', 2, 'Dose'],
-			['Zwiebeln', 2, 'Stück']
-		]
+		{
+			text: 'Zwiebeln und Hack anbraten, Tomaten dazu, 20 Minuten köcheln.',
+			sekunden: 1200,
+			platz: 'herd',
+			zutaten: [
+				['Zwiebeln', 2, 'Stück'],
+				['Hackfleisch', 500, 'g'],
+				['Tomaten', 2, 'Dose']
+			]
+		}
 	],
-	[
-		'Pfannkuchen',
-		'Teig rühren, 15 Minuten ruhen lassen, portionsweise ausbacken.',
-		[
+	[['Spaghetti', 400, 'g']]
+);
+await rezept_einspielen('Pfannkuchen', [
+	{
+		text: 'Teig rühren, 15 Minuten ruhen lassen, portionsweise ausbacken.',
+		sekunden: 900,
+		zutaten: [
 			['Mehl', 250, 'g'],
 			['Milch', 0.5, 'l'],
 			['Eier', 3, 'Stück']
 		]
-	]
-];
-const rz: Record<string, string> = {};
-for (const [titel, anleitung, zutaten] of REZEPTE) {
-	const [r] = await sql`insert into rezept (titel, anleitung, angelegt_von) values (${titel}, ${anleitung}, ${anna.id}) returning id`;
-	rz[titel] = r.id;
-	let position = 0;
-	for (const [name, menge, einheit] of zutaten) {
-		await sql`insert into rezept_zutat (rezept_id, lebensmittel_id, menge, einheit, position)
-			values (${r.id}, ${lm[name]}, ${menge}, ${einheit}, ${position++})`;
 	}
-}
+]);
 
 // Lasagne (2026-12-07): ein Rezept, an dem man alles sieht, was Styr mit
-// einem Rezept kann. Abschnitte („Soße:“), Zutaten im Schritt auch in
-// anderer Form (Zwiebel, Knoblauchzehen), mehrere Sätze je Schritt
-// (Kochmodus: eine Seite je Satz), Zeiten als Zahl, Wort, Spanne und zwei
-// in einem Satz, „ca.“ ohne Trennung, Hitzestufe und Ofen, eine Zutat als
-// Freitext, Titelbild und Fotos zu drei Schritten. Heute geplant, damit
-// Heute und Essen sie zeigen; Lasagneplatten, Käse und Olivenöl fehlen im
-// Vorrat, Zwiebeln und Butter stehen schon auf der Liste.
-const LASAGNE = [
-	'Soße:',
-	'Zwiebel und Knoblauchzehen fein würfeln, Möhren grob raspeln.',
-	'Alles in Olivenöl bei mittlerer Hitze 5 Minuten anschwitzen.',
-	'Hackfleisch dazugeben und 8 Minuten krümelig anbraten. Tomaten dazu, salzen und zwanzig Minuten köcheln lassen.',
-	'Béchamel:',
-	'Butter schmelzen und das Mehl einrühren. Nach und nach die Milch dazugießen und ca. 3–4 Minuten rühren, bis die Soße dick wird. Mit Muskat abschmecken.',
-	'Schichten und backen:',
-	'Den Ofen auf 180 °C Umluft vorheizen.',
-	'Den Boden der Form mit etwas Soße bedecken. Lasagneplatten, Soße und Béchamel abwechselnd schichten, mit Käse abschließen.',
-	'45 Minuten backen, danach 10 Minuten ruhen lassen.'
-];
-const [lasagne] = await sql`insert into rezept (titel, beschreibung, portionen, dauer_minuten, anleitung, quelle, angelegt_von)
-	values ('Lasagne', 'Mit Hackfleischsoße und Béchamel.', 4, 100,
-		${LASAGNE.map((z) => (z.endsWith(':') ? z : z + '\n')).join('\n')}, 'Familienrezept', ${anna.id})
-	returning id`;
-rz['Lasagne'] = lasagne.id;
-const LASAGNE_ZUTATEN: [string | null, number | null, string | null, string?][] = [
-	['Lasagneplatten', 250, 'g'],
-	['Hackfleisch', 500, 'g'],
-	['Tomaten', 2, 'Dose'],
-	['Zwiebeln', 1, 'Stück'],
-	['Knoblauch', 2, 'Zehe'],
-	['Möhren', 2, 'Stück'],
-	['Olivenöl', 2, 'EL'],
-	['Butter', 50, 'g'],
-	['Mehl', 40, 'g'],
-	['Milch', 0.75, 'l'],
-	['Käse', 150, 'g'],
-	[null, null, null, 'Salz, Pfeffer, Muskat']
-];
-for (const [i, [name, menge, einheit, freitext]] of LASAGNE_ZUTATEN.entries()) {
-	await sql`insert into rezept_zutat (rezept_id, lebensmittel_id, freitext, menge, einheit, position)
-		values (${lasagne.id}, ${name ? lm[name] : null}, ${freitext ?? null}, ${menge}, ${einheit}, ${i})`;
-}
-
+// einem Rezept kann. Abschnitte, Zutaten im Schritt auch in anderer Form
+// (Zwiebel, Knoblauchzehen), Zeiten als Zahl, Wort, Spanne und zwei in
+// einem Satz, Hitzestufe und Ofen, ein Schritt, der auf nichts wartet
+// (Vorheizen), eine Zutat als Freitext, Titelbild und Fotos zu drei
+// Schritten. Heute geplant, damit Heute und Essen sie zeigen;
+// Lasagneplatten, Käse und Olivenöl fehlen im Vorrat, Zwiebeln und
+// Butter stehen schon auf der Liste.
+//
 // Fotos aus Wikimedia Commons, Urheber und Lizenzen in docs/testdaten.md.
 // Ohne Netz bleibt die Lasagne ohne Fotos, sonst ist alles gleich.
 // TESTDATEN_FOTOS=aus (Oberflächentests, werkzeuge/e2e-server.sh) lädt
 // gar keine, damit jeder Lauf gleich und ohne Netz ist.
 const COMMONS = 'https://thumb.wikimedia.org/wikipedia/commons/thumb';
-const LASAGNE_FOTOS: [number | null, string][] = process.env.TESTDATEN_FOTOS === 'aus' ? [] : [
-	[null, `${COMMONS}/2/26/Lasagna_bolognese.jpg/1280px-Lasagna_bolognese.jpg`],
-	[0, `${COMMONS}/1/16/Chopped_Onions.JPG/1280px-Chopped_Onions.JPG`],
-	[2, `${COMMONS}/b/ba/Cooking_oturtma.jpg/1280px-Cooking_oturtma.jpg`],
-	[5, `${COMMONS}/3/3b/Lasagne_in_roaster.jpg/1280px-Lasagne_in_roaster.jpg`]
-];
-const schritte = LASAGNE.filter((z) => !z.endsWith(':'));
-let fotos = 0;
-for (const [nr, adresse] of LASAGNE_FOTOS) {
-	try {
-		const a = await fetch(adresse, { headers: { 'user-agent': 'styr-testdaten/1.0 (Testdaten für die Entwicklung)' } });
-		if (!a.ok || !(a.headers.get('content-type') ?? '').startsWith('image/jpeg')) throw new Error(String(a.status));
-		const daten = new Uint8Array(await a.arrayBuffer());
-		if (nr === null) {
-			await sql`insert into rezept_bild (rezept_id, daten, typ, groesse) values (${lasagne.id}, ${daten}, 'image/jpeg', ${daten.byteLength})`;
-		} else {
-			await sql`insert into rezept_schritt_bild (rezept_id, nr, schritt_text, daten, typ, groesse)
-				values (${lasagne.id}, ${nr}, ${schritte[nr]}, ${daten}, 'image/jpeg', ${daten.byteLength})`;
-		}
-		fotos++;
-	} catch (e) {
-		console.warn(`Foto ${adresse.split('/').pop()} nicht geladen: ${(e as Error).message}`);
-	}
-}
+const foto = (pfad: string) => (process.env.TESTDATEN_FOTOS === 'aus' ? undefined : `${COMMONS}/${pfad}`);
+await rezept_einspielen(
+	'Lasagne',
+	[
+		{
+			abschnitt: 'Soße',
+			text: 'Zwiebel und Knoblauchzehen fein würfeln, Möhren grob raspeln.',
+			foto: foto('1/16/Chopped_Onions.JPG/1280px-Chopped_Onions.JPG'),
+			zutaten: [
+				['Zwiebeln', 1, 'Stück'],
+				['Knoblauch', 2, 'Zehe'],
+				['Möhren', 2, 'Stück']
+			]
+		},
+		{
+			text: 'Alles in Olivenöl bei mittlerer Hitze 5 Minuten anschwitzen.',
+			sekunden: 300,
+			platz: 'herd',
+			hitze: 'mittlere Hitze',
+			zutaten: [['Olivenöl', 2, 'EL']]
+		},
+		{
+			text: 'Hackfleisch dazugeben und 8 Minuten krümelig anbraten.',
+			sekunden: 480,
+			platz: 'herd',
+			foto: foto('b/ba/Cooking_oturtma.jpg/1280px-Cooking_oturtma.jpg'),
+			zutaten: [['Hackfleisch', 500, 'g']]
+		},
+		{
+			text: 'Tomaten dazu, salzen und zwanzig Minuten köcheln lassen.',
+			sekunden: 1200,
+			allein: true,
+			platz: 'herd',
+			zutaten: [['Tomaten', 2, 'Dose']]
+		},
+		{
+			abschnitt: 'Béchamel',
+			text: 'Butter schmelzen und das Mehl einrühren.',
+			platz: 'herd',
+			nach: [2],
+			zutaten: [
+				['Butter', 50, 'g'],
+				['Mehl', 40, 'g']
+			]
+		},
+		{
+			text: 'Nach und nach die Milch dazugießen und ca. 3–4 Minuten rühren, bis die Soße dick wird.',
+			sekunden: 180,
+			platz: 'herd',
+			zutaten: [['Milch', 0.75, 'l']]
+		},
+		{ text: 'Mit Muskat abschmecken.', zutaten: [[null, null, null, 'Salz, Pfeffer, Muskat']] },
+		{ abschnitt: 'Schichten und backen', text: 'Den Ofen auf 180 °C Umluft vorheizen.', allein: true, platz: 'ofen', grad: 180, hitze: 'Umluft', nach: [] },
+		{ text: 'Den Boden der Form mit etwas Soße bedecken.', nach: [3, 6], foto: foto('3/3b/Lasagne_in_roaster.jpg/1280px-Lasagne_in_roaster.jpg') },
+		{
+			text: 'Lasagneplatten, Soße und Béchamel abwechselnd schichten, mit Käse abschließen.',
+			zutaten: [
+				['Lasagneplatten', 250, 'g'],
+				['Käse', 150, 'g']
+			]
+		},
+		{ text: '45 Minuten backen, danach 10 Minuten ruhen lassen.', sekunden: 3300, allein: true, platz: 'ofen', nach: [7, 9] }
+	]
+);
+await sql`update rezept set beschreibung = 'Mit Hackfleischsoße und Béchamel.', dauer_minuten = 100, quelle = 'Familienrezept' where id = ${rz['Lasagne']}`;
+const titelfoto = foto('2/26/Lasagna_bolognese.jpg/1280px-Lasagna_bolognese.jpg');
+const titeldaten = titelfoto ? await foto_laden(titelfoto) : null;
+if (titeldaten)
+	await sql`with bild as (
+		insert into rezept_schritt_bild (rezept_id, daten, typ, groesse) values (${rz['Lasagne']}, ${titeldaten}, 'image/jpeg', ${titeldaten.byteLength}) returning id
+	) update rezept set bild_id = (select id from bild) where id = ${rz['Lasagne']}`;
 
 // Früher Geplantes – das Gedächtnis („Lange nicht gegessen“)
 await sql`insert into essensplan (datum, rezept_id, angelegt_von) values (${tag(-35)}, ${rz['Lasagne']}, ${anna.id})`;

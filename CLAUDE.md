@@ -68,7 +68,7 @@ im Vorrat, und der Essensplan rechnet beides gegeneinander: Was die
 geplante Woche braucht und der Vorrat nicht hergibt, wandert auf
 Knopfdruck auf die Liste (`app/src/lib/server/essensplan.ts`).
 **Styr bucht dabei nichts von selbst vom Vorrat ab** und **rechnet keine
-Einheiten um** – beides bewusst, siehe
+Einheiten um** (auf andere Portionen schon, `lib/portionen.ts`) – beides bewusst, siehe
 [docs/architektur.md](docs/architektur.md). Einzige Ausnahme seit
 2026-12-18 (styr-intern #83): Das Gewicht aus einem GS1-Code (immer kg) wird beim
 Scan mit `in_einheit()` in g umgerechnet; `gleiche_einheit('g', 'kg')`
@@ -96,6 +96,29 @@ Seite nachbauen**. Dasselbe gilt für das Eingabefeld mit Vorschlägen:
 `app/src/lib/components/Vorschlagsfeld.svelte`, benutzt von
 Einkaufsliste und Rezeptzutaten.
 
+**Rezepte schreibt nur `dokument_sichern()`** (neu: `rezept_anlegen()`)
+in `app/src/lib/server/rezept_dokument.ts`, das ganze Rezept auf einmal,
+mit Version, Fassungen und geprüften Ids. **Zum Kochen liest man nur über
+`rezept_entfalten()`** (`lib/server/rezept_entfalten.ts`): Rezepte im
+Rezept an ihrer Stelle, Mengen auf die Portionen umgerechnet. Keine
+eigene Abfrage auf `rezept_schritt` oder `rezept_zutat` in einer Seite,
+und Entwürfe (`rezept.entwurf`) nur in der Übersicht zeigen.
+`dokument_sichern()` nie in einer Transaktion aufrufen, es macht selbst
+eine auf (PGlite hat nur eine Verbindung). Alte Rezepte mit `anleitung` ziehen beim Start um
+(`lib/server/rezept_umzug.ts`).
+
+**Der Rezepteditor** (`/rezepte/<id>/bearbeiten`) hält seinen Zustand in
+`lib/rezept_editor.svelte.ts`: Jede Änderung geht über `editor.aendern()`
+mit einem neuen Dokument, die Handgriffe dafür stehen in
+`lib/rezept_bearbeiten.ts`. Daran vorbei gibt es kein Rückgängig und kein
+Sichern ([docs/oberflaeche-rezepteditor.md](docs/oberflaeche-rezepteditor.md)).
+Was der Editor den Server fragt, geht durch `lib/rezept_leitung.ts`, nie
+mit einem eigenen `fetch`: Dort hängen Person, Kennzeichen und 401 daran.
+Ids im Browser macht `neue_id()` aus `lib/uuid.ts`, `crypto.randomUUID`
+gibt es über http nicht.
+Wo ein Schritt läuft und ob von allein, sagt überall `ablauf_ableiten()`
+in `lib/verben.ts`.
+
 **Umbenennen und Zusammenführen von Lebensmitteln** steht einmal in
 `app/src/lib/server/zusammenfuehren.ts`, das Bearbeiten bekannter Codes
 in `app/src/lib/server/codes.ts`, dort auch das Anlegen von
@@ -110,8 +133,9 @@ Standard Petrol mit dem Schlüssel `petrol`). Die Palette steht einmal in
 `app/src/lib/akzente.ts` – Hex-Werte nicht in Komponenten schreiben,
 immer `var(--akzent)` und `var(--akzent-leise)`.
 
-Rezeptbilder liegen **in der Datenbank** (`rezept_bild`, `bytea`; die
-Fotos zu einzelnen Schritten in `rezept_schritt_bild`),
+Rezeptbilder liegen **in der Datenbank** (`rezept_schritt_bild`, `bytea`,
+Titelbild und Schritte; welches wo hingehört, steht im Dokument als
+`bildId`),
 nicht im Dateisystem – damit sie im täglichen Dump stecken. Der
 Browser verkleinert sie vorher auf 1600 px. Begründung in
 [docs/architektur.md](docs/architektur.md).
@@ -183,7 +207,11 @@ Sitzung erreichbar – nur Einkaufsliste-artige Dinge dorthin legen.
 `/api/v1/befehle` ([docs/mcp-cli.md](docs/mcp-cli.md)). Eine neue
 Formularaktion oder ein schreibender Endpunkt braucht dort einen Befehl
 mit `deckt`, sonst wird `tests/befehle.test.ts` rot. Die Logik steht in
-einem Modul in `lib/server`, Aktion und Befehl rufen sie nur auf.
+einem Modul in `lib/server`, Aktion und Befehl rufen sie nur auf. Was
+Menschen im Terminal sehen, sagt `anzeige` am Befehl: Sätze und
+Tabellen, keine IDs und Feldnamen. Einzelne Handgriffe am Rezept stehen
+in `lib/server/rezept_handgriffe.ts`, auch sie sichern über
+`dokument_sichern()`.
 Schlüssel mit Bereich `alles` handeln als ihre Person.
 
 **Das Cookie `styr_station` ist der dritte Weg** (styr-intern #74, nur mit
@@ -246,6 +274,7 @@ Werte liest der Server beim Start. Lokal bauen mit
 | [docs/oberflaeche-essen.md](docs/oberflaeche-essen.md) | Essensplan ab 2026-12-13: heute oben, „Noch besorgen“, Bedarf ab heute, Gedächtnis |
 | [docs/oberflaeche-vorrat.md](docs/oberflaeche-vorrat.md) | Vorratsseite: „Braucht Nachschub“ ab 2026-12-13, Orte zuklappen, Suche und Scannen |
 | [docs/oberflaeche-rezepte.md](docs/oberflaeche-rezepte.md) | Rezeptübersicht ab 2026-12-13 („Alles da“, „Fast alles da“), Rezeptseite und Kochmodus ab 2026-12-06: Zutaten/Zeit/Hitze im Schritt, Schrittfotos, Timer, Abhaken |
+| [docs/oberflaeche-rezepteditor.md](docs/oberflaeche-rezepteditor.md) | Rezepteditor ab 2026-12-23: Seiten, Sichern, Zusammenführen, Zeitplan, Fassungen |
 | [docs/oberflaechentests.md](docs/oberflaechentests.md) | Playwright-Tests: Ausführen, Geräte, Regeln für neue Tests, bekannte Befunde, Grenzen |
 | [docs/pruefliste-iphone.md](docs/pruefliste-iphone.md) | Was nur am Gerät zu prüfen ist, zum Abhaken |
 | [docs/scanstation.md](docs/scanstation.md) | Scanstation: Entscheidungen (styr-intern #57–#87), Open Food Facts, Scanner einstellen, Offenes |

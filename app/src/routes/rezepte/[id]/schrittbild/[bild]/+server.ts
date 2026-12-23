@@ -1,7 +1,7 @@
-import { error, json } from '@sveltejs/kit';
+import { error } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { bild_koepfe } from '#lib/server/bildtyp';
-import { schrittbild_entfernen, schrittbild_lesen } from '#lib/server/schrittbilder';
+import { schrittbild_lesen } from '#lib/server/schrittbilder';
 import { ist_uuid } from '#lib/uuid';
 
 /**
@@ -16,11 +16,4 @@ export const GET: RequestHandler = async ({ params }) => {
 	return new Response(new Uint8Array(bild.daten), {
 		headers: { ...bild_koepfe(bild.typ, bild.groesse), 'cache-control': 'private, max-age=31536000, immutable' }
 	});
-};
-
-export const DELETE: RequestHandler = async ({ params, locals }) => {
-	if (!locals.benutzer) error(401, 'Nicht angemeldet.');
-	if (!ist_uuid(params.id) || !ist_uuid(params.bild)) error(404, 'Kein Bild.');
-	await schrittbild_entfernen(params.id, params.bild);
-	return json({ erfolg: true });
 };

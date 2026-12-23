@@ -1,6 +1,6 @@
 /**
  * /api/v1/essensplan/[id] – geplantes Essen ändern (verschieben, Rezept oder
- * Freitext wechseln) oder entfernen.
+ * Freitext wechseln, für wie viele) oder entfernen.
  */
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
