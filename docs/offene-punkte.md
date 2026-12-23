@@ -11,6 +11,9 @@ Am Mac im Browser und mit Playwright durchgespielt, am iPhone und iPad
 offen. Die Schritte zum Abhaken stehen in
 [pruefliste-iphone.md](pruefliste-iphone.md).
 
+- **Rezepteditor:** Bleiben Satz und Knöpfe über der Tastatur, geht das
+  Ziehen im Streifen nach langem Druck, öffnet „Foto aufnehmen“ gleich die
+  Kamera, und stimmt das Wiegen mit einer echten Waage?
 - **Ohne Netz:** Der Flugmodus-Test der Liste, und ob der Start bei
   zähem Netz nach vier Sekunden zur gemerkten Liste springt
   (`start_laden` im Service Worker).
@@ -80,13 +83,6 @@ offen. Die Schritte zum Abhaken stehen in
 - **Einheiten umrechnen.** „1 Packung Mehl“ im Vorrat gegen „500 g“ im
   Rezept ergibt heute *andere Einheit*. Eine Umrechnung bräuchte
   Angaben je Lebensmittel. Erst, wenn es im Alltag stört.
-- **Rezepteditor.** Das Datenmodell und die Wege stehen seit 2026-12-23
-  ([architektur.md](architektur.md) › Rezepte als Dokument aus
-  Schritten), die Seite `/rezepte/<id>/bearbeiten` ist noch leer. Bis
-  dahin lassen sich Rezepte nur importieren, nicht ändern, und in der
-  Oberfläche fehlen Titelbild ändern und Rezept löschen. Ebenfalls noch
-  ohne Oberfläche: Portionen wählen (im Rezept, im Kochmodus und im
-  Essensplan), Fassungen, Varianten und der Zeitplan.
 - **Aufnehmen beim Kochen.** Die Tabelle `aufnahme` ist angelegt, mehr
   noch nicht.
 - **Alte Spalten entfernen:** `rezept.anleitung`, dazu `nr` und
@@ -98,6 +94,10 @@ offen. Die Schritte zum Abhaken stehen in
 - **Eintragen aus Home Assistant.** HA kann die Schnittstelle schon
   lesen. Ob Assist mit eigenem Schlüssel direkt in Styr einträgt, ist
   offen.
+
+- **Essensplan mit krummen Portionen.** „Nach einer Zutat gerechnet“
+  rundet beim Planen auf ganze Portionen, weil die Schnittstelle ganze
+  Zahlen zusagt.
 
 ## Entschieden, neu zu bewerten
 

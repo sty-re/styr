@@ -48,6 +48,9 @@ export const load: PageServerLoad = async ({ params, url }) => {
 	const beim_kochen = sitzung ? (sitzung.portionen ?? gefunden.portionen) : lesen.portionen;
 	const kochen = beim_kochen === lesen.portionen ? lesen : (await rezept_entfalten(params.id, beim_kochen))!;
 
+	// „Nach einer Zutat rechnen“ geht vom Rezept aus, nicht von schon gerundeten Mengen.
+	const wie_im_rezept = lesen.portionen === gefunden.portionen ? lesen : (await rezept_entfalten(params.id))!;
+
 	// Das Rezept, von dem es abstammt, und was sonst noch daraus wurde.
 	const stamm = gefunden.varianteVon ?? params.id;
 	const varianten = await db
@@ -82,6 +85,7 @@ export const load: PageServerLoad = async ({ params, url }) => {
 		rezept: gefunden,
 		/** Für so viele stehen die Mengen da. */
 		portionen: lesen.portionen,
+		mengen_im_rezept: wie_im_rezept.liste.map(({ id, bezeichnung, menge, einheit, skaliert }) => ({ id, bezeichnung, menge, einheit, skaliert })),
 		varianten,
 		// Nur mit einer gekoppelten Küchenwaage holt der Kochmodus ihr Gewicht.
 		waage: (await gekoppelte_waagen()) > 0,

@@ -118,6 +118,7 @@ test('Portionen: Mengen rechnen mit, der Kochmodus auch, das Rezept bleibt', asy
 	await page.getByLabel('Mehl in g').fill('500');
 	await expect(page.getByRole('dialog', { name: '8 Portionen' })).toBeVisible();
 	await page.getByRole('button', { name: 'Rechnen', exact: true }).click();
+	await expect(page.getByRole('dialog', { name: '8 Portionen' })).toBeHidden();
 	await expect(mehl).toContainText('500 g');
 
 	await rezept_oeffnen(page, 'Pfannkuchen');

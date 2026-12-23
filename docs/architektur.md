@@ -294,6 +294,13 @@ der Waage gleich (`rezept_schritt`), und seine Zutaten hängen an ihm.
   „Was kann ich kochen“, im Essensplan, an der Waage oder in der
   Schnittstelle.
 
+**Der Editor hält das ganze Dokument** und sichert es laufend
+([oberflaeche-rezepteditor.md](oberflaeche-rezepteditor.md)). Bei 409 führt
+er zusammen, Schritt für Schritt. Feld für Feld zu mischen ergäbe Sätze, die
+niemand geschrieben hat, und ein gemeinsames Schreiben Zeichen für Zeichen
+(CRDT) lohnt für einen Haushalt nicht. Alle Stände für Rückgängig ziehen
+mit um, wenn der Server etwas ergänzt oder jemand anderes sichert.
+
 **Portionen rechnet Styr um** (am 2026-12-14 verworfen, jetzt gebaut).
 Der Einwand von damals war, dass in vielen Rezepten das Wasser nur im
 Text steht. `text_umrechnen()` in

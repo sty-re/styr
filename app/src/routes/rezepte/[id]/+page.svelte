@@ -463,7 +463,8 @@
 
 <NachZutat
 	offen={nach_zutat}
-	zutaten={data.zutaten}
+	zutaten={data.mengen_im_rezept}
+	im_rezept={data.rezept.portionen}
 	portionen={data.portionen}
 	onwahl={(n) => {
 		nach_zutat = false;

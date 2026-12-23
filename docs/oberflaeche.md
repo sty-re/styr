@@ -982,6 +982,10 @@ selbst (vorher nur neben einem offenen Rezept, schmal und ohne Suche).
 
 ## Rezepte: „+“ statt Eingabefeld (2026-12-06)
 
+Den Dialog gibt es seit 2026-12-23 nicht mehr: „+“ öffnet gleich den
+[Rezepteditor](oberflaeche-rezepteditor.md), dessen Namensfeld auch einen
+Link nimmt.
+
 Nach einem Bildschirmfoto: Das Feld „Name oder Link zum
 Rezept“ rechts über den Kacheln sah neben der Suche links wie eine zweite
 Suchleiste aus. Neue Rezepte kommen jetzt über ein **„+“ in der

@@ -29,12 +29,15 @@ async function aus_menue(page: Page, was: string) {
 	await page.getByRole('menuitem', { name: was }).click();
 }
 async function loeschen(page: Page, id: string) {
+	// Erst hinaus: Der offene Editor würde das gelöschte Rezept noch einmal holen.
+	await oeffnen(page, '/rezepte');
 	await still(page);
 	// Aus der Seite heraus: `page.request` schickt keine Herkunft mit, das lehnt der CSRF-Schutz ab.
 	expect(await page.evaluate(async (weg) => (await fetch(weg, { method: 'DELETE' })).status, `/rezepte/${id}/dokument`)).toBe(204);
 }
 
 test('Neues Rezept: Verb, getippter Satz, Foto, Zeit, umsortieren, fertig', async ({ page }) => {
+	test.setTimeout(75_000); // Der ganze Weg in einem Zug, in WebKit gut 30 Sekunden.
 	const titel = testname('Tomatensoße');
 	const id = await neues_rezept(page);
 	await page.getByRole('textbox', { name: 'Name des Rezepts' }).fill(titel);
@@ -71,6 +74,7 @@ test('Neues Rezept: Verb, getippter Satz, Foto, Zeit, umsortieren, fertig', asyn
 	const zeit = page.getByRole('dialog', { name: 'Zeit' });
 	await zeit.getByRole('button', { name: 'Mehr' }).click();
 	await zeit.getByRole('button', { name: 'Fertig' }).click();
+	await expect(zeit).toBeHidden();
 	await expect(satz(page, 2)).toHaveValue('Tomaten dazugeben, 50 Minuten köcheln.');
 
 	// Umsortieren mit der Tastatur, zurücknehmen, wiederholen.
@@ -118,6 +122,7 @@ test('Zeitplan: rechnet von der Essenszeit zurück, nebeneinander spart Zeit', a
 	if ((await reis.getAttribute('aria-pressed')) !== null) await reis.click();
 	await zeit.getByRole('switch', { name: 'Gleichzeitig mit dem vorigen' }).click();
 	await zeit.getByRole('button', { name: 'Fertig' }).click();
+	await expect(zeit).toBeHidden();
 	await expect(page.getByRole('button', { name: /17:50/ })).toHaveAccessibleName(/köcheln/);
 	await expect(reis).toHaveAccessibleName(/18:30/);
 	await loeschen(page, id);

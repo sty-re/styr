@@ -173,7 +173,7 @@ export function mitkochen(o: {
 			if (zu) return;
 			schluss();
 			// Erst, was noch unterwegs ist: Vielleicht entsteht die Sitzung gerade.
-			void kette.then(() => (sitzung ? senden({ art: alle ? 'beenden' : 'gehen' }, true) : null)).catch(() => {});
+			void kette.then(() => (sitzung ? senden({ art: alle ? 'beenden' : 'gehen' }, true) : null)).then((a) => a?.text()).catch(() => {});
 		}
 	};
 }

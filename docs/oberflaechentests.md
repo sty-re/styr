@@ -27,7 +27,9 @@ im Speicher auf Port 54339, Migrationen, die Testdaten aus
 nötig) und einen eigenen Dev-Server auf **Port 5177**, angemeldet als
 `ben`. `npm run dev` auf 5176 und dessen Daten in `.lokal/` bleiben
 unberührt, beides kann gleichzeitig laufen. Läuft auf 5177 schon etwas,
-bricht der Lauf ab, statt fremde Daten zu benutzen.
+bricht der Lauf ab, statt fremde Daten zu benutzen. Andere Ports setzen
+`E2E_PORT` und `E2E_DB_PORT`, so laufen auch zwei Geräte zugleich (dann
+mit eigenem `--output`).
 
 ## Geräte
 
@@ -47,6 +49,7 @@ bricht der Lauf ab, statt fremde Daten zu benutzen.
 | `vorrat.spec.ts` | „Braucht Nachschub“, Orte zuklappen, Suche, Mehr/Weniger mit Neuladen, Untergrenze 0, Ändern-Blatt, auf die Liste |
 | `essen.spec.ts` | sieben Tage ab heute, Wochenwechsel, Planen mit Gedächtnis, Eintragen und Herausnehmen, „Noch besorgen“ |
 | `rezepte.spec.ts` | „Alles da“/„Fast alles da“, Rezeptspalte am Mac, Zutatenstatus, Marken im Schritt, Kochmodus, Timer |
+| `editor.spec.ts` | Rezepteditor: neues Rezept mit drei Schritten, Foto, Zeit und Umsortieren bis „Fertig“ und Neuladen, leerer Entwurf, Zeitplan, Fassung zurückholen |
 | `einstellungen.spec.ts` | Akzentfarbe über Seiten und Neuladen, Schalter, Unterseiten |
 | `hig.spec.ts` | axe (WCAG 2.2 AA und Best Practices) hell und dunkel, Tippflächen ≥ 28 pt, keine Überbreite, Grundschrift 17 px und Dynamic Type, große Schrift (28 px), Titel und Überschriften, Viewport, Tastaturfokus am Mac |
 | `aufraeumen.ts` | Kein Test: beendet unter Windows den Testserver nach dem Lauf |
@@ -68,6 +71,8 @@ bricht der Lauf ab, statt fremde Daten zu benutzen.
   bis keine Anfrage mehr offen ist. Wird erst verzögert gespeichert
   (Abhaken nach dem Halten), vorher mit `waitForResponse` auf die Aktion
   warten.
+- **Blätter fahren hinaus**, so lange nimmt die Seite dahinter nichts an.
+  Nach „Fertig“ erst `toBeHidden()` abwarten, dann tippen.
 - Nach einer Formularaktion nicht sofort mit `page.goto` weg: Das bricht
   das Nachladen ab, SvelteKit meldet im Dev-Server `preload_data_failed`
   oder `hmr_reload_after_error`, und WebKit bricht das `goto` ab

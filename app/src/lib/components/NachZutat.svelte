@@ -4,6 +4,7 @@
 	 * will wissen, was sonst dazugehört. Eine Menge ändern, die übrigen
 	 * ziehen gleich mit. Das Rezept selbst bleibt, wie es ist.
 	 */
+	import { untrack } from 'svelte';
 	import { menge_lesen } from '#lib/eingabe';
 	import { einheit_fuer, zahl_zeigen } from '#lib/menge';
 	import { faktor_nach_zutat, menge_umrechnen } from '#lib/portionen';
@@ -13,24 +14,25 @@
 	let {
 		offen,
 		zutaten,
+		im_rezept,
 		portionen,
 		onwahl,
 		onschliessen
-	}: { offen: boolean; zutaten: readonly Zutat[]; portionen: number; onwahl: (portionen: number) => void; onschliessen: () => void } = $props();
+	}: { offen: boolean; /** Mit den Mengen, wie sie im Rezept stehen. */ zutaten: readonly Zutat[]; im_rezept: number; /** Für so viele ist gerade gerechnet. */ portionen: number; onwahl: (portionen: number) => void; onschliessen: () => void } = $props();
 
 	let faktor = $state(1);
 	/** Die Zeile, in der gerade getippt wird, mit ihrem Text. */
 	let getippt = $state<{ id: string; text: string } | null>(null);
 	$effect(() => {
 		if (!offen) return;
-		faktor = 1;
+		faktor = untrack(() => portionen / im_rezept);
 		getippt = null;
 	});
 
 	const zeilen = $derived(zutaten.filter((z) => z.menge !== null && z.menge > 0 && z.skaliert));
 	const menge = (z: Zutat) => menge_umrechnen(z.menge!, z.einheit, faktor);
-	const neu = $derived(Math.round(portionen * faktor * 1000) / 1000);
-	const geht = $derived(faktor !== 1 && neu >= 0.1 && neu <= 99);
+	const neu = $derived(Math.round(im_rezept * faktor * 1000) / 1000);
+	const geht = $derived(neu !== portionen && neu >= 0.1 && neu <= 99);
 
 	function tippen(z: Zutat, text: string) {
 		getippt = { id: z.id, text };

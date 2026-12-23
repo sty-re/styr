@@ -2,6 +2,25 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2026-12-23: **Rezepteditor.** Rezepte lassen sich wieder schreiben und
+  ändern, mit einer Seite je Schritt: aus Verben, Zutaten und Fotos oder
+  getippt. Gesichert wird laufend, mit Rückgängig, auch ohne Netz, und zwei
+  Leute können gleichzeitig daran arbeiten. „+“ öffnet ihn gleich, ein Link
+  im Namensfeld holt das Rezept aus dem Netz. Hinter „…“ stehen Zeitplan,
+  Fassungen, Varianten, Quelle und Löschen
+  ([oberflaeche-rezepteditor.md](oberflaeche-rezepteditor.md)).
+  Dazu:
+  - Auf der Rezeptseite wählt man Portionen, auch nach einer Zutat („ich
+    habe 730 g Mehl“). Einkaufen, Planen und Kochen rechnen damit. Im
+    Essensplan hat jeder Eintrag seine eigenen.
+  - Der Kochmodus zeigt, was läuft und was wann kommt, gerechnet auf eine
+    gewählte Essenszeit.
+  - Import und Umzug wissen aus dem Satz, wo ein Schritt läuft und ob von
+    allein (`ablauf_ableiten()`), die Befehle benutzen dieselbe Regel.
+  - Neue Befehle `rezepte.fassung_benennen` und `kochen.essen_um`.
+    `gekocht.portionen` nimmt krumme Zahlen (Migration
+    `0035_gekocht_portionen`).
+
 - 2026-12-23: **Gleichzeitig dasselbe neue Lebensmittel.** Trugen zwei
   Geräte oder zwei Befehle im selben Moment dasselbe neue Lebensmittel ein,
   scheiterte einer der beiden. Jetzt gilt für beide dasselbe
