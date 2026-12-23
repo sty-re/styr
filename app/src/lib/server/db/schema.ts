@@ -10,6 +10,7 @@
 import { sql } from 'drizzle-orm';
 import {
 	boolean,
+	check,
 	customType,
 	date,
 	doublePrecision,
@@ -23,6 +24,7 @@ import {
 	uuid
 } from 'drizzle-orm/pg-core';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
+import type { Fassungsinhalt } from '#lib/rezept_dokument';
 
 /**
  * `bytea` fuer die Rezeptbilder. Drizzle bringt den Typ nicht mit,
@@ -555,26 +557,49 @@ export const kauf = pgTable(
 /* Rezepte                                                             */
 /* ------------------------------------------------------------------ */
 
-export const rezept = pgTable('rezept', {
-	id: uuid('id').primaryKey().defaultRandom(),
-	titel: text('titel').notNull(),
-	beschreibung: text('beschreibung'),
-	portionen: integer('portionen').notNull().default(4),
-	dauerMinuten: integer('dauer_minuten'),
-	anleitung: text('anleitung'),
-	/** Woher das Rezept stammt: Kochbuch, Link, "von Mama". */
-	quelle: text('quelle'),
-	angelegtVon: uuid('angelegt_von').references(() => benutzer.id, { onDelete: 'set null' }),
-	angelegtAm: timestamp('angelegt_am', { withTimezone: true }).notNull().defaultNow(),
-	/**
-	 * Letzte Änderung, für LAST-MODIFIED im Kalender-Abo (2026-12-06,
-	 * styr-intern #36). Drizzle setzt sie bei jedem `update()` selbst.
-	 */
-	geaendertAm: timestamp('geaendert_am', { withTimezone: true })
-		.notNull()
-		.defaultNow()
-		.$onUpdate(() => new Date())
-});
+/**
+ * Ein Rezept. Schritte und Zutaten stehen in `rezept_schritt` und
+ * `rezept_zutat`; geschrieben wird alles zusammen über das
+ * Rezeptdokument (lib/server/rezept_dokument.ts).
+ */
+export const rezept = pgTable(
+	'rezept',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		titel: text('titel').notNull(),
+		beschreibung: text('beschreibung'),
+		portionen: integer('portionen').notNull().default(4),
+		dauerMinuten: integer('dauer_minuten'),
+		/**
+		 * Die Zubereitung als freier Text, wie sie bis 2026-12-23 geführt
+		 * wurde. Gefüllt heißt: noch nicht in Schritte umgezogen
+		 * (lib/server/rezept_umzug.ts). Danach leer, der Text steht in der
+		 * ersten Fassung.
+		 */
+		anleitung: text('anleitung'),
+		/** Woher das Rezept stammt: Kochbuch, Link, "von Mama". */
+		quelle: text('quelle'),
+		/** Zählt bei jedem Sichern hoch. Wer eine ältere schickt, bekommt 409. */
+		version: integer('version').notNull().default(1),
+		/** Noch nicht „Fertig“: steht nur in der Übersicht unter „Entwürfe“. */
+		entwurf: boolean('entwurf').notNull().default(false),
+		varianteVon: uuid('variante_von').references((): AnyPgColumn => rezept.id, { onDelete: 'set null' }),
+		angelegtVon: uuid('angelegt_von').references(() => benutzer.id, { onDelete: 'set null' }),
+		angelegtAm: timestamp('angelegt_am', { withTimezone: true }).notNull().defaultNow(),
+		/**
+		 * Letzte Änderung, für LAST-MODIFIED im Kalender-Abo (2026-12-06,
+		 * styr-intern #36). Drizzle setzt sie bei jedem `update()` selbst.
+		 */
+		geaendertAm: timestamp('geaendert_am', { withTimezone: true })
+			.notNull()
+			.defaultNow()
+			.$onUpdate(() => new Date()),
+		/** Wer zuletzt gesichert hat und wozu: Danach richtet sich, ob der Stand davor eine Fassung wird. */
+		geaendertVon: uuid('geaendert_von').references(() => benutzer.id, { onDelete: 'set null' }),
+		geaendertAnlass: text('geaendert_anlass')
+	},
+	(t) => [check('rezept_variante_check', sql`${t.varianteVon} <> ${t.id}`)]
+);
 
 /**
  * Das Bild liegt **in der Datenbank**, nicht als Datei daneben.
@@ -604,14 +629,11 @@ export const rezeptBild = pgTable('rezept_bild', {
 });
 
 /**
- * Fotos zu einzelnen Schritten der Zubereitung (2026-12-06). Wie
- * `rezept_bild` in der Datenbank, damit sie im täglichen Dump stecken.
- *
- * Die Zubereitung ist freier Text; ein Schritt hat keine eigene Id.
- * Das Foto merkt sich deshalb die Stelle (`nr`, gezählt wie
- * `kochschritte()`) und den Text des Schritts. Wird die Zubereitung
- * umgeschrieben, sucht `schrittbilder_nachziehen()` den Schritt über
- * den Text wieder (lib/server/schrittbilder.ts). Ein Foto je Schritt.
+ * Fotos zu einzelnen Schritten (2026-12-06). Wie `rezept_bild` in der
+ * Datenbank, damit sie im täglichen Dump stecken. Welcher Schritt eins
+ * zeigt, steht am Schritt (`rezept_schritt.bild_id`). Gelöscht wird ein
+ * Foto erst, wenn weder ein Schritt noch eine Fassung es nennt
+ * (`fotos_aufraeumen()` in lib/server/schrittbilder.ts).
  */
 export const rezeptSchrittBild = pgTable(
 	'rezept_schritt_bild',
@@ -620,8 +642,13 @@ export const rezeptSchrittBild = pgTable(
 		rezeptId: uuid('rezept_id')
 			.notNull()
 			.references(() => rezept.id, { onDelete: 'cascade' }),
-		nr: integer('nr').notNull(),
-		schrittText: text('schritt_text').notNull(),
+		/**
+		 * Stelle und Text des Schritts im alten freien Text. Der Umzug leert
+		 * beide, sobald er das Foto zugeordnet hat. Gefüllt heißt: Zu diesem
+		 * Foto fand sich kein Schritt, es wird behalten.
+		 */
+		nr: integer('nr'),
+		schrittText: text('schritt_text'),
 		daten: bytea('daten').notNull(),
 		typ: text('typ').notNull().default('image/jpeg'),
 		groesse: integer('groesse').notNull(),
@@ -630,6 +657,53 @@ export const rezeptSchrittBild = pgTable(
 	(t) => [index('rezept_schritt_bild_rezept_idx').on(t.rezeptId)]
 );
 
+/**
+ * Ein Schritt ist ein Datensatz und eine Seite, im Editor, im Kochmodus
+ * und an der Waage gleich (2026-12-23). Die Felder erklärt
+ * `Rezeptschritt` in lib/rezept_dokument.ts.
+ */
+export const rezeptSchritt = pgTable(
+	'rezept_schritt',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		rezeptId: uuid('rezept_id')
+			.notNull()
+			.references(() => rezept.id, { onDelete: 'cascade' }),
+		position: integer('position').notNull().default(0),
+		/** Überschrift, die mit diesem Schritt beginnt. */
+		abschnitt: text('abschnitt'),
+		text: text('text').notNull().default(''),
+		dauerSekunden: integer('dauer_sekunden'),
+		laeuftAllein: boolean('laeuft_allein').notNull().default(false),
+		/** `haende`, `herd`, `ofen` oder ein eigener Name. */
+		platz: text('platz'),
+		grad: integer('grad'),
+		hitze: text('hitze'),
+		/** Worauf der Schritt wartet. null: auf den vorigen. Leer: auf nichts. */
+		nach: uuid('nach').array(),
+		bildId: uuid('bild_id').references(() => rezeptSchrittBild.id, { onDelete: 'set null' }),
+		/** Der Schritt steht für ein ganzes anderes Rezept. */
+		unterrezeptId: uuid('unterrezept_id').references(() => rezept.id, { onDelete: 'set null' }),
+		unterrezeptFaktor: doublePrecision('unterrezept_faktor').notNull().default(1),
+		/** Aus einer Aufnahme, bis zum Durchsehen. */
+		dauerGemessenS: integer('dauer_gemessen_s')
+	},
+	(t) => [
+		index('rezept_schritt_rezept_idx').on(t.rezeptId, t.position),
+		index('rezept_schritt_bild_idx').on(t.bildId),
+		index('rezept_schritt_unterrezept_idx').on(t.unterrezeptId),
+		check('rezept_schritt_dauer_check', sql`${t.dauerSekunden} > 0`),
+		check('rezept_schritt_gemessen_check', sql`${t.dauerGemessenS} >= 0`),
+		check('rezept_schritt_faktor_check', sql`${t.unterrezeptFaktor} > 0`),
+		check('rezept_schritt_kreis_check', sql`${t.unterrezeptId} <> ${t.rezeptId}`)
+	]
+);
+
+/**
+ * Dieselbe Zutat in zwei Schritten sind zwei Zeilen; Listen fassen sie
+ * zusammen (lib/server/rezept_entfalten.ts). Ohne `schritt_id` gehört
+ * sie zu keinem Schritt.
+ */
 export const rezeptZutat = pgTable(
 	'rezept_zutat',
 	{
@@ -637,15 +711,74 @@ export const rezeptZutat = pgTable(
 		rezeptId: uuid('rezept_id')
 			.notNull()
 			.references(() => rezept.id, { onDelete: 'cascade' }),
+		schrittId: uuid('schritt_id').references(() => rezeptSchritt.id, { onDelete: 'set null' }),
 		lebensmittelId: uuid('lebensmittel_id').references(() => lebensmittel.id, {
 			onDelete: 'set null'
 		}),
 		freitext: text('freitext'),
 		menge: doublePrecision('menge'),
 		einheit: text('einheit'),
-		position: integer('position').notNull().default(0)
+		position: integer('position').notNull().default(0),
+		/** Aus: bleibt bei anderer Portionszahl gleich („1 Lorbeerblatt“). */
+		skaliert: boolean('skaliert').notNull().default(true),
+		ersatz: text('ersatz'),
+		/** Was die Waage beim Aufnehmen gemessen hat, bis zum Durchsehen. */
+		gemessen: doublePrecision('gemessen')
 	},
-	(t) => [index('rezept_zutat_rezept_idx').on(t.rezeptId)]
+	(t) => [
+		index('rezept_zutat_rezept_idx').on(t.rezeptId),
+		index('rezept_zutat_schritt_idx').on(t.schrittId),
+		check('rezept_zutat_gemessen_check', sql`${t.gemessen} >= 0`)
+	]
+);
+
+/**
+ * Frühere Stände eines Rezepts, je Bearbeitung einer
+ * (lib/server/rezept_dokument.ts). `inhalt` ist das ganze Dokument.
+ */
+export const rezeptFassung = pgTable(
+	'rezept_fassung',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		rezeptId: uuid('rezept_id')
+			.notNull()
+			.references(() => rezept.id, { onDelete: 'cascade' }),
+		nr: integer('nr').notNull(),
+		name: text('name'),
+		/** Wobei der Stand entstanden ist: `bearbeitet`, `gekocht`, `aufnahme` oder `zurueckgeholt`. */
+		anlass: text('anlass').notNull(),
+		inhalt: jsonb('inhalt').$type<Fassungsinhalt>().notNull(),
+		angelegtVon: uuid('angelegt_von').references(() => benutzer.id, { onDelete: 'set null' }),
+		angelegtAm: timestamp('angelegt_am', { withTimezone: true }).notNull().defaultNow()
+	},
+	(t) => [
+		uniqueIndex('rezept_fassung_nr_idx').on(t.rezeptId, t.nr),
+		check('rezept_fassung_anlass_check', sql`${t.anlass} in ('bearbeitet', 'gekocht', 'aufnahme', 'zurueckgeholt')`)
+	]
+);
+
+/**
+ * Ein Rezept, das gerade beim Kochen aufgenommen wird. In der Datenbank,
+ * nicht im Speicher: Eine Aufnahme überlebt einen Neustart.
+ */
+export const aufnahme = pgTable(
+	'aufnahme',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		rezeptId: uuid('rezept_id')
+			.notNull()
+			.references(() => rezept.id, { onDelete: 'cascade' }),
+		/** `neu` oder `nachkochen`. */
+		art: text('art').notNull(),
+		schrittId: uuid('schritt_id').references(() => rezeptSchritt.id, { onDelete: 'set null' }),
+		schrittBeginn: timestamp('schritt_beginn', { withTimezone: true }),
+		begonnenVon: uuid('begonnen_von').references(() => benutzer.id, { onDelete: 'set null' }),
+		begonnenAm: timestamp('begonnen_am', { withTimezone: true }).notNull().defaultNow()
+	},
+	(t) => [
+		uniqueIndex('aufnahme_rezept_idx').on(t.rezeptId),
+		check('aufnahme_art_check', sql`${t.art} in ('neu', 'nachkochen')`)
+	]
 );
 
 /* ------------------------------------------------------------------ */
@@ -673,6 +806,8 @@ export const essensplan = pgTable(
 		datum: date('datum', { mode: 'string' }).notNull(),
 		rezeptId: uuid('rezept_id').references(() => rezept.id, { onDelete: 'cascade' }),
 		freitext: text('freitext'),
+		/** Für wie viele gekocht wird. Leer: wie im Rezept. */
+		portionen: integer('portionen'),
 		/** Fuer mehrere Essen am selben Tag. */
 		position: integer('position').notNull().default(0),
 		angelegtVon: uuid('angelegt_von').references(() => benutzer.id, { onDelete: 'set null' }),
@@ -686,7 +821,10 @@ export const essensplan = pgTable(
 			.defaultNow()
 			.$onUpdate(() => new Date())
 	},
-	(t) => [index('essensplan_datum_idx').on(t.datum)]
+	(t) => [
+		index('essensplan_datum_idx').on(t.datum),
+		check('essensplan_portionen_check', sql`${t.portionen} between 1 and 99`)
+	]
 );
 
 /**
@@ -703,6 +841,8 @@ export const gekocht = pgTable(
 			.references(() => rezept.id, { onDelete: 'cascade' }),
 		gekochtAm: timestamp('gekocht_am', { withTimezone: true }).notNull().defaultNow(),
 		gekochtVon: uuid('gekocht_von').references(() => benutzer.id, { onDelete: 'set null' }),
+		/** Für wie viele gekocht wurde. Leer: wie im Rezept. */
+		portionen: integer('portionen'),
 		/** Abgebucht oder „Nichts abbuchen“. Was gebucht ist, steht im Journal. */
 		erledigtAm: timestamp('erledigt_am', { withTimezone: true }),
 		erledigtVon: uuid('erledigt_von').references(() => benutzer.id, { onDelete: 'set null' })

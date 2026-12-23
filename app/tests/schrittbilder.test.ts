@@ -3,99 +3,59 @@
  * lib/rezept_lesen.ts und lib/server/rezept_import.ts, 2026-12-06).
  */
 import { beforeEach, describe, expect, it } from 'vitest';
-import { asc, eq } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { db } from '#lib/server/db';
-import { rezept, rezeptSchrittBild } from '#lib/server/db/schema';
-import { neue_stellen, schrittbild_speichern, schrittbilder_nachziehen, schrittbilder_von } from '#lib/server/schrittbilder';
+import { rezept, rezeptFassung, rezeptSchrittBild } from '#lib/server/db/schema';
+import { fotos_aufraeumen, schrittbild_speichern } from '#lib/server/schrittbilder';
+import { dokument_lesen, dokument_sichern, type Dokumentstand } from '#lib/server/rezept_dokument';
 import { rezept_aus_html } from '#lib/rezept_lesen';
 import { rezept_uebernehmen } from '#lib/server/rezept_import';
-import { leeren } from './hilfe';
+import { leeren, rezept_aus_text } from './hilfe';
 
 beforeEach(leeren);
 
 const bytes = new Uint8Array([1, 2, 3]);
 
-describe('Wohin die Fotos nach dem Umschreiben gehören', () => {
-	const bilder = [
-		{ id: 'a', nr: 0, schrittText: 'Zwiebeln würfeln.' },
-		{ id: 'b', nr: 1, schrittText: 'In Butter glasig dünsten, dann mit Brühe ablöschen.' }
-	];
-
-	it('gleicher Text wandert mit, wenn ein Schritt davor dazukommt', () => {
-		expect(
-			neue_stellen(bilder, 2, [
-				'Butter schmelzen.',
-				'Zwiebeln würfeln.',
-				'In Butter glasig dünsten, dann mit Brühe ablöschen.'
-			])
-		).toEqual([
-			{ id: 'a', nr: 1, schrittText: 'Zwiebeln würfeln.' },
-			{ id: 'b', nr: 2, schrittText: 'In Butter glasig dünsten, dann mit Brühe ablöschen.' }
-		]);
-	});
-
-	it('ein leicht umformulierter Schritt behält sein Foto', () => {
-		const neu = neue_stellen(bilder, 2, [
-			'Zwiebeln würfeln.',
-			'Kartoffeln schälen.',
-			'In Butter glasig dünsten und mit Brühe ablöschen.'
-		]);
-		expect(neu[1]).toEqual({ id: 'b', nr: 2, schrittText: 'In Butter glasig dünsten und mit Brühe ablöschen.' });
-	});
-
-	it('gleiche Zahl der Schritte: völlig neuer Text an derselben Stelle behält das Foto', () => {
-		expect(neue_stellen(bilder, 2, ['Zwiebeln würfeln.', 'Alles anbraten.'])[1]).toEqual({
-			id: 'b',
-			nr: 1,
-			schrittText: 'Alles anbraten.'
-		});
-	});
-
-	it('ein gestrichener Schritt nimmt sein Foto mit', () => {
-		expect(neue_stellen(bilder, 2, ['Zwiebeln würfeln.', 'Backen.', 'Servieren.'])[1]).toEqual({
-			id: 'b',
-			nr: null,
-			schrittText: null
-		});
-	});
-});
-
 describe('Schrittfotos in der Datenbank', () => {
-	async function rezept_mit(anleitung: string) {
-		const [r] = await db.insert(rezept).values({ titel: 'Suppe', anleitung }).returning({ id: rezept.id });
-		return r.id;
-	}
+	const TAG = 86_400_000;
+	const da = async () => (await db.select({ id: rezeptSchrittBild.id }).from(rezeptSchrittBild)).map((b) => b.id);
 
-	it('speichern, ersetzen, Schritt muss es geben', async () => {
-		const id = await rezept_mit('1. Schneiden.\n\n2. Kochen.');
-		const erst = await schrittbild_speichern(id, 1, bytes, 'image/jpeg');
-		const zweit = await schrittbild_speichern(id, 1, bytes, 'image/webp');
-		expect(erst).not.toBeNull();
-		expect(zweit).not.toBe(erst);
-		expect(await schrittbilder_von(id)).toEqual([{ id: zweit, nr: 1 }]);
-		expect(await schrittbild_speichern(id, 2, bytes, 'image/jpeg')).toBeNull();
+	/** Ein Rezept mit einem Schritt und einem Foto daran. */
+	async function mit_foto() {
+		const id = await rezept_aus_text({ titel: 'Suppe', anleitung: 'Kochen.' });
+		const foto = (await schrittbild_speichern(id, bytes, 'image/jpeg'))!;
+		const stand = (await dokument_lesen(id))!;
+		stand.dokument.schritte[0].bildId = foto;
+		await dokument_sichern(id, stand.dokument, stand.version, null, 'bearbeitet');
+		return { id, foto, stand: (await dokument_lesen(id))! };
+	}
+	const ohne_foto = (s: Dokumentstand) => ({ ...s.dokument, schritte: s.dokument.schritte.map((x) => ({ ...x, bildId: null })) });
+
+	it('hängen am Schritt; ein Foto braucht ein Rezept', async () => {
+		const { foto, stand } = await mit_foto();
+		expect(stand.dokument.schritte[0].bildId).toBe(foto);
+		expect(await schrittbild_speichern(crypto.randomUUID(), bytes, 'image/jpeg')).toBeNull();
 	});
 
-	it('nachziehen schiebt und löscht', async () => {
-		const id = await rezept_mit('1. Schneiden.\n\n2. Kochen.');
-		const a = await schrittbild_speichern(id, 0, bytes, 'image/jpeg');
-		const b = await schrittbild_speichern(id, 1, bytes, 'image/jpeg');
-		const neu = '1. Waschen.\n\n2. Kochen.\n\n3. Würzen.';
-		await schrittbilder_nachziehen(id, '1. Schneiden.\n\n2. Kochen.', neu);
-		const stand = await db
-			.select({ id: rezeptSchrittBild.id, nr: rezeptSchrittBild.nr, text: rezeptSchrittBild.schrittText })
-			.from(rezeptSchrittBild)
-			.orderBy(asc(rezeptSchrittBild.nr));
-		// „Kochen.“ steht jetzt an zweiter Stelle; „Schneiden.“ gibt es nicht mehr.
-		expect(stand).toEqual([{ id: b, nr: 1, text: 'Kochen.' }]);
-		expect(stand.some((s) => s.id === a)).toBe(false);
+	it('gehen erst, wenn weder Schritt noch Fassung sie nennt, und frisch hochgeladene nie', async () => {
+		const { id, foto, stand } = await mit_foto();
+		const spaeter = Date.now() + 2 * TAG;
+		expect(await fotos_aufraeumen(id, db, spaeter)).toBe(0);
+
+		// Entfernt, aber der Stand davor ist eine Fassung und nennt es noch.
+		await dokument_sichern(id, ohne_foto(stand), stand.version, null, 'bearbeitet', { jetzt: spaeter });
+		expect(await da()).toEqual([foto]);
+		await db.delete(rezeptFassung);
+		const frisch = (await schrittbild_speichern(id, bytes, 'image/jpeg'))!;
+		await db.update(rezeptSchrittBild).set({ angelegtAm: new Date(spaeter) }).where(eq(rezeptSchrittBild.id, frisch));
+		expect(await fotos_aufraeumen(id, db, spaeter)).toBe(1);
+		expect(await da()).toEqual([frisch]);
 	});
 
 	it('löschen des Rezepts löscht die Fotos', async () => {
-		const id = await rezept_mit('Kochen.');
-		await schrittbild_speichern(id, 0, bytes, 'image/jpeg');
+		const { id } = await mit_foto();
 		await db.delete(rezept).where(eq(rezept.id, id));
-		expect(await db.select().from(rezeptSchrittBild)).toHaveLength(0);
+		expect(await da()).toHaveLength(0);
 	});
 });
 
@@ -146,10 +106,12 @@ describe('Schrittfotos beim Import', () => {
 			async () => rezept_aus_html(seite(ld), url.href)!,
 			async (a) => (a.endsWith('3.jpg') ? null : { daten: bytes, typ: 'image/jpeg' })
 		);
-		const stand = await db
-			.select({ nr: rezeptSchrittBild.nr, text: rezeptSchrittBild.schrittText })
-			.from(rezeptSchrittBild)
-			.where(eq(rezeptSchrittBild.rezeptId, id));
-		expect(stand).toEqual([{ nr: 0, text: 'Zwiebeln würfeln.' }]);
+		const { schritte } = (await dokument_lesen(id))!.dokument;
+		expect(schritte.map((x) => [x.abschnitt, x.text, x.bildId !== null])).toEqual([
+			['Soße', 'Zwiebeln würfeln.', true],
+			[null, 'Hack anbraten.', false],
+			['Schichten', 'Abwechselnd schichten.', false]
+		]);
+		expect(await db.select().from(rezeptSchrittBild)).toHaveLength(1);
 	});
 });

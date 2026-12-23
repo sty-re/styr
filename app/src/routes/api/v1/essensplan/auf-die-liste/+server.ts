@@ -4,7 +4,7 @@
  * (`rezept_id`) über `auf_die_liste()` auf die Einkaufsliste.
  */
 import { json } from '@sveltejs/kit';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import type { RequestHandler } from './$types';
 import { db } from '#lib/server/db';
 import { rezept } from '#lib/server/db/schema';
@@ -30,7 +30,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 			return json({ fehler: 'Ungültige rezept_id.' }, { status: 400 });
 		}
 		const rezeptId = d.rezept_id.trim();
-		const [r] = await db.select({ id: rezept.id }).from(rezept).where(eq(rezept.id, rezeptId)).limit(1);
+		const [r] = await db.select({ id: rezept.id }).from(rezept).where(and(eq(rezept.id, rezeptId), eq(rezept.entwurf, false))).limit(1);
 		if (!r) return json({ fehler: 'Dieses Rezept gibt es nicht.' }, { status: 404 });
 		bedarf = await bedarf_fuer_rezept(rezeptId);
 	} else {

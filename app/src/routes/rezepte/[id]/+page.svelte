@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { menge_zeigen } from '#lib/menge';
-	import { invalidateAll } from '$app/navigation';
 	import Seite from '#lib/components/Seite.svelte';
 	import Seitenkopf from '#lib/components/Seitenkopf.svelte';
 	import ZurueckLeiste from '#lib/components/ZurueckLeiste.svelte';
@@ -9,89 +8,24 @@
 	import Aktionsblatt from '#lib/components/Aktionsblatt.svelte';
 	import Schalter from '#lib/components/Schalter.svelte';
 	import { hinweis_zeigen } from '#lib/hinweis.svelte';
-	import { am_netz, keine_verbindung, netz_sicher } from '#lib/netz';
+	import { am_netz, keine_verbindung } from '#lib/netz';
 	import { kurzdatum, tag_verschieben } from '#lib/termine';
 	import Symbol from '#lib/components/Symbol.svelte';
-	import Vorschlagsfeld from '#lib/components/Vorschlagsfeld.svelte';
-	import Wischzeile from '#lib/components/Wischzeile.svelte';
-	import { bild_verkleinern } from '#lib/bild';
 	import { pfad } from '#lib/pfad';
 	import { quelle_kurz } from '#lib/rezept_lesen';
 	import Kochmodus from '#lib/components/Kochmodus.svelte';
 	import VerbrauchBlatt from '#lib/components/VerbrauchBlatt.svelte';
 	import { page } from '$app/state';
-	import { replaceState, beforeNavigate, afterNavigate, goto } from '$app/navigation';
-	import { kochschritte } from '#lib/kochschritte';
-	import { schritt_details, zutat_marke } from '#lib/schritt_details';
-	import type { PageData, ActionData } from './$types';
+	import { replaceState, afterNavigate } from '$app/navigation';
+	import { anleitung_schreiben } from '#lib/anleitung';
+	import { schritt_anzeige } from '#lib/kochseiten';
+	import { zutat_marke } from '#lib/schritt_details';
+	import type { PageData } from './$types';
 
-	let { data, form }: { data: PageData; form: ActionData } = $props();
+	let { data }: { data: PageData } = $props();
 
-	let eingabe = $state('');
-
-	/* Was schon im Rezept steht, wird nicht vorgeschlagen – zweimal
-	   Mehl in einer Zutatenliste waere der Anfang vom Datenmuell. */
-	const schon_drin = $derived(
-		new Set(data.zutaten.map((z) => z.bezeichnung.toLowerCase()))
-	);
-
-	/* --- Zutat löschen über die Wischgeste ------------------------ */
-	let loeschformulare: Record<string, HTMLFormElement | undefined> = $state({});
-	const zutat_entfernen = (id: string) => loeschformulare[id]?.requestSubmit();
-
-	/* --- Bild ------------------------------------------------------ */
-	let dateifeld: HTMLInputElement | undefined = $state();
-	let laedt = $state(false);
-	let bildfehler: string | null = $state(null);
-	/**
-	 * Hängt an der Adresse des Bildes und ändert sich beim Austausch.
-	 * Ohne das zeigte der Browser nach dem Hochladen weiter das alte –
-	 * die Adresse bleibt ja dieselbe.
-	 */
-	let stand = $state(0);
-
-	const bildadresse = $derived(pfad(`/rezepte/${data.rezept.id}/bild${stand ? `?v=${stand}` : ''}`));
-
-	async function bild_waehlen(e: Event) {
-		const datei = (e.currentTarget as HTMLInputElement).files?.[0];
-		if (!datei) return;
-
-		laedt = true;
-		bildfehler = null;
-		try {
-			// Verkleinern passiert hier, nicht auf dem Server: Ein
-			// iPhone-Foto wiegt roh ein paar Megabyte, und die will
-			// niemand durchs Tailnet schieben, nur damit sie danach
-			// kleiner werden.
-			const klein = await bild_verkleinern(datei);
-			const antwort = await fetch(pfad(`/rezepte/${data.rezept.id}/bild`), {
-				method: 'POST',
-				headers: { 'content-type': 'image/jpeg' },
-				body: klein
-			});
-			if (!antwort.ok) throw new Error(`Der Server hat es nicht angenommen (${antwort.status}).`);
-			stand = Date.now();
-			await invalidateAll();
-		} catch (fehler) {
-			bildfehler = fehler instanceof Error ? fehler.message : 'Das Bild ließ sich nicht laden.';
-		} finally {
-			laedt = false;
-			if (dateifeld) dateifeld.value = '';
-		}
-	}
-
-	async function bild_entfernen() {
-		laedt = true;
-		bildfehler = null;
-		try {
-			await fetch(pfad(`/rezepte/${data.rezept.id}/bild`), { method: 'DELETE' });
-			stand = Date.now();
-			await invalidateAll();
-		} finally {
-			laedt = false;
-		}
-	}
-
+	const bildadresse = $derived(pfad(`/rezepte/${data.rezept.id}/bild`));
+	const bearbeiten = $derived(pfad(`/rezepte/${data.rezept.id}/bearbeiten`));
 
 	/* --- Tage ------------------------------------------------------ */
 	const kurztag_format = new Intl.DateTimeFormat('de-DE', { weekday: 'short', timeZone: 'UTC' });
@@ -121,7 +55,7 @@
 				? { text: 'Auf Liste', fertig: true, vorlesen: 'Was fehlt, steht schon auf der Einkaufsliste' }
 				: { text: 'Einkaufen', fertig: false, vorlesen: 'Einkaufen – es fehlt nichts Bekanntes' }
 	);
-	const kochbar = $derived(data.zutaten.length > 0 || !!data.rezept.anleitung?.trim());
+	const kochbar = $derived(data.zutaten.length > 0 || data.schritte.length > 0);
 
 	/** 45 → "45 Min.", 90 → "1 Std. 30 Min." */
 	function dauer_zeigen(min: number) {
@@ -154,7 +88,8 @@
 	let plan_liste = $state(true);
 	let plan_fehler: string | null = $state(null);
 	let plan_sendet = $state(false);
-	let frage = $state<'plan' | 'bearbeiten' | 'loeschen' | null>(null);
+	/** „Änderungen verwerfen?“ am offenen Planblatt. */
+	let frage = $state(false);
 
 	const wochen = $derived([
 		{ name: 'Diese Woche', tage: Array.from({ length: 7 }, (_, i) => tag_verschieben(data.montag, i)) },
@@ -172,66 +107,17 @@
 	}
 
 	function plan_schliessen() {
-		if (plan_tag !== null) frage = 'plan';
+		if (plan_tag !== null) frage = true;
 		else plan_offen = false;
 	}
 
-	/* --- Bearbeiten wie in Kontakte (2026-12-05) -------------------- *
-	 * Vorher stand das Rezept als Formular da: Zutatenfeld, Textfeld und
-	 * "Sichern" mitten im Lesen, dazu ein Blatt für Name und Portionen.
-	 * Jetzt liest man ein Kochbuch; "Bearbeiten" in der Leiste macht
-	 * dieselbe Seite bearbeitbar, "Fertig" sichert Name, Portionen und
-	 * Zubereitung in einem Griff. Zutaten und Bild gehen weiter sofort. */
-	let bearbeiten = $state(false);
-	let titel = $state('');
-	let portionen = $state(4);
-	let anleitung = $state('');
-	let bearbeiten_fehler: string | null = $state(null);
-	let rezeptformular: HTMLFormElement | undefined = $state();
-	let loeschformular: HTMLFormElement | undefined = $state();
-	const geaendert = $derived(
-		bearbeiten &&
-			(titel !== data.rezept.titel ||
-				portionen !== data.rezept.portionen ||
-				anleitung.trim() !== (data.rezept.anleitung ?? '').trim())
-	);
-
-	function bearbeiten_starten() {
-		titel = data.rezept.titel;
-		portionen = data.rezept.portionen;
-		anleitung = data.rezept.anleitung ?? '';
-		bearbeiten_fehler = null;
-		bearbeiten = true;
-		window.scrollTo({ top: 0 });
-	}
-
-	function fertig() {
-		if (!geaendert) bearbeiten = false;
-		else rezeptformular?.requestSubmit();
-	}
-
-	/* Wegnavigieren mit ungesicherten Änderungen fragt nach; ein anderes
-	   Rezept (geteilte Ansicht) beginnt immer im Lesen. */
-	let ziel: URL | null = null;
-	/* Nach dem Löschen gibt es nichts mehr zu sichern: Die Weiterleitung
-	   zur Rezeptliste darf nicht an der Rückfrage hängen bleiben (styr-intern #22). */
-	let geloescht = false;
-	beforeNavigate((nav) => {
-		if (geaendert && !geloescht && nav.type !== 'leave' && !nav.willUnload) {
-			nav.cancel();
-			ziel = nav.to?.url ?? null;
-			frage = 'bearbeiten';
-		}
-	});
 	/* „Was ist verbraucht?“ nach dem Kochen (2026-12-14). Wer über die
 	   Kachel unter Heute kam, ist danach wieder dort. */
 	let verbrauch: VerbrauchBlatt | undefined = $state();
 	let von_heute = false;
 
 	afterNavigate(({ from }) => {
-		bearbeiten = false;
 		kochen = false;
-		geloescht = false;
 		// „Mitkochen“ unter Heute führt gleich in den Kochmodus. Die Adresse
 		// danach ohne Zusatz, sonst öffnete ihn auch jedes Neuladen.
 		if (page.url.searchParams.has('kochen')) {
@@ -251,14 +137,8 @@
 	});
 
 	function verwerfen() {
-		if (frage === 'plan') plan_offen = false;
-		if (frage === 'bearbeiten') {
-			bearbeiten = false;
-			// Wer weg wollte, kommt nach dem Verwerfen auch dort an.
-			if (ziel) void goto(ziel);
-		}
-		ziel = null;
-		frage = null;
+		plan_offen = false;
+		frage = false;
 	}
 
 	/* --- Einkaufen -------------------------------------------------- */
@@ -266,32 +146,29 @@
 	let kauft = $state(false);
 
 	/* --- Zubereitung zum Lesen -------------------------------------- */
-	const schritte = $derived(kochschritte(data.rezept.anleitung));
-
-	/* Was im Schritt steckt (2026-12-06, Entwurf „A“): Zutaten fett
-	   und mit Menge darunter, Zeit und Hitze als Marken. Liest nur mit –
-	   lib/schritt_details.ts. */
-	const details = $derived(schritte.map((s) => schritt_details(s.text, data.zutaten)));
+	/* Zutaten fett im Satz und mit Menge darunter, Zeit und Hitze als
+	   Marken (2026-12-06, Entwurf „A“). Regeln in lib/kochseiten.ts. */
+	const schritte = $derived(data.schritte.map((s) => ({ ...s, anzeige: schritt_anzeige(s, data.zutaten) })));
 
 	/* --- Schritte abhaken (2026-12-06, Entwurf „C“) --------------- *
 	 * Nur wer es in den Einstellungen anschaltet: Dann wird die
 	 * Zubereitung zur Zeitleiste, ein Tipp auf die Nummer hakt den
 	 * Schritt ab. Gemerkt wird je Rezept im Tab, wie im Kochmodus.     */
 	const abhaken = $derived(!!data.benutzer?.schritteAbhaken);
-	let erledigt = $state<number[]>([]);
+	let erledigt = $state<string[]>([]);
 	const erledigt_schluessel = (id: string) => `styr-schritte-${id}`;
 
 	$effect(() => {
 		const id = data.rezept.id;
 		try {
 			const roh = JSON.parse(sessionStorage.getItem(erledigt_schluessel(id)) ?? '[]');
-			erledigt = Array.isArray(roh) ? roh.filter((x) => Number.isInteger(x)) : [];
+			erledigt = Array.isArray(roh) ? roh.filter((x) => typeof x === 'string') : [];
 		} catch {
 			erledigt = [];
 		}
 	});
 
-	function erledigt_merken(neu: number[]) {
+	function erledigt_merken(neu: string[]) {
 		erledigt = neu;
 		try {
 			if (neu.length > 0) sessionStorage.setItem(erledigt_schluessel(data.rezept.id), JSON.stringify(neu));
@@ -301,61 +178,9 @@
 		}
 	}
 
-	const schritt_abhaken = (i: number) =>
-		erledigt_merken(erledigt.includes(i) ? erledigt.filter((x) => x !== i) : [...erledigt, i]);
-
-	/* --- Fotos zu den Schritten (2026-12-06, Entwurf „B“) --------- *
-	 * Nur dort, wo eins hilft: Jeder Schritt kann ein Foto bekommen,
-	 * keiner muss. Sie hängen an der gesicherten Zubereitung und ziehen
-	 * beim Umschreiben mit (lib/server/schrittbilder.ts). Jede Id ist
-	 * ein Foto für immer – deshalb braucht die Adresse keinen Stand.   */
-	const schrittbild = $derived(new Map(data.schrittbilder.map((b) => [b.nr, b.id])));
-	const schrittbild_adresse = (id: string) => pfad(`/rezepte/${data.rezept.id}/schrittbild/${id}`);
-	let schrittdateifeld: HTMLInputElement | undefined = $state();
-	let schrittfoto_fuer: number | null = null;
-	let schrittfoto_laedt: number | null = $state(null);
-	let schrittfoto_fehler: string | null = $state(null);
-
-	function schrittfoto_waehlen(nr: number) {
-		schrittfoto_fuer = nr;
-		schrittdateifeld?.click();
-	}
-
-	async function schrittfoto_geladen(e: Event) {
-		const datei = (e.currentTarget as HTMLInputElement).files?.[0];
-		const nr = schrittfoto_fuer;
-		if (!datei || nr === null) return;
-		schrittfoto_laedt = nr;
-		schrittfoto_fehler = null;
-		try {
-			const klein = await bild_verkleinern(datei);
-			const antwort = await fetch(pfad(`/rezepte/${data.rezept.id}/schrittbild?nr=${nr}`), {
-				method: 'POST',
-				headers: { 'content-type': 'image/jpeg' },
-				body: klein
-			});
-			if (!antwort.ok) throw new Error(`Der Server hat es nicht angenommen (${antwort.status}).`);
-			await invalidateAll();
-		} catch (fehler) {
-			schrittfoto_fehler = fehler instanceof Error ? fehler.message : 'Das Foto ließ sich nicht laden.';
-		} finally {
-			schrittfoto_laedt = null;
-			if (schrittdateifeld) schrittdateifeld.value = '';
-		}
-	}
-
-	async function schrittfoto_entfernen(nr: number) {
-		const id = schrittbild.get(nr);
-		if (!id) return;
-		schrittfoto_laedt = nr;
-		schrittfoto_fehler = null;
-		try {
-			await fetch(schrittbild_adresse(id), { method: 'DELETE' });
-			await invalidateAll();
-		} finally {
-			schrittfoto_laedt = null;
-		}
-	}
+	const schritt_abhaken = (id: string) =>
+		erledigt_merken(erledigt.includes(id) ? erledigt.filter((x) => x !== id) : [...erledigt, id]);
+	const geschafft = $derived(schritte.filter((s) => erledigt.includes(s.id)).length);
 
 	/* --- Teilen ----------------------------------------------------- *
 	 * Als Text, damit es in Nachrichten, Notizen und Mail gleich gut
@@ -373,7 +198,8 @@
 						.join('\n')
 			);
 		}
-		if (data.rezept.anleitung) teile.push(`Zubereitung:\n${data.rezept.anleitung}`);
+		const anleitung = anleitung_schreiben(data.schritte);
+		if (anleitung) teile.push(`Zubereitung:\n${anleitung}`);
 		return teile.join('\n\n');
 	}
 
@@ -411,367 +237,167 @@
 <Seite>
 	<ZurueckLeiste zurueck={{ text: 'Rezepte', href: '/rezepte' }}>
 		{#snippet rechts()}
-			{#if bearbeiten}
-				<button type="button" class="leistenknopf fett" onclick={fertig} disabled={!titel.trim()}>Fertig</button>
-			{:else}
-				<button type="button" class="leistenknopf" onclick={bearbeiten_starten}>Bearbeiten</button>
-			{/if}
+			<a class="leistenknopf" href={bearbeiten}>Bearbeiten</a>
 		{/snippet}
 	</ZurueckLeiste>
 
-	<Seitenkopf titel={bearbeiten ? titel || data.rezept.titel : data.rezept.titel} unterzeile={bearbeiten ? undefined : unterzeile} />
+	<Seitenkopf titel={data.rezept.titel} {unterzeile} />
 
-	<!-- `capture` fehlt bewusst: So lässt die Fotomediathek sich
-	     genauso wählen wie die Kamera. -->
-	<input type="file" accept="image/*" bind:this={dateifeld} onchange={bild_waehlen} class="versteckt" />
-	<input type="file" accept="image/*" bind:this={schrittdateifeld} onchange={schrittfoto_geladen} class="versteckt" />
-
-	{#if !bearbeiten}
-		<!-- ===================== Lesen ===================== -->
-		{#if data.rezept.hatBild}
-			<img class="titelbild" src={bildadresse} alt="" />
-		{/if}
-
-		<!-- Knopfreihe wie unter dem Namen in Kontakte (und bei den
-		     Torterei-Kunden): feste Viertel, Symbol über Beschriftung, alle
-		     gleich ruhig. Fehlt nichts, sagt der dritte das, statt nur grau
-		     zu sein (2026-12-14). -->
-		<div class="knopfreihe">
-			<button type="button" onclick={() => (kochen = true)} disabled={!kochbar}>
-				<Symbol name="kochen" groesse="1.55em" /><span>Kochen</span>
-			</button>
-			<button type="button" onclick={plan_oeffnen}>
-				<Symbol name="kalender" groesse="1.55em" /><span>Planen</span>
-			</button>
-			<button
-				type="button"
-				onclick={() => einkaufsformular?.requestSubmit()}
-				class:stand={einkauf.fertig}
-				disabled={data.fehlt.length === 0 || kauft}
-				aria-label={data.fehlt.length === 0
-					? einkauf.vorlesen
-					: `${einkauf.text} ${data.fehlt.length}: ${data.fehlt.join(', ')} auf die Liste`}
-			>
-				<Symbol name={einkauf.fertig ? 'haken' : 'wagen'} groesse="1.55em" /><span>{einkauf.text}</span>
-				{#if data.fehlt.length > 0}<span class="zahl" aria-hidden="true">{data.fehlt.length}</span>{/if}
-			</button>
-			<button type="button" onclick={teilen}>
-				<Symbol name="teilen" groesse="1.55em" /><span>Teilen</span>
-			</button>
-		</div>
-		<form
-			method="POST"
-			action="?/einkaufen"
-			hidden
-			bind:this={einkaufsformular}
-			use:enhance={() => {
-				kauft = true;
-				return async ({ result, update }) => {
-					kauft = false;
-					if (result.type === 'error' && am_netz(result.error)) {
-						keine_verbindung('die Einkaufsliste');
-						return;
-					}
-					if (result.type === 'success') {
-						const n = Number((result.data as { eingetragen?: number })?.eingetragen ?? 0);
-						hinweis_zeigen({ text: n === 0 ? 'Steht schon alles auf der Liste.' : n === 1 ? '1 Sache auf der Liste' : `${n} Sachen auf der Liste` });
-					} else hinweis_zeigen({ text: 'Das hat nicht geklappt.' });
-					await update({ reset: false });
-				};
-			}}
-		></form>
-
-		<section>
-			<h2>Zutaten{data.zutaten.length > 0 ? ` · ${data.rezept.portionen} ${data.rezept.portionen === 1 ? 'Portion' : 'Portionen'}` : ''}</h2>
-			{#if data.zutaten.length === 0}
-				<button type="button" class="leerzeile" onclick={bearbeiten_starten}>
-					<Symbol name="plus" groesse="1.2em" /> Zutaten eintragen
-				</button>
-			{:else}
-				<ul class="zeilen">
-					{#each data.zutaten as z (z.id)}
-						<li class="zutat">
-							<span class="bezeichnung">
-								{z.bezeichnung}
-								{#if z.status === 'fehlt'}<span class="status fehlt">fehlt</span>
-								{:else if z.status === 'knapp'}<span class="status fehlt">knapp</span>
-								{:else if z.status === 'liste'}<span class="status liste">auf der Liste</span>{/if}
-							</span>
-							{#if z.menge !== null}
-								<span class="menge">{menge_zeigen(z.menge, z.einheit)}</span>
-							{/if}
-						</li>
-					{/each}
-				</ul>
-			{/if}
-		</section>
-
-		<section>
-			<div class="zubereitungskopf">
-				<h2>Zubereitung</h2>
-				{#if abhaken && erledigt.length > 0}
-					<span class="stand">{Math.min(erledigt.length, schritte.length)} von {schritte.length}</span>
-					<button type="button" class="textknopf" onclick={() => erledigt_merken([])}>Zurücksetzen</button>
-				{/if}
-			</div>
-			{#if schritte.length === 0}
-				<button type="button" class="leerzeile" onclick={bearbeiten_starten}>
-					<Symbol name="plus" groesse="1.2em" /> Zubereitung schreiben
-				</button>
-			{:else}
-				<ol class="schritte" class:abhaken>
-					{#each schritte as s, i (i)}
-						{@const d = details[i]}
-						{@const foto = schrittbild.get(i)}
-						{@const da = abhaken && erledigt.includes(i)}
-						<li class:da>
-							{#if abhaken}
-								<button
-									type="button"
-									class="nr"
-									onclick={() => schritt_abhaken(i)}
-									aria-pressed={da}
-									aria-label="Schritt {i + 1} erledigt"
-								>
-									{#if da}
-										<Symbol name="haken" groesse="18px" />
-									{:else}{i + 1}{/if}
-								</button>
-							{:else}
-								<span class="nr" aria-hidden="true">{i + 1}</span>
-							{/if}
-							<div class="schritt">
-								{#if s.abschnitt}<strong class="abschnitt">{s.abschnitt}</strong>{/if}
-								<p>{#each d.teile as t, j (j)}{#if t.zutat}<strong class="zutatwort">{t.text}</strong>{:else}{t.text}{/if}{/each}</p>
-								{#if d.zeiten.length + d.hitze.length + d.zutaten.length > 0}
-									<ul class="marken" aria-label="Im Schritt">
-										{#each d.zeiten as z, j (j)}
-											<li class="marke betont"><Symbol name="uhr" groesse="1em" />{z.text}</li>
-										{/each}
-										{#each d.hitze as h, j (j)}
-											<li class="marke betont"><Symbol name="hitze" groesse="1em" />{h.text}</li>
-										{/each}
-										{#each d.zutaten as z (z.id)}
-											<li class="marke">{zutat_marke(z)}</li>
-										{/each}
-									</ul>
-								{/if}
-								{#if foto}
-									<img class="schrittfoto" src={schrittbild_adresse(foto)} alt="Foto zu Schritt {i + 1}" loading="lazy" />
-								{/if}
-							</div>
-						</li>
-					{/each}
-				</ol>
-			{/if}
-			{#if data.rezept.quelle}
-				<p class="quelle">
-					Quelle:
-					{#if /^https?:\/\//i.test(data.rezept.quelle)}
-						<a href={data.rezept.quelle} target="_blank" rel="noopener noreferrer">{quelle_kurz(data.rezept.quelle)}</a>
-					{:else}
-						{data.rezept.quelle}
-					{/if}
-				</p>
-			{/if}
-		</section>
-	{:else}
-		<!-- ===================== Bearbeiten ===================== -->
-		<section class="bildbereich">
-			{#if data.rezept.hatBild}
-				<button type="button" class="bildwahl" onclick={() => dateifeld?.click()} disabled={laedt}>
-					<img src={bildadresse} alt="" />
-					<span class="bildwahl-text">{laedt ? 'Einen Moment …' : 'Bild ändern'}</span>
-				</button>
-				<button type="button" class="textknopf loeschen" onclick={bild_entfernen} disabled={laedt}>Bild entfernen</button>
-			{:else}
-				<button type="button" class="bildfeld" onclick={() => dateifeld?.click()} disabled={laedt}>
-					<Symbol name="foto" groesse="1.6em" />
-					<span>{laedt ? 'Einen Moment …' : 'Bild hinzufügen'}</span>
-				</button>
-			{/if}
-			{#if bildfehler}<p class="fehler" role="alert">{bildfehler}</p>{/if}
-		</section>
-
-		<form
-			id="rezeptformular"
-			method="POST"
-			action="?/bearbeiten"
-			bind:this={rezeptformular}
-			use:enhance={() => {
-				bearbeiten_fehler = null;
-				return async ({ result, update }) => {
-					if (result.type === 'success') {
-						await update({ reset: false });
-						bearbeiten = false;
-					} else if (result.type === 'failure') {
-						bearbeiten_fehler = String((result.data as { fehler?: string })?.fehler ?? 'Das hat nicht geklappt.');
-					} else if (am_netz(result.type === 'error' ? result.error : null)) {
-						bearbeiten_fehler = 'Keine Verbindung – die Änderungen sind noch nicht gesichert.';
-					} else {
-						bearbeiten_fehler = 'Das hat nicht geklappt.';
-					}
-				};
-			}}
-		>
-			<div class="karte">
-				<label class="zeile">
-					<span>Name</span>
-					<input class="feld" name="titel" type="text" bind:value={titel} maxlength="120" autocomplete="off" />
-				</label>
-				<div class="zeile">
-					<span>Portionen</span>
-					<span class="stepper">
-						<button type="button" aria-label="Eine Portion weniger" disabled={portionen <= 1} onclick={() => portionen--}><Symbol name="minus" groesse="1.1em" /></button>
-						<output aria-live="polite">{portionen}</output>
-						<button type="button" aria-label="Eine Portion mehr" disabled={portionen >= 99} onclick={() => portionen++}><Symbol name="plus" groesse="1.1em" /></button>
-					</span>
-					<input type="hidden" name="portionen" value={portionen} />
-				</div>
-			</div>
-			{#if bearbeiten_fehler}<p class="fehler" role="alert">{bearbeiten_fehler}</p>{/if}
-		</form>
-
-		<section>
-			<h2>Zutaten</h2>
-			{#if data.zutaten.length > 0}
-				<ul class="zeilen mit-abstand">
-					{#each data.zutaten as z (z.id)}
-						<li>
-							<Wischzeile
-								rechts={{
-									beschriftung: 'Löschen',
-									vorlesen: `${z.bezeichnung} aus dem Rezept entfernen`,
-									zerstoerend: true,
-									ausfuehren: () => zutat_entfernen(z.id)
-								}}
-							>
-								<div class="zutat">
-									<button type="button" class="minus" aria-label="{z.bezeichnung} entfernen" onclick={() => zutat_entfernen(z.id)}><Symbol name="minus-kreis" gefuellt groesse="26px" /></button>
-									<span class="bezeichnung">{z.bezeichnung}</span>
-									{#if z.menge !== null}
-										<span class="menge">{menge_zeigen(z.menge, z.einheit)}</span>
-									{/if}
-								</div>
-							</Wischzeile>
-							<form method="POST" action="?/zutat_entfernen" class="versteckt" bind:this={loeschformulare[z.id]} use:enhance={netz_sicher(`„${z.bezeichnung}“`)}>
-								<input type="hidden" name="id" value={z.id} />
-							</form>
-						</li>
-					{/each}
-				</ul>
-			{/if}
-			<Vorschlagsfeld
-				aktion="?/zutat_hinzufuegen"
-				platzhalter="500 g Mehl"
-				beschriftung="Zutat"
-				knopf="Zutat hinzufügen"
-				bekannte={data.bekannte}
-				ausgeschlossen={schon_drin}
-				bind:wert={eingabe}
-			/>
-			{#if form?.fehler}<p class="fehler" role="alert">{form.fehler}</p>{/if}
-			<p class="fussnote">
-				Menge und Einheit versteht Styr nebenbei: <span class="menge">500 g</span> Mehl,
-				<span class="menge">2 Becher</span> Sahne.
-			</p>
-		</section>
-
-		<section>
-			<h2><label for="anleitung">Zubereitung</label></h2>
-			<textarea
-				id="anleitung"
-				name="anleitung"
-				form="rezeptformular"
-				bind:value={anleitung}
-				rows="10"
-				placeholder="Mehl, Milch und Eier verrühren, zwanzig Minuten ruhen lassen …"
-			></textarea>
-			<p class="fussnote">Eine Leerzeile trennt die Schritte.</p>
-		</section>
-
-		{#if schritte.length > 0}
-			<section>
-				<h2>Fotos zu den Schritten</h2>
-				<ol class="karte fotoschritte">
-					{#each schritte as s, i (i)}
-						{@const foto = schrittbild.get(i)}
-						<li>
-							<span class="nr" aria-hidden="true">{i + 1}</span>
-							<span class="fototext">{s.text}</span>
-							{#if foto}
-								<span class="fotorahmen">
-									<button
-										type="button"
-										class="fotoknopf"
-										onclick={() => schrittfoto_waehlen(i)}
-										disabled={schrittfoto_laedt !== null}
-										aria-label="Foto zu Schritt {i + 1} ersetzen"
-									>
-										<img src={schrittbild_adresse(foto)} alt="" />
-									</button>
-									<button
-										type="button"
-										class="fotoweg"
-										onclick={() => schrittfoto_entfernen(i)}
-										disabled={schrittfoto_laedt !== null}
-										aria-label="Foto zu Schritt {i + 1} entfernen"
-									>
-										<Symbol name="kreuz" groesse="13px" />
-									</button>
-								</span>
-							{:else}
-								<button
-									type="button"
-									class="fotoknopf leer"
-									onclick={() => schrittfoto_waehlen(i)}
-									disabled={schrittfoto_laedt !== null}
-									aria-label="Foto zu Schritt {i + 1} hinzufügen"
-								>
-									{#if schrittfoto_laedt === i}…{:else}<Symbol name="foto" groesse="1.3em" />{/if}
-								</button>
-							{/if}
-						</li>
-					{/each}
-				</ol>
-				{#if schrittfoto_fehler}<p class="fehler" role="alert">{schrittfoto_fehler}</p>{/if}
-				<p class="fussnote">
-					{#if anleitung.trim() !== (data.rezept.anleitung ?? '').trim()}
-						Hier steht noch die gesicherte Zubereitung. Neue Schritte bekommen ihr Foto nach „Fertig“.
-					{:else}
-						Nur wo es hilft – etwa wie der Teig aussehen soll. Beim Umschreiben ziehen die Fotos mit.
-					{/if}
-				</p>
-			</section>
-		{/if}
-
-		<div class="karte abstand">
-			<button type="button" class="zeile knopfzeile rot" onclick={() => (frage = 'loeschen')}>Rezept löschen</button>
-		</div>
-		<p class="fussnote">Zutaten, Bild und die Einträge im Essensplan gehen mit.</p>
-		<form
-			method="POST"
-			action="?/loeschen"
-			use:enhance={netz_sicher('das Rezept', async ({ result, update }) => {
-				if (result.type === 'redirect') {
-					geloescht = true;
-					bearbeiten = false;
-				}
-				await update();
-			})}
-			bind:this={loeschformular}
-			hidden
-		></form>
+	{#if data.rezept.hatBild}
+		<img class="titelbild" src={bildadresse} alt="" />
 	{/if}
+
+	<!-- Knopfreihe wie unter dem Namen in Kontakte (und bei den
+	     Torterei-Kunden): feste Viertel, Symbol über Beschriftung, alle
+	     gleich ruhig. Fehlt nichts, sagt der dritte das, statt nur grau
+	     zu sein (2026-12-14). -->
+	<div class="knopfreihe">
+		<button type="button" onclick={() => (kochen = true)} disabled={!kochbar}>
+			<Symbol name="kochen" groesse="1.55em" /><span>Kochen</span>
+		</button>
+		<button type="button" onclick={plan_oeffnen}>
+			<Symbol name="kalender" groesse="1.55em" /><span>Planen</span>
+		</button>
+		<button
+			type="button"
+			onclick={() => einkaufsformular?.requestSubmit()}
+			class:stand={einkauf.fertig}
+			disabled={data.fehlt.length === 0 || kauft}
+			aria-label={data.fehlt.length === 0
+				? einkauf.vorlesen
+				: `${einkauf.text} ${data.fehlt.length}: ${data.fehlt.join(', ')} auf die Liste`}
+		>
+			<Symbol name={einkauf.fertig ? 'haken' : 'wagen'} groesse="1.55em" /><span>{einkauf.text}</span>
+			{#if data.fehlt.length > 0}<span class="zahl" aria-hidden="true">{data.fehlt.length}</span>{/if}
+		</button>
+		<button type="button" onclick={teilen}>
+			<Symbol name="teilen" groesse="1.55em" /><span>Teilen</span>
+		</button>
+	</div>
+	<form
+		method="POST"
+		action="?/einkaufen"
+		hidden
+		bind:this={einkaufsformular}
+		use:enhance={() => {
+			kauft = true;
+			return async ({ result, update }) => {
+				kauft = false;
+				if (result.type === 'error' && am_netz(result.error)) {
+					keine_verbindung('die Einkaufsliste');
+					return;
+				}
+				if (result.type === 'success') {
+					const n = Number((result.data as { eingetragen?: number })?.eingetragen ?? 0);
+					hinweis_zeigen({ text: n === 0 ? 'Steht schon alles auf der Liste.' : n === 1 ? '1 Sache auf der Liste' : `${n} Sachen auf der Liste` });
+				} else hinweis_zeigen({ text: 'Das hat nicht geklappt.' });
+				await update({ reset: false });
+			};
+		}}
+	></form>
+
+	<section>
+		<h2>Zutaten{data.zutaten.length > 0 ? ` · ${data.rezept.portionen} ${data.rezept.portionen === 1 ? 'Portion' : 'Portionen'}` : ''}</h2>
+		{#if data.zutaten.length === 0}
+			<a class="leerzeile" href={bearbeiten}>
+				<Symbol name="plus" groesse="1.2em" /> Zutaten eintragen
+			</a>
+		{:else}
+			<ul class="zeilen">
+				{#each data.zutaten as z (z.id)}
+					<li class="zutat">
+						<span class="bezeichnung">
+							{z.bezeichnung}
+							{#if z.status === 'fehlt'}<span class="status fehlt">fehlt</span>
+							{:else if z.status === 'knapp'}<span class="status fehlt">knapp</span>
+							{:else if z.status === 'liste'}<span class="status liste">auf der Liste</span>{/if}
+						</span>
+						{#if z.menge !== null}
+							<span class="menge">{menge_zeigen(z.menge, z.einheit)}</span>
+						{/if}
+					</li>
+				{/each}
+			</ul>
+		{/if}
+	</section>
+
+	<section>
+		<div class="zubereitungskopf">
+			<h2>Zubereitung</h2>
+			{#if abhaken && geschafft > 0}
+				<span class="stand">{geschafft} von {schritte.length}</span>
+				<button type="button" class="textknopf" onclick={() => erledigt_merken([])}>Zurücksetzen</button>
+			{/if}
+		</div>
+		{#if schritte.length === 0}
+			<a class="leerzeile" href={bearbeiten}>
+				<Symbol name="plus" groesse="1.2em" /> Zubereitung schreiben
+			</a>
+		{:else}
+			<ol class="schritte" class:abhaken>
+				{#each schritte as s, i (s.id)}
+					{@const d = s.anzeige}
+					{@const da = abhaken && erledigt.includes(s.id)}
+					<li class:da>
+						{#if abhaken}
+							<button
+								type="button"
+								class="nr"
+								onclick={() => schritt_abhaken(s.id)}
+								aria-pressed={da}
+								aria-label="Schritt {i + 1} erledigt"
+							>
+								{#if da}
+									<Symbol name="haken" groesse="18px" />
+								{:else}{i + 1}{/if}
+							</button>
+						{:else}
+							<span class="nr" aria-hidden="true">{i + 1}</span>
+						{/if}
+						<div class="schritt">
+							{#if s.abschnitt}
+								<strong class="abschnitt">
+									{#if s.aus}<a href={pfad(`/rezepte/${s.aus.id}`)}>{s.abschnitt}</a>{:else}{s.abschnitt}{/if}
+								</strong>
+							{/if}
+							<p>{#each d.teile as t, j (j)}{#if t.zutat}<strong class="zutatwort">{t.text}</strong>{:else}{t.text}{/if}{/each}</p>
+							{#if d.zeiten.length + d.hitze.length + s.zutaten.length > 0}
+								<ul class="marken" aria-label="Im Schritt">
+									{#each d.zeiten as z, j (j)}
+										<li class="marke betont"><Symbol name="uhr" groesse="1em" />{z.text}</li>
+									{/each}
+									{#each d.hitze as h, j (j)}
+										<li class="marke betont"><Symbol name="hitze" groesse="1em" />{h.text}</li>
+									{/each}
+									{#each s.zutaten as z (z.id)}
+										<li class="marke">{zutat_marke(z)}</li>
+									{/each}
+								</ul>
+							{/if}
+							{#if s.bildId}
+								<img class="schrittfoto" src={pfad(`/rezepte/${s.rezeptId}/schrittbild/${s.bildId}`)} alt="Foto zu Schritt {i + 1}" loading="lazy" />
+							{/if}
+						</div>
+					</li>
+				{/each}
+			</ol>
+		{/if}
+		{#if data.rezept.quelle}
+			<p class="quelle">
+				Quelle:
+				{#if /^https?:\/\//i.test(data.rezept.quelle)}
+					<a href={data.rezept.quelle} target="_blank" rel="noopener noreferrer">{quelle_kurz(data.rezept.quelle)}</a>
+				{:else}
+					{data.rezept.quelle}
+				{/if}
+			</p>
+		{/if}
+	</section>
 </Seite>
 
 <Kochmodus
 	offen={kochen}
-	rezeptId={data.rezept.id}
-	titel={data.rezept.titel}
-	zutaten={data.zutaten}
-	anleitung={data.rezept.anleitung}
-	schrittbilder={data.schrittbilder}
+	rezept={data.kochen}
 	bild={data.rezept.hatBild ? bildadresse : null}
 	ich={data.benutzer
 		? { id: data.benutzer.id, name: data.benutzer.anzeigename, farbe: data.benutzer.farbe, bildUrl: data.benutzer.bildUrl }
@@ -788,6 +414,7 @@
 <VerbrauchBlatt
 	bind:this={verbrauch}
 	rezeptId={data.rezept.id}
+	portionen={data.kochen.portionen}
 	onzu={() => {
 		if (von_heute) history.back();
 		von_heute = false;
@@ -886,24 +513,10 @@
 </Blatt>
 
 <Aktionsblatt
-	offen={frage !== null}
-	nachricht={frage === 'loeschen'
-		? `„${data.rezept.titel}“ mit Zutaten, Bild und Einträgen im Essensplan löschen?`
-		: undefined}
-	aktionen={frage === 'loeschen'
-		? [
-				{
-					text: 'Rezept löschen',
-					zerstoerend: true,
-					tun: () => {
-						frage = null;
-						loeschformular?.requestSubmit();
-					}
-				}
-			]
-		: [{ text: 'Änderungen verwerfen', zerstoerend: true, tun: verwerfen }]}
-	abbrechen_text={frage === 'loeschen' ? 'Abbrechen' : 'Weiter bearbeiten'}
-	onabbrechen={() => (frage = null)}
+	offen={frage}
+	aktionen={[{ text: 'Änderungen verwerfen', zerstoerend: true, tun: verwerfen }]}
+	abbrechen_text="Weiter bearbeiten"
+	onabbrechen={() => (frage = false)}
 />
 
 <style>
@@ -1014,6 +627,7 @@
 		font: inherit;
 		font-size: var(--koerper);
 		text-align: left;
+		text-decoration: none;
 		cursor: pointer;
 	}
 
@@ -1181,198 +795,9 @@
 		padding-top: 4px;
 	}
 
-	/* --- Bearbeiten --- */
-	.fotoschritte {
-		list-style: none;
-		padding: 0;
-		margin: 0;
-	}
-
-	.fotoschritte li {
-		display: flex;
-		align-items: center;
-		gap: var(--raum-3);
-		padding: var(--raum-2) var(--raum-4);
-		min-height: 64px;
-	}
-
-	.fotoschritte .nr {
-		flex: none;
-		display: grid;
-		place-items: center;
-		width: 24px;
-		height: 24px;
-		border-radius: 50%;
-		background: var(--akzent-leise);
+	.schritte .abschnitt a {
 		color: var(--akzent);
-		font-weight: 700;
-		font-size: var(--fussnote);
-		font-variant-numeric: tabular-nums;
-	}
-
-	.fototext {
-		flex: 1;
-		min-width: 0;
-		font-size: var(--unterzeile);
-		color: var(--text-zweit);
-		display: -webkit-box;
-		-webkit-line-clamp: 2;
-		line-clamp: 2;
-		-webkit-box-orient: vertical;
-		overflow: hidden;
-	}
-
-	.fotoknopf {
-		flex: none;
-		width: 56px;
-		height: 44px;
-		padding: 0;
-		border: none;
-		border-radius: var(--radius-klein);
-		overflow: hidden;
-		background: var(--ruhend);
-		cursor: pointer;
-	}
-
-	.fotoknopf img {
-		display: block;
-		width: 100%;
-		height: 100%;
-		object-fit: cover;
-	}
-
-	.fotoknopf.leer {
-		display: grid;
-		place-items: center;
-		background: var(--akzent-leise);
-		color: var(--akzent);
-	}
-
-	.fotorahmen {
-		position: relative;
-		flex: none;
-		display: flex;
-	}
-
-	/* Wie in der Fotoauswahl von iOS: ein kleines × an der Ecke. */
-	.fotoweg {
-		position: absolute;
-		top: -7px;
-		right: -7px;
-		display: grid;
-		place-items: center;
-		width: 22px;
-		height: 22px;
-		padding: 0;
-		border: 2px solid var(--flaeche);
-		border-radius: 50%;
-		background: var(--text-zweit);
-		color: var(--flaeche);
-		cursor: pointer;
-	}
-
-	.fotoweg::after {
-		content: '';
-		position: absolute;
-		inset: -11px;
-	}
-
-	.fotoweg:disabled {
-		opacity: 0.5;
-		cursor: default;
-	}
-
-	.fotoknopf:disabled {
-		opacity: 0.5;
-		cursor: default;
-	}
-
-	.bildbereich {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: var(--raum-1);
-	}
-
-	.bildwahl {
-		position: relative;
-		width: 100%;
-		padding: 0;
-		border: none;
-		background: none;
-		cursor: pointer;
-		border-radius: var(--radius-gross);
-		overflow: hidden;
-	}
-
-	.bildwahl img {
-		display: block;
-		width: 100%;
-		aspect-ratio: 3 / 1;
-		object-fit: cover;
-		filter: brightness(0.7);
-	}
-
-	.bildwahl-text {
-		position: absolute;
-		inset: auto 0 var(--raum-3);
-		color: #fff;
-		font-weight: 600;
-		text-align: center;
-	}
-
-	.mit-abstand {
-		margin-bottom: var(--raum-3);
-	}
-
-	/* Der rote Kreis mit Minus ist das Symbol selbst. Im Raster hat es
-	   ringsum 2 px Luft; der negative Rand nimmt sie weg, damit der Kreis
-	   22 px misst und links bündig mit dem Text der Karten darüber steht. */
-	.zeilen .minus {
-		flex: 0 0 auto;
-		display: grid;
-		place-items: center;
-		width: 26px;
-		height: 26px;
-		margin: -2px;
-		padding: 0;
-		border: none;
-		background: none;
-		color: var(--signal-leer-flaeche);
-		cursor: pointer;
-	}
-
-	.zeilen .minus + .bezeichnung {
-		flex: 1;
-	}
-
-	textarea {
-		width: 100%;
-		padding: var(--raum-3) var(--raum-4);
-		border: 0.5px solid var(--linie);
-		border-radius: var(--radius-gross);
-		background: var(--flaeche);
-		color: var(--text);
-		font: inherit;
-		font-size: var(--koerper);
-		line-height: 1.5;
-		resize: vertical;
-	}
-
-	textarea::placeholder {
-		color: var(--text-dritt);
-	}
-
-	form#rezeptformular {
-		margin: var(--raum-5) 0;
-	}
-
-	:global(.leistenknopf.fett) {
-		font-weight: 600;
-	}
-
-	:global(.leistenknopf:disabled) {
-		color: var(--text-dritt);
+		text-decoration: none;
 	}
 
 	section {
@@ -1388,26 +813,6 @@
 		padding: 0 var(--raum-4) var(--raum-2);
 	}
 
-	.bildfeld {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		justify-content: center;
-		gap: var(--raum-2);
-		width: 100%;
-		aspect-ratio: 3 / 1;
-		border: 1px dashed var(--linie-stark);
-		border-radius: var(--radius-gross);
-		background: var(--flaeche);
-		color: var(--text-zweit);
-		font-size: var(--unterzeile);
-		cursor: pointer;
-	}
-
-	.bildfeld:active {
-		background: var(--flaeche-gedrueckt);
-	}
-
 	/* --- Zutaten --- */
 	.zeilen {
 		list-style: none;
@@ -1417,10 +822,6 @@
 		border-radius: var(--radius-gross);
 		border: 0.5px solid var(--linie);
 		overflow: hidden;
-	}
-
-	.zeilen li + li .zutat {
-		border-top: 0.5px solid var(--linie);
 	}
 
 	.zutat {
@@ -1453,7 +854,6 @@
 		color: var(--akzent);
 	}
 
-	/* --- Bild-Knöpfe --- */
 	.textknopf {
 		background: none;
 		border: none;
@@ -1467,10 +867,6 @@
 	.textknopf:disabled {
 		color: var(--text-dritt);
 		cursor: default;
-	}
-
-	.textknopf.loeschen {
-		color: var(--signal-leer);
 	}
 
 	.fussnote {
@@ -1572,10 +968,6 @@
 		margin-top: var(--raum-4);
 	}
 
-	.karte.abstand {
-		margin-top: var(--raum-5);
-	}
-
 	.karte > :global(* + *) {
 		border-top: 0.5px solid var(--linie);
 	}
@@ -1597,68 +989,6 @@
 		font: inherit;
 		text-align: right;
 		min-width: 0;
-	}
-
-	.feld {
-		flex: 1;
-		min-width: 0;
-		border: none;
-		background: none;
-		color: var(--text);
-		font: inherit;
-		text-align: right;
-	}
-
-	.feld:focus {
-		outline: none;
-	}
-
-	.stepper {
-		display: inline-flex;
-		align-items: center;
-		gap: var(--raum-2);
-	}
-
-	.stepper button {
-		display: grid;
-		place-items: center;
-		padding: 0;
-		width: 44px;
-		height: 32px;
-		border: none;
-		border-radius: var(--radius);
-		background: var(--flaeche-gedrueckt);
-		color: var(--text);
-		font-size: 1.2em;
-		cursor: pointer;
-	}
-
-	.stepper button:disabled {
-		color: var(--text-dritt);
-		cursor: default;
-	}
-
-	.stepper output {
-		min-width: 2ch;
-		text-align: center;
-		font-variant-numeric: tabular-nums;
-	}
-
-	.knopfzeile {
-		width: 100%;
-		background: none;
-		border: none;
-		font: inherit;
-		text-align: left;
-		cursor: pointer;
-	}
-
-	.knopfzeile:active {
-		background: var(--flaeche-gedrueckt);
-	}
-
-	.rot {
-		color: var(--signal-leer);
 	}
 
 	.fehler {

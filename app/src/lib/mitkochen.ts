@@ -14,8 +14,8 @@ import { pfad } from './pfad';
 
 export type KochTimer = {
 	id: string;
-	nr: number;
-	teil: number;
+	/** Id des Schritts, wie ihn `rezept_entfalten()` ausgibt. */
+	schritt: string;
 	sekunden: number;
 	laeuft: boolean;
 	rest_ms: number;
@@ -23,11 +23,13 @@ export type KochTimer = {
 /** Wer einen Schritt übernommen hat, mit allem für die Plakette. */
 export type Koch = { id: string; name: string; farbe: string; bildUrl: string | null };
 type Gemeinsam = { seite: number; haken: string[]; timer: KochTimer[] };
-/** `meine`: die Schritte, die ich übernommen habe („nr-teil“). Für andere spricht kein Gerät. */
-export type Kochinhalt = Gemeinsam & { meine: string[] };
+/** `meine`: die Schritte, die ich übernommen habe (Schritt-Ids). Für andere spricht kein Gerät. `portionen` gilt, wenn das Kochen damit beginnt. */
+export type Kochinhalt = Gemeinsam & { meine: string[]; portionen: number };
 export type Kochstand = Gemeinsam & {
 	sitzung: string;
 	version: number;
+	/** Für so viele wird gekocht. null: wie im Rezept. */
+	portionen: number | null;
 	geraete: number;
 	uebernommen: Record<string, Koch[]>;
 };
@@ -36,6 +38,7 @@ export type Handlung =
 	| { art: 'haken'; id: string; an: boolean }
 	| { art: 'timer'; timer: KochTimer }
 	| { art: 'timer_weg'; id: string }
+	| { art: 'portionen'; portionen: number }
 	| { art: 'nehmen'; schritt: string; an: boolean };
 
 const NOCHMAL_MS = 4000;

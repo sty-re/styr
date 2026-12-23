@@ -8,9 +8,9 @@
 	 * - Ganzer Bildschirm über allem (modality.md: eine in sich
 	 *   geschlossene Aufgabe), „Fertig“ oben rechts.
 	 * - Erst die Zutaten zum Abhaken, dann eine Handlung nach der anderen
-	 *   in großer Schrift: Jeder Satz eines Schritts ist eine eigene Seite
-	 *   (`teilschritte()`), wie bei einem geführten Kochgerät. Weiter mit
-	 *   dem großen Knopf unten, mit Wischen oder mit den Pfeiltasten.
+	 *   in großer Schrift: Jeder Schritt ist eine Seite, wie bei einem
+	 *   geführten Kochgerät. Weiter mit dem großen Knopf unten, mit
+	 *   Wischen oder mit den Pfeiltasten.
 	 * - Das Display bleibt an (Screen Wake Lock), solange der Modus offen
 	 *   ist. Gesagt wird das nicht eigens.
 	 * - Wo man war und was abgehakt ist, merkt sich der Tab
@@ -18,7 +18,8 @@
 	 * - **Mitkochen** (2026-12-14): Seite, Haken und Timer gelten für alle
 	 *   Geräte, die dasselbe Rezept kochen (lib/mitkochen.ts). „Fertig“
 	 *   oben verlässt nur dieses Gerät, „Fertig“ nach dem letzten Schritt
-	 *   beendet es für alle.
+	 *   beendet es für alle. Auch die Portionen sind gemeinsam: Kocht
+	 *   schon jemand für sechs, lädt die Seite die Mengen für sechs.
 	 * - **Teil 2** (2026-12-14): Auf mehreren Geräten lässt sich ein Schritt
 	 *   übernehmen („Ich mach das“). Hinter allem liegt ein Schein in der
 	 *   Farbe des Rezeptfotos; er wird wärmer, je näher ein Timer an null
@@ -40,10 +41,11 @@
 	 * Die Größen stehen oben im Stil.
 	 */
 	import { untrack } from 'svelte';
+	import { invalidateAll } from '$app/navigation';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { einheit_fuer, zahl_zeigen } from '#lib/menge';
 	import { hinweis_zeigen } from '#lib/hinweis.svelte';
-	import { kochseiten, seite_inhalt, zu_wiegen } from '#lib/kochseiten';
+	import { seite_inhalt, seitenversatz, seitenzahl, zu_wiegen, type EntfaltetesRezept, type EntfalteterSchritt } from '#lib/kochseiten';
 	import { Waagenblick, gramm_zeigen } from '#lib/waage.svelte';
 	import { farbton_von, type Farbton } from '#lib/bildfarbe';
 	import { mitkochen, type Handlung, type Koch, type Kochstand, type KochTimer } from '#lib/mitkochen';
@@ -52,15 +54,9 @@
 	import Plakette from './Plakette.svelte';
 	import Symbol from './Symbol.svelte';
 
-	type Zutat = { id: string; bezeichnung: string; menge: number | null; einheit: string | null };
-
 	let {
 		offen,
-		rezeptId,
-		titel,
-		zutaten,
-		anleitung,
-		schrittbilder = [],
+		rezept,
 		bild = null,
 		ich = null,
 		waage = false,
@@ -68,12 +64,8 @@
 		onverbrauch
 	}: {
 		offen: boolean;
-		rezeptId: string;
-		titel: string;
-		zutaten: Zutat[];
-		anleitung: string | null;
-		/** Fotos zu einzelnen Schritten, `nr` wie `kochschritte()`. */
-		schrittbilder?: { id: string; nr: number }[];
+		/** Das entfaltete Rezept, für die Portionen, für die gekocht wird (lib/server/rezept_entfalten.ts). */
+		rezept: EntfaltetesRezept;
 		/** Adresse des Rezeptfotos, falls es eins gibt. */
 		bild?: string | null;
 		/** Wer hier kocht, für die eigene Plakette. */
@@ -85,23 +77,25 @@
 		onverbrauch?: () => void;
 	} = $props();
 
+	const rezeptId = $derived(rezept.id);
+	const titel = $derived(rezept.titel);
+	const zutaten = $derived(rezept.liste);
+	const schritte = $derived(rezept.schritte);
 	const mit_zutaten = $derived(zutaten.length > 0);
 
-	/** Seite 0 sind die Zutaten (falls es welche gibt), danach die Handlungen. Gleich gezählt wie an der Waage (lib/kochseiten.ts). */
-	const k = $derived(kochseiten(anleitung, zutaten));
-	const handlungen = $derived(k.handlungen);
-	const versatz = $derived(k.versatz);
-	const seiten = $derived(k.seiten);
+	/** Seite 0 sind die Zutaten (falls es welche gibt), danach die Schritte. Gleich gezählt wie an der Waage (lib/kochseiten.ts). */
+	const versatz = $derived(seitenversatz(rezept));
+	const seiten = $derived(seitenzahl(rezept));
 
 	let seite = $state(0);
 	let haken = $state<string[]>([]);
 	let dialog: HTMLDialogElement | undefined = $state();
 
 	const ist_zutatenseite = $derived(mit_zutaten && seite === 0);
-	const schritt = $derived(handlungen[seite - versatz]);
+	const schritt = $derived(schritte[seite - versatz]);
 	const letzte = $derived(seite === seiten - 1);
-	const inhalt_seite = $derived(seite_inhalt(k, seite, zutaten));
-	const details = $derived(inhalt_seite.art === 'schritt' ? inhalt_seite.details : null);
+	const inhalt_seite = $derived(seite_inhalt(rezept, seite));
+	const details = $derived(inhalt_seite.art === 'schritt' ? inhalt_seite.anzeige : null);
 
 	/* --- Küchenwaage (2026-12-18, docs/waage.md) ----------------------
 	   Hat die Seite etwas in g oder kg und zeigt die Waage dieses Rezept,
@@ -115,8 +109,7 @@
 	$effect(() => {
 		if (offen && wiegen_hier) void blick.holen();
 	});
-	/** Das Foto gehört zum ganzen Schritt und steht bei seinem ersten Satz. */
-	const foto = $derived(schritt?.teil === 0 ? schrittbilder.find((b) => b.nr === schritt.nr) : undefined);
+	const foto = $derived(!!schritt?.bildId);
 
 	const schluessel = $derived(`styr-kochen-${rezeptId}`);
 
@@ -228,8 +221,8 @@
 	 * die Uhr auch, wenn der Tab eine Weile im Hintergrund lag.          */
 	type Timer = {
 		id: string;
-		nr: number;
-		teil: number;
+		/** Id des Schritts, zu dem er gehört. */
+		schritt: string;
 		sekunden: number;
 		ende: number | null;
 		rest: number;
@@ -243,8 +236,7 @@
 		return (
 			!!t &&
 			typeof t.id === 'string' &&
-			Number.isInteger(t.nr) &&
-			Number.isInteger(t.teil) &&
+			typeof t.schritt === 'string' &&
 			typeof t.sekunden === 'number' &&
 			t.sekunden > 0 &&
 			typeof t.rest === 'number'
@@ -284,14 +276,15 @@
 		}
 	}
 
-	const timer_id = (h: { nr: number; teil: number }, j: number) => `${h.nr}-${h.teil}-${j}`;
+	/** Mit mehreren Zeiten im Schritt hat er mehrere Uhren. */
+	const timer_id = (s: { id: string }, j: number) => `${s.id}-${j}`;
 
-	function timer_starten(h: { nr: number; teil: number }, j: number, sekunden: number) {
+	function timer_starten(s: { id: string }, j: number, sekunden: number) {
 		ton_vorbereiten();
-		const id = timer_id(h, j);
+		const id = timer_id(s, j);
 		timer = [
 			...timer.filter((t) => t.id !== id),
-			{ id, nr: h.nr, teil: h.teil, sekunden, ende: Date.now() + sekunden * 1000, rest: sekunden, fertig: false }
+			{ id, schritt: s.id, sekunden, ende: Date.now() + sekunden * 1000, rest: sekunden, fertig: false }
 		];
 		jetzt = Date.now();
 		timer_senden(id);
@@ -315,11 +308,11 @@
 	}
 
 	/** Die Seite, auf der ein Timer steht, gezählt wie in „Schritt 3 von 9“. */
-	const timer_seite = (t: Timer) => handlungen.findIndex((h) => h.nr === t.nr && h.teil === t.teil);
+	const timer_seite = (t: Timer) => schritte.findIndex((s) => s.id === t.schritt);
 
 	/** Oben stehen nur Timer, die auf der Seite darunter nicht selbst stehen. */
 	const timer_oben = $derived(
-		timer.filter((t) => ist_zutatenseite || !schritt || t.nr !== schritt.nr || t.teil !== schritt.teil)
+		timer.filter((t) => ist_zutatenseite || !schritt || t.schritt !== schritt.id)
 	);
 	const angaben = $derived(
 		details ? inhalt_seite.zutaten.length + details.hitze.length : 0
@@ -335,7 +328,7 @@
 	 * die Uhr. Reicht es dann noch nicht (lange Zutatenliste, iPhone),
 	 * blendet der Rand unten aus und „Mehr“ zeigt hinunter.            */
 	const breit = new MediaQuery('min-width: 60rem');
-	const foto_daneben = $derived(breit.current && !!foto && !hat_uhr);
+	const foto_daneben = $derived(breit.current && foto && !hat_uhr);
 	/** Ab sieben Zutaten zwei Spalten, von oben nach unten gelesen. */
 	const zweispaltig = $derived(zutaten.length > 6);
 	const zeilen = $derived(zweispaltig ? Math.ceil(zutaten.length / 2) : zutaten.length);
@@ -451,7 +444,7 @@
 	let verbunden = $state(true);
 	let uebernommen = $state<Record<string, Koch[]>>({});
 
-	const stelle = $derived(schritt ? `${schritt.nr}-${schritt.teil}` : '');
+	const stelle = $derived(schritt?.id ?? '');
 	const koeche = $derived(uebernommen[stelle] ?? []);
 	const ich_dabei = $derived(koeche.some((k) => k.id === ich?.id));
 	/** Allein auf einem Gerät gibt es nichts aufzuteilen. */
@@ -496,8 +489,7 @@
 
 	const timer_hinaus = (t: Timer): KochTimer => ({
 		id: t.id,
-		nr: t.nr,
-		teil: t.teil,
+		schritt: t.schritt,
 		sekunden: t.sekunden,
 		laeuft: t.ende !== null,
 		rest_ms: t.ende !== null ? Math.max(0, t.ende - Date.now()) : t.rest * 1000
@@ -516,6 +508,8 @@
 		const nun = Date.now();
 		geraete = s.geraete;
 		uebernommen = s.uebernommen;
+		// Die Mengen rechnet der Server; er kennt die Portionen der Sitzung.
+		if (s.portionen !== null && s.portionen !== rezept.portionen) void invalidateAll();
 		seite = Math.min(s.seite, seiten - 1);
 		haken = s.haken;
 		timer = s.timer.map((t) => {
@@ -523,8 +517,7 @@
 			const um = t.laeuft && t.rest_ms <= 0;
 			return {
 				id: t.id,
-				nr: t.nr,
-				teil: t.teil,
+				schritt: t.schritt,
 				sekunden: t.sekunden,
 				ende: t.laeuft ? nun + t.rest_ms : null,
 				rest: Math.ceil(t.rest_ms / 1000),
@@ -546,7 +539,7 @@
 			schluss = false;
 			return mitkochen({
 				rezeptId: id,
-				lesen: () => ({ seite, haken: $state.snapshot(haken), timer: timer.map(timer_hinaus), meine: meine_schritte() }),
+				lesen: () => ({ portionen: rezept.portionen, seite, haken: $state.snapshot(haken), timer: timer.map(timer_hinaus), meine: meine_schritte() }),
 				zeigen,
 				beendet: (name) => {
 					if (!bild) hinweis_zeigen({ text: `${name} hat das Kochen beendet.` });
@@ -647,8 +640,8 @@
 			<p class="waage" class:unruhig={!g.stabil} role="status">{g.ueberlast ? 'Zu schwer' : gramm_zeigen(g.g)}</p>
 		{/snippet}
 
-		{#snippet schrittfoto(f: { id: string }, nr: number)}
-			<img class="foto" src={pfad(`/rezepte/${rezeptId}/schrittbild/${f.id}`)} alt="Foto zu Schritt {nr + 1}" />
+		{#snippet schrittfoto(s: EntfalteterSchritt)}
+			<img class="foto" src={pfad(`/rezepte/${s.rezeptId}/schrittbild/${s.bildId}`)} alt="Foto zu Schritt {seite - versatz + 1}" />
 		{/snippet}
 
 		<div class="rahmen" class:mehr-oben={mehr_oben} class:mehr-unten={mehr_unten}>
@@ -705,7 +698,7 @@
 							     am iPhone die Uhr aus dem Bild. -->
 							<div class="kopfzeile">
 								<p class="schrittzahl">
-									Schritt {seite - versatz + 1} von {handlungen.length}{schritt.abschnitt ? ` · ${schritt.abschnitt}` : ''}
+									Schritt {seite - versatz + 1} von {schritte.length}{schritt.abschnitt ? ` · ${schritt.abschnitt}` : ''}
 								</p>
 								{#if aufteilen}
 									<button type="button" class="uebernehmen" class:frei={koeche.length === 0} aria-pressed={ich_dabei} onclick={uebernehmen}>
@@ -724,7 +717,7 @@
 								{/if}
 							</div>
 							{#if foto && !foto_daneben}
-								{@render schrittfoto(foto, schritt.nr)}
+								{@render schrittfoto(schritt)}
 							{/if}
 							<p class="schritt" aria-live="polite">
 								{#each details?.teile ?? [] as t, j (j)}{#if t.zutat}<strong>{t.text}</strong>{:else}{t.text}{/if}{/each}
@@ -735,10 +728,12 @@
 									{#each inhalt_seite.zutaten as z (z.id)}
 										{@const teile = zutat_teile(z)}
 										<li>
-											<span class="menge">
-												<span class="zahl">{teile.zahl}</span>
-												{#if teile.einheit}<span class="einheit">{teile.einheit}</span>{/if}
-											</span>
+											{#if teile.zahl}
+												<span class="menge">
+													<span class="zahl">{teile.zahl}</span>
+													{#if teile.einheit}<span class="einheit">{teile.einheit}</span>{/if}
+												</span>
+											{/if}
 											<span class="name">{teile.name}</span>
 										</li>
 									{/each}
@@ -760,8 +755,8 @@
 							{#if waage_gewicht}{@render waage_zahl(waage_gewicht)}{/if}
 						</div>
 
-						{#if foto && foto_daneben}
-							{@render schrittfoto(foto, schritt.nr)}
+						{#if foto_daneben}
+							{@render schrittfoto(schritt)}
 						{/if}
 
 						{#if details && details.zeiten.length > 0}

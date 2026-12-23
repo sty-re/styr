@@ -24,6 +24,7 @@ import { gleiche_einheit } from '#lib/menge';
 import { namensvarianten } from '#lib/mehrzahl';
 import { buchen, vorrat_geaendert, type Abfrage } from './vorrat';
 import { angleichen, chargen_laden, merkmale_von } from './chargen';
+import { lebensmittel_in_fassungen_ersetzen } from './rezept_dokument';
 
 export class UmbenennFehler extends Error {}
 
@@ -116,6 +117,7 @@ export async function lebensmittel_zusammenfuehren(quelleId: string, zielId: str
 
 		await tx.update(produkt).set({ lebensmittelId: zielId }).where(eq(produkt.lebensmittelId, quelleId));
 		await tx.update(rezeptZutat).set({ lebensmittelId: zielId }).where(eq(rezeptZutat.lebensmittelId, quelleId));
+		await lebensmittel_in_fassungen_ersetzen(quelleId, zielId, tx);
 		await tx.update(kauf).set({ lebensmittelId: zielId }).where(eq(kauf.lebensmittelId, quelleId));
 		await tx.update(vorratBuchung).set({ lebensmittelId: zielId }).where(eq(vorratBuchung.lebensmittelId, quelleId));
 

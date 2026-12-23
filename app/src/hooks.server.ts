@@ -22,6 +22,7 @@ import { fuers_log } from '#lib/server/log';
 import { metriken_starten, metriken_stoppen } from '#lib/server/metriken';
 import { morgen_starten, morgen_stoppen } from '#lib/server/morgen';
 import { off_an, produktbilder_nachziehen } from '#lib/server/open_food_facts';
+import { rezepte_umziehen } from '#lib/server/rezept_umzug';
 import {
 	antwort_fuer_ingress,
 	csrf_erlaubt,
@@ -58,9 +59,10 @@ export async function herunterfahren(): Promise<void> {
  * und die Morgenmitteilung (nur mit VAPID-Schlüsseln). Eine halbe Minute
  * nach dem Start holt Styr fehlende Produktfotos nach
  * (lib/server/produktbild.ts), im Hintergrund und nur mit
- * OPEN_FOOD_FACTS=an.
+ * OPEN_FOOD_FACTS=an. Vorher ziehen alte Rezepte in Schritte um
+ * (lib/server/rezept_umzug.ts); solange nimmt der Server nichts an.
  */
-export const init: ServerInit = () => {
+export const init: ServerInit = async () => {
 	// Wirft mit einer Anleitung, wenn die Anmeldung nicht stimmig
 	// eingerichtet ist (OIDC halb, oder gar kein Weg hinein).
 	const anmeldung = anmeldung_konfig();
@@ -68,6 +70,7 @@ export const init: ServerInit = () => {
 	console.log(
 		`Styr: Anmeldung ${[anmeldung.lokal && 'mit lokalen Konten', anmeldung.oidc && `über ${anmeldung.oidc.name} (${anmeldung.oidc.issuer})`, ingress.aktiv && `über Home Assistant Ingress (vertraut: ${ingress.vertraut.join(', ')})`].filter(Boolean).join(' und ')}.`
 	);
+	await rezepte_umziehen();
 	metriken_starten();
 	morgen_starten();
 	if (off_an()) {

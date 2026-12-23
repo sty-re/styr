@@ -19,7 +19,10 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 	if (!n || typeof n !== 'object' || Array.isArray(n)) error(400, 'Unverständlich.');
 
 	const ich = locals.benutzer.id;
-	if (n.art === 'oeffnen') return json(await verbrauch_oeffnen(params.id, ich, n.neu === true));
+	if (n.art === 'oeffnen') {
+		const portionen = Number.isInteger(n.portionen) && n.portionen >= 1 && n.portionen <= 99 ? n.portionen : null;
+		return json(await verbrauch_oeffnen(params.id, ich, n.neu === true, Date.now(), portionen));
+	}
 
 	if (typeof n.id !== 'string' || !ist_uuid(n.id)) error(400, 'Unverständlich.');
 	if (n.art === 'abbuchen') {

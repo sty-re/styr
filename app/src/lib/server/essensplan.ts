@@ -10,19 +10,14 @@
  * von Hand abgehakt. Ein Plan ist eine Absicht, kein Beleg – ein
  * Vorrat, der sich selbst leert, stimmt nach zwei Wochen nicht mehr.
  */
-import { and, eq, gte, inArray, lte, sql } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, isNotNull, lte, sql } from 'drizzle-orm';
 import { db } from './db';
 import { einheit_grundform, gleiche_einheit } from '#lib/menge';
 import { ablauf_vor } from '#lib/bald';
+import { heute_als_text } from '#lib/termine';
 import { packungen_lesen } from './bald';
-import {
-	einkaufsposten,
-	essensplan,
-	lebensmittel,
-	rezept,
-	rezeptZutat,
-	vorrat
-} from './db/schema';
+import { einkaufsposten, essensplan, vorrat } from './db/schema';
+import { rezepte_entfalten } from './rezept_entfalten';
 
 export type Zustand = 'da' | 'knapp' | 'fehlt' | 'unklar';
 
@@ -63,21 +58,24 @@ export async function bedarf_fuer(tage: string[]): Promise<Bedarf[]> {
 	const von = tage[0];
 	const bis = tage[tage.length - 1];
 
-	const zutaten = await db
-		.select({
-			lebensmittelId: rezeptZutat.lebensmittelId,
-			name: lebensmittel.name,
-			menge: rezeptZutat.menge,
-			einheit: rezeptZutat.einheit,
-			rezept: rezept.titel
-		})
+	const geplant = await db
+		.select({ id: essensplan.rezeptId, portionen: essensplan.portionen })
 		.from(essensplan)
-		.innerJoin(rezeptZutat, eq(rezeptZutat.rezeptId, essensplan.rezeptId))
-		.innerJoin(rezept, eq(rezept.id, essensplan.rezeptId))
-		.innerJoin(lebensmittel, eq(lebensmittel.id, rezeptZutat.lebensmittelId))
-		.where(and(gte(essensplan.datum, von), lte(essensplan.datum, bis), NICHT_ABGEBUCHT));
+		.where(and(isNotNull(essensplan.rezeptId), gte(essensplan.datum, von), lte(essensplan.datum, bis), NICHT_ABGEBUCHT))
+		.orderBy(asc(essensplan.datum), asc(essensplan.position));
 
-	return gegen_vorrat(zutaten);
+	return gegen_vorrat(await zutaten_von(geplant.map((g) => ({ id: g.id!, portionen: g.portionen }))));
+}
+
+/** Für wie viele dieses Rezept heute geplant ist. null: wie im Rezept, oder gar nicht. */
+export async function geplante_portionen(rezeptId: string, tag = heute_als_text()): Promise<number | null> {
+	const [e] = await db
+		.select({ portionen: essensplan.portionen })
+		.from(essensplan)
+		.where(and(eq(essensplan.rezeptId, rezeptId), eq(essensplan.datum, tag), isNotNull(essensplan.portionen)))
+		.orderBy(asc(essensplan.position))
+		.limit(1);
+	return e?.portionen ?? null;
 }
 
 /**
@@ -86,20 +84,15 @@ export async function bedarf_fuer(tage: string[]): Promise<Bedarf[]> {
  * (2026-12-04). Andere geplante Essen zählen hier bewusst nicht mit –
  * die Wochensicht unter "Essen" bleibt der Ort für die Summe.
  */
-export async function bedarf_fuer_rezept(rezept_id: string): Promise<Bedarf[]> {
-	const zutaten = await db
-		.select({
-			lebensmittelId: rezeptZutat.lebensmittelId,
-			name: lebensmittel.name,
-			menge: rezeptZutat.menge,
-			einheit: rezeptZutat.einheit,
-			rezept: rezept.titel
-		})
-		.from(rezeptZutat)
-		.innerJoin(rezept, eq(rezept.id, rezeptZutat.rezeptId))
-		.innerJoin(lebensmittel, eq(lebensmittel.id, rezeptZutat.lebensmittelId))
-		.where(eq(rezeptZutat.rezeptId, rezept_id));
-	return gegen_vorrat(zutaten);
+export async function bedarf_fuer_rezept(rezept_id: string, portionen?: number | null): Promise<Bedarf[]> {
+	return gegen_vorrat(await zutaten_von([{ id: rezept_id, portionen }]));
+}
+
+/** Die Zutaten dieser Rezepte mit allem, was in ihnen steckt, umgerechnet auf ihre Portionen. */
+async function zutaten_von(rezepte: { id: string; portionen?: number | null }[]): Promise<Zutat[]> {
+	return (await rezepte_entfalten(rezepte)).flatMap((r) =>
+		(r?.zutaten ?? []).map((z) => ({ ...z, name: z.bezeichnung, rezept: r!.titel }))
+	);
 }
 
 type Zutat = {
@@ -124,7 +117,7 @@ async function gegen_vorrat(zutaten: Zutat[]): Promise<Bedarf[]> {
 			// Eine Zutat ohne Menge ("etwas Salz") macht die Summe nicht
 			// kaputt: Sie bleibt unbestimmt.
 			vorhandener.menge =
-				vorhandener.menge === null || z.menge === null ? null : vorhandener.menge + z.menge;
+				vorhandener.menge === null || z.menge === null ? null : Math.round((vorhandener.menge + z.menge) * 1000) / 1000;
 			if (!vorhandener.rezepte.includes(z.rezept)) vorhandener.rezepte.push(z.rezept);
 			continue;
 		}
@@ -247,31 +240,20 @@ export async function auf_die_liste(bedarf: Bedarf[], benutzer_id?: string): Pro
  * des Eintrags; Einträge ohne Hinweis fehlen.
  */
 export async function ablauf_hinweise(
-	eintraege: { id: string; rezeptId: string | null; datum: string }[],
+	eintraege: { id: string; rezeptId: string | null; datum: string; portionen?: number | null }[],
 	jetzt = new Date()
 ): Promise<Record<string, string>> {
 	const mit_rezept = eintraege.filter((e) => e.rezeptId);
 	if (mit_rezept.length === 0) return {};
-	const ids = [...new Set(mit_rezept.map((e) => e.rezeptId!))];
-	const [zutaten, packungen] = await Promise.all([
-		db
-			.select({
-				rezeptId: rezeptZutat.rezeptId,
-				lebensmittelId: rezeptZutat.lebensmittelId,
-				name: lebensmittel.name,
-				menge: rezeptZutat.menge,
-				einheit: rezeptZutat.einheit
-			})
-			.from(rezeptZutat)
-			.innerJoin(lebensmittel, eq(lebensmittel.id, rezeptZutat.lebensmittelId))
-			.where(inArray(rezeptZutat.rezeptId, ids)),
+	const [rezepte, packungen] = await Promise.all([
+		rezepte_entfalten(mit_rezept.map((e) => ({ id: e.rezeptId!, portionen: e.portionen }))),
 		packungen_lesen()
 	]);
 	const hinweise: Record<string, string> = {};
-	for (const e of mit_rezept) {
-		const eigene = zutaten
-			.filter((z) => z.rezeptId === e.rezeptId && z.lebensmittelId)
-			.map((z) => ({ lebensmittelId: z.lebensmittelId!, name: z.name, menge: z.menge, einheit: z.einheit }));
+	for (const [i, e] of mit_rezept.entries()) {
+		const eigene = (rezepte[i]?.liste ?? [])
+			.filter((z) => z.lebensmittelId)
+			.map((z) => ({ lebensmittelId: z.lebensmittelId!, name: z.bezeichnung, menge: z.menge, einheit: z.einheit }));
 		const h = ablauf_vor(eigene, e.datum, packungen.mit_datum, packungen.ohne_datum, jetzt);
 		if (h) hinweise[e.id] = h;
 	}

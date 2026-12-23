@@ -1,15 +1,17 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { asc, count, eq, sql } from 'drizzle-orm';
+import { asc, eq, sql } from 'drizzle-orm';
 import type { Actions, PageServerLoad } from './$types';
 import { db } from '#lib/server/db';
-import { rezept, rezeptBild, rezeptZutat } from '#lib/server/db/schema';
+import { rezept, rezeptBild } from '#lib/server/db/schema';
 import { name_aufraeumen } from '#lib/eingabe';
+import { neues_dokument } from '#lib/rezept_dokument';
 import { kochbare_rezepte } from '#lib/server/kochbar';
+import { rezept_anlegen } from '#lib/server/rezept_dokument';
+import { alle_entfalten } from '#lib/server/rezept_entfalten';
 import { rezepte_mit_gedaechtnis } from '#lib/server/gedaechtnis';
 import { abschnitte_bilden, zu_lesen } from '#lib/rezept_uebersicht';
 import { heute_als_text } from '#lib/termine';
 import { ImportFehler, ist_adresse, rezept_uebernehmen } from '#lib/server/rezept_import';
-import { melden } from '#lib/server/live';
 
 export const load: PageServerLoad = async ({ cookies }) => {
 	// Die Bilder selbst bleiben aussen vor – die Liste braucht nur zu
@@ -20,20 +22,20 @@ export const load: PageServerLoad = async ({ cookies }) => {
 		.select({
 			id: rezept.id,
 			titel: rezept.titel,
-			zutaten: count(rezeptZutat.id),
+			entwurf: rezept.entwurf,
 			hatBild: sql<boolean>`${rezeptBild.id} is not null`
 		})
 		.from(rezept)
-		.leftJoin(rezeptZutat, eq(rezeptZutat.rezeptId, rezept.id))
 		.leftJoin(rezeptBild, eq(rezeptBild.rezeptId, rezept.id))
-		.groupBy(rezept.id, rezeptBild.id)
 		.orderBy(asc(rezept.titel));
 
 	// Gedächtnis (2026-12-04): wann zuletzt im Plan, wann wieder.
 	const heute = heute_als_text();
 	const gedaechtnis = new Map((await rezepte_mit_gedaechtnis(heute)).map((g) => [g.id, g]));
-	const rezepte = liste.map((r) => ({
+	const entfaltet = await alle_entfalten();
+	const rezepte = liste.filter((r) => !r.entwurf).map((r) => ({
 		...r,
+		zutaten: entfaltet.get(r.id)?.liste.length ?? 0,
 		zuletzt: gedaechtnis.get(r.id)?.zuletzt ?? null,
 		demnaechst: gedaechtnis.get(r.id)?.demnaechst ?? null
 	}));
@@ -45,7 +47,7 @@ export const load: PageServerLoad = async ({ cookies }) => {
 	// Was davon eingeklappt ist, merkt sich jedes Gerät, +page.svelte.
 	const zu = zu_lesen(cookies.get('styr_vorrat_zu'));
 
-	return { rezepte, abschnitte, heute, zu };
+	return { rezepte, entwuerfe: liste.filter((r) => r.entwurf), abschnitte, heute, zu };
 };
 
 export const actions: Actions = {
@@ -73,7 +75,6 @@ export const actions: Actions = {
 				});
 			}
 			console.log(`[rezeptimport] ${adresse.hostname} ${ergebnis.neu ? 'neu' : 'schon da'}`);
-			if (ergebnis.neu) melden('rezepte');
 			redirect(303, `/rezepte/${ergebnis.id}${ergebnis.neu ? '?neu=import' : ''}`);
 		}
 
@@ -81,14 +82,10 @@ export const actions: Actions = {
 		if (!titel) return fail(400, { fehler: 'Bitte einen Namen eintragen.' });
 		if (titel.length > 120) return fail(400, { fehler: 'Das ist zu lang.' });
 
-		const [angelegt] = await db
-			.insert(rezept)
-			.values({ titel, angelegtVon: locals.benutzer?.id })
-			.returning({ id: rezept.id });
-		melden('rezepte');
+		const id = await rezept_anlegen(neues_dokument(titel), { wer: locals.benutzer?.id ?? null });
 
 		// Direkt hinein: Ein Rezept ohne Zutaten ist noch kein Rezept,
 		// und der naechste Griff ist immer "Was brauche ich?".
-		redirect(303, `/rezepte/${angelegt.id}`);
+		redirect(303, `/rezepte/${id}`);
 	}
 };

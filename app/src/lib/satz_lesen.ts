@@ -9,7 +9,7 @@
  * großgeschriebenes Wort. Im Zweifel bleibt der Text, wie er ist.
  */
 import { einheit_lesen, menge_lesen } from './eingabe';
-import { schritt_details } from './schritt_details';
+import { angaben_aus_text } from './schritt_details';
 
 export type GeleseneZutat = { name: string; menge: number; einheit: string | null };
 export type GelesenerSatz = {
@@ -51,13 +51,9 @@ export function satz_lesen(eingabe: string): GelesenerSatz {
 		zutaten.push({ name, menge, einheit });
 		return name + worte.slice(laenge).join('');
 	});
-	const d = schritt_details(roh, []);
-	const ofen = d.hitze.find((h) => h.grad !== undefined);
 	return {
 		text: text.charAt(0).toLocaleUpperCase('de') + text.slice(1),
 		zutaten,
-		dauer_s: d.zeiten.length > 0 ? d.zeiten.reduce((summe, z) => summe + z.sekunden, 0) : null,
-		grad: ofen?.grad ?? null,
-		hitze: ofen ? (ofen.art ?? null) : (d.hitze[0]?.text ?? null)
+		...angaben_aus_text(roh)
 	};
 }

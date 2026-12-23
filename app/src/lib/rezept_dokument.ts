@@ -55,6 +55,20 @@ export type Rezeptdokument = {
 	zutaten: Zutatzeile[];
 };
 
+/** Wobei sich ein Rezept ändert, für die Fassungen. */
+export type Anlass = 'bearbeitet' | 'gekocht' | 'aufnahme' | 'zurueckgeholt';
+
+/** Was eine Fassung festhält: das ganze Dokument. */
+export type Fassungsinhalt = Rezeptdokument & {
+	/** Nur in der ersten Fassung umgezogener Rezepte (lib/server/rezept_umzug.ts): der Stand davor, wie er in der Datenbank stand. */
+	vor_dem_umzug?: {
+		anleitung: string;
+		/** Ids der Zutaten in der alten Reihenfolge. */
+		zutaten: string[];
+		fotos: { id: string; nr: number | null; schritt_text: string | null }[];
+	};
+};
+
 export const HOECHSTENS = { schritte: 200, zutaten: 300, text: 2000, titel: 120, name: 200, kurz: 60 } as const;
 const TAG_S = 86_400;
 
@@ -85,6 +99,16 @@ export const neue_zutat = (teil: Partial<Zutatzeile> = {}): Zutatzeile => ({
 	ersatz: null,
 	gemessen: null,
 	...teil
+});
+
+export const neues_dokument = (titel = ''): Rezeptdokument => ({
+	titel,
+	beschreibung: null,
+	portionen: 4,
+	dauer_minuten: null,
+	quelle: null,
+	schritte: [],
+	zutaten: []
 });
 
 /** Worauf jeder Schritt wartet, als Stellen in der Liste. Unbekannte Ids fallen weg. */

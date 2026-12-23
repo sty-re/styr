@@ -51,6 +51,10 @@ export function v1_zugang(locals: App.Locals): ApiV1Zugang {
 	};
 }
 
+/** „portionen“ aus einem JSON-Körper: eine Zahl, null für „wie im Rezept“, undefined für Unsinn. */
+export const portionen_pruefen = (x: unknown): number | null | undefined =>
+	x === undefined || x === null ? null : typeof x === 'number' && Number.isInteger(x) && x >= 1 && x <= 99 ? x : undefined;
+
 /** Liest einen JSON-Körper als Objekt oder gibt eine 400-Antwort zurück. */
 export async function json_objekt(
 	request: Request,

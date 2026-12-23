@@ -122,6 +122,23 @@
 				{/each}
 			</ul>
 		{/each}
+		{#if data.entwuerfe.length > 0 && !suche.trim()}
+			<h3>Entwürfe</h3>
+			<ul>
+				{#each data.entwuerfe as r (r.id)}
+					<li>
+						<a href={pfad(`/rezepte/${r.id}/bearbeiten`)} aria-current={r.id === offen ? 'page' : undefined}>
+							{#if r.hatBild}
+								<img src={pfad(`/rezepte/${r.id}/bild`)} alt="" loading="lazy" />
+							{:else}
+								<span class="ohne-bild" aria-hidden="true"><Symbol name="rezepte" groesse="1.1em" /></span>
+							{/if}
+							<span class="text"><span class="name">{r.titel || 'Ohne Titel'}</span></span>
+						</a>
+					</li>
+				{/each}
+			</ul>
+		{/if}
 	</nav>
 	<div class="inhalt" class:uebersicht={offen === null}>{@render children()}</div>
 </div>

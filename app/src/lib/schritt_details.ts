@@ -149,6 +149,40 @@ function hitze_lesen(text: string): Hitze[] {
 	return aus;
 }
 
+/* --- Angaben am Schritt ---------------------------------------------- */
+
+export type Schrittangaben = { dauer_s: number | null; grad: number | null; hitze: string | null };
+
+/** Was ein Satz über Zeit und Hitze sagt, als Felder eines Schritts. Mehrere Zeiten zählen zusammen. */
+export function angaben_aus_text(text: string): Schrittangaben {
+	const zeiten = zeiten_lesen(text);
+	const hitze = hitze_lesen(text);
+	const ofen = hitze.find((h) => h.grad !== undefined);
+	return {
+		dauer_s: zeiten.length > 0 ? Math.max(1, Math.round(zeiten.reduce((summe, z) => summe + z.sekunden, 0))) : null,
+		grad: ofen?.grad ?? null,
+		hitze: ofen ? (ofen.art ?? null) : (hitze[0]?.text ?? null)
+	};
+}
+
+/**
+ * Zeiten und Hitze zum Anzeigen. Es gelten die Felder des Schritts. Sagen
+ * sie dasselbe wie der Satz (oder nichts), kommt beides aus dem Satz: Dort
+ * steht es genauer („3–4 Min.“, zwei Zeiten in einem Satz sind zwei Uhren).
+ */
+export function zeit_und_hitze(s: Schrittangaben & { text: string }): Pick<SchrittDetails, 'zeiten' | 'hitze'> {
+	const t = angaben_aus_text(s.text);
+	const zeit_im_text = s.dauer_s === null || s.dauer_s === t.dauer_s;
+	const hitze_im_text = (s.grad === null && s.hitze === null) || (s.grad === t.grad && s.hitze === t.hitze);
+	const zeiten = zeit_im_text ? zeiten_lesen(s.text) : [{ text: dauer_text(s.dauer_s!), sekunden: s.dauer_s! }];
+	if (hitze_im_text) return { zeiten, hitze: hitze_lesen(s.text) };
+	const eigene: Hitze =
+		s.grad === null
+			? { text: s.hitze! }
+			: { text: [`${s.grad} °C`, s.hitze].filter(Boolean).join(' '), grad: s.grad, ...(s.hitze ? { art: s.hitze } : {}) };
+	return { zeiten, hitze: [eigene] };
+}
+
 /* --- Zusammen -------------------------------------------------------- */
 
 export function schritt_details(text: string, zutaten: SchrittZutat[]): SchrittDetails {

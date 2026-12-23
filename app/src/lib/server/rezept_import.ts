@@ -15,17 +15,18 @@
  */
 import { eq } from 'drizzle-orm';
 import { db } from './db';
-import { rezept, rezeptBild, rezeptSchrittBild, rezeptZutat } from './db/schema';
+import { rezept, rezeptBild, rezeptSchrittBild } from './db/schema';
 import { bildtyp } from './bildtyp';
 import { AbrufFehler, holen as abrufen } from './abruf';
-import { eingabe_zerlegen, einheit_waehlen, name_aufraeumen } from '#lib/eingabe';
-import { rezept_aus_html, zutat_vorbereiten, type GelesenesRezept } from '#lib/rezept_lesen';
-import { lebensmittel_finden } from './lebensmittel';
-import { kochschritte } from '#lib/kochschritte';
+import { anleitung_lesen } from '#lib/anleitung';
+import { rezept_aus_html, zutaten_lesen, type GelesenesRezept } from '#lib/rezept_lesen';
+import { rezept_anlegen } from './rezept_dokument';
 
 const HTML_HOECHSTENS = 4 * 1024 * 1024;
 const BILD_HOECHSTENS = 3 * 1024 * 1024;
 const ZEIT_MS = 10_000;
+/** Längere Angaben sind ein Fehler der Seite. */
+const DAUER_HOECHSTENS_MIN = 30 * 1440;
 /** Allgemein gehalten: keine Angaben über Haushalt oder Personen. */
 const KENNUNG = 'Mozilla/5.0 (compatible; Styr-Rezeptimport/1.0)';
 
@@ -104,80 +105,36 @@ export async function rezept_uebernehmen(
 	const bild = gelesen.bildUrl ? await bildholer(gelesen.bildUrl) : null;
 	// Fotos zu den Schritten (2026-12-06): nebeneinander holen, jedes
 	// für sich Beiwerk. `schrittbilder` ist bei alten Testdaten nicht da.
-	const schrittbilder = (
+	const fotos = (
 		await Promise.all(
 			(gelesen.schrittbilder ?? []).map(async (s) => {
 				const b = await bildholer(s.url);
-				return b ? { nr: s.nr, ...b } : null;
+				return b ? { id: crypto.randomUUID(), nr: s.nr, schritt_text: null, ...b } : null;
 			})
 		)
 	).filter((b) => b !== null);
-	const schritte = kochschritte(gelesen.anleitung);
 
-	// Lebensmittel vor der Transaktion finden oder anlegen: Das läuft
-	// über `db`, und bei einer einzigen Verbindung (PGlite) stünde es
-	// sonst hinter der eigenen Transaktion an.
-	const zutaten: {
-		lebensmittelId: string | null;
-		freitext: string | null;
-		menge: number | null;
-		einheit: string | null;
-	}[] = [];
-	for (const zeile of gelesen.zutaten) {
-		const { text, frei } = zutat_vorbereiten(zeile);
-		const zerlegt = eingabe_zerlegen(text);
-		const name = name_aufraeumen(zerlegt.name);
-		if (frei || !name) {
-			zutaten.push({ lebensmittelId: null, freitext: text, menge: null, einheit: null });
-			continue;
+	const { schritte, zutaten, fotos_ohne } = anleitung_lesen(gelesen.anleitung, zutaten_lesen(gelesen.zutaten), fotos);
+	const id = await rezept_anlegen(
+		{
+			titel: gelesen.titel,
+			portionen: gelesen.portionen ?? 4,
+			dauer_minuten: gelesen.dauerMinuten !== null && gelesen.dauerMinuten <= DAUER_HOECHSTENS_MIN ? gelesen.dauerMinuten : null,
+			quelle,
+			schritte,
+			zutaten
+		},
+		{
+			wer: benutzerId ?? null,
+			dazu: async (tx, rezeptId) => {
+				if (bild) await tx.insert(rezeptBild).values({ rezeptId, ...bild, groesse: bild.daten.byteLength });
+				const passende = fotos.filter((f) => !fotos_ohne.some((o) => o.id === f.id));
+				if (passende.length > 0)
+					await tx
+						.insert(rezeptSchrittBild)
+						.values(passende.map((f) => ({ id: f.id, rezeptId, daten: f.daten, typ: f.typ, groesse: f.daten.byteLength })));
+			}
 		}
-		const eintrag = await lebensmittel_finden(name, zerlegt.einheit);
-		zutaten.push({
-			lebensmittelId: eintrag.id,
-			freitext: null,
-			menge: zerlegt.menge,
-			einheit: einheit_waehlen(zerlegt.menge, zerlegt.einheit, eintrag.standardEinheit)
-		});
-	}
-
-	return db.transaction(async (tx) => {
-		const [neu] = await tx
-			.insert(rezept)
-			.values({
-				titel: gelesen.titel,
-				portionen: gelesen.portionen ?? 4,
-				dauerMinuten: gelesen.dauerMinuten,
-				anleitung: gelesen.anleitung,
-				quelle,
-				angelegtVon: benutzerId ?? null
-			})
-			.returning({ id: rezept.id });
-		if (zutaten.length > 0) {
-			await tx
-				.insert(rezeptZutat)
-				.values(zutaten.map((z, position) => ({ ...z, rezeptId: neu.id, position })));
-		}
-		if (bild) {
-			await tx.insert(rezeptBild).values({
-				rezeptId: neu.id,
-				daten: bild.daten,
-				typ: bild.typ,
-				groesse: bild.daten.byteLength
-			});
-		}
-		const passende = schrittbilder.filter((b) => schritte[b.nr]);
-		if (passende.length > 0) {
-			await tx.insert(rezeptSchrittBild).values(
-				passende.map((b) => ({
-					rezeptId: neu.id,
-					nr: b.nr,
-					schrittText: schritte[b.nr].text,
-					daten: b.daten,
-					typ: b.typ,
-					groesse: b.daten.byteLength
-				}))
-			);
-		}
-		return { id: neu.id, neu: true };
-	});
+	);
+	return { id, neu: true };
 }

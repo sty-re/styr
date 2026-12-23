@@ -9,6 +9,7 @@ import { liste_geaendert, melden } from '#lib/server/live';
 import { ablauf_hinweise, auf_die_liste, bedarf_fuer, fehlendes } from '#lib/server/essensplan';
 import { rezepte_mit_gedaechtnis } from '#lib/server/gedaechtnis';
 import { lange_nicht } from '#lib/gedaechtnis';
+import { ist_uuid } from '#lib/uuid';
 
 /**
  * Sieben Tage ab heute, oder der Abschnitt mit dem Tag aus der Adresse
@@ -29,6 +30,7 @@ export const load: PageServerLoad = async ({ url }) => {
 			datum: essensplan.datum,
 			rezeptId: essensplan.rezeptId,
 			freitext: essensplan.freitext,
+			portionen: essensplan.portionen,
 			titel: rezept.titel,
 			hatBild: sql<boolean>`${rezeptBild.id} is not null`
 		})
@@ -80,6 +82,13 @@ export const actions: Actions = {
 		// etwas stehen geblieben ist.
 		if (!rezept_id && !freitext) {
 			return fail(400, { fehler: 'Bitte ein Rezept wählen oder etwas eintragen.' });
+		}
+
+		if (rezept_id) {
+			const [r] = ist_uuid(rezept_id)
+				? await db.select({ id: rezept.id }).from(rezept).where(and(eq(rezept.id, rezept_id), eq(rezept.entwurf, false)))
+				: [];
+			if (!r) return fail(400, { fehler: 'Dieses Rezept gibt es nicht mehr.' });
 		}
 
 		const [letzter] = await db

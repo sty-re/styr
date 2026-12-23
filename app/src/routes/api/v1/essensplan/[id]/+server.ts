@@ -1,13 +1,13 @@
 /**
  * /api/v1/essensplan/[id] – geplantes Essen ändern (verschieben, Rezept oder
- * Freitext wechseln) oder entfernen.
+ * Freitext wechseln, für wie viele) oder entfernen.
  */
 import { json } from '@sveltejs/kit';
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import type { RequestHandler } from './$types';
 import { db } from '#lib/server/db';
 import { essensplan, rezept, rezeptBild } from '#lib/server/db/schema';
-import { json_objekt, v1_zugang } from '#lib/server/api_v1';
+import { json_objekt, portionen_pruefen, v1_zugang } from '#lib/server/api_v1';
 import { melden } from '#lib/server/live';
 import { name_aufraeumen } from '#lib/eingabe';
 import { tag_gueltig } from '#lib/termine';
@@ -25,9 +25,12 @@ export const PATCH: RequestHandler = async ({ params, request, locals }) => {
 	const hatDatum = 'datum' in d;
 	const hatRezept = 'rezept_id' in d;
 	const hatFreitext = 'freitext' in d;
-	if (!hatDatum && !hatRezept && !hatFreitext) {
-		return json({ fehler: 'Bitte mindestens „datum“, „rezept_id“ oder „freitext“ angeben.' }, { status: 400 });
+	const hatPortionen = 'portionen' in d;
+	if (!hatDatum && !hatRezept && !hatFreitext && !hatPortionen) {
+		return json({ fehler: 'Bitte mindestens „datum“, „rezept_id“, „freitext“ oder „portionen“ angeben.' }, { status: 400 });
 	}
+	const portionen = portionen_pruefen(d.portionen);
+	if (portionen === undefined) return json({ fehler: '„portionen“ muss eine ganze Zahl von 1 bis 99 sein.' }, { status: 400 });
 
 	let neuesDatum: string | undefined;
 	if (hatDatum) {
@@ -97,7 +100,8 @@ export const PATCH: RequestHandler = async ({ params, request, locals }) => {
 			.select({ titel: rezept.titel, hatBild: sql<boolean>`${rezeptBild.id} is not null` })
 			.from(rezept)
 			.leftJoin(rezeptBild, eq(rezeptBild.rezeptId, rezept.id))
-			.where(eq(rezept.id, zielRezeptId))
+			// Ein schon geplantes Rezept bleibt; neu gewählt werden kann nur ein fertiges.
+			.where(neueRezeptId ? and(eq(rezept.id, zielRezeptId), eq(rezept.entwurf, false)) : eq(rezept.id, zielRezeptId))
 			.limit(1);
 		if (!r) return json({ fehler: 'Dieses Rezept gibt es nicht.' }, { status: 404 });
 		rezeptInfo = { titel: r.titel, hatBild: Boolean(r.hatBild) };
@@ -107,6 +111,8 @@ export const PATCH: RequestHandler = async ({ params, request, locals }) => {
 		rezeptId: zielRezeptId,
 		freitext: zielFreitext
 	};
+	// Ein anderes Rezept fängt wieder mit seinen eigenen Portionen an.
+	if (hatPortionen || zielRezeptId !== vorhanden.rezeptId) aenderungen.portionen = zielRezeptId ? portionen : null;
 	if (neuesDatum && neuesDatum !== vorhanden.datum) {
 		const [letzter] = await db
 			.select({ hoechste: sql<number>`coalesce(max(${essensplan.position}), -1)` })
@@ -131,6 +137,7 @@ export const PATCH: RequestHandler = async ({ params, request, locals }) => {
 			position: aktualisiert.position,
 			rezept_id: aktualisiert.rezeptId,
 			freitext: aktualisiert.freitext,
+			portionen: aktualisiert.portionen,
 			name: rezeptInfo?.titel ?? aktualisiert.freitext ?? 'Ohne Namen',
 			hat_bild: rezeptInfo?.hatBild ?? false,
 			bild_url:

@@ -15,7 +15,6 @@ import {
 	produkt,
 	rezept,
 	rezeptBild,
-	rezeptZutat,
 	vorrat,
 	vorratBuchung
 } from '#lib/server/db/schema';
@@ -45,7 +44,8 @@ import { load as kurzbefehle_load, actions as kurzbefehle_actions } from '../src
 import { alles_vergessen, nachricht, timer_melden } from '#lib/server/kochen';
 import { scan_verarbeiten } from '#lib/server/station';
 import { heute_als_text, tag_verschieben } from '#lib/termine';
-import { leeren } from './hilfe';
+import { dokument_lesen } from '#lib/server/rezept_dokument';
+import { leeren, rezept_aus_text } from './hilfe';
 
 beforeEach(async () => {
 	alles_vergessen();
@@ -332,11 +332,9 @@ describe('Essensplan, Rezepte und Heute (/api/v1/)', () => {
 		const heute = heute_als_text();
 
 		const [lm] = await db.insert(lebensmittel).values({ name: 'Tomaten', standardEinheit: 'g' }).returning();
-		const [r] = await db
-			.insert(rezept)
-			.values({ titel: 'Tomatensuppe', dauerMinuten: 25, portionen: 4, anleitung: 'Kochen.' })
-			.returning();
-		await db.insert(rezeptZutat).values({ rezeptId: r.id, lebensmittelId: lm.id, menge: 500, einheit: 'g' });
+		const r = { id: await rezept_aus_text({ titel: 'Tomatensuppe', zutaten: ['500 g Tomaten'], anleitung: 'Tomaten schneiden. 20 Minuten kochen.' }) };
+		await db.update(rezept).set({ dauerMinuten: 25 });
+		await db.insert(rezept).values({ titel: 'Halb fertig', entwurf: true });
 		const bildBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
 		await db.insert(rezeptBild).values({ rezeptId: r.id, daten: bildBytes, typ: 'image/jpeg', groesse: bildBytes.byteLength });
 
@@ -351,7 +349,12 @@ describe('Essensplan, Rezepte und Heute (/api/v1/)', () => {
 		});
 
 		const detail = await (await rezept_detail_get({ params: { id: r.id }, locals } as never)).json();
-		expect(detail.rezept.zutaten).toHaveLength(1);
+		expect(detail.rezept.zutaten).toMatchObject([{ lebensmittel_id: lm.id, name: 'Tomaten', menge: 500, einheit: 'g' }]);
+		expect(detail.rezept.anleitung).toBe('1. Tomaten schneiden.\n\n2. 20 Minuten kochen.');
+		expect(detail.rezept.schritte).toMatchObject([
+			{ text: 'Tomaten schneiden.', dauer_sekunden: null, zutaten: [{ name: 'Tomaten', menge: 500 }] },
+			{ text: '20 Minuten kochen.', dauer_sekunden: 1200, zutaten: [] }
+		]);
 
 		const bildAntwort = await rezept_bild_get({
 			params: { id: r.id },
@@ -410,6 +413,21 @@ describe('Essensplan, Rezepte und Heute (/api/v1/)', () => {
 		).json();
 		expect(uebernommen.eingetragen).toBe(1);
 		expect(await db.select().from(einkaufsposten)).toHaveLength(1);
+
+		// Für doppelt so viele: Der Bedarf rechnet mit, ein Entwurf lässt sich nicht planen.
+		const aendern = (koerper: object) =>
+			plan_patch({
+				params: { id: geplant.eintrag.id },
+				request: json_req(`/api/v1/essensplan/${geplant.eintrag.id}`, 'PATCH', koerper),
+				locals
+			} as never);
+		expect((await (await aendern({ portionen: 8 })).json()).eintrag.portionen).toBe(8);
+		expect((await aendern({ portionen: 0 })).status).toBe(400);
+		const doppelt = await (await heute_get({ locals, url: new URL('http://styr.test/api/v1/heute') } as never)).json();
+		expect(doppelt.fehlt_fuer_heute[0].menge).toBe(1000);
+		const [entwurf] = await db.select().from(rezept).where(eq(rezept.entwurf, true));
+		expect((await aendern({ rezept_id: entwurf.id })).status).toBe(404);
+		expect((await rezept_detail_get({ params: { id: entwurf.id }, locals } as never)).status).toBe(404);
 
 		// Freitext-Eintrag entfernen
 		const weg = await (await plan_delete({ params: { id: frei.eintrag.id }, locals } as never)).json();
@@ -477,7 +495,9 @@ describe('SSE /api/v1/ereignisse', () => {
 		expect(await lesen()).toContain('event: essensplan');
 
 		// 4. Kochtimer abgelaufen
-		const [rez] = await db.insert(rezept).values({ titel: 'Eier', anleitung: '6 Minuten kochen.' }).returning();
+		const rez = { id: await rezept_aus_text({ titel: 'Eier', anleitung: '6 Minuten kochen.' }) };
+		const [{ id: schritt }] = (await dokument_lesen(rez.id))!.dokument.schritte;
+		await lesen(); // rezepte
 		const stand = nachricht(
 			rez.id,
 			{ id: anna.id, name: anna.anzeigename, farbe: anna.farbe, bildUrl: null },
@@ -492,7 +512,7 @@ describe('SSE /api/v1/ereignisse', () => {
 				art: 'timer',
 				geraet: 'g1',
 				sitzung: stand.sitzung,
-				timer: { id: 't1', nr: 0, teil: 0, sekunden: 60, laeuft: true, rest_ms: 60_000 }
+				timer: { id: 't1', schritt, sekunden: 60, laeuft: true, rest_ms: 60_000 }
 			},
 			0
 		);
@@ -613,7 +633,7 @@ describe('Systemschlüssel, Validierung, Essensplan-PATCH, Heute-Tage und Shutdo
 		const locals = { benutzer: anna, apiBereich: 'haushalt' as const };
 		const heute = heute_als_text();
 
-		const [rez] = await db.insert(rezept).values({ titel: 'Pfannkuchen', anleitung: 'Braten.' }).returning();
+		const [rez] = await db.insert(rezept).values({ titel: 'Pfannkuchen' }).returning();
 		nachricht(
 			rez.id,
 			{ id: anna.id, name: anna.anzeigename, farbe: anna.farbe, bildUrl: null },
@@ -754,7 +774,7 @@ describe('Systemschlüssel, Validierung, Essensplan-PATCH, Heute-Tage und Shutdo
 		const heute = heute_als_text();
 		const morgen = tag_verschieben(heute, 1);
 
-		const [rez] = await db.insert(rezept).values({ titel: 'Lasagne', anleitung: 'Backen.' }).returning();
+		const [rez] = await db.insert(rezept).values({ titel: 'Lasagne' }).returning();
 		const angelegt = await (
 			await plan_post({
 				request: json_req('/api/v1/essensplan', 'POST', { datum: heute, freitext: 'Reste' }),
@@ -826,7 +846,7 @@ describe('Systemschlüssel, Validierung, Essensplan-PATCH, Heute-Tage und Shutdo
 	});
 
 	it('registriert sveltekit:shutdown und schließt offene SSE-Ströme beim Herunterfahren', async () => {
-		init();
+		await init();
 		expect(process.listenerCount('sveltekit:shutdown' as never)).toBeGreaterThanOrEqual(1);
 
 		const anna = await person('anna');

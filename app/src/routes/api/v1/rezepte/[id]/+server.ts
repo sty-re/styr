@@ -1,11 +1,13 @@
 /** GET /api/v1/rezepte/[id] – vollständige Angaben zu einem Rezept. */
 import { json } from '@sveltejs/kit';
-import { and, asc, eq, gte, lte, max, sql } from 'drizzle-orm';
+import { and, eq, gte, lte, max, sql } from 'drizzle-orm';
 import type { RequestHandler } from './$types';
 import { db } from '#lib/server/db';
-import { essensplan, lebensmittel, rezept, rezeptBild, rezeptZutat } from '#lib/server/db/schema';
+import { essensplan, rezept, rezeptBild } from '#lib/server/db/schema';
 import { v1_zugang } from '#lib/server/api_v1';
 import { bedarf_fuer_rezept, einkaufsstand } from '#lib/server/essensplan';
+import { rezept_entfalten } from '#lib/server/rezept_entfalten';
+import { anleitung_schreiben } from '#lib/anleitung';
 import { heute_als_text, tag_verschieben } from '#lib/termine';
 import { ist_uuid } from '#lib/uuid';
 
@@ -21,7 +23,6 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 			beschreibung: rezept.beschreibung,
 			portionen: rezept.portionen,
 			dauerMinuten: rezept.dauerMinuten,
-			anleitung: rezept.anleitung,
 			quelle: rezept.quelle,
 			angelegtAm: rezept.angelegtAm,
 			geaendertAm: rezept.geaendertAm,
@@ -29,27 +30,14 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 		})
 		.from(rezept)
 		.leftJoin(rezeptBild, eq(rezeptBild.rezeptId, rezept.id))
-		.where(eq(rezept.id, params.id))
+		.where(and(eq(rezept.id, params.id), eq(rezept.entwurf, false)))
 		.limit(1);
+	const r = gefunden ? await rezept_entfalten(params.id) : null;
 
-	if (!gefunden) return json({ fehler: 'Dieses Rezept gibt es nicht.' }, { status: 404 });
+	if (!gefunden || !r) return json({ fehler: 'Dieses Rezept gibt es nicht.' }, { status: 404 });
 
 	const heute = heute_als_text();
-	const [zutaten, [zuletzt], [demnaechst], bedarf] = await Promise.all([
-		db
-			.select({
-				id: rezeptZutat.id,
-				lebensmittelId: rezeptZutat.lebensmittelId,
-				name: lebensmittel.name,
-				freitext: rezeptZutat.freitext,
-				menge: rezeptZutat.menge,
-				einheit: rezeptZutat.einheit,
-				position: rezeptZutat.position
-			})
-			.from(rezeptZutat)
-			.leftJoin(lebensmittel, eq(rezeptZutat.lebensmittelId, lebensmittel.id))
-			.where(eq(rezeptZutat.rezeptId, params.id))
-			.orderBy(asc(rezeptZutat.position), asc(rezeptZutat.id)),
+	const [[zuletzt], [demnaechst], bedarf] = await Promise.all([
 		db
 			.select({ datum: max(essensplan.datum) })
 			.from(essensplan)
@@ -71,7 +59,7 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 			beschreibung: gefunden.beschreibung,
 			portionen: gefunden.portionen,
 			dauer_minuten: gefunden.dauerMinuten,
-			anleitung: gefunden.anleitung,
+			anleitung: anleitung_schreiben(r.schritte),
 			quelle: gefunden.quelle,
 			hat_bild: hatBild,
 			bild_url: hatBild ? `/api/v1/rezepte/${gefunden.id}/bild` : null,
@@ -80,7 +68,7 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 			einkaufsstand: einkaufsstand(bedarf),
 			angelegt_am: gefunden.angelegtAm.toISOString(),
 			geaendert_am: gefunden.geaendertAm.toISOString(),
-			zutaten: zutaten.map((z) => {
+			zutaten: r.liste.map((z) => {
 				const b = z.lebensmittelId ? stand.get(z.lebensmittelId) : undefined;
 				const status: 'da' | 'knapp' | 'fehlt' | 'liste' | 'unklar' | null = !b
 					? null
@@ -90,12 +78,32 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 				return {
 					id: z.id,
 					lebensmittel_id: z.lebensmittelId,
-					name: z.name ?? z.freitext ?? 'Ohne Namen',
+					name: z.bezeichnung,
 					menge: z.menge,
 					einheit: z.einheit,
 					status
 				};
-			})
+			}),
+			schritte: r.schritte.map((s) => ({
+				id: s.id,
+				abschnitt: s.abschnitt,
+				text: s.text,
+				dauer_sekunden: s.dauer_s,
+				laeuft_allein: s.laeuft_allein,
+				platz: s.platz,
+				grad: s.grad,
+				hitze: s.hitze,
+				wartet_auf: s.nach,
+				unterrezept: s.aus ? { id: s.aus.id, name: s.aus.titel } : null,
+				hat_bild: s.bildId !== null,
+				zutaten: s.zutaten.map((z) => ({
+					id: z.id,
+					lebensmittel_id: z.lebensmittelId,
+					name: z.bezeichnung,
+					menge: z.menge,
+					einheit: z.einheit
+				}))
+			}))
 		}
 	});
 };

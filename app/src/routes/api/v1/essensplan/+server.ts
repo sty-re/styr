@@ -2,14 +2,14 @@
  * /api/v1/essensplan – Essensplan für einen Zeitraum lesen und Essen planen.
  *
  * GET  ?von=JJJJ-MM-TT&bis=JJJJ-MM-TT (Standard: heute bis +6 Tage, max. 90 Tage)
- * POST { datum, rezept_id? , freitext? } – trägt ein Rezept oder Freitext ein.
+ * POST { datum, rezept_id?, freitext?, portionen? } – trägt ein Rezept oder Freitext ein.
  */
 import { json } from '@sveltejs/kit';
 import { and, asc, eq, gte, lte, sql } from 'drizzle-orm';
 import type { RequestHandler } from './$types';
 import { db } from '#lib/server/db';
 import { essensplan, rezept, rezeptBild } from '#lib/server/db/schema';
-import { json_objekt, v1_zugang } from '#lib/server/api_v1';
+import { json_objekt, portionen_pruefen, v1_zugang } from '#lib/server/api_v1';
 import { bedarf_fuer, fehlendes } from '#lib/server/essensplan';
 import { melden } from '#lib/server/live';
 import { ab_heute, heute_als_text, tag_gueltig, tag_verschieben } from '#lib/termine';
@@ -55,6 +55,7 @@ export const GET: RequestHandler = async ({ locals, url }) => {
 				position: essensplan.position,
 				rezeptId: essensplan.rezeptId,
 				freitext: essensplan.freitext,
+				portionen: essensplan.portionen,
 				titel: rezept.titel,
 				hatBild: sql<boolean>`${rezeptBild.id} is not null`
 			})
@@ -75,6 +76,7 @@ export const GET: RequestHandler = async ({ locals, url }) => {
 			position: e.position,
 			rezept_id: e.rezeptId,
 			freitext: e.freitext,
+			portionen: e.portionen,
 			name: e.titel ?? e.freitext ?? 'Ohne Namen',
 			hat_bild: Boolean(e.hatBild),
 			bild_url: e.rezeptId && e.hatBild ? `/api/v1/rezepte/${e.rezeptId}/bild` : null
@@ -116,6 +118,8 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 	if (freitext.length > 120) {
 		return json({ fehler: 'Der Text ist zu lang.' }, { status: 400 });
 	}
+	const portionen = portionen_pruefen(d.portionen);
+	if (portionen === undefined) return json({ fehler: '„portionen“ muss eine ganze Zahl von 1 bis 99 sein.' }, { status: 400 });
 
 	let rezeptInfo: { titel: string; hatBild: boolean } | null = null;
 	if (rezeptId) {
@@ -124,7 +128,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 			.select({ titel: rezept.titel, hatBild: sql<boolean>`${rezeptBild.id} is not null` })
 			.from(rezept)
 			.leftJoin(rezeptBild, eq(rezeptBild.rezeptId, rezept.id))
-			.where(eq(rezept.id, rezeptId))
+			.where(and(eq(rezept.id, rezeptId), eq(rezept.entwurf, false)))
 			.limit(1);
 		if (!r) return json({ fehler: 'Dieses Rezept gibt es nicht.' }, { status: 404 });
 		rezeptInfo = { titel: r.titel, hatBild: Boolean(r.hatBild) };
@@ -141,6 +145,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 			datum,
 			rezeptId,
 			freitext: rezeptId ? null : freitext,
+			portionen: rezeptId ? portionen : null,
 			position: (letzter?.hoechste ?? -1) + 1,
 			angelegtVon: zugang.benutzerId ?? null
 		})
@@ -156,6 +161,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 				position: angelegt.position,
 				rezept_id: angelegt.rezeptId,
 				freitext: angelegt.freitext,
+				portionen: angelegt.portionen,
 				name: rezeptInfo?.titel ?? angelegt.freitext ?? 'Ohne Namen',
 				hat_bild: rezeptInfo?.hatBild ?? false,
 				bild_url: angelegt.rezeptId && rezeptInfo?.hatBild ? `/api/v1/rezepte/${angelegt.rezeptId}/bild` : null

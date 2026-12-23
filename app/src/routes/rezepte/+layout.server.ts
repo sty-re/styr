@@ -15,6 +15,7 @@ export const load: LayoutServerLoad = async () => {
 		.select({
 			id: rezept.id,
 			titel: rezept.titel,
+			entwurf: rezept.entwurf,
 			hatBild: sql<boolean>`${rezeptBild.id} is not null`
 		})
 		.from(rezept)
@@ -22,7 +23,7 @@ export const load: LayoutServerLoad = async () => {
 		.orderBy(asc(rezept.titel));
 
 	const stand = new Map((await kochbare_rezepte()).map((k) => [k.rezeptId, k]));
-	const spalte = liste.map((r) => {
+	const spalte = liste.filter((r) => !r.entwurf).map((r) => {
 		const k = stand.get(r.id);
 		const hinweis = !k
 			? null
@@ -33,5 +34,5 @@ export const load: LayoutServerLoad = async () => {
 					: { text: `${k.fehlt.length} Zutaten fehlen`, fehlt: true };
 		return { ...r, hinweis };
 	});
-	return { spalte };
+	return { spalte, entwuerfe: liste.filter((r) => r.entwurf) };
 };

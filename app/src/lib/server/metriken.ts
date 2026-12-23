@@ -15,7 +15,7 @@
  * Tages in der Datenbank (termine.ts), verglichen wird deshalb mit der
  * UTC-Mitternacht des heutigen Berliner Tages.
  */
-import { isNotNull, sql, type SQL } from 'drizzle-orm';
+import { eq, isNotNull, sql, type SQL } from 'drizzle-orm';
 import { METRIK_URL } from '$app/env/private';
 import { db } from './db';
 import { stationen_an } from './station_geraet';
@@ -81,7 +81,7 @@ export async function sammeln(jetzt = new Date()): Promise<Reihe[]> {
 		.from(essensplan);
 	// Kein "aktiv in 7 Tagen": zuletzt_gesehen_am schreibt nur die Anmeldung.
 	const [b] = await db.select({ gesamt: anzahl() }).from(benutzer);
-	const [r] = await db.select({ n: anzahl() }).from(rezept);
+	const [r] = await db.select({ n: anzahl() }).from(rezept).where(eq(rezept.entwurf, false));
 	const [l] = await db.select({ n: anzahl() }).from(lebensmittel);
 	const [p] = await db.select({ n: anzahl() }).from(pushAnmeldung);
 	const [eingang] = await db.select({ n: anzahl() }).from(scanEingang);

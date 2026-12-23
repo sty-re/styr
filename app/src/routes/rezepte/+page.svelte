@@ -125,7 +125,7 @@
 		{/snippet}
 	</Seitenkopf>
 
-	{#if data.rezepte.length === 0}
+	{#if data.rezepte.length + data.entwuerfe.length === 0}
 		<div class="leer">
 			<Symbol name="rezepte" groesse="2.4em" />
 			<p class="leer-titel">Noch keine Rezepte</p>
@@ -212,6 +212,27 @@
 			</ul>
 		</section>
 	{/each}
+
+	{#if data.entwuerfe.length > 0 && !suche.trim()}
+		<section class="abschnitt">
+			<h2>Entwürfe</h2>
+			<ul class="zeilen">
+				{#each data.entwuerfe as r (r.id)}
+					<li>
+						<a href={pfad(`/rezepte/${r.id}/bearbeiten`)}>
+							{#if r.hatBild}
+								<img src={pfad(`/rezepte/${r.id}/bild`)} alt="" loading="lazy" />
+							{:else}
+								<span class="ohne-bild" aria-hidden="true"><Symbol name="rezepte" groesse="1.2em" /></span>
+							{/if}
+							<span class="text"><span class="name">{r.titel || 'Ohne Titel'}</span></span>
+							<span class="weiter"><Symbol name="winkel-rechts" groesse="22px" /></span>
+						</a>
+					</li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
 	</div>
 
 	{#if data.rezepte.length > 0 && alles_zu}

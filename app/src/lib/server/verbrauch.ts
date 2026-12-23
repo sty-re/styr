@@ -13,13 +13,14 @@
  */
 import { and, asc, desc, eq, gt, gte, inArray, isNull } from 'drizzle-orm';
 import { db } from './db';
-import { benutzer, gekocht, lebensmittel, rezept, rezeptBild, rezeptZutat, vorrat, vorratBuchung } from './db/schema';
+import { benutzer, gekocht, rezept, rezeptBild, vorrat, vorratBuchung } from './db/schema';
 import { einheit_grundform, gleiche_einheit } from '#lib/menge';
 import { lagerorte_lesen } from './lagerorte';
 import { ort_name } from '#lib/orte';
 import { verteilen, type Verbrauch } from '#lib/verbrauch';
 import { buchen, vorrat_geaendert, zuruecknehmen, type Abfrage } from './vorrat';
 import { melden } from './live';
+import { rezept_entfalten } from './rezept_entfalten';
 
 const STUNDE = 3_600_000;
 /** So lange fragt Heute nach. Danach weiß es ohnehin niemand mehr genau. */
@@ -34,7 +35,7 @@ const offen = (jetzt: number) => and(isNull(gekocht.erledigtAm), gt(gekocht.geko
 
 async function offenes(rezeptId: string, jetzt: number, q: Abfrage) {
 	const [g] = await q
-		.select({ id: gekocht.id })
+		.select({ id: gekocht.id, portionen: gekocht.portionen })
 		.from(gekocht)
 		.where(and(eq(gekocht.rezeptId, rezeptId), offen(jetzt)))
 		.orderBy(desc(gekocht.gekochtAm))
@@ -47,12 +48,17 @@ const sperren = (rezeptId: string, q: Abfrage) =>
 	q.select({ id: rezept.id }).from(rezept).where(eq(rezept.id, rezeptId)).for('update');
 
 /** „Fertig“ nach dem letzten Schritt. Ist noch eine Frage zum selben Rezept offen, gilt sie weiter. */
-export async function gekocht_merken(rezeptId: string, benutzerId: string | null, jetzt = Date.now()): Promise<void> {
+export async function gekocht_merken(
+	rezeptId: string,
+	benutzerId: string | null,
+	jetzt = Date.now(),
+	portionen: number | null = null
+): Promise<void> {
 	await db.transaction(async (tx) => {
 		if ((await sperren(rezeptId, tx)).length === 0) return;
 		const g = await offenes(rezeptId, jetzt, tx);
-		if (g) await tx.update(gekocht).set({ gekochtAm: new Date(jetzt) }).where(eq(gekocht.id, g.id));
-		else await tx.insert(gekocht).values({ rezeptId, gekochtVon: benutzerId, gekochtAm: new Date(jetzt) });
+		if (g) await tx.update(gekocht).set({ gekochtAm: new Date(jetzt), portionen }).where(eq(gekocht.id, g.id));
+		else await tx.insert(gekocht).values({ rezeptId, gekochtVon: benutzerId, portionen, gekochtAm: new Date(jetzt) });
 	});
 	melden('kochen');
 }
@@ -85,19 +91,11 @@ async function lager_von(ids: string[], q: Abfrage) {
 		.map((z) => ({ ...z, wo: ort_name(orte, z.ort) }));
 }
 
-/** Was sich für ein Rezept abbuchen lässt, in der Reihenfolge der Zutaten. */
-async function vorschlag(rezeptId: string, q: Abfrage = db) {
-	const zutaten = await q
-		.select({
-			lebensmittelId: lebensmittel.id,
-			name: lebensmittel.name,
-			menge: rezeptZutat.menge,
-			einheit: rezeptZutat.einheit
-		})
-		.from(rezeptZutat)
-		.innerJoin(lebensmittel, eq(lebensmittel.id, rezeptZutat.lebensmittelId))
-		.where(eq(rezeptZutat.rezeptId, rezeptId))
-		.orderBy(asc(rezeptZutat.position), asc(rezeptZutat.id));
+/** Was sich für ein Rezept abbuchen lässt, in der Reihenfolge der Zutaten, für so viele, wie gekocht wurde. */
+async function vorschlag(rezeptId: string, portionen: number | null, q: Abfrage = db) {
+	const zutaten = ((await rezept_entfalten(rezeptId, portionen, q))?.zutaten ?? []).flatMap((z) =>
+		z.lebensmittelId ? [{ lebensmittelId: z.lebensmittelId, name: z.bezeichnung, menge: z.menge, einheit: z.einheit }] : []
+	);
 	const lager = await lager_von([...new Set(zutaten.map((z) => z.lebensmittelId))], q);
 
 	type Posten = { lebensmittelId: string; name: string; einheit: string; rezept: number; lager: typeof lager };
@@ -138,6 +136,7 @@ export async function offene_fragen(jetzt = Date.now()) {
 			id: gekocht.id,
 			rezeptId: gekocht.rezeptId,
 			titel: rezept.titel,
+			portionen: gekocht.portionen,
 			gekochtAm: gekocht.gekochtAm,
 			bildId: rezeptBild.id
 		})
@@ -147,8 +146,8 @@ export async function offene_fragen(jetzt = Date.now()) {
 		.where(offen(jetzt))
 		.orderBy(desc(gekocht.gekochtAm));
 	const fragen = [];
-	for (const { bildId, ...z } of zeilen) {
-		const v = await vorschlag(z.rezeptId);
+	for (const { bildId, portionen, ...z } of zeilen) {
+		const v = await vorschlag(z.rezeptId, portionen);
 		if (v.posten.length + v.unklar.length > 0) fragen.push({ ...z, hatBild: bildId !== null });
 	}
 	return fragen;
@@ -181,7 +180,8 @@ export async function verbrauch_oeffnen(
 	rezeptId: string,
 	benutzerId: string | null,
 	neu: boolean,
-	jetzt = Date.now()
+	jetzt = Date.now(),
+	portionen: number | null = null
 ): Promise<Geoeffnet> {
 	return db.transaction(async (tx) => {
 		const [r] = await tx.select({ titel: rezept.titel }).from(rezept).where(eq(rezept.id, rezeptId)).for('update');
@@ -193,10 +193,10 @@ export async function verbrauch_oeffnen(
 			if (!neu) return { art: 'nichts' };
 			[g] = await tx
 				.insert(gekocht)
-				.values({ rezeptId, gekochtVon: benutzerId, gekochtAm: new Date(jetzt) })
-				.returning({ id: gekocht.id });
+				.values({ rezeptId, gekochtVon: benutzerId, portionen, gekochtAm: new Date(jetzt) })
+				.returning({ id: gekocht.id, portionen: gekocht.portionen });
 		}
-		const v = await vorschlag(rezeptId, tx);
+		const v = await vorschlag(rezeptId, g.portionen, tx);
 		if (v.posten.length + v.unklar.length === 0) return { art: 'nichts' };
 		return {
 			art: 'offen',
@@ -237,7 +237,7 @@ export async function verbrauch_abbuchen(
 			return { art: 'schon', name: b?.name ?? null };
 		}
 
-		const v = await vorschlag(rezeptId, tx);
+		const v = await vorschlag(rezeptId, g.portionen, tx);
 		const sachen = new Set<string>();
 		const nehmen = async (vorratId: string, menge: number, lebensmittelId: string) => {
 			const b = await buchen({ vorratId, menge: -menge, quelle: 'kochen', benutzerId, gekochtId }, tx);

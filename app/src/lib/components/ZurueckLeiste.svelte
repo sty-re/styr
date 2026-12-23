@@ -223,6 +223,7 @@
 		font: inherit;
 		font-size: var(--koerper);
 		font-weight: 500;
+		text-decoration: none;
 		cursor: pointer;
 		-webkit-tap-highlight-color: transparent;
 	}

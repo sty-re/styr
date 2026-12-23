@@ -5,7 +5,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { db } from '#lib/server/db';
-import { lebensmittel, rezept, vorrat } from '#lib/server/db/schema';
+import { lebensmittel, vorrat } from '#lib/server/db/schema';
 import { eingabe_zerlegen } from '#lib/eingabe';
 import { kategorie_raten } from '#lib/kategorie-raten';
 import { namensvarianten } from '#lib/mehrzahl';
@@ -13,9 +13,8 @@ import { aufzaehlung_trennen } from '#lib/sprache';
 import { zutat_vorbereiten } from '#lib/rezept_lesen';
 import { lebensmittel_finden } from '#lib/server/lebensmittel';
 import { bedarf_fuer_rezept } from '#lib/server/essensplan';
-import { aktion, leeren } from './hilfe';
+import { aktion, leeren, rezept_aus_text } from './hilfe';
 import { actions as vorrat_aktionen } from '../src/routes/vorrat/+page.server';
-import { actions as zutat_aktionen } from '../src/routes/rezepte/[id]/+page.server';
 
 beforeEach(leeren);
 
@@ -116,9 +115,7 @@ describe('Einheit in der Einzahl (styr-intern #12)', () => {
 
 	it('hält eine Rezeptzutat „1 Dose“ gegen „2 Dosen“ im Vorrat für da', async () => {
 		await aktion(vorrat_aktionen, 'hinzufuegen', { eingabe: '2 Dosen Tomaten', ort: 'hwr' });
-		const [r] = await db.insert(rezept).values({ titel: 'Dal' }).returning();
-		await aktion(zutat_aktionen, 'zutat_hinzufuegen', { eingabe: '1 Dose Tomaten' }, { id: r.id });
-		const bedarf = await bedarf_fuer_rezept(r.id);
+		const bedarf = await bedarf_fuer_rezept(await rezept_aus_text({ titel: 'Dal', zutaten: ['1 Dose Tomaten'] }));
 		expect(bedarf).toMatchObject([{ name: 'Tomaten', zustand: 'da', vorhanden: 2 }]);
 	});
 });
@@ -127,9 +124,7 @@ describe('Aufgebrauchter Vorrat fehlt (styr-intern #13)', () => {
 	it('gleich in welcher Einheit', async () => {
 		await aktion(vorrat_aktionen, 'hinzufuegen', { eingabe: '1 kg Kartoffeln', ort: 'keller' });
 		await db.update(vorrat).set({ menge: 0 });
-		const [r] = await db.insert(rezept).values({ titel: 'Pfanne' }).returning();
-		await aktion(zutat_aktionen, 'zutat_hinzufuegen', { eingabe: '500 g Kartoffeln' }, { id: r.id });
-		const bedarf = await bedarf_fuer_rezept(r.id);
+		const bedarf = await bedarf_fuer_rezept(await rezept_aus_text({ titel: 'Pfanne', zutaten: ['500 g Kartoffeln'] }));
 		expect(bedarf).toMatchObject([{ name: 'Kartoffeln', zustand: 'fehlt' }]);
 	});
 });

@@ -1,15 +1,17 @@
 /**
  * GET /api/v1/rezepte – Liste aller Rezepte mit ID, Name, Bild-URL
  * (über API-Schlüssel abrufbar), Dauer, Portionen und Kochbarkeitsstand.
+ * Entwürfe fehlen.
  */
 import { json } from '@sveltejs/kit';
-import { asc, count, eq, sql } from 'drizzle-orm';
+import { asc, eq, sql } from 'drizzle-orm';
 import type { RequestHandler } from './$types';
 import { db } from '#lib/server/db';
-import { rezept, rezeptBild, rezeptZutat } from '#lib/server/db/schema';
+import { rezept, rezeptBild } from '#lib/server/db/schema';
 import { v1_zugang } from '#lib/server/api_v1';
 import { kochbare_rezepte } from '#lib/server/kochbar';
 import { rezepte_mit_gedaechtnis } from '#lib/server/gedaechtnis';
+import { alle_entfalten } from '#lib/server/rezept_entfalten';
 import { heute_als_text } from '#lib/termine';
 
 export const GET: RequestHandler = async ({ locals }) => {
@@ -17,7 +19,7 @@ export const GET: RequestHandler = async ({ locals }) => {
 	if (!zugang.ok) return zugang.antwort;
 
 	const heute = heute_als_text();
-	const [zeilen, gedaechtnisListe, kochbarListe] = await Promise.all([
+	const [zeilen, gedaechtnisListe, kochbarListe, entfaltet] = await Promise.all([
 		db
 			.select({
 				id: rezept.id,
@@ -27,16 +29,15 @@ export const GET: RequestHandler = async ({ locals }) => {
 				dauerMinuten: rezept.dauerMinuten,
 				quelle: rezept.quelle,
 				geaendertAm: rezept.geaendertAm,
-				zutatenAnzahl: count(rezeptZutat.id),
 				hatBild: sql<boolean>`${rezeptBild.id} is not null`
 			})
 			.from(rezept)
-			.leftJoin(rezeptZutat, eq(rezeptZutat.rezeptId, rezept.id))
 			.leftJoin(rezeptBild, eq(rezeptBild.rezeptId, rezept.id))
-			.groupBy(rezept.id, rezeptBild.id)
+			.where(eq(rezept.entwurf, false))
 			.orderBy(asc(rezept.titel)),
 		rezepte_mit_gedaechtnis(heute),
-		kochbare_rezepte()
+		kochbare_rezepte(),
+		alle_entfalten()
 	]);
 
 	const gedaechtnis = new Map(gedaechtnisListe.map((g) => [g.id, g]));
@@ -56,7 +57,7 @@ export const GET: RequestHandler = async ({ locals }) => {
 				quelle: r.quelle,
 				hat_bild: hatBild,
 				bild_url: hatBild ? `/api/v1/rezepte/${r.id}/bild` : null,
-				zutaten_anzahl: Number(r.zutatenAnzahl),
+				zutaten_anzahl: entfaltet.get(r.id)?.liste.length ?? 0,
 				zuletzt_geplant: g?.zuletzt ?? null,
 				demnaechst_geplant: g?.demnaechst ?? null,
 				kochbar: !k ? 'unklar' : k.machbar ? 'alles_da' : k.fehlt.length <= 2 ? 'fast' : 'fehlt',

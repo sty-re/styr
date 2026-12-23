@@ -8,7 +8,7 @@ import type { RequestHandler } from './$types';
 import { db } from '#lib/server/db';
 import { benutzerBild, rezept } from '#lib/server/db/schema';
 import { bild_adresse } from '#lib/server/benutzerbild';
-import { nachricht } from '#lib/server/kochen';
+import { laufende_sitzung, nachricht } from '#lib/server/kochen';
 import { gekocht_merken } from '#lib/server/verbrauch';
 import { ist_uuid } from '#lib/uuid';
 import { fuers_log } from '#lib/server/log';
@@ -31,12 +31,13 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 		.where(eq(benutzerBild.benutzerId, b.id));
 	const wer = { id: b.id, name: b.anzeigename, farbe: b.farbe, bildUrl: bild_adresse(b.id, bild?.geholtAm) };
 
+	const portionen = laufende_sitzung(r.id)?.portionen ?? null;
 	const antwort = nachricht(r.id, wer, n as Record<string, unknown>);
 	if (!antwort) error(400, 'Unverständlich.');
 	// Fertig gekocht: Heute fragt danach, was verbraucht ist. War jemand
 	// schneller, steht es schon da. Scheitert es, endet das Kochen trotzdem.
 	if (n.art === 'beenden' && antwort.beendet === undefined) {
-		await gekocht_merken(r.id, b.id).catch((e) => console.error('[verbrauch]', fuers_log(e)));
+		await gekocht_merken(r.id, b.id, Date.now(), portionen).catch((e) => console.error('[verbrauch]', fuers_log(e)));
 	}
 	return json(antwort, { headers: { 'cache-control': 'no-store' } });
 };

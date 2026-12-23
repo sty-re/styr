@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { db } from '#lib/server/db';
-import { rezept, vorrat } from '#lib/server/db/schema';
+import { vorrat } from '#lib/server/db/schema';
 import {
 	bestand_bilden,
 	bewerten,
@@ -10,11 +10,9 @@ import {
 	zustand_von,
 	type Kochbar
 } from '#lib/server/kochbar';
-import { aktion, leeren } from './hilfe';
+import { aktion, leeren, rezept_aus_text } from './hilfe';
 import { rezepte_anlegen, vorrat_anlegen } from './daten';
 import { actions as vorrat_aktionen } from '../src/routes/vorrat/+page.server';
-import { actions as rezept_aktionen } from '../src/routes/rezepte/+page.server';
-import { actions as zutat_aktionen } from '../src/routes/rezepte/[id]/+page.server';
 
 describe('Zustand einer Zutat (rein)', () => {
 	const bestand = bestand_bilden([
@@ -142,9 +140,7 @@ describe('Was kann ich mit meinen Zutaten kochen?', () => {
 	// Seit 2026-12-04 gelöst (lib/mehrzahl.ts): "Zwiebel" im Rezept findet
 	// "Zwiebeln" aus dem Vorrat.
 	it('erkennt Einzahl und Mehrzahl als dasselbe Lebensmittel', async () => {
-		await aktion(rezept_aktionen, 'anlegen', { titel: 'Zwiebelsuppe' }).catch(() => {});
-		const [r] = await db.select({ id: rezept.id }).from(rezept).where(eq(rezept.titel, 'Zwiebelsuppe'));
-		await aktion(zutat_aktionen, 'zutat_hinzufuegen', { eingabe: '1 Zwiebel' }, { id: r.id });
+		await rezept_aus_text({ titel: 'Zwiebelsuppe', zutaten: ['1 Zwiebel'] });
 		const suppe = finde(await kochbare_rezepte(), 'Zwiebelsuppe');
 		expect(suppe.machbar).toBe(true);
 	});
