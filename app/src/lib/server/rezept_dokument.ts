@@ -111,7 +111,8 @@ export async function dokumente_lesen(ids: string[] | null, q: Abfrage = db): Pr
 					quelle: r.quelle,
 					bildId: r.bildId,
 					schritte: [],
-					zutaten: []
+					zutaten: [],
+					fraglich: r.fraglich
 				},
 				sicherungen: r.sicherungen,
 				bildtypen: {}
@@ -345,7 +346,8 @@ const kopf = (d: Rezeptdokument) => ({
 	portionen: d.portionen,
 	dauerMinuten: d.dauer_minuten,
 	quelle: d.quelle,
-	bildId: d.bildId
+	bildId: d.bildId,
+	fraglich: d.fraglich
 });
 
 /** Derselbe Inhalt? Namen zählen nur, wo kein Lebensmittel dahintersteht. */
@@ -394,7 +396,7 @@ export async function dokument_sichern(
 	const vorab = await dokument_lesen(id);
 	if (!vorab) return { art: 'fehlt' };
 	if (vorab.version !== version) return { art: 'veraltet', stand: vorab };
-	const geprueft = dokument_pruefen(dokument, grenzen_fuer(vorab.dokument, wie ?? null), vorab.dokument.bildId);
+	const geprueft = dokument_pruefen(dokument, grenzen_fuer(vorab.dokument, wie ?? null), vorab.dokument.bildId, vorab.dokument.fraglich);
 	const entwurf = vorab.entwurf && !fertig;
 	if (!entwurf && !geprueft.titel) throw new DokumentFehler('Ohne Namen geht es nicht.');
 	const zugeordnet = await lebensmittel_zuordnen(geprueft, vorab.dokument);
@@ -700,7 +702,8 @@ export async function variante_anlegen(rezeptId: string, wer: string | null, tit
 				bildId: s.bildId && andere(s.bildId),
 				zutaten: s.zutaten.map(zutat)
 			})),
-			zutaten: d.zutaten.map(zutat)
+			zutaten: d.zutaten.map(zutat),
+			fraglich: d.fraglich.map((x) => neu.get(x) ?? x)
 		},
 		{
 			wer,

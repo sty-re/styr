@@ -260,6 +260,13 @@
       "when": 1797999288070,
       "tag": "0036_rezept_titelbild",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1798014777955,
+      "tag": "0038_fragliches_und_hinweise",
+      "breakpoints": true
     }
   ]
 }

@@ -10,25 +10,22 @@
  * Nummern zählen wie Rezeptseite und Kochmodus, also mit den Schritten
  * eingesetzter Rezepte. Ändern lassen sich hier nur die eigenen.
  */
-import { angaben_aus_text, schritt_details } from '#lib/schritt_details';
+import { angaben_aus_text } from '#lib/schritt_details';
 import { falten } from '#lib/eingabe';
+import { geaendertes_bestaetigen } from '#lib/fraglich';
 import type { EntfaltetesRezept, EntfalteterSchritt } from '#lib/kochseiten';
-import { gleiche_einheit } from '#lib/menge';
 import { anleitung_lesen } from '#lib/anleitung';
 import {
 	alle_zutaten,
 	neuer_schritt,
-	neue_zutat,
 	neues_dokument,
 	vorgaenger,
 	type Rezeptdokument,
-	type Rezeptschritt,
 	type Zutatzeile
 } from '#lib/rezept_dokument';
 import { schritt_einfuegen } from '#lib/rezept_bearbeiten';
 import { zutaten_lesen } from '#lib/rezept_lesen';
-import { satz_lesen } from '#lib/satz_lesen';
-import { ablauf_ableiten } from '#lib/verben';
+import { schritt_aus_satz, sekunden, type Schrittangabe } from '#lib/schritt_aus_satz';
 import { ist_uuid } from '#lib/uuid';
 import { Fachfehler } from './fehler';
 import {
@@ -65,8 +62,9 @@ async function versuchen(rezeptId: string, sichern: (stand: Dokumentstand) => Pr
 /** Ein Handgriff: `wie` ändert das Dokument, das es bekommt. */
 export const rezept_aendern = (rezeptId: string, wer: string | null, wie: (d: Rezeptdokument) => void, { fertig = false } = {}) =>
 	versuchen(rezeptId, (stand) => {
+		const vorher = structuredClone(stand.dokument);
 		wie(stand.dokument);
-		return dokument_sichern(rezeptId, stand.dokument, stand.version, wer, 'bearbeitet', { fertig });
+		return dokument_sichern(rezeptId, geaendertes_bestaetigen(vorher, stand.dokument), stand.version, wer, 'bearbeitet', { fertig });
 	});
 
 /* --- Finden ----------------------------------------------------------- */
@@ -134,67 +132,6 @@ const stelle_von = (d: Rezeptdokument, id: string) => {
 	if (i < 0) throw SCHRITT_WEG();
 	return i;
 };
-
-/* --- Schritte aus Sätzen ----------------------------------------------- */
-
-/** Ein Schritt, wie man ihn erzählt. Was fehlt, liest Styr aus dem Satz. */
-export type Schrittangabe = {
-	text: string;
-	zutaten?: string[];
-	abschnitt?: string | null;
-	dauer_minuten?: number | null;
-	laeuft_allein?: boolean;
-	platz?: string | null;
-	grad?: number | null;
-	hitze?: string | null;
-};
-
-const sekunden = (minuten: number | null) => (minuten === null ? null : Math.max(1, Math.round(minuten * 60)));
-
-/** Was der Haushalt schon als Zutat ohne Schritt eingetragen hat, soll nicht doppelt dastehen. */
-function von_den_losen_nehmen(z: Zutatzeile, lose: Zutatzeile[]): Zutatzeile {
-	const i = lose.findIndex((l) => falten(l.name) === falten(z.name) && (l.menge === null || z.menge === null || gleiche_einheit(l.einheit, z.einheit)));
-	if (i < 0) return z;
-	const l = lose[i];
-	if (l.menge !== null && z.menge !== null && l.menge > z.menge) {
-		l.menge = Number((l.menge - z.menge).toFixed(3));
-		return z;
-	}
-	lose.splice(i, 1);
-	return z.menge === null ? l : { ...l, menge: z.menge, einheit: z.einheit };
-}
-
-/**
- * Aus einem Satz wird ein Schritt: „800 g Tomaten dazugeben, 45 Minuten
- * köcheln“ bringt Zutat, Zeit und Platz mit. `lose` sind die Zutaten des
- * Rezepts ohne Schritt; was der Satz davon nennt, wandert in den Schritt.
- */
-export function schritt_aus_satz(a: Schrittangabe, lose: Zutatzeile[]): Rezeptschritt {
-	const g = satz_lesen(a.text);
-	const genannt = zutaten_lesen(a.zutaten ?? []);
-	const zutaten = [
-		// Ausdrücklich angegeben schlägt aus dem Satz gelesen.
-		...g.zutaten.filter((z) => !genannt.some((x) => falten(x.name) === falten(z.name))).map((z) => neue_zutat(z)),
-		...genannt
-	].map((z) => von_den_losen_nehmen(z, lose));
-	const im_satz = new Set(schritt_details(g.text, lose.map((z) => ({ ...z, bezeichnung: z.name }))).zutaten.map((z) => z.id));
-	for (const z of lose.filter((l) => im_satz.has(l.id) && !zutaten.some((x) => falten(x.name) === falten(l.name)))) {
-		zutaten.push(z);
-		lose.splice(lose.indexOf(z), 1);
-	}
-	const dauer_s = a.dauer_minuten === undefined ? g.dauer_s : sekunden(a.dauer_minuten);
-	const ablauf = ablauf_ableiten(g.text, g);
-	return neuer_schritt({
-		text: g.text,
-		abschnitt: a.abschnitt ?? null,
-		dauer_s,
-		laeuft_allein: a.laeuft_allein ?? (dauer_s !== null && ablauf.laeuft_allein),
-		platz: a.platz === undefined ? ablauf.platz : a.platz,
-		grad: a.grad === undefined ? g.grad : a.grad,
-		hitze: a.hitze === undefined ? g.hitze : a.hitze,
-		zutaten
-	});
-}
 
 /* --- Anlegen ------------------------------------------------------------ */
 

@@ -128,7 +128,15 @@ export const DOKUMENT = gruppe(
 		quelle: leerbar(text('Adresse oder Buch', { hoechstens: HOECHSTENS.text })),
 		bildId: leerbar(id('Titelbild, eins der Fotos dieses Rezepts. Weggelassen: bleibt, wie es ist. null: keins')),
 		schritte: mehrere('Die Schritte in ihrer Reihenfolge', schritt, HOECHSTENS.schritte, 0),
-		zutaten: frei(mehrere('Zutaten, die zu keinem Schritt gehören', zutat, HOECHSTENS.zutaten, 0))
+		zutaten: frei(mehrere('Zutaten, die zu keinem Schritt gehören', zutat, HOECHSTENS.zutaten, 0)),
+		fraglich: frei(
+			mehrere(
+				'Was beim Lesen eines Fotos oder Textes unsicher war und noch jemand nachsehen soll: IDs von Schritten und Zutaten, dazu titel und portionen. Weggelassen: bleibt, wie es ist. Nachgesehenes herausnehmen',
+				text('ID, titel oder portionen', { hoechstens: 36 }),
+				2 + HOECHSTENS.schritte + HOECHSTENS.zutaten,
+				0
+			)
+		)
 	},
 	{
 		description: 'Das ganze Rezept. Was hier fehlt, ist danach weg; also das gelesene Dokument ändern und ganz zurückgeben.',

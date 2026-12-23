@@ -69,6 +69,7 @@ describe('Sichern', () => {
 		expect(mehl.lebensmittelId).not.toBeNull();
 		expect(s.dokument).toEqual({
 			...d,
+			fraglich: [],
 			schritte: d.schritte.map((x, i) => (i === 0 ? { ...x, zutaten: [{ ...x.zutaten[0], lebensmittelId: mehl.lebensmittelId }] } : x)),
 			// „Salz, Pfeffer“ ist kein Lebensmittel, „Packungen“ steht in der Einzahl.
 			zutaten: [d.zutaten[0], { ...d.zutaten[1], einheit: 'Packung', lebensmittelId: s.dokument.zutaten[1].lebensmittelId }]
