@@ -6,12 +6,9 @@ import { error, json } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
 import type { RequestHandler } from './$types';
 import { db } from '#lib/server/db';
-import { benutzerBild, rezept } from '#lib/server/db/schema';
-import { bild_adresse } from '#lib/server/benutzerbild';
-import { laufende_sitzung, nachricht } from '#lib/server/kochen';
-import { gekocht_merken } from '#lib/server/verbrauch';
+import { rezept } from '#lib/server/db/schema';
+import { kochnachricht } from '#lib/server/verbrauch';
 import { ist_uuid } from '#lib/uuid';
-import { fuers_log } from '#lib/server/log';
 
 export const POST: RequestHandler = async ({ params, request, locals }) => {
 	if (!locals.benutzer) error(401, 'Bitte anmelden.');
@@ -24,20 +21,7 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 	const [r] = await db.select({ id: rezept.id }).from(rezept).where(eq(rezept.id, params.id));
 	if (!r) error(404, 'Dieses Rezept gibt es nicht mehr.');
 
-	const b = locals.benutzer;
-	const [bild] = await db
-		.select({ geholtAm: benutzerBild.geholtAm })
-		.from(benutzerBild)
-		.where(eq(benutzerBild.benutzerId, b.id));
-	const wer = { id: b.id, name: b.anzeigename, farbe: b.farbe, bildUrl: bild_adresse(b.id, bild?.geholtAm) };
-
-	const portionen = laufende_sitzung(r.id)?.portionen ?? null;
-	const antwort = nachricht(r.id, wer, n as Record<string, unknown>);
+	const antwort = await kochnachricht(r.id, locals.benutzer, n as Record<string, unknown>);
 	if (!antwort) error(400, 'Unverständlich.');
-	// Fertig gekocht: Heute fragt danach, was verbraucht ist. War jemand
-	// schneller, steht es schon da. Scheitert es, endet das Kochen trotzdem.
-	if (n.art === 'beenden' && antwort.beendet === undefined) {
-		await gekocht_merken(r.id, b.id, Date.now(), portionen).catch((e) => console.error('[verbrauch]', fuers_log(e)));
-	}
 	return json(antwort, { headers: { 'cache-control': 'no-store' } });
 };

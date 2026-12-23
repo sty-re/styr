@@ -44,3 +44,13 @@ export async function fotos_aufraeumen(rezeptId: string, q: Abfrage = db, jetzt 
 		.returning({ id: rezeptSchrittBild.id });
 	return weg.length;
 }
+
+/** Ein Schrittfoto mit seinen Bytes, oder `null`. */
+export async function schrittbild_lesen(rezeptId: string, id: string) {
+	const [bild] = await db
+		.select({ daten: rezeptSchrittBild.daten, typ: rezeptSchrittBild.typ, groesse: rezeptSchrittBild.groesse })
+		.from(rezeptSchrittBild)
+		.where(and(eq(rezeptSchrittBild.id, id), eq(rezeptSchrittBild.rezeptId, rezeptId)))
+		.limit(1);
+	return bild ?? null;
+}

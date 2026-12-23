@@ -8,6 +8,8 @@ import { db } from './db';
 import { benutzer, benutzerBild, passwortLink, sitzung, type Benutzer } from './db/schema';
 import { bild_holen } from './abgleich';
 import { eigenes_passwort_pruefen, passwort_hashen, passwort_mangel, wartezeit_text } from './passwort';
+import { Fachfehler } from './fehler';
+import { ist_akzent, type Akzent } from '#lib/akzente';
 
 /** Der Browser verkleinert auf 512 px; mehr als das braucht kein Profilbild. */
 export const BILD_HOECHSTENS = 2 * 1024 * 1024;
@@ -34,7 +36,7 @@ export async function eigenes_bild_entfernen(b: Benutzer) {
 	if (b.oidcSub && b.bildUrl) await bild_holen(b.id, b.bildUrl);
 }
 
-export class PasswortFehler extends Error {
+export class PasswortFehler extends Fachfehler {
 	constructor(
 		message: string,
 		readonly feld: 'alt' | 'neu'
@@ -71,4 +73,21 @@ export async function passwort_aendern(b: Benutzer, alt: string, neu: string, ei
 			.returning({ id: sitzung.id });
 	});
 	return weg.length;
+}
+
+/** Eigene Akzentfarbe, als Schlüssel aus `#lib/akzente`, nie ein freier Farbwert. */
+export async function akzent_setzen(benutzer_id: string, akzent: unknown): Promise<Akzent> {
+	if (!ist_akzent(akzent)) throw new Fachfehler('Diese Farbe gibt es nicht.');
+	await db.update(benutzer).set({ akzent }).where(eq(benutzer.id, benutzer_id));
+	return akzent;
+}
+
+/** Schritte der Zubereitung als Zeitleiste zum Abhaken. */
+export async function schritte_setzen(benutzer_id: string, an: boolean): Promise<void> {
+	await db.update(benutzer).set({ schritteAbhaken: an }).where(eq(benutzer.id, benutzer_id));
+}
+
+/** Kachel „Pflege“ auf „Heute“, wenn Styr mit Pleje verbunden ist. */
+export async function pflege_zeigen_setzen(benutzer_id: string, an: boolean): Promise<void> {
+	await db.update(benutzer).set({ pflegeZeigen: an }).where(eq(benutzer.id, benutzer_id));
 }

@@ -17,6 +17,8 @@ servers:
 security:
   - bearerAuth: []
 tags:
+  - name: Befehle
+    description: Alles, was die Oberfläche kann, als Befehle für CLI und Assistenten
   - name: Info
     description: Instanz-Metadaten und Tagesüberblick
   - name: Einkaufsliste
@@ -793,6 +795,95 @@ paths:
         '403':
           $ref: '#/components/responses/BereichFehlt'
 
+  /api/v1/befehle:
+    get:
+      tags: [Befehle]
+      operationId: befehleLesen
+      summary: Verzeichnis der Befehle, die dieser Schlüssel darf
+      description: Nur mit Schlüssel, auch mit Bereich `liste`. Eine Browser-Sitzung genügt nicht.
+      responses:
+        '200':
+          description: Verzeichnis
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [version, bereich, person, befehle]
+                properties:
+                  version:
+                    type: string
+                  bereich:
+                    type: string
+                    enum: [liste, haushalt, alles]
+                  person:
+                    type: [string, 'null']
+                    description: Name der Person hinter dem Schlüssel, `null` bei Systemschlüsseln
+                  befehle:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Befehl'
+        '401':
+          $ref: '#/components/responses/NichtAngemeldet'
+
+  /api/v1/befehle/{name}:
+    post:
+      tags: [Befehle]
+      operationId: befehlAusfuehren
+      summary: Einen Befehl ausführen
+      parameters:
+        - name: name
+          in: path
+          required: true
+          description: Name aus dem Verzeichnis, etwa `liste.eintragen`
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Eingabe nach dem Schema des Befehls (`eingabe` im Verzeichnis)
+            example:
+              eingabe: 2 l Milch
+      responses:
+        '200':
+          description: Ergebnis
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [befehl, ergebnis]
+                properties:
+                  befehl:
+                    type: string
+                  ergebnis:
+                    type: object
+        '400':
+          $ref: '#/components/responses/UngueltigeAnfrage'
+        '401':
+          $ref: '#/components/responses/NichtAngemeldet'
+        '403':
+          description: Der Bereich des Schlüssels reicht für diesen Befehl nicht
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Fehler'
+        '404':
+          $ref: '#/components/responses/NichtGefunden'
+        '409':
+          description: Geht gerade nicht, oder ein Name ist nicht eindeutig (dann mit `auswahl`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Fehler'
+        '429':
+          description: Mehr als 300 Befehle in einer Minute
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Fehler'
+
 components:
   securitySchemes:
     bearerAuth:
@@ -837,6 +928,33 @@ components:
             $ref: '#/components/schemas/Fehler'
 
   schemas:
+    Befehl:
+      type: object
+      required: [name, gruppe, beschreibung, geltungsbereich, lesend, zerstoerend, idempotent, eingabe]
+      properties:
+        name:
+          type: string
+        gruppe:
+          type: string
+        beschreibung:
+          type: string
+        geltungsbereich:
+          type: string
+          enum: [liste, haushalt, alles]
+        lesend:
+          type: boolean
+        zerstoerend:
+          type: boolean
+        idempotent:
+          type: boolean
+        eingabe:
+          type: object
+          description: JSON Schema 2020-12 der Eingabe
+        spalten:
+          type: array
+          description: Vorschlag, welche Spalten eine Liste zeigt
+          items:
+            type: string
     Fehler:
       type: object
       required: [fehler]

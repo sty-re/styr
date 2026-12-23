@@ -13,56 +13,70 @@ import { lebensmittel, produkt, vorrat } from './db/schema';
 import { name_aufraeumen } from '#lib/eingabe';
 import { gtin_anzeigen, hauscode, ist_hauscode } from '#lib/scan';
 import { ist_uuid } from '#lib/uuid';
+import { als_fail, Fachfehler } from './fehler';
 import { lebensmittel_finden } from './lebensmittel';
 import { fotos_von } from './produktbild';
-import { zeilen_lesen, zeilen_zuruecklegen } from './rueckgaengig';
+import { zeilen_anlegen, zeilen_lesen } from './rueckgaengig';
 import { je_scan_lesen } from './station';
 import { vorrat_geaendert } from './vorrat';
 import { waise_entfernen } from './zusammenfuehren';
 
+const JE_SCAN_FEHLT = 'Bitte Menge und Einheit angeben, etwa „1 Dose“ oder „500 g“.';
+
 /** Menge je Scan und „Gehört zu“ ändern. Bleibt das alte Lebensmittel ohne Bezug zurück, geht es weg. */
-const code_aendern: Action = async ({ request }) => {
-	const d = await request.formData();
-	const id = String(d.get('id') ?? '');
-	if (!ist_uuid(id)) return fail(400);
-	const { menge, einheit } = je_scan_lesen(d.get('je_scan'));
-	if (!(menge > 0) || !einheit || einheit.length > 30) {
-		return fail(400, { fehler: 'Bitte Menge und Einheit angeben, etwa „1 Dose“ oder „500 g“.' });
-	}
+export async function code_bearbeiten(id: string, a: { je_scan: string; name?: string }): Promise<void> {
+	const { menge, einheit } = je_scan_lesen(a.je_scan);
+	if (!(menge > 0) || !einheit || einheit.length > 30) throw new Fachfehler(JE_SCAN_FEHLT);
 	const [vorher] = await db.select({ lebensmittelId: produkt.lebensmittelId }).from(produkt).where(eq(produkt.id, id));
-	if (!vorher) return fail(404, { fehler: 'Diesen Code gibt es nicht mehr.' });
-	const name = String(d.get('name') ?? '').trim();
+	if (!vorher) throw new Fachfehler('Diesen Code gibt es nicht mehr.', 404);
+	const name = (a.name ?? '').trim();
 	const set: Partial<typeof produkt.$inferInsert> = { menge, einheit };
 	if (name) {
-		if (name.length > 80) return fail(400, { fehler: 'Der Name ist zu lang.' });
+		if (name.length > 80) throw new Fachfehler('Der Name ist zu lang.');
 		set.lebensmittelId = (await lebensmittel_finden(name_aufraeumen(name), einheit)).id;
 	}
 	await db.update(produkt).set(set).where(eq(produkt.id, id));
 	if (set.lebensmittelId && set.lebensmittelId !== vorher.lebensmittelId) await waise_entfernen(vorher.lebensmittelId);
 	vorrat_geaendert();
-	return { erfolg: true };
-};
+}
 
 /**
  * Code löschen: Danach gilt er an der Station wieder als unbekannt. Das
  * Lebensmittel bleibt, auch als Waise – sonst ginge „Rückgängig“ nicht.
  */
+export async function code_entfernen(id: string) {
+	const geloescht = await db.delete(produkt).where(eq(produkt.id, id)).returning();
+	vorrat_geaendert();
+	return geloescht;
+}
+
+/** Legt gelöschte Codes wieder an. Nur die Zeilen der Tabelle, kein Eingang hinterher. */
+export async function codes_zuruecklegen(zeilen: Record<string, unknown>[]): Promise<number> {
+	const n = await zeilen_anlegen(produkt, zeilen);
+	if (n > 0) vorrat_geaendert();
+	return n;
+}
+
+const code_aendern: Action = async ({ request }) => {
+	const d = await request.formData();
+	const id = String(d.get('id') ?? '');
+	if (!ist_uuid(id)) return fail(400);
+	try {
+		await code_bearbeiten(id, { je_scan: String(d.get('je_scan') ?? ''), name: String(d.get('name') ?? '') });
+	} catch (f) {
+		return als_fail(f);
+	}
+	return { erfolg: true };
+};
+
 const code_loeschen: Action = async ({ request }) => {
 	const id = String((await request.formData()).get('id') ?? '');
 	if (!ist_uuid(id)) return fail(400);
-	const geloescht = await db.delete(produkt).where(eq(produkt.id, id)).returning();
-	vorrat_geaendert();
-	return { erfolg: true, geloescht };
+	return { erfolg: true, geloescht: await code_entfernen(id) };
 };
 
-const code_wiederherstellen: Action = async ({ request }) => {
-	const daten = await request.formData();
-	// Nur die Zeilen der Tabelle, kein Eingang hinterher.
-	if (zeilen_lesen(produkt, daten).length === 0) return fail(400);
-	const n = await zeilen_zuruecklegen(produkt, daten);
-	if (n > 0) vorrat_geaendert();
-	return n === 0 ? fail(400) : { erfolg: true };
-};
+const code_wiederherstellen: Action = async ({ request }) =>
+	(await codes_zuruecklegen(zeilen_lesen(produkt, await request.formData()))) === 0 ? fail(400) : { erfolg: true };
 
 /**
  * Neuer Hauscode für ein Lebensmittel (2026-12-07): die nächste freie
@@ -106,22 +120,32 @@ export async function hauscode_anlegen(z: {
 	throw new Error('Kein Hauscode frei');
 }
 
+/** „1 Brot“, „6 Stück“ → neuer Hauscode für dieses Lebensmittel. */
+export async function hauscode_erzeugen(lebensmittelId: string, je_scan: string, ort: string | null): Promise<string> {
+	const { menge, einheit } = je_scan_lesen(je_scan);
+	if (!(menge > 0) || menge > 100000 || !einheit || einheit.length > 30) {
+		throw new Fachfehler('Bitte Menge und Einheit angeben, etwa „1 Brot“ oder „6 Stück“.');
+	}
+	let p;
+	try {
+		p = await hauscode_anlegen({ lebensmittelId, menge, einheit, ort });
+	} catch {
+		throw new Fachfehler('Das Lebensmittel gibt es nicht mehr.');
+	}
+	vorrat_geaendert();
+	return p.code;
+}
+
 /** Formular „Hauscode anlegen“: `lebensmittel` (id), `je_scan` („1 Brot“), `ort`. */
 const hauscode_neu: Action = async ({ request }) => {
 	const d = await request.formData();
 	const lebensmittelId = String(d.get('lebensmittel') ?? '');
 	if (!ist_uuid(lebensmittelId)) return fail(400, { fehler: 'Unbekanntes Lebensmittel.' });
-	const { menge, einheit } = je_scan_lesen(d.get('je_scan'));
-	if (!(menge > 0) || menge > 100000 || !einheit || einheit.length > 30) {
-		return fail(400, { fehler: 'Bitte Menge und Einheit angeben, etwa „1 Brot“ oder „6 Stück“.' });
-	}
-	const ort = String(d.get('ort') ?? '') || null;
 	try {
-		const p = await hauscode_anlegen({ lebensmittelId, menge, einheit, ort });
-		vorrat_geaendert();
-		return { erfolg: true, hauscode: p.code };
-	} catch {
-		return fail(400, { fehler: 'Das Lebensmittel gibt es nicht mehr.' });
+		const hauscode = await hauscode_erzeugen(lebensmittelId, String(d.get('je_scan') ?? ''), String(d.get('ort') ?? '') || null);
+		return { erfolg: true, hauscode };
+	} catch (f) {
+		return als_fail(f);
 	}
 };
 

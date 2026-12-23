@@ -13,17 +13,18 @@
  */
 import { and, asc, count, eq, gt, inArray, sql } from 'drizzle-orm';
 import { db } from './db';
+import { Fachfehler } from './fehler';
 import { lagerort, produkt, station, vorrat } from './db/schema';
 import type { Abfrage } from './vorrat';
 import { abschnitt_suess, ORTE_MAX, ORTE_START, SONSTIGES, type Ort } from '#lib/orte';
 
-export class LagerortFehler extends Error {
+export class LagerortFehler extends Fachfehler {
 	constructor(
 		message: string,
 		/** Wie viel noch im Ort liegt, wenn deshalb ein Ziel fehlt. */
 		readonly belegt = 0
 	) {
-		super(message);
+		super(message, belegt > 0 ? 409 : 400, belegt > 0 ? { belegt } : {});
 	}
 }
 

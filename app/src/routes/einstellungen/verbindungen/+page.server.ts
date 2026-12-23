@@ -1,8 +1,6 @@
 import { fail } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
-import { eq } from 'drizzle-orm';
-import { db } from '#lib/server/db';
-import { benutzer } from '#lib/server/db/schema';
+import { pflege_zeigen_setzen } from '#lib/server/profil';
 import { VerbundFehler, pleje_stand, trennen, verbinden } from '#lib/server/verbund';
 
 /** Verbindungen zu anderen Apps (lib/server/verbund.ts), für den ganzen Haushalt. */
@@ -38,7 +36,7 @@ export const actions: Actions = {
 	kachel: async ({ request, locals }) => {
 		if (!locals.benutzer) return fail(401, { fehler: 'Nicht angemeldet.' });
 		const an = (await request.formData()).get('an') === 'an';
-		await db.update(benutzer).set({ pflegeZeigen: an }).where(eq(benutzer.id, locals.benutzer.id));
+		await pflege_zeigen_setzen(locals.benutzer.id, an);
 		locals.benutzer.pflegeZeigen = an;
 		return { kachel: an };
 	},

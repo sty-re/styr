@@ -17,11 +17,12 @@ Jeder Schlüssel hat einen **Geltungsbereich (`bereich`)**:
 |---|---|---|
 | `liste` (Standard, alle bisherigen Schlüssel) | `/api/liste`, `/metrics` | Kurzbefehle, Siri, einfache Listen-Automationen, Prometheus |
 | `haushalt` | `/api/liste`, `/metrics` und vollständig `/api/v1/` | Home-Assistant-Integration, Haushalts-Automationen |
+| `alles` | dazu alle Befehle unter `/api/v1/befehle` und `/api/mcp` | Kommandozeile `styr`, Assistenten (MCP). Handelt als die Person, der der Schlüssel gehört |
 
-- Ein Schlüssel mit Bereich `liste` erhält auf jedem Endpunkt unter `/api/v1/` **HTTP 403** mit einer klaren Fehlermeldung (`{"fehler": "…"}`).
+- Ein Schlüssel mit Bereich `liste` erhält auf jedem Endpunkt unter `/api/v1/` außer `/api/v1/befehle` **HTTP 403** mit einer klaren Fehlermeldung (`{"fehler": "…"}`).
 - Ohne gültigen Schlüssel (und ohne Browser-Sitzung) liefert jeder Endpunkt **HTTP 401**.
 - Ungültige UUIDs in Pfaden oder Nutzlasten liefern überall einheitlich **HTTP 400**.
-- Systemschlüssel (`system = true`, `benutzer_id = null`, z. B. von der Home-Assistant-App angelegt) funktionieren ohne zugeordnete Person und blockieren keine Ersteinrichtung; sie erscheinen unter **Einstellungen › Kurzbefehle** und können dort widerrufen werden.
+- Systemschlüssel (`system = true`, `benutzer_id = null`, z. B. von der Home-Assistant-App angelegt) funktionieren ohne zugeordnete Person, bekommen den Bereich `alles` nie und blockieren keine Ersteinrichtung; sie erscheinen unter **Einstellungen › Kurzbefehle** und können dort widerrufen werden.
 - **`GET /metrics`** liefert Zahlen für Prometheus ([architektur.md](architektur.md)). Es verlangt einen Schlüssel, egal mit welchem Bereich; eine Browser-Sitzung genügt dort nicht.
 - Kein API-Schlüssel öffnet HTML-Seiten außerhalb von `/api/`. Rezeptbilder für Clients liegen deshalb unter `/api/v1/rezepte/{id}/bild`.
 
@@ -84,6 +85,14 @@ Damit sich Styr und Pleje (Pflege von Haus und Technik) gegenseitig kennen, gen�
 - **`DELETE /api/v1/verbund/pleje`** – trennt und widerruft den Schlüssel, den Styr dafür ausgestellt hat. Von Hand angelegte Schlüssel bleiben. Styr trennt erst bei sich und sagt dann Pleje Bescheid, außer der Aufruf kam mit genau diesem Schlüssel. Ist der inzwischen abgelöst, galt das Trennen der Verbindung davor und ändert nichts. Trennt jemand mitten in einer Anmeldung, kennen sich am Ende beide oder keiner: Verbindung und Schlüssel ändern sich nur zusammen (`verbund_sperren()` in `lib/server/api_schluessel.ts`).
 
 Verbunden liest Pleje den Vorrat an Batterien und setzt fehlende auf die Einkaufsliste. Styr zeigt auf „Heute“ die Zahl der fälligen Aufgaben (`GET {url}/api/v1/heute`, `lib/server/pflege.ts`), wartet dafür aber nie länger als gut eine Sekunde.
+
+### Befehle und MCP
+
+- **`GET /api/v1/befehle`**: Verzeichnis der Befehle, die dieser Schlüssel darf, im Bereich `liste` in einer knapperen Fassung, je mit JSON Schema der Eingabe, `lesend`, `zerstoerend` und `idempotent`.
+- **`POST /api/v1/befehle/{name}`**: führt einen Befehl aus. Antwort `{ "befehl", "ergebnis" }`.
+- **`POST /api/mcp`** (optional `?bereiche=liste,rezepte`): dieselben Befehle als MCP-Werkzeuge.
+
+Diese drei verlangen einen Schlüssel, eine Browser-Sitzung genügt nicht. Alles Weitere, auch Rechte und die CLI, steht in [mcp-cli.md](mcp-cli.md).
 
 ### Ereignisstrom (SSE)
 

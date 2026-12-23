@@ -22,21 +22,18 @@ import { createHash, randomBytes } from 'node:crypto';
 import { and, asc, eq, gt, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import { anmeldung_konfig } from './anmeldung_konfig';
 import { db } from './db';
-import { apiSchluessel, benutzer, einladung, passwortLink, pushAnmeldung, sitzung, type Benutzer } from './db/schema';
+import { apiSchluessel, benutzer, benutzerBild, einladung, passwortLink, pushAnmeldung, sitzung, type Benutzer } from './db/schema';
 import { schluessel_loeschen, verbund_sperren } from './api_schluessel';
 import { sitzung_beenden_hash } from './auth';
 import { alle_stroeme_schliessen } from './live';
+import { bild_adresse } from './benutzerbild';
+import { cli_verwerfen } from './cli_anmeldung';
+import { einladung_anlegen } from './einladung';
+import { Fachfehler } from './fehler';
+import { einladungs_adresse_bauen } from './ingress';
 import { bremse_freigeben, passwort_hashen, passwort_mangel } from './passwort';
 
-export class PersonFehler extends Error {
-	constructor(
-		message: string,
-		readonly status: 400 | 404 = 400
-	) {
-		super(message);
-		this.name = 'PersonFehler';
-	}
-}
+export class PersonFehler extends Fachfehler {}
 
 async function person(id: string): Promise<Benutzer> {
 	const [b] = await db.select().from(benutzer).where(eq(benutzer.id, id)).limit(1);
@@ -76,6 +73,7 @@ export async function person_entfernen(id: string, von: string, jetzt = new Date
 		return { b: { ...b, entferntAm: jetzt }, sitzungen };
 	});
 	if (!sitzungen) return b;
+	cli_verwerfen(id);
 	// Einzeln beenden, damit die Refresh-Tokens beim Anbieter widerrufen
 	// werden. Schon vorher sperrt `sitzung_pruefen()` jede Sitzung einer
 	// entfernten Person, auch wenn hier etwas schiefgeht.
@@ -106,8 +104,9 @@ const AUSSTELLER_WEG = sql<boolean>`exists (select 1 from benutzer a where a.id 
 /**
  * Für ein lokales Konto einer anderen Person. Ein neuer Link ersetzt
  * einen noch offenen älteren: Es gilt immer nur der zuletzt erzeugte.
+ * `ueber`: der Schlüssel, über den er entsteht. Mit ihm endet er.
  */
-export async function passwort_link_anlegen(fuer: string, von: string, jetzt = new Date()) {
+export async function passwort_link_anlegen(fuer: string, von: string, jetzt = new Date(), ueber: string | null = null) {
 	if (fuer === von) throw new PersonFehler('Das eigene Passwort änderst du unter Einstellungen › Profil.');
 	const b = await person(fuer);
 	if (b.entferntAm) throw new PersonFehler(`${b.anzeigename} gehört nicht mehr zum Haushalt.`);
@@ -119,7 +118,7 @@ export async function passwort_link_anlegen(fuer: string, von: string, jetzt = n
 		await tx.delete(passwortLink).where(eq(passwortLink.benutzerId, fuer));
 		await tx
 			.insert(passwortLink)
-			.values({ tokenHash: hash(token), benutzerId: fuer, angelegtVon: von, angelegtAm: jetzt, laeuftAbAm: bis });
+			.values({ tokenHash: hash(token), benutzerId: fuer, angelegtVon: von, angelegtAm: jetzt, laeuftAbAm: bis, ueberId: ueber });
 	});
 	return { token, bis, anzeigename: b.anzeigename };
 }
@@ -206,4 +205,68 @@ export async function passwort_neu_setzen(token: string, passwort: string): Prom
 	bremse_freigeben(b.benutzername);
 	console.log(`[personen] ${b.benutzername} hat das Passwort über einen Link neu gesetzt.`);
 	return b;
+}
+
+/* ------------------------------------------------------------------ */
+/* Lesen und Links für Seite und Befehle                               */
+/* ------------------------------------------------------------------ */
+
+/** Alle im Haushalt und alle Entfernten, die ältesten zuerst. */
+export async function personen_lesen() {
+	const k = anmeldung_konfig();
+	const personen = await db
+		.select({
+			id: benutzer.id,
+			anzeigename: benutzer.anzeigename,
+			benutzername: benutzer.benutzername,
+			farbe: benutzer.farbe,
+			lokal: benutzer.passwortHash,
+			oidc: benutzer.oidcSub,
+			ha: benutzer.haBenutzerId,
+			entferntAm: benutzer.entferntAm,
+			geholtAm: benutzerBild.geholtAm
+		})
+		.from(benutzer)
+		.leftJoin(benutzerBild, eq(benutzerBild.benutzerId, benutzer.id))
+		.orderBy(asc(benutzer.angelegtAm));
+	const zeile = (p: (typeof personen)[number]) => ({
+		id: p.id,
+		anzeigename: p.anzeigename,
+		benutzername: p.benutzername,
+		farbe: p.farbe,
+		bildUrl: bild_adresse(p.id, p.geholtAm),
+		art: p.lokal ? 'Passwort' : p.oidc ? (k.oidc?.name ?? 'SSO') : p.ha ? 'Home Assistant' : null,
+		// Ein Link zum neuen Passwort nützt nur, wenn lokale Konten an sind.
+		passwort: !!p.lokal && k.lokal
+	});
+	return {
+		personen: personen.filter((p) => !p.entferntAm).map(zeile),
+		entfernt: personen.filter((p) => p.entferntAm).map((p) => ({ ...zeile(p), seit: p.entferntAm!.toISOString() }))
+	};
+}
+
+/**
+ * Einladung mit fertiger Adresse. Über Ingress ohne ORIGIN gibt es keine,
+ * die die andere Person öffnen kann: dann `hinweis` und keine Einladung.
+ */
+export async function einladungslink(
+	von: string,
+	origin: string,
+	ingressPfad: string,
+	ueber: string | null = null
+): Promise<{ hinweis: string } | { adresse: string; bis: string; direktUeberOrigin: boolean }> {
+	const vorschau = einladungs_adresse_bauen('probe', origin, ingressPfad);
+	if (vorschau.adresse === null) return { hinweis: vorschau.hinweis };
+	const { token, bis } = await einladung_anlegen(von, new Date(), ueber);
+	const { adresse } = einladungs_adresse_bauen(token, origin, ingressPfad);
+	return { adresse: adresse!, bis: bis.toISOString(), direktUeberOrigin: vorschau.direktUeberOrigin };
+}
+
+/** Link zum neuen Passwort mit fertiger Adresse. */
+export async function passwortlink(fuer: string, von: string, origin: string, ingressPfad: string, ueber: string | null = null) {
+	const vorschau = einladungs_adresse_bauen('probe', origin, ingressPfad, 'passwort');
+	if (vorschau.adresse === null) throw new PersonFehler(vorschau.hinweis);
+	const { token, bis, anzeigename } = await passwort_link_anlegen(fuer, von, new Date(), ueber);
+	const { adresse } = einladungs_adresse_bauen(token, origin, ingressPfad, 'passwort');
+	return { adresse: adresse!, bis: bis.toISOString(), fuer: anzeigename };
 }

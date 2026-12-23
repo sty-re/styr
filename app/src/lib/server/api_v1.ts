@@ -7,6 +7,7 @@
  */
 import { json } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
+import { bereich_reicht } from './api_schluessel';
 import { db } from './db';
 import { einkaufsposten, lebensmittel, type Benutzer } from './db/schema';
 import { menge_zeigen } from '#lib/menge';
@@ -19,7 +20,7 @@ export type ApiV1Zugang =
  * Prüft Anmeldung und Schlüsselbereich für `/api/v1/`.
  * - Ohne Benutzer und ohne Systemschlüssel: 401
  * - Schlüssel mit Bereich `liste`: 403 mit klarer Meldung
- * - Sitzung (ohne `apiBereich`) oder Schlüssel (persönlich oder System) mit Bereich `haushalt`: erlaubt
+ * - Sitzung (ohne `apiBereich`) oder Schlüssel ab Bereich `haushalt`: erlaubt
  */
 export function v1_zugang(locals: App.Locals): ApiV1Zugang {
 	if (!locals.benutzer && !locals.apiSystem) {
@@ -31,7 +32,7 @@ export function v1_zugang(locals: App.Locals): ApiV1Zugang {
 			)
 		};
 	}
-	if (locals.apiBereich && locals.apiBereich !== 'haushalt') {
+	if (locals.apiBereich && !bereich_reicht(locals.apiBereich, 'haushalt')) {
 		return {
 			ok: false,
 			antwort: json(
@@ -50,10 +51,6 @@ export function v1_zugang(locals: App.Locals): ApiV1Zugang {
 		akteurName: locals.benutzer?.benutzername ?? locals.apiSystem?.name ?? 'System'
 	};
 }
-
-/** „portionen“ aus einem JSON-Körper: eine Zahl, null für „wie im Rezept“, undefined für Unsinn. */
-export const portionen_pruefen = (x: unknown): number | null | undefined =>
-	x === undefined || x === null ? null : typeof x === 'number' && Number.isInteger(x) && x >= 1 && x <= 99 ? x : undefined;
 
 /** Liest einen JSON-Körper als Objekt oder gibt eine 400-Antwort zurück. */
 export async function json_objekt(

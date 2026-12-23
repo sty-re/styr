@@ -135,6 +135,7 @@ Browser verkleinert sie vorher auf 1600 px. Begründung in
 | `app/tests-e2e/` | Oberflächentests auf iPhone, iPad und Mac, eigener Server auf Port 5177 ([docs/oberflaechentests.md](docs/oberflaechentests.md)) |
 | `app/src/lib/server/db/schema.ts` | Datenmodell. Mitte ist `lebensmittel` |
 | `app/src/env.ts` | Alle Umgebungsvariablen mit Prüfung beim Start |
+| `cli/` | Das Programm `styr`, Node ohne Abhängigkeiten. `npm test` |
 | `app/src/app.css` | Gestaltungsgrundlage, erklärt in `docs/oberflaeche.md` |
 | `docker/` | Compose-Datei zum Starten, Beispiel mit Tailscale-Sidecar in `docker/beispiele/tailscale/` |
 
@@ -188,6 +189,14 @@ Schlüssel aus Einstellungen › Kurzbefehle. Der Schlüssel gilt nur dort
 und für `/metrics` (`hooks.server.ts`). Was unter `/api/` neu dazukommt, ist damit ohne
 Sitzung erreichbar – nur Einkaufsliste-artige Dinge dorthin legen.
 
+**Alles, was die Oberfläche kann, gibt es auch als Befehl** in
+`app/src/lib/server/befehle/`, für MCP (`/api/mcp`), die CLI (`cli/`) und
+`/api/v1/befehle` ([docs/mcp-cli.md](docs/mcp-cli.md)). Eine neue
+Formularaktion oder ein schreibender Endpunkt braucht dort einen Befehl
+mit `deckt`, sonst wird `tests/befehle.test.ts` rot. Die Logik steht in
+einem Modul in `lib/server`, Aktion und Befehl rufen sie nur auf.
+Schlüssel mit Bereich `alles` handeln als ihre Person.
+
 **Das Cookie `styr_station` ist der dritte Weg** (styr-intern #74, nur mit
 `STATIONEN=an`): Ein gekoppeltes
 Gerät ohne Person darf, was `station_darf()` in
@@ -240,6 +249,7 @@ Werte liest der Server beim Start. Lokal bauen mit
 |---|---|
 | [docs/architektur.md](docs/architektur.md) | Technikentscheidungen und ihre Begründung |
 | [docs/api.md](docs/api.md) | Schnittstelle `/api/liste` und `/api/v1/` samt [api-v1.openapi.yaml](docs/api-v1.openapi.yaml) |
+| [docs/mcp-cli.md](docs/mcp-cli.md) | Befehlsverzeichnis, MCP-Server, CLI `styr`: Aufbau, Rechte, Anmelden, Prüfen |
 | [docs/oberflaeche.md](docs/oberflaeche.md) | Gestaltungsgrundlage, HIG-Belege, Kontrastwerte |
 | [docs/symbole.md](docs/symbole.md) | Symbole aus Framework7 Icons: Werkzeug, Zuordnung, Herkunft |
 | [docs/oberflaeche-glas.md](docs/oberflaeche-glas.md) | Glas und Tab-Kapsel am iPhone (ab 2026-12-10), iPad und Mac ohne Glas mit fester Seitenleiste (ab 2026-12-13), Rezeptspalte, Blätter und Menüs |

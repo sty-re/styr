@@ -16,6 +16,7 @@ import { EIGENE_ADRESSE } from '$app/env/private';
 import { db } from './db';
 import { verbindung, type Verbindung } from './db/schema';
 import { aeltere_loeschen, schluessel_da, schluessel_verwerfen, system_schluessel_anlegen, verbund_schluessel_loeschen, verbund_sperren, type Herkunft, type SchluesselHerkunft, type Tx } from './api_schluessel';
+import { Fachfehler } from './fehler';
 import { instanz_info } from './haushalt';
 import { direkte_origin_lesen } from './ingress';
 import { alle_stroeme_schliessen } from './live';
@@ -24,14 +25,7 @@ import { pflege_vergessen, pleje_lesen } from './pflege';
 import { adresse_glatt, pleje_deuten, type PlejeInfo } from '#lib/verbund';
 
 /** Mit einem Satz für die Oberfläche oder die Schnittstelle. */
-export class VerbundFehler extends Error {
-	constructor(
-		nachricht: string,
-		readonly status = 400
-	) {
-		super(nachricht);
-	}
-}
+export class VerbundFehler extends Fachfehler {}
 
 export type Zugang = { url: string; schluessel: string };
 export const kopf = (z: Zugang) => ({ Authorization: `Bearer ${z.schluessel}`, 'Content-Type': 'application/json' });

@@ -61,6 +61,7 @@ function aufklappen(bestand: Bestand, stand: Dokumentstand, faktor: number, weg:
 			anderes && !weg.includes(anderes.id) && weg.length <= HOECHSTENS_TIEF * 2
 				? aufklappen(bestand, anderes, faktor * s.unterrezept!.faktor, [...weg, s.id, anderes.id], name)
 				: NICHTS;
+		for (const x of innen.schritte) x.stelle = s.id;
 		const erster = innen.schritte[0];
 		if (erster) erster.abschnitt = [s.abschnitt, name, erster.abschnitt].filter(Boolean).join(': ');
 
@@ -71,6 +72,7 @@ function aufklappen(bestand: Bestand, stand: Dokumentstand, faktor: number, weg:
 			id: kennung(s.id),
 			rezeptId: stand.id,
 			aus: titel === null ? null : { id: stand.id, titel },
+			stelle: s.id,
 			abschnitt: erster ? null : s.abschnitt,
 			text: text_umrechnen(s.text || (erster ? '' : (name ?? '')), faktor),
 			dauer_s: s.dauer_s,

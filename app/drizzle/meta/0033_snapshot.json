@@ -1,5 +1,5 @@
 {
-  "id": "374eb193-9b5b-4ec5-a4e9-892eb38fdf18",
+  "id": "8385f78b-45b2-4b04-94c9-58f6cf743732",
   "prevId": "27819c03-5628-44a2-9015-da945e414fbb",
   "version": "7",
   "dialect": "postgresql",
@@ -147,124 +147,6 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.aufnahme": {
-      "name": "aufnahme",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "rezept_id": {
-          "name": "rezept_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "art": {
-          "name": "art",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "schritt_id": {
-          "name": "schritt_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "schritt_beginn": {
-          "name": "schritt_beginn",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "begonnen_von": {
-          "name": "begonnen_von",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "begonnen_am": {
-          "name": "begonnen_am",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "aufnahme_rezept_idx": {
-          "name": "aufnahme_rezept_idx",
-          "columns": [
-            {
-              "expression": "rezept_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "aufnahme_rezept_id_rezept_id_fk": {
-          "name": "aufnahme_rezept_id_rezept_id_fk",
-          "tableFrom": "aufnahme",
-          "tableTo": "rezept",
-          "columnsFrom": [
-            "rezept_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "aufnahme_schritt_id_rezept_schritt_id_fk": {
-          "name": "aufnahme_schritt_id_rezept_schritt_id_fk",
-          "tableFrom": "aufnahme",
-          "tableTo": "rezept_schritt",
-          "columnsFrom": [
-            "schritt_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "aufnahme_begonnen_von_benutzer_id_fk": {
-          "name": "aufnahme_begonnen_von_benutzer_id_fk",
-          "tableFrom": "aufnahme",
-          "tableTo": "benutzer",
-          "columnsFrom": [
-            "begonnen_von"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "aufnahme_art_check": {
-          "name": "aufnahme_art_check",
-          "value": "\"aufnahme\".\"art\" in ('neu', 'nachkochen')"
-        }
-      },
       "isRLSEnabled": false
     },
     "public.benutzer": {
@@ -712,6 +594,12 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "ueber_id": {
+          "name": "ueber_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {},
@@ -740,6 +628,19 @@
             "id"
           ],
           "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "einladung_ueber_id_api_schluessel_id_fk": {
+          "name": "einladung_ueber_id_api_schluessel_id_fk",
+          "tableFrom": "einladung",
+          "tableTo": "api_schluessel",
+          "columnsFrom": [
+            "ueber_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
           "onUpdate": "no action"
         }
       },
@@ -783,12 +684,6 @@
         "freitext": {
           "name": "freitext",
           "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "portionen": {
-          "name": "portionen",
-          "type": "integer",
           "primaryKey": false,
           "notNull": false
         },
@@ -868,12 +763,7 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {
-        "essensplan_portionen_check": {
-          "name": "essensplan_portionen_check",
-          "value": "\"essensplan\".\"portionen\" between 1 and 99"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.gekocht": {
@@ -903,12 +793,6 @@
         "gekocht_von": {
           "name": "gekocht_von",
           "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "portionen": {
-          "name": "portionen",
-          "type": "integer",
           "primaryKey": false,
           "notNull": false
         },
@@ -1328,6 +1212,12 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "ueber_id": {
+          "name": "ueber_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {},
@@ -1356,6 +1246,19 @@
             "id"
           ],
           "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "passwort_link_ueber_id_api_schluessel_id_fk": {
+          "name": "passwort_link_ueber_id_api_schluessel_id_fk",
+          "tableFrom": "passwort_link",
+          "tableTo": "api_schluessel",
+          "columnsFrom": [
+            "ueber_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
           "onUpdate": "no action"
         }
       },
@@ -1734,26 +1637,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "version": {
-          "name": "version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 1
-        },
-        "entwurf": {
-          "name": "entwurf",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "variante_von": {
-          "name": "variante_von",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "angelegt_von": {
           "name": "angelegt_von",
           "type": "uuid",
@@ -1773,35 +1656,10 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
-        },
-        "geaendert_von": {
-          "name": "geaendert_von",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "geaendert_anlass": {
-          "name": "geaendert_anlass",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {},
       "foreignKeys": {
-        "rezept_variante_von_rezept_id_fk": {
-          "name": "rezept_variante_von_rezept_id_fk",
-          "tableFrom": "rezept",
-          "tableTo": "rezept",
-          "columnsFrom": [
-            "variante_von"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
         "rezept_angelegt_von_benutzer_id_fk": {
           "name": "rezept_angelegt_von_benutzer_id_fk",
           "tableFrom": "rezept",
@@ -1814,30 +1672,12 @@
           ],
           "onDelete": "set null",
           "onUpdate": "no action"
-        },
-        "rezept_geaendert_von_benutzer_id_fk": {
-          "name": "rezept_geaendert_von_benutzer_id_fk",
-          "tableFrom": "rezept",
-          "tableTo": "benutzer",
-          "columnsFrom": [
-            "geaendert_von"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {
-        "rezept_variante_check": {
-          "name": "rezept_variante_check",
-          "value": "\"rezept\".\"variante_von\" <> \"rezept\".\"id\""
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.rezept_bild": {
@@ -1914,340 +1754,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.rezept_fassung": {
-      "name": "rezept_fassung",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "rezept_id": {
-          "name": "rezept_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "nr": {
-          "name": "nr",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "anlass": {
-          "name": "anlass",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "inhalt": {
-          "name": "inhalt",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "angelegt_von": {
-          "name": "angelegt_von",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "angelegt_am": {
-          "name": "angelegt_am",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "rezept_fassung_nr_idx": {
-          "name": "rezept_fassung_nr_idx",
-          "columns": [
-            {
-              "expression": "rezept_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "nr",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "rezept_fassung_rezept_id_rezept_id_fk": {
-          "name": "rezept_fassung_rezept_id_rezept_id_fk",
-          "tableFrom": "rezept_fassung",
-          "tableTo": "rezept",
-          "columnsFrom": [
-            "rezept_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "rezept_fassung_angelegt_von_benutzer_id_fk": {
-          "name": "rezept_fassung_angelegt_von_benutzer_id_fk",
-          "tableFrom": "rezept_fassung",
-          "tableTo": "benutzer",
-          "columnsFrom": [
-            "angelegt_von"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "rezept_fassung_anlass_check": {
-          "name": "rezept_fassung_anlass_check",
-          "value": "\"rezept_fassung\".\"anlass\" in ('bearbeitet', 'gekocht', 'aufnahme', 'zurueckgeholt')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.rezept_schritt": {
-      "name": "rezept_schritt",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "rezept_id": {
-          "name": "rezept_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "position": {
-          "name": "position",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "abschnitt": {
-          "name": "abschnitt",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "text": {
-          "name": "text",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "dauer_sekunden": {
-          "name": "dauer_sekunden",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "laeuft_allein": {
-          "name": "laeuft_allein",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "platz": {
-          "name": "platz",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "grad": {
-          "name": "grad",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "hitze": {
-          "name": "hitze",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "nach": {
-          "name": "nach",
-          "type": "uuid[]",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "bild_id": {
-          "name": "bild_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "unterrezept_id": {
-          "name": "unterrezept_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "unterrezept_faktor": {
-          "name": "unterrezept_faktor",
-          "type": "double precision",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 1
-        },
-        "dauer_gemessen_s": {
-          "name": "dauer_gemessen_s",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "rezept_schritt_rezept_idx": {
-          "name": "rezept_schritt_rezept_idx",
-          "columns": [
-            {
-              "expression": "rezept_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "position",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "rezept_schritt_bild_idx": {
-          "name": "rezept_schritt_bild_idx",
-          "columns": [
-            {
-              "expression": "bild_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "rezept_schritt_unterrezept_idx": {
-          "name": "rezept_schritt_unterrezept_idx",
-          "columns": [
-            {
-              "expression": "unterrezept_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "rezept_schritt_rezept_id_rezept_id_fk": {
-          "name": "rezept_schritt_rezept_id_rezept_id_fk",
-          "tableFrom": "rezept_schritt",
-          "tableTo": "rezept",
-          "columnsFrom": [
-            "rezept_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "rezept_schritt_bild_id_rezept_schritt_bild_id_fk": {
-          "name": "rezept_schritt_bild_id_rezept_schritt_bild_id_fk",
-          "tableFrom": "rezept_schritt",
-          "tableTo": "rezept_schritt_bild",
-          "columnsFrom": [
-            "bild_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "rezept_schritt_unterrezept_id_rezept_id_fk": {
-          "name": "rezept_schritt_unterrezept_id_rezept_id_fk",
-          "tableFrom": "rezept_schritt",
-          "tableTo": "rezept",
-          "columnsFrom": [
-            "unterrezept_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "rezept_schritt_dauer_check": {
-          "name": "rezept_schritt_dauer_check",
-          "value": "\"rezept_schritt\".\"dauer_sekunden\" > 0"
-        },
-        "rezept_schritt_gemessen_check": {
-          "name": "rezept_schritt_gemessen_check",
-          "value": "\"rezept_schritt\".\"dauer_gemessen_s\" >= 0"
-        },
-        "rezept_schritt_faktor_check": {
-          "name": "rezept_schritt_faktor_check",
-          "value": "\"rezept_schritt\".\"unterrezept_faktor\" > 0"
-        },
-        "rezept_schritt_kreis_check": {
-          "name": "rezept_schritt_kreis_check",
-          "value": "\"rezept_schritt\".\"unterrezept_id\" <> \"rezept_schritt\".\"rezept_id\""
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.rezept_schritt_bild": {
       "name": "rezept_schritt_bild",
       "schema": "",
@@ -2269,13 +1775,13 @@
           "name": "nr",
           "type": "integer",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "schritt_text": {
           "name": "schritt_text",
           "type": "text",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "daten": {
           "name": "daten",
@@ -2359,12 +1865,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "schritt_id": {
-          "name": "schritt_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "lebensmittel_id": {
           "name": "lebensmittel_id",
           "type": "uuid",
@@ -2395,25 +1895,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": 0
-        },
-        "skaliert": {
-          "name": "skaliert",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "ersatz": {
-          "name": "ersatz",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "gemessen": {
-          "name": "gemessen",
-          "type": "double precision",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -2422,21 +1903,6 @@
           "columns": [
             {
               "expression": "rezept_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "rezept_zutat_schritt_idx": {
-          "name": "rezept_zutat_schritt_idx",
-          "columns": [
-            {
-              "expression": "schritt_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -2462,19 +1928,6 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "rezept_zutat_schritt_id_rezept_schritt_id_fk": {
-          "name": "rezept_zutat_schritt_id_rezept_schritt_id_fk",
-          "tableFrom": "rezept_zutat",
-          "tableTo": "rezept_schritt",
-          "columnsFrom": [
-            "schritt_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
         "rezept_zutat_lebensmittel_id_lebensmittel_id_fk": {
           "name": "rezept_zutat_lebensmittel_id_lebensmittel_id_fk",
           "tableFrom": "rezept_zutat",
@@ -2492,12 +1945,7 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {
-        "rezept_zutat_gemessen_check": {
-          "name": "rezept_zutat_gemessen_check",
-          "value": "\"rezept_zutat\".\"gemessen\" >= 0"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.scan_eingang": {

@@ -3,19 +3,19 @@ import { asc, desc, eq } from 'drizzle-orm';
 import type { Actions, PageServerLoad } from './$types';
 import { db } from '#lib/server/db';
 import { einkaufsposten, lebensmittel } from '#lib/server/db/schema';
-import { menge_zerlegen } from '#lib/eingabe';
 import { kategorien } from '#lib/kategorien';
 import { ist_laden, laden_von } from '#lib/laeden';
 import { zeilen_lesen, zeilen_zuruecklegen } from '#lib/server/rueckgaengig';
-import { liste_geaendert, melden } from '#lib/server/live';
-import { bekannte_lebensmittel } from '#lib/server/lebensmittel';
-import { posten_eintragen, posten_umschalten } from '#lib/server/liste';
+import { als_fail } from '#lib/server/fehler';
+import { liste_geaendert } from '#lib/server/live';
+import { bekannte_lebensmittel, kategorie_setzen, laeden_setzen } from '#lib/server/lebensmittel';
+import { liste_aufraeumen, posten_aendern, posten_eintragen, posten_loeschen, posten_umschalten } from '#lib/server/liste';
 import { bald_dran, vorschlag_pausieren } from '#lib/server/rhythmus';
 import {
-	buchungen_lesen,
-	buchungen_zuruecknehmen,
-	einraeumen,
-	einraeumen_planen
+	buchungen_pruefen,
+	einraeumen_planen,
+	einraeumen_und_melden,
+	einraeumen_zuruecknehmen
 } from '#lib/server/einraeumen';
 
 /**
@@ -129,9 +129,7 @@ export const actions: Actions = {
 		const daten = await request.formData();
 		const id = String(daten.get('id') ?? '');
 		if (!id) return fail(400);
-		const geloescht = await db.delete(einkaufsposten).where(eq(einkaufsposten.id, id)).returning();
-		liste_geaendert();
-		return { erfolg: true, geloescht };
+		return { erfolg: true, geloescht: await posten_loeschen(id) };
 	},
 
 	wiederherstellen: async ({ request }) => {
@@ -142,15 +140,17 @@ export const actions: Actions = {
 	},
 
 	/** Menge und Einheit aus einem Feld: "500 g", "2", leer (Kontextmenü). */
-	menge: async ({ request }) => {
+	menge: async ({ request, locals }) => {
 		const daten = await request.formData();
 		const id = String(daten.get('id') ?? '');
 		const eingabe = String(daten.get('menge') ?? '');
 		if (!id) return fail(400);
 		if (eingabe.length > 40) return fail(400, { fehler: 'Das ist zu lang.' });
-		const { menge, einheit } = menge_zerlegen(eingabe);
-		await db.update(einkaufsposten).set({ menge, einheit }).where(eq(einkaufsposten.id, id));
-		liste_geaendert();
+		try {
+			await posten_aendern(id, { menge_text: eingabe }, locals.benutzer?.id);
+		} catch (f) {
+			return als_fail(f);
+		}
 		return { erfolg: true };
 	},
 
@@ -170,9 +170,7 @@ export const actions: Actions = {
 			.where(eq(einkaufsposten.id, id))
 			.limit(1);
 		if (!posten?.lebensmittelId) return fail(404);
-		await db.update(lebensmittel).set({ kategorie }).where(eq(lebensmittel.id, posten.lebensmittelId));
-		// Nach HA geht keine Kategorie, aber die andere Seite sortiert um.
-		melden('liste');
+		await kategorie_setzen(posten.lebensmittelId, kategorie);
 		return { erfolg: true };
 	},
 
@@ -191,11 +189,7 @@ export const actions: Actions = {
 			.where(eq(einkaufsposten.id, id))
 			.limit(1);
 		if (!posten?.lebensmittelId) return fail(404);
-		await db
-			.update(lebensmittel)
-			.set({ laden: wert || null })
-			.where(eq(lebensmittel.id, posten.lebensmittelId));
-		melden('liste');
+		await laeden_setzen({ [posten.lebensmittelId]: wert });
 		return { erfolg: true };
 	},
 
@@ -211,20 +205,11 @@ export const actions: Actions = {
 		} catch {
 			return fail(400);
 		}
-		const eintraege = Object.entries(zuordnung ?? {});
-		if (eintraege.length > 500) return fail(400);
-		for (const [id, wert] of eintraege) {
-			if (wert !== '' && !ist_laden(wert)) return fail(400);
-			if (!/^[0-9a-f-]{36}$/i.test(id)) return fail(400);
+		try {
+			return { erfolg: true, geaendert: await laeden_setzen(zuordnung ?? {}) };
+		} catch (f) {
+			return als_fail(f);
 		}
-		for (const [id, wert] of eintraege) {
-			await db
-				.update(lebensmittel)
-				.set({ laden: (wert as string) || null })
-				.where(eq(lebensmittel.id, id));
-		}
-		melden('liste');
-		return { erfolg: true, geaendert: eintraege.length };
 	},
 
 	/**
@@ -232,30 +217,23 @@ export const actions: Actions = {
 	 * (lib/server/einraeumen.ts). Was der Vorrat nicht führt, geht nur weg.
 	 */
 	einraeumen: async ({ locals }) => {
-		const ergebnis = await einraeumen(locals.benutzer?.id);
-		liste_geaendert();
-		if (ergebnis.buchungen.length > 0) melden('vorrat');
-		return { erfolg: true, ...ergebnis };
+		return { erfolg: true, ...(await einraeumen_und_melden(locals.benutzer?.id)) };
 	},
 
 	/** "Rückgängig" nach dem Einräumen: Vorrat zurück, Posten wieder in den Wagen. */
 	einraeumen_zurueck: async ({ request }) => {
 		const daten = await request.formData();
-		const posten = zeilen_lesen(einkaufsposten, daten).map((z) => String(z.id));
-		await buchungen_zuruecknehmen(buchungen_lesen(daten), posten);
-		const n = await zeilen_zuruecklegen(einkaufsposten, daten);
-		liste_geaendert();
-		melden('vorrat');
-		return n === 0 ? fail(400) : { erfolg: true };
+		try {
+			const buchungen = buchungen_pruefen(JSON.parse(String(daten.get('buchungen') || '[]')));
+			const n = await einraeumen_zuruecknehmen(buchungen, zeilen_lesen(einkaufsposten, daten));
+			return n === 0 ? fail(400) : { erfolg: true };
+		} catch (f) {
+			return f instanceof SyntaxError ? fail(400) : als_fail(f);
+		}
 	},
 
 	/** Raeumt alles Abgehakte weg – ein Griff nach dem Einkauf. */
 	aufraeumen: async () => {
-		const geloescht = await db
-			.delete(einkaufsposten)
-			.where(eq(einkaufsposten.erledigt, true))
-			.returning();
-		liste_geaendert();
-		return { erfolg: true, geloescht };
+		return { erfolg: true, geloescht: await liste_aufraeumen() };
 	}
 };
