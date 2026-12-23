@@ -11,7 +11,7 @@ import type { Page } from '@playwright/test';
 const FOTO = {
 	name: 'foto.png',
 	mimeType: 'image/png',
-	buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEklEQVR42mP4z8CAFWEXHbQSACj/P8Fu7N9hAAAAAElFTkSuQmCC', 'base64')
+	buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGM4EaWBFTEMLQkAZKhSgU2VHoYAAAAASUVORK5CYII=', 'base64')
 };
 
 async function neues_rezept(page: Page): Promise<string> {
@@ -30,7 +30,8 @@ async function aus_menue(page: Page, was: string) {
 }
 async function loeschen(page: Page, id: string) {
 	await still(page);
-	expect((await page.request.delete(`/rezepte/${id}/dokument`)).status()).toBe(204);
+	// Aus der Seite heraus: `page.request` schickt keine Herkunft mit, das lehnt der CSRF-Schutz ab.
+	expect(await page.evaluate(async (weg) => (await fetch(weg, { method: 'DELETE' })).status, `/rezepte/${id}/dokument`)).toBe(204);
 }
 
 test('Neues Rezept: Verb, getippter Satz, Foto, Zeit, umsortieren, fertig', async ({ page }) => {
@@ -47,6 +48,7 @@ test('Neues Rezept: Verb, getippter Satz, Foto, Zeit, umsortieren, fertig', asyn
 	await zutat.getByRole('option', { name: /Zwiebeln/ }).click();
 	await expect(zutat.getByRole('textbox', { name: /^Menge Zwiebeln/ })).toHaveValue('2');
 	await zutat.getByRole('button', { name: 'Fertig' }).click();
+	await expect(zutat).toBeHidden();
 	await expect(satz(page, 1)).toHaveValue('Zwiebeln schneiden.');
 
 	await page.locator('input[data-mediathek]').first().setInputFiles(FOTO);
@@ -90,6 +92,7 @@ test('Neues Rezept: Verb, getippter Satz, Foto, Zeit, umsortieren, fertig', asyn
 });
 
 test('Ein leeres neues Rezept bleibt nicht liegen', async ({ page }) => {
+	// `page.request` meldet einen 404 nicht in der Konsole, die Seite selbst soll keinen auslösen.
 	const id = await neues_rezept(page);
 	await page.getByRole('button', { name: 'Zurück', exact: true }).click();
 	await page.waitForURL('**/rezepte');
@@ -109,10 +112,10 @@ test('Zeitplan: rechnet von der Essenszeit zurück, nebeneinander spart Zeit', a
 	await page.getByLabel('Essen um').blur();
 	const reis = page.getByRole('button', { name: /Reis kochen/ });
 	await expect(page.getByRole('button', { name: /17:30/ })).toHaveAccessibleName(/köcheln/);
-	// Am Telefon öffnet ein Tipp das Blatt, in den Spuren der zweite.
-	await reis.click();
 	const zeit = page.getByRole('dialog', { name: 'Zeit' });
-	if (!(await zeit.isVisible())) await reis.click();
+	await reis.click();
+	// Am Telefon öffnet ein Tipp das Blatt. In den Spuren wählt er aus, der zweite öffnet es.
+	if ((await reis.getAttribute('aria-pressed')) !== null) await reis.click();
 	await zeit.getByRole('switch', { name: 'Gleichzeitig mit dem vorigen' }).click();
 	await zeit.getByRole('button', { name: 'Fertig' }).click();
 	await expect(page.getByRole('button', { name: /17:50/ })).toHaveAccessibleName(/köcheln/);

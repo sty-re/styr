@@ -183,7 +183,10 @@
 		transition: scale 0.15s ease-out;
 	}
 
+	/* Aus dem Fluss: Sonst zieht ein quadratisches Foto das Kästchen auf. */
 	img {
+		position: absolute;
+		inset: 0;
 		width: 100%;
 		height: 100%;
 		border-radius: inherit;

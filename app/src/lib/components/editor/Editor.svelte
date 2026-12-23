@@ -399,12 +399,14 @@
 
 	async function rezept_weg() {
 		loeschen = false;
+		geht = true;
 		try {
 			const a = await fetch(pfad(`/rezepte/${id}/dokument`), { method: 'DELETE' });
 			if (!a.ok) throw new Error(String(a.status));
 			geloescht = true;
 			await goto(pfad('/rezepte'), { refreshAll: true });
 		} catch (f) {
+			geht = false;
 			if (am_netz(f)) keine_verbindung('Das Rezept');
 			else hinweis_zeigen({ text: 'Das hat nicht geklappt.' });
 		}
@@ -414,6 +416,7 @@
 	/* Über die Seitenleiste hinaus: Dann räumt das hier auf, ohne dass jemand wartet. */
 	beforeNavigate(({ type }) => {
 		if (type === 'leave' || geht || geloescht) return;
+		geht = true;
 		schrittseite?.uebernehmen();
 		void aufraeumen();
 	});
@@ -438,7 +441,10 @@
 
 		// Schreibt jemand anderes am selben Rezept, kommt es hier an.
 		const quelle_live = typeof EventSource === 'undefined' ? null : new EventSource(pfad('/live'));
-		quelle_live?.addEventListener('rezepte', () => void editor.holen());
+		// Nicht mehr auf dem Weg hinaus: Dann ist es vielleicht gerade gelöscht.
+		quelle_live?.addEventListener('rezepte', () => {
+			if (!geht && !geloescht) void editor.holen();
+		});
 
 		return () => {
 			quelle_live?.close();

@@ -208,7 +208,7 @@
 				<ul class="verben" aria-label="Was passiert">
 					{#each gezeigt as v (v.name)}<li><button type="button" onclick={() => verb_nehmen(v)}>{v.name}</button></li>{/each}
 					<li><button type="button" onclick={onrezept}>Anderes Rezept</button></li>
-					{#if !alle}<li><button type="button" onclick={() => (alle = true)}>Mehr</button></li>{/if}
+					{#if !alle}<li><button type="button" onclick={() => (alle = true)}>Weitere</button></li>{/if}
 				</ul>
 			{/if}
 		{/if}
