@@ -20,6 +20,7 @@ export OIDC_ISSUER=https://auth.invalid/
 export OIDC_CLIENT_ID=e2e
 export OIDC_CLIENT_SECRET=e2e
 export SCHEIN_BENUTZER=ben
+export VITE_ZWISCHENABLAGE=".lokal/vite-$E2E_PORT"
 export ORIGIN="http://127.0.0.1:$E2E_PORT"
 export TESTDATEN_FOTOS=aus
 export STATIONEN=an

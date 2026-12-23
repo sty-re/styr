@@ -34,7 +34,7 @@ async function loeschen(page: Page, id: string) {
 	await oeffnen(page, '/rezepte');
 	await still(page);
 	// Aus der Seite heraus: `page.request` schickt keine Herkunft mit, das lehnt der CSRF-Schutz ab.
-	expect(await page.evaluate(async (weg) => (await fetch(weg, { method: 'DELETE' })).status, `/rezepte/${id}/dokument`)).toBe(204);
+	expect(await page.evaluate(async (weg) => (await fetch(weg, { method: 'DELETE' })).status, `/rezepte/${id}/dokument`)).toBe(200);
 }
 
 test('Neues Rezept: Verb, getippter Satz, Foto, Zeit, umsortieren, fertig', async ({ page }) => {
@@ -97,11 +97,11 @@ test('Neues Rezept: Verb, getippter Satz, Foto, Zeit, umsortieren, fertig', asyn
 });
 
 test('Ein leeres neues Rezept bleibt nicht liegen', async ({ page }) => {
-	// `page.request` meldet einen 404 nicht in der Konsole, die Seite selbst soll keinen auslösen.
+	// `page.request` meldet einen 410 nicht in der Konsole, die Seite selbst soll keinen auslösen.
 	const id = await neues_rezept(page);
 	await page.getByRole('button', { name: 'Zurück: Rezepte' }).click();
 	await page.waitForURL('**/rezepte');
-	expect((await page.request.get(`/rezepte/${id}/dokument`)).status()).toBe(404);
+	expect((await page.request.get(`/rezepte/${id}/dokument`)).status()).toBe(410);
 });
 
 test('Zeitplan: rechnet von der Essenszeit zurück, nebeneinander spart Zeit', async ({ page }) => {
@@ -198,6 +198,22 @@ test('Zwei Schritte mit Foto verbinden fragt, welches bleibt', async ({ page }) 
 	await loeschen(page, id);
 });
 
+/** Für welche Rezepte noch etwas im Gerät liegt. Liest die Datenbank des Browsers selbst. */
+const im_geraet = (page: Page) =>
+	page.evaluate(
+		() =>
+			new Promise<string[]>((gut) => {
+				const a = indexedDB.open('styr-editor');
+				a.onsuccess = () => {
+					const alle = a.result.transaction('bearbeitungen').objectStore('bearbeitungen').getAll();
+					alle.onsuccess = () => {
+						a.result.close();
+						gut(alle.result.map((d) => d.rezept));
+					};
+				};
+			})
+	);
+
 test.describe('Mit abgefangenen Anfragen', () => {
 	// In WebKit gehen sie sonst durch den Service Worker, daran kommt `page.route` nicht heran.
 	test.use({ serviceWorkers: 'block' });
@@ -224,14 +240,14 @@ test.describe('Mit abgefangenen Anfragen', () => {
 		beobachten(spaeter);
 		await oeffnen(spaeter, '/rezepte');
 		await expect.poll(async () => (await lesen(spaeter, id)).dokument.schritte.map((s) => s.text)).toEqual(['Aus dem ersten Tab.', 'Aus dem zweiten Tab.']);
-		expect(await spaeter.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('styr-editor/')))).toEqual([]);
+		await expect.poll(() => im_geraet(spaeter)).toEqual([]);
 		await loeschen(spaeter, id);
 	});
 
 	test('Abgemeldet mitten im Schreiben: Nichts gilt als gesichert, und es geht zur Anmeldung', async ({ page, erwartete_fehler }) => {
 		erwartete_fehler.push(/401/);
 		const id = await rezept(page, testname('Sitzung'), [{ text: 'Eins.' }]);
-		await page.route('**/dokument', (r) => r.fulfill({ status: 401, json: { fehler: 'Bitte anmelden.' } }));
+		await page.route('**/dokument', (r) => r.fulfill({ status: 401, headers: { 'x-styr': '1' }, json: { fehler: 'Bitte anmelden.' } }));
 		await satz(page, 1).fill('Noch nicht oben.');
 		await expect(page.getByText('Du bist nicht mehr angemeldet. Dein Stand bleibt auf diesem Gerät.')).toBeVisible();
 		await expect(page.getByRole('link', { name: 'Anmelden' })).toHaveAttribute('href', `/anmelden?weiter=${encodeURIComponent(`/rezepte/${id}/bearbeiten`)}`);
@@ -242,21 +258,76 @@ test.describe('Mit abgefangenen Anfragen', () => {
 		await loeschen(page, id);
 	});
 
-	test('Ein langer Link im Namensfeld kommt ganz an', async ({ page }) => {
+	test('Ein langer Link im Namensfeld kommt ganz an, und danach geht es auch von Hand weiter', async ({ page, erwartete_fehler }) => {
+		erwartete_fehler.push(/400/);
 		const id = await neues_rezept(page);
 		const link = `https://rezepte.example/suppe?${'spur=0123456789&'.repeat(20)}`;
 		let geschickt = '';
-		await page.route('**/rezepte?/anlegen', async (r) => {
-			geschickt = r.request().postData() ?? '';
-			await r.fulfill({ json: { type: 'failure', status: 400, data: '[{"fehler":1},"Das ging nicht."]' } });
+		await page.route('**/rezepte/neu', async (r) => {
+			geschickt = r.request().postDataJSON().link;
+			await r.fulfill({ status: 400, headers: { 'x-styr': '1' }, json: { fehler: 'Das ging nicht.' } });
 		});
 		const name = page.getByRole('textbox', { name: 'Name des Rezepts' });
 		await name.fill(link);
 		await name.blur();
 		await expect(page.getByText('Das ging nicht.')).toBeVisible();
-		expect(geschickt).toContain(link);
+		expect(geschickt).toBe(link);
 		await expect(name).toHaveValue(link);
 		expect((await lesen(page, id)).dokument).toMatchObject({ titel: '' });
+		const titel = testname('Pesto');
+		// Wer danach selbst schreibt, wird auch fertig: Der Link zählt nicht mehr.
+		await satz(page, 1).fill('Selbst gekocht.');
+		await page.getByRole('button', { name: /Name und Titelbild/ }).click();
+		await page.getByRole('textbox', { name: 'Name des Rezepts' }).fill(titel);
+		await fertig(page).click();
+		await expect(page.getByRole('heading', { level: 1, name: titel })).toBeVisible();
+		await loeschen(page, id);
+	});
+
+	test('Ohne Web Locks bietet der Editor an, was liegen blieb, mit Foto', async ({ page, context, erwartete_fehler }) => {
+		test.slow();
+		erwartete_fehler.push(/Failed to load resource|access control checks/);
+		await context.addInitScript(() => Object.defineProperty(Navigator.prototype, 'locks', { configurable: true, get: () => undefined }));
+		const id = await rezept(page, testname('Angebot'), [{ text: 'Eins.' }, { text: 'Zwei.' }]);
+		await page.route(/\/(dokument|schrittbild\?.*)$/, (r) => r.abort());
+		await satz(page, 1).fill('Liegt nur hier.');
+		await page.locator('input[data-mediathek]').first().setInputFiles(FOTO);
+		await expect(page.getByRole('img', { name: 'Foto zu Schritt 1' })).toBeVisible();
+		await expect(page.getByText('Ohne Verbindung. Dein Stand bleibt auf diesem Gerät.')).toBeVisible();
+		await expect.poll(() => im_geraet(page)).toEqual([id]);
+		await page.close();
+
+		const spaeter = await context.newPage();
+		beobachten(spaeter);
+		await oeffnen(spaeter, `/rezepte/${id}/bearbeiten`);
+		await expect(spaeter.getByText(/^Nicht gesicherte Änderungen von \d\d:\d\d/)).toBeVisible();
+		await expect(satz(spaeter, 1)).toHaveValue('Eins.');
+		await spaeter.getByRole('button', { name: 'Übernehmen' }).click();
+		await expect(satz(spaeter, 1)).toHaveValue('Liegt nur hier.');
+		await expect(spaeter.getByRole('img', { name: 'Foto zu Schritt 1' })).toBeVisible();
+		await expect(spaeter.getByRole('button', { name: 'Übernehmen' })).toBeHidden();
+		await expect.poll(async () => (await lesen(spaeter, id)).dokument.schritte[0]).toMatchObject({ text: 'Liegt nur hier.', bildId: expect.any(String) });
+		await expect.poll(() => im_geraet(spaeter)).toEqual([]);
+		await loeschen(spaeter, id);
+	});
+
+	test('Nimmt der Browser nichts an, sagt es der Editor und fragt vor dem Verlassen', async ({ page, erwartete_fehler }) => {
+		erwartete_fehler.push(/Failed to load resource|access control checks/);
+		await page.addInitScript(() => {
+			IDBFactory.prototype.open = () => {
+				throw new DOMException('gesperrt', 'SecurityError');
+			};
+		});
+		const id = await rezept(page, testname('Gesperrt'), [{ text: 'Eins.' }]);
+		await page.route('**/dokument', (r) => r.abort());
+		await satz(page, 1).fill('Nur auf dieser Seite.');
+		await expect(page.getByText('Ohne Verbindung. Dein Stand steht nur auf dieser Seite, lass sie offen.')).toBeVisible();
+		await page.getByRole('button', { name: /^Zurück:/ }).click();
+		await expect(page.getByText(/Verlässt du die Seite, sind sie weg/)).toBeVisible();
+		await page.getByRole('button', { name: 'Hier bleiben' }).click();
+		await expect(satz(page, 1)).toHaveValue('Nur auf dieser Seite.');
+		await page.unroute('**/dokument');
+		await expect.poll(async () => (await lesen(page, id)).dokument.schritte[0].text, { timeout: 15_000 }).toBe('Nur auf dieser Seite.');
 		await loeschen(page, id);
 	});
 });
