@@ -14,8 +14,14 @@ export const POST: RequestHandler = async ({ request, url, getClientAddress }) =
 	if (!k.ok) return k.antwort;
 	const bereich = k.daten.bereich ?? 'alles';
 	if (!ist_api_bereich(bereich)) return json({ fehler: 'Diesen Bereich gibt es nicht.' }, { status: 400 });
+	let adresse = 'unbekannt';
 	try {
-		const a = cli_beginnen(typeof k.daten.name === 'string' ? k.daten.name : '', bereich, getClientAddress());
+		adresse = getClientAddress();
+	} catch {
+		// Hinter manchen Proxys gibt es keine Adresse.
+	}
+	try {
+		const a = cli_beginnen(typeof k.daten.name === 'string' ? k.daten.name : '', bereich, adresse);
 		return json({ ...a, seite: `${url.origin}/verbinden?code=${a.code}` }, { headers: { 'cache-control': 'no-store' } });
 	} catch (f) {
 		return als_antwort(f);
