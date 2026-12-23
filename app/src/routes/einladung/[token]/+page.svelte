@@ -18,6 +18,10 @@
 	>
 		<a class="neben" href={pfad('/')}>Zu Styr</a>
 	</Anmeldeseite>
+{:else if data.in_ha}
+	<Anmeldeseite titel="Einladung zu Styr" text="Du bist in Home Assistant angemeldet, mehr braucht es nicht.">
+		<a class="haupt" href={pfad('/')} data-sveltekit-reload>Annehmen</a>
+	</Anmeldeseite>
 {:else}
 	<Anmeldeseite
 		titel="Einladung zu Styr"

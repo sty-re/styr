@@ -6,6 +6,7 @@
  */
 import { error } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
+import { strom_registrieren } from '#lib/server/live';
 import { waage_verbinden } from '#lib/server/waage';
 
 const HERZSCHLAG_MS = 20_000;
@@ -27,9 +28,12 @@ export const GET: RequestHandler = ({ request, locals }) => {
 			};
 			const abmelden = waage_verbinden({ id: w.id, name: w.name }, schreiben);
 			const herz = setInterval(() => schreiben(': da\n\n'), HERZSCHLAG_MS);
+			herz.unref?.();
+			let austragen = () => {};
 			aufraeumen = () => {
 				clearInterval(herz);
 				abmelden();
+				austragen();
 				try {
 					steuerung.close();
 				} catch {
@@ -37,6 +41,7 @@ export const GET: RequestHandler = ({ request, locals }) => {
 				}
 				aufraeumen = () => {};
 			};
+			austragen = strom_registrieren(() => aufraeumen());
 			request.signal.addEventListener('abort', () => aufraeumen());
 		},
 		cancel() {

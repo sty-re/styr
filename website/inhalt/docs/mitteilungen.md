@@ -29,7 +29,7 @@ Der Schalter gilt für das Gerät. Welche Mitteilungen kommen, gilt für die Per
 
 Beide sind aus, bis man sie selbst einschaltet:
 
-- **Morgens, was es heute gibt:** höchstens eine Mitteilung am Morgen, zu einer selbst gewählten Viertelstunde zwischen 5 und 11 Uhr. Sie sagt, was heute auf dem Essensplan steht und was dafür noch fehlt. Ist nichts geplant, kommt nichts.
+- **Morgens, was es heute gibt:** höchstens eine Mitteilung am Morgen, zu einer selbst gewählten Viertelstunde zwischen 5 und 11 Uhr. Sie sagt, was heute auf dem Essensplan steht, was dafür noch fehlt und was heute oder morgen abläuft. Ein MHD aus dem Strichcode zählt dabei nicht. Ist nichts geplant und läuft nichts ab, kommt nichts.
 - **Wenn beim Kochen ein Timer um ist:** im Kochmodus, für alle, die das Rezept gerade mitkochen. Ein gesperrtes iPhone hält die Seite an und klingelt sonst nicht.
 
 Eine Zahl am App-Symbol gibt es nicht.

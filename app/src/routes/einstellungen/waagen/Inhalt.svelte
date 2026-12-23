@@ -2,6 +2,7 @@
 	import { tick } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { einstellungs_aktion } from '#lib/einstellungen';
+	import { pfad } from '#lib/pfad';
 	import Aktionsblatt from '#lib/components/Aktionsblatt.svelte';
 	import Eingabedialog from '#lib/components/Eingabedialog.svelte';
 	import type { ActionData, PageData } from './$types';
@@ -178,18 +179,18 @@
 	{/if}
 </section>
 
-<form method="POST" action="/einstellungen/waagen?/anlegen" use:enhance={aktion} bind:this={form_anlegen} hidden>
+<form method="POST" action={pfad('/einstellungen/waagen?/anlegen')} use:enhance={aktion} bind:this={form_anlegen} hidden>
 	<input type="hidden" name="name" value={name_wert} />
 </form>
-<form method="POST" action="/einstellungen/waagen?/koppeln" use:enhance={aktion} bind:this={form_koppeln} hidden>
+<form method="POST" action={pfad('/einstellungen/waagen?/koppeln')} use:enhance={aktion} bind:this={form_koppeln} hidden>
 	<input type="hidden" name="id" value={id_wert} />
 </form>
-<form method="POST" action="/einstellungen/waagen?/entfernen" use:enhance={aktion} bind:this={form_entfernen} hidden>
+<form method="POST" action={pfad('/einstellungen/waagen?/entfernen')} use:enhance={aktion} bind:this={form_entfernen} hidden>
 	<input type="hidden" name="id" value={id_wert} />
 </form>
 <form
 	method="POST"
-	action="/einstellungen/waagen?/firmware"
+	action={pfad('/einstellungen/waagen?/firmware')}
 	enctype="multipart/form-data"
 	use:enhance={aktion_firmware}
 	bind:this={form_firmware}
@@ -199,7 +200,7 @@
 </form>
 <form
 	method="POST"
-	action="/einstellungen/waagen?/zurueckziehen"
+	action={pfad('/einstellungen/waagen?/zurueckziehen')}
 	use:enhance={aktion_firmware}
 	bind:this={form_zurueckziehen}
 	hidden

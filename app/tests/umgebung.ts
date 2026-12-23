@@ -26,11 +26,15 @@ export const HA_LISTE = 'todo.einkaufsliste';
 export const OPEN_FOOD_FACTS: 'an' | 'aus' | undefined = 'aus';
 export const OFF_KONTAKT: string | undefined = undefined;
 export const HAUSHALT_NAME: string | undefined = undefined;
+export const EIGENE_ADRESSE: string | undefined = undefined;
+export const HA_APP_SLUG: string | undefined = undefined;
 export const HA_INGRESS: 'an' | 'aus' | undefined = 'aus';
 export const HA_INGRESS_VERTRAUT: string[] = ['172.30.32.2'];
 export const HA_INGRESS_ANMELDUNG: 'eingeladen' | 'alle' | undefined = 'eingeladen';
 /** Die Tests der Stationsseiten brauchen sie; aus prüft tests/station_geraet.test.ts eigens. */
 export const STATIONEN: 'an' | 'aus' | undefined = 'an';
+/** Aus prüft tests/waage.test.ts eigens. */
+export const WAAGEN: 'an' | 'aus' | undefined = 'an';
 export const WAAGE_CA_DATEI: string | undefined = undefined;
 /** Aus `$app/env/public`; dasselbe Modul dient beiden Aliasen. */
 export const VAPID_PUBLIC_KEY: string | undefined = undefined;

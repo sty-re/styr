@@ -46,6 +46,7 @@ const SYMBOLE: Record<string, [strich: string, gefuellt?: string]> = {
 	uhr: ['timer'],
 	wiederholen: ['arrow_2_circlepath'],
 	hitze: ['thermometer'],
+	pflege: ['wrench', 'wrench_fill'],
 	suche: ['search'],
 	haken: ['checkmark_alt'],
 	kreuz: ['xmark'],
@@ -81,7 +82,7 @@ async function symbol(angabe: string): Promise<string> {
 	if (fremd || /<g\b/.test(svg)) throw new Error(`${name}: unbekannter Aufbau (${fremd || 'Gruppe'})`);
 
 	const d = pfade[0][2]
-		.replace(/-?\d+\.\d+/g, (z) => String(Number(Number(z).toFixed(2))))
+		.replace(/-?\d+\.\d+(e-?\d+)?/g, (z) => String(Number(Number(z).toFixed(2)) || 0))
 		.replace(/\s*([A-Za-z,])\s*/g, '$1')
 		.replace(/\s+/g, ' ')
 		.trim();

@@ -21,6 +21,7 @@ import { handle } from '../src/hooks.server';
 import { GET as manifest_get } from '../src/routes/manifest.webmanifest/+server';
 import { load as anmelden_load } from '../src/routes/anmelden/+page.server';
 import { load as einstellungen_load } from '../src/routes/einstellungen/+page.server';
+import { load as einladung_load } from '../src/routes/einladung/[token]/+page.server';
 import {
 	actions as personen_actions,
 	load as personen_load
@@ -48,6 +49,8 @@ async function hook_aufrufen(opts: {
 	ip?: string;
 	headers?: Record<string, string>;
 	cookies?: Record<string, string>;
+	/** Wie ein Seitenwechsel im Browser (`__data.json`). */
+	seitenwechsel?: boolean;
 	resolve?: (event: { locals: App.Locals }) => Response | Promise<Response>;
 }) {
 	const pfad = opts.pfad ?? '/heute';
@@ -69,6 +72,7 @@ async function hook_aufrufen(opts: {
 			delete: (k: string) => cookieMap.delete(k)
 		},
 		getClientAddress: () => opts.ip ?? '172.30.32.2',
+		isDataRequest: opts.seitenwechsel ?? false,
 		platform: { req: { socket: { remoteAddress: opts.ip ?? '172.30.32.2' } } }
 	};
 	try {
@@ -243,6 +247,33 @@ describe('Ingress-Anmeldung entfernter Personen (styr-intern #94)', () => {
 		expect(zurueck.event.locals.benutzer?.id).toBe(ben.id);
 		const [b] = await db.select().from(benutzer).where(eq(benutzer.id, ben.id));
 		expect(b.entferntAm).toBeNull();
+	});
+});
+
+describe('Einladung und Seitenwechsel in Home Assistant', () => {
+	const kopf = { 'x-ingress-path': '/api/hassio_ingress/tok1', 'x-remote-user-id': 'ha-carla', 'x-remote-user-name': 'carla' };
+	it('eine dort geöffnete Einladung löst der nächste Aufruf ein', async () => {
+		ingress_konfig_setzen({ aktiv: true, vertraut: ['172.30.32.2'], anmeldung: 'eingeladen' });
+		const [anna] = await db.insert(benutzer).values({ benutzername: 'anna', anzeigename: 'Anna' }).returning();
+		const { token } = await einladung_anlegen(anna.id);
+		const gesetzt: Record<string, string> = {};
+		const seite = await einladung_load({
+			params: { token },
+			locals: { ingressPfad: '/api/hassio_ingress/tok1' },
+			url: new URL('http://styr.test/'),
+			cookies: { set: (n: string, w: string) => void (gesetzt[n] = w) }
+		} as never);
+		expect(seite).toMatchObject({ in_ha: true, meldung: null });
+		expect((await hook_aufrufen({ headers: kopf, cookies: gesetzt })).event.locals.benutzer?.benutzername).toBe('carla');
+	});
+	it('eine Umleitung beim Seitenwechsel behält den Pfad', async () => {
+		ingress_konfig_setzen({ aktiv: true, vertraut: ['172.30.32.2'], anmeldung: 'alle' });
+		const { res } = await hook_aufrufen({
+			headers: kopf,
+			seitenwechsel: true,
+			resolve: async () => new Response(JSON.stringify({ type: 'redirect', location: '/liste' }), { headers: { 'content-type': 'application/json' } })
+		});
+		expect(await res!.json()).toEqual({ type: 'redirect', location: '/api/hassio_ingress/tok1/liste' });
 	});
 });
 

@@ -11,6 +11,7 @@ import { HAUSHALT_NAME, HA_BASIS, HA_TOKEN, METRIK_URL } from '$app/env/private'
 import { push_bereit } from './push';
 import { off_an } from './open_food_facts';
 import { anmeldung_konfig } from './anmeldung_konfig';
+import { direkte_origin_lesen, ha_seitenpfad } from './ingress';
 import paket from '../../../package.json' with { type: 'json' };
 
 export const STYR_VERSION = paket.version ?? '0.1.0';
@@ -42,9 +43,14 @@ export async function instanz_info() {
 		oidc = false;
 	}
 	return {
+		app: 'styr' as const,
 		version: STYR_VERSION,
 		instanz_id: instanzId,
 		haushalt_name: name,
+		/** Adresse für Browser (ORIGIN), leer ohne eigene Adresse. */
+		link: direkte_origin_lesen(),
+		/** Seite in Home Assistant, wenn Styr dort als App läuft. */
+		ha_pfad: ha_seitenpfad(),
 		funktionen: {
 			web_push: push_bereit(),
 			ha_spiegelung: Boolean(HA_BASIS && HA_TOKEN),

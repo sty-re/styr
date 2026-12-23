@@ -20,6 +20,13 @@ const pflicht = (name: string) => (wert: string | undefined) => {
 /** Darf fehlen – dann ist die zugehörige Funktion schlicht aus. */
 const freiwillig = (wert: string | undefined) => wert?.trim() || undefined;
 
+/** Ein Schlüssel, der in eine Kopfzeile geht. Ein Zeilenumbruch darin fiele sonst erst beim Verbinden auf, mit dem Schlüssel in der Meldung. */
+const kopfwert = (name: string) => (wert: string | undefined) => {
+	const w = freiwillig(wert);
+	if (w && !/^[\x21-\x7e]+$/.test(w)) throw new Error(`${name} enthält ein Leerzeichen, einen Umbruch oder ein Sonderzeichen. Bitte neu kopieren.`);
+	return w;
+};
+
 /** Kommaliste, leer = keine Einträge. */
 const liste = (wert: string | undefined) =>
 	(wert ?? '')
@@ -131,7 +138,7 @@ export const variables = defineEnvVars({
 	HA_BASIS: { description: 'Adresse von Home Assistant, z. B. http://homeassistant.local:8123', schema: freiwillig },
 	HA_TOKEN: {
 		description: 'Langlebiges Zugriffstoken für Home Assistant. Leer = keine Spiegelung.',
-		schema: freiwillig
+		schema: kopfwert('HA_TOKEN')
 	},
 	/* Wurzelzertifikat der CA des Waagen-Tors als PEM (docs/waage.md).
 	   Styr liefert es unter /waage/v1/ca aus und zeigt den Fingerabdruck
@@ -146,8 +153,13 @@ export const variables = defineEnvVars({
 	},
 	METRIK_URL: {
 		description:
-			'Zahlen jede Minute im Prometheus-Textformat dorthin schicken, z. B. http://victoriametrics:8428/api/v1/import/prometheus. Leer = aus.',
+			'Zahlen jede Minute im Prometheus-Textformat dorthin schicken, z. B. http://victoriametrics:8428/api/v1/import/prometheus. Leer = aus. Dieselben Zahlen holt sich Prometheus unter /metrics.',
 		schema: freiwillig
+	},
+	WAAGEN: {
+		description:
+			'"an" oder "aus": Küchenwaagen, die über WLAN mit Styr sprechen (Einstellungen › Waagen, „Mit der Waage wiegen“ im Vorrat, Gewicht im Kochmodus, die Wege unter /waage/v1/). Standard: aus; dann antworten diese Wege 404.',
+		schema: auswahl('WAAGEN', ['an', 'aus'] as const, 'aus')
 	},
 	OPEN_FOOD_FACTS: {
 		description:
@@ -170,7 +182,17 @@ export const variables = defineEnvVars({
 		schema: freiwillig
 	},
 
+	EIGENE_ADRESSE: {
+		description:
+			'Unter dieser Adresse erreichen andere Server Styr (Pleje), wenn es eine andere ist als ORIGIN, z. B. http://styr:3000. Leer = ORIGIN.',
+		schema: freiwillig
+	},
+
 	/* --- Home Assistant Ingress (freiwillig) --------------------------- */
+	HA_APP_SLUG: {
+		description: 'Kennung der App in Home Assistant, für Links von anderen Apps dorthin. Setzt die Home-Assistant-App selbst.',
+		schema: freiwillig
+	},
 	HA_INGRESS: {
 		description:
 			'"an" oder "aus": Betrieb hinter Home Assistant Ingress. Wertet den Laufzeit-Basis-Pfad (`X-Ingress-Path`) und die Anmeldeköpfe (`X-Remote-User-*`) ausschließlich von `HA_INGRESS_VERTRAUT` aus. Standard: aus; dann bleiben alle Köpfe unbeachtet.',

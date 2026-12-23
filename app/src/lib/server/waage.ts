@@ -44,6 +44,7 @@ import { lebensmittel, rezept, rezeptSchrittBild, rezeptZutat, vorrat } from './
 import { kochseiten, seite_inhalt, ziel_gramm, zu_wiegen } from '#lib/kochseiten';
 import { geraet_beenden, geraet_beginnen, geraet_handlung, neueste_sitzung } from './kochen';
 import { melden, zuhoeren } from './live';
+import { fuers_log } from './log';
 import { buchen, vorrat_geaendert, type Gebucht } from './vorrat';
 import { firmware_alle, waage_zustand } from './waage_geraet';
 import { ist_uuid } from '#lib/uuid';
@@ -89,7 +90,7 @@ type Angebot = { id: string; waage: string; g: number; wann: number };
 
 let nr = Math.floor((Date.now() - Date.UTC(2026, 0, 1)) / 1000);
 let letzter: { nr: number; inhalt: Standinhalt; vergleich: string } | null = null;
-/** Was der letzte Stand über das Rezept weiß, für „weiter“ und „gewogen“. */
+/** Was der letzte Stand über das Rezept weiß, für „weiter“ und „gewogen“. `zutaten`: was auf dieser Seite zu wiegen ist. */
 let kochinfo: { rezeptId: string; sitzung: string; seite: number; seiten: number; zutaten: Set<string> } | null = null;
 const geraete = new Map<string, Geraet>();
 /** `sitzung:zutat` → gewogen in g, nur für die Anzeige an der Waage. */
@@ -158,6 +159,7 @@ async function kochen_bauen(jetzt: number): Promise<Standinhalt['kochen']> {
 	const ks = kochseiten(r.anleitung, r.zutaten);
 	const seite = Math.min(k.stand.seite, ks.seiten - 1);
 	const inhalt = seite_inhalt(ks, seite, r.zutaten);
+	const wiegen = zu_wiegen(inhalt);
 	const schritt = inhalt.art === 'schritt' ? inhalt.schritt : null;
 	// Das Foto steht wie im Kochmodus beim ersten Satz seines Schritts.
 	const foto = schritt?.teil === 0 ? r.bilder.find((b) => b.nr === schritt.nr && b.typ === 'image/jpeg') : undefined;
@@ -166,7 +168,7 @@ async function kochen_bauen(jetzt: number): Promise<Standinhalt['kochen']> {
 		sitzung: k.stand.sitzung,
 		seite,
 		seiten: ks.seiten,
-		zutaten: new Set(r.zutaten.map((z) => z.id))
+		zutaten: new Set(wiegen.map((w) => w.zutat.id))
 	};
 	return {
 		rezept: { id: k.rezeptId, titel: r.titel },
@@ -174,7 +176,7 @@ async function kochen_bauen(jetzt: number): Promise<Standinhalt['kochen']> {
 		seiten: ks.seiten,
 		text: schritt ? schritt.text : r.titel,
 		...(foto ? { bild: `/waage/v1/bild/schritt/${foto.id}?b=${BILD_BREITE}&h=${BILD_HOEHE}` } : {}),
-		wiegen: zu_wiegen(inhalt).map(({ zutat, ziel_g }) => {
+		wiegen: wiegen.map(({ zutat, ziel_g }) => {
 			const erledigt = k.stand.haken.includes(zutat.id);
 			const g = gewogen.get(`${k.stand.sitzung}:${zutat.id}`);
 			return { id: zutat.id, name: zutat.bezeichnung, ziel_g, erledigt, ...(erledigt && g !== undefined ? { gewogen_g: g } : {}) };
@@ -220,7 +222,7 @@ async function bauen_und_senden(jetzt = Date.now()) {
 let kette: Promise<void> = Promise.resolve();
 /** Baut den Stand neu und schickt ihn, wenn er sich geändert hat. Der Reihe nach, nie zwei zugleich. */
 export function stand_auffrischen(): Promise<void> {
-	const lauf = kette.then(() => bauen_und_senden()).catch((e) => console.error('[waage]', e));
+	const lauf = kette.then(() => bauen_und_senden()).catch((e) => console.error('[waage]', fuers_log(e)));
 	kette = lauf;
 	return lauf;
 }
@@ -341,7 +343,7 @@ async function handeln(g: Geraet, n: Record<string, unknown>, id: string, jetzt:
 		if (typeof n.zutat !== 'string' || !ganz(n.g, -100_000, 100_000)) return fehler(400, 'zutat und g fehlen.');
 		await stand_auffrischen();
 		const k = kochinfo;
-		if (!k || !k.zutaten.has(n.zutat)) return fehler(409, 'Diese Zutat gehört nicht zum Rezept, das gerade gekocht wird.');
+		if (!k || !k.zutaten.has(n.zutat)) return fehler(409, 'Diese Zutat gehört nicht zur Seite, die gerade gezeigt wird.');
 		gewogen.set(`${k.sitzung}:${n.zutat}`, n.g);
 		geraet_handlung(k.rezeptId, k.sitzung, { art: 'haken', id: n.zutat, an: true }, jetzt);
 		await stand_auffrischen();

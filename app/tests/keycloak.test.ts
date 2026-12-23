@@ -19,7 +19,8 @@ import {
 	anmeldung_beginnen,
 	hole_konfiguration,
 	sitzung_anlegen,
-	sitzung_beenden
+	sitzung_beenden,
+	sitzungs_hash
 } from '#lib/server/auth';
 import { abgleichen } from '#lib/server/abgleich';
 import { oidc_zulassen } from '#lib/server/konten';
@@ -116,7 +117,7 @@ describe.skipIf(!BASIS)('OIDC gegen Keycloak', () => {
 		const [frisch] = await db.select().from(benutzer).where(eq(benutzer.id, person.id));
 		expect(frisch.anzeigename).toBe('Anna Test');
 		expect(frisch.abgeglichenAm).not.toBeNull();
-		const [s] = await db.select().from(sitzung).where(eq(sitzung.id, id));
+		const [s] = await db.select().from(sitzung).where(eq(sitzung.id, sitzungs_hash(id)));
 		// Keycloak rotiert das Token (revokeRefreshToken im Realm), Styr hat das neue.
 		expect(s.refreshToken).toBeTruthy();
 		expect(s.refreshToken).not.toBe(a.refresh_token);

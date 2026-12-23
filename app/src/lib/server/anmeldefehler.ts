@@ -3,6 +3,8 @@
  * Anleitung. Die Fehlerseite (/anmelden/fehler?grund=…) zeigt Titel und
  * Text, das Log bekommt die Einzelheiten.
  */
+import { fuers_log } from './log';
+
 export type FehlerGrund =
 	| 'issuer'
 	| 'redirect'
@@ -151,7 +153,7 @@ export function grund_von(ursache: unknown): FehlerGrund {
  * sonst als nichtssagendes "[object Response]" im Log.
  */
 export async function fehler_ins_log(wo: string, ursache: unknown) {
-	console.error(`[anmeldung] ${wo}:`, ursache);
+	console.error(`[anmeldung] ${wo}:`, ursache instanceof Error && 'params' in ursache ? fuers_log(ursache) : ursache);
 	const inneres = (ursache as { cause?: unknown })?.cause;
 	for (const kandidat of [ursache, inneres]) {
 		if (kandidat instanceof Response) {

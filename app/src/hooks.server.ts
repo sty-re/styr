@@ -1,4 +1,4 @@
-import type { Handle, ServerInit } from '@sveltejs/kit/hooks';
+import type { Handle, HandleServerError, ServerInit } from '@sveltejs/kit/hooks';
 import { json, redirect, type RequestEvent } from '@sveltejs/kit';
 import { dev } from '$app/env';
 import { SCHEIN_BENUTZER } from '$app/env/private';
@@ -13,11 +13,12 @@ import { anmeldung_konfig } from '#lib/server/anmeldung_konfig';
 import { abgleich_wenn_faellig, alle_wenn_faellig } from '#lib/server/abgleich';
 import { schluessel_aufloesen } from '#lib/server/api_schluessel';
 import { STATION_COOKIE, station_darf, station_pruefen, stationen_an, stations_cookie_optionen } from '#lib/server/station_geraet';
-import { koppeln_bremsen, waage_pruefen } from '#lib/server/waage_geraet';
+import { koppeln_bremsen, waage_pruefen, waagen_an } from '#lib/server/waage_geraet';
 import { akzent_css, akzent_oder_standard } from '#lib/akzente';
 import { db_schliessen } from '#lib/server/db';
 import { kochen_stoppen } from '#lib/server/kochen';
 import { alle_stroeme_schliessen } from '#lib/server/live';
+import { fuers_log } from '#lib/server/log';
 import { metriken_starten, metriken_stoppen } from '#lib/server/metriken';
 import { morgen_starten, morgen_stoppen } from '#lib/server/morgen';
 import { off_an, produktbilder_nachziehen } from '#lib/server/open_food_facts';
@@ -74,7 +75,7 @@ export const init: ServerInit = () => {
 			off_zeitgeber = undefined;
 			produktbilder_nachziehen()
 				.then((n) => n > 0 && console.log(`Styr: ${n} Produktfotos von Open Food Facts nachgeholt.`))
-				.catch((f) => console.error('Styr: Produktfotos nachholen ging nicht:', f));
+				.catch((f) => console.error('Styr: Produktfotos nachholen ging nicht:', fuers_log(f)));
 		}, 30_000);
 		off_zeitgeber.unref?.();
 	}
@@ -85,9 +86,15 @@ export const init: ServerInit = () => {
 		process.on('SIGTERM', stroeme_beenden);
 		process.on('SIGINT', stroeme_beenden);
 		process.on('sveltekit:shutdown', () => {
-			void herunterfahren().catch((f) => console.error('Styr: Fehler beim Herunterfahren:', f));
+			void herunterfahren().catch((f) => console.error('Styr: Fehler beim Herunterfahren:', fuers_log(f)));
 		});
 	}
+};
+
+/** Was niemand abgefangen hat. Ohne die Werte der Abfrage (lib/server/log.ts). */
+export const handleError: HandleServerError = ({ kind, error, event }) => {
+	// Der Weg, nicht der Pfad: In dem stünden die Token aus /einladung/…, /passwort/… und dem Kalender-Abo.
+	if (kind === 'unknown') console.error(`Styr: ${event.request.method} ${event.route.id ?? '?'}: ${fuers_log(error)}`);
 };
 
 /** Aendert sich nur mit dem Code, also einmal beim Start. */
@@ -124,9 +131,11 @@ const offen = [
  * kein Stations-Cookie, kein Kurzbefehl-Schlüssel. Offen sind nur das
  * Koppeln, gebremst auf fünf Versuche je Minute und Absender, und die
  * CA des Tors (`/waage/v1/ca`), die die Waage vor dem Koppeln holt. Antworten
- * sind JSON, nie eine Umleitung: Die Waage kann keiner folgen.
+ * sind JSON, nie eine Umleitung: Die Waage kann keiner folgen. Ohne
+ * WAAGEN=an gibt es keinen dieser Wege.
  */
 async function waage_einlass(event: RequestEvent, resolve: Parameters<Handle>[0]['resolve']) {
+	if (!waagen_an()) return json({ fehler: 'Küchenwaagen sind in diesem Styr ausgeschaltet (WAAGEN).' }, { status: 404 });
 	if (event.url.pathname === '/waage/v1/koppeln') {
 		let absender = 'unbekannt';
 		try {
@@ -148,7 +157,8 @@ async function waage_einlass(event: RequestEvent, resolve: Parameters<Handle>[0]
 }
 
 export const handle: Handle = async ({ event, resolve }) => {
-	if (event.url.pathname.startsWith('/waage/v1/')) return waage_einlass(event, resolve);
+	// Auch der Weg zählt: In der Adresse kann `/waage/v1/` verschlüsselt stehen (`%761`).
+	if (event.url.pathname.startsWith('/waage/v1/') || event.route?.id?.startsWith('/waage/v1/')) return waage_einlass(event, resolve);
 
 	/*
 	 * Home Assistant Ingress (lib/server/ingress.ts): Nur wenn HA_INGRESS=an
@@ -176,30 +186,31 @@ export const handle: Handle = async ({ event, resolve }) => {
 		return new Response(message, { status: 403 });
 	}
 
-	const ist_action_oder_data =
-		event.request.headers.get('x-sveltekit-action') === 'true' ||
-		event.url.pathname.endsWith('/__data.json');
+	// `/__data.json` nimmt SvelteKit vorher vom Pfad ab; daran erkennt man den Seitenwechsel also nicht.
+	const ist_action_oder_data = event.request.headers.get('x-sveltekit-action') === 'true' || event.isDataRequest;
 	const fertigen = (antwort: Response) =>
 		ingress_pfad ? antwort_fuer_ingress(antwort, ingress_pfad, ist_action_oder_data) : antwort;
 	const basis_adresse = `${event.url.origin}${ingress_pfad}`;
 
 	/*
 	 * Schnittstelle für Kurzbefehle, Sprachassistenten und Home Assistant
-	 * (lib/server/api_schluessel.ts): Ein Schlüssel öffnet nur `/api/`,
-	 * keine Seite. Ein Schlüssel mit Bereich `liste` darf nur `/api/liste`,
-	 * für `/api/v1/` ist der Bereich `haushalt` nötig. Ohne Schlüssel gilt
-	 * dort wie überall die Sitzung.
+	 * (lib/server/api_schluessel.ts): Ein Schlüssel öffnet nur `/api/` und
+	 * `/metrics`, keine Seite. Ein Schlüssel mit Bereich `liste` darf nur
+	 * `/api/liste` und `/metrics`, für `/api/v1/` ist der Bereich `haushalt`
+	 * nötig. Ohne Schlüssel gilt unter `/api/` wie überall die Sitzung.
 	 */
 	const ist_api = event.url.pathname.startsWith('/api/');
+	const ist_metrics = event.url.pathname === '/metrics';
 	const ist_api_v1 = event.url.pathname === '/api/v1' || event.url.pathname.startsWith('/api/v1/');
-	if (ist_api) {
+	if (ist_api || ist_metrics) {
 		const kopf = event.request.headers.get('authorization')?.match(/^Bearer\s+(\S+)$/i);
 		if (kopf) {
-			const treffer = await schluessel_aufloesen(kopf[1]);
+			const treffer = await schluessel_aufloesen(kopf[1], { probe: event.url.pathname === '/api/v1/info' });
 			if (!treffer) return json({ fehler: 'Dieser Schlüssel gilt nicht (mehr).' }, { status: 401 });
 			if (treffer.benutzer) event.locals.benutzer = treffer.benutzer;
 			if (treffer.system) event.locals.apiSystem = { id: treffer.id, name: treffer.name };
 			event.locals.apiBereich = treffer.bereich;
+			event.locals.apiSchluessel = treffer.herkunft;
 			if (ist_api_v1 && treffer.bereich !== 'haushalt') {
 				return json(
 					{
@@ -211,6 +222,13 @@ export const handle: Handle = async ({ event, resolve }) => {
 			}
 			return fertigen(await resolve(event));
 		}
+	}
+	// Prometheus soll merken, dass der Schlüssel fehlt, und nicht die Anmeldeseite lesen.
+	if (ist_metrics) {
+		return json(
+			{ fehler: 'Schlüssel fehlt (Authorization: Bearer …).' },
+			{ status: 401, headers: { 'www-authenticate': 'Bearer' } }
+		);
 	}
 
 	const sitzungs_id = event.cookies.get(SITZUNGS_COOKIE);

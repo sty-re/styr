@@ -126,8 +126,15 @@ der Anbieter gefragt wird.
 
 **Sitzungen**: Tabelle `sitzung`, Cookie `styr_sitzung`, **90 Tage**,
 verlängert bei Benutzung. `secure` nur, wenn die Anfrage über HTTPS
-kam, damit ein erster Start unter `http://<adresse>:3000` geht. Wer
-sein Passwort ändert, beendet alle anderen Sitzungen.
+kam, damit ein erster Start unter `http://<adresse>:3000` geht. In der
+Tabelle steht nur der SHA-256 der Sitzungs-ID, wie bei den Schlüsseln.
+Wer sein Passwort ändert, beendet alle anderen Sitzungen, und ein
+offener Link zum Neusetzen gilt nicht mehr.
+
+**Log:** Drizzle schreibt die Werte einer gescheiterten Abfrage in die
+Fehlermeldung. `lib/server/log.ts` nimmt sie heraus, sonst stünden bei
+einem Ausfall der Datenbank Refresh-Tokens und Schlüssel im Log. Fehler
+deshalb mit `fuers_log()` ausgeben.
 
 **Abmelden** (styr-intern #51) löscht die Sitzung, widerruft ihr
 Refresh-Token, wenn die Discovery einen `revocation_endpoint` nennt,
@@ -138,7 +145,7 @@ ohne Rückfrage wieder drin. Abgelaufene Sitzungen löscht Styr stündlich
 (styr-intern #53).
 
 Neben Personen kommen zwei Dinge ohne Anmeldung hinein: Kurzbefehle mit
-`Authorization: Bearer styr_…` (nur `/api/`) und gekoppelte
+`Authorization: Bearer styr_…` (nur `/api/` und `/metrics`) und gekoppelte
 Scanstationen mit dem Cookie `styr_station`. Lokal in `npm run dev`
 meldet `SCHEIN_BENUTZER` ohne Anmeldung an.
 
@@ -166,6 +173,13 @@ kommt von davor: einem Reverse-Proxy oder `tailscale serve` im
 Beispiel [docker/beispiele/tailscale/](../docker/beispiele/tailscale/LIESMICH.md).
 `ORIGIN` muss die Adresse sein, unter der Styr im Browser aufgerufen
 wird, sonst lehnt SvelteKit Formulare ab.
+
+Hinter einem Proxy gehört `ADDRESS_HEADER=x-forwarded-for` dazu (bei zwei
+Proxys hintereinander `XFF_DEPTH=2`). Sonst sieht Styr nur dessen Adresse,
+und zwanzig falsche Passwörter von einem Gerät sperren die Anmeldung für
+alle. Ohne Proxy weglassen: Dann könnte jeder eine Adresse erfinden. Aus
+demselben Grund den Port nur für den Proxy öffnen
+(`STYR_PORT=127.0.0.1:3000`), wenn er auf demselben Rechner läuft.
 
 **Fallstrick beim Sidecar-Muster:** Startet der Sidecar neu, entsteht ein
 neuer Netzwerk-Namespace und die App hängt im alten. Beide Container
@@ -351,9 +365,25 @@ klassischem öffentlichem Schlüssel.
 Styr schickt jede Minute Zahlen im Prometheus-Textformat an
 `METRIK_URL`, etwa `http://victoriametrics:8428/api/v1/import/prometheus`
 ([metriken.ts](../app/src/lib/server/metriken.ts)). Ohne `METRIK_URL`
-ist das aus. Styr schickt, statt abgeholt zu werden, weil ein
-Scrape-Ziel einen weiteren offenen Port bräuchte. Gesendet werden
-nur Zahlen: Länge der Liste, knapper und abgelaufener Vorrat, geplante
+ist das aus. Seit dem 2026-12-22 holt sich Prometheus dieselben Zahlen
+auch selbst ab, unter `/metrics` auf dem Port der App:
+
+```yaml
+scrape_configs:
+  - job_name: styr
+    scheme: https
+    authorization:
+      credentials: styr_…
+    static_configs:
+      - targets: ['styr.example.org']
+```
+
+Ohne Schlüssel gibt es 401. Es genügt der kleinste, Bereich `liste`:
+Prometheus braucht keinen Vollzugriff, und wer die Einkaufsliste lesen
+darf, erfährt aus den Zahlen nichts Neues. Nur einen der beiden Wege
+benutzen, sonst steht alles doppelt da.
+
+Es sind nur Zahlen: Länge der Liste, knapper und abgelaufener Vorrat, geplante
 Essen und so weiter (`styr_aufgaben_*` gibt es seit 2026-12-06 nicht
 mehr). Namen von Lebensmitteln oder Personen kommen nie in ein Label. `styr_metriken_zeitstempel`
 zeigt die Frische; darauf lässt sich ein Alarm bauen, der nach
@@ -720,7 +750,7 @@ einen zweiten Weg hinein ([api/liste/+server.ts](../app/src/routes/api/liste/+se
   das nicht. Melden (`liste_geaendert()`) bleibt beim Aufrufer.
 
 **Dritter Weg seit 2026-12-06: die gekoppelte Scanstation** (styr-intern #74,
-[scanstation.md](scanstation.md#gerät-koppeln-issue-74-2026-12-06)).
+[scanstation.md](scanstation.md#gerät-koppeln-styr-intern-74-2026-12-06)).
 Ein Gerät ohne Person trägt das Cookie `styr_station` und kommt nur an
 die Wege aus `station_darf()` in
 [lib/server/station_geraet.ts](../app/src/lib/server/station_geraet.ts),

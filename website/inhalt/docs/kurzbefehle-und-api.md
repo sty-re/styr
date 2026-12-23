@@ -13,7 +13,7 @@ Unter `/api/liste` liest und schreibt Styr die Einkaufsliste für Kurzbefehle, S
 Unter Einstellungen › **Kurzbefehle** › **Neuer Schlüssel …** einen Namen vergeben, etwa „Kurzbefehl iPhone“. Styr zeigt den Schlüssel genau einmal. Er beginnt mit `styr_` und gehört gleich in den Kurzbefehl, denn Styr speichert nur einen Hash davon.
 
 - Jeder Schlüssel gehört einer Person. Was darüber eingetragen wird, steht unter ihrem Namen.
-- Ein Schlüssel öffnet nur `/api/`, keine andere Seite von Styr.
+- Ein Schlüssel öffnet nur `/api/` und `/metrics`, keine andere Seite von Styr.
 - Bis zu zehn Schlüssel je Person. **Widerrufen** sperrt einen sofort.
 
 Der Schlüssel geht in den Kopf jeder Anfrage:
@@ -79,3 +79,19 @@ In der App **Kurzbefehle** einen neuen Kurzbefehl anlegen. Sein Name ist zugleic
 Danach: „Hey Siri, auf die Liste“, dann „Milch, Butter und zwei Liter Sahne“. Für „Was steht auf der Liste?“ dieselbe Adresse mit Methode **GET** und ohne Anfragetext, dann wieder **Wörterbuchwert abrufen** und **Text sprechen**.
 
 Die Adresse zum Kopieren steht in Styr unter Einstellungen › **Kurzbefehle**. Ist Styr nur in einem privaten Netz erreichbar, etwa über Tailscale, muss das iPhone dort angemeldet sein.
+
+## Zahlen für Prometheus
+
+Unter `/metrics` holt sich Prometheus Zahlen über Styr ab, etwa wie lang die Liste ist und was im Vorrat bald abläuft. Namen von Lebensmitteln oder Personen stehen nicht darin. Es genügt ein Schlüssel **Nur Einkaufsliste**:
+
+```yaml
+scrape_configs:
+  - job_name: styr
+    scheme: https
+    authorization:
+      credentials: styr_…
+    static_configs:
+      - targets: ['styr.example.org']
+```
+
+Wer VictoriaMetrics benutzt, kann Styr die Zahlen auch selbst schicken lassen, mit `METRIK_URL` ([Umgebungsvariablen](/umgebungsvariablen/)). Einer der beiden Wege genügt, mit beiden steht alles doppelt da.

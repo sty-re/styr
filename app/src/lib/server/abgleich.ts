@@ -22,6 +22,8 @@ import { benutzer, benutzerBild, sitzung } from './db/schema';
 import type { Benutzer } from './db/schema';
 import { ansprueche_lesen, hole_konfiguration } from './auth';
 import { anmeldung_konfig } from './anmeldung_konfig';
+import { verbund_schluessel_aufraeumen } from './api_schluessel';
+import { fuers_log, grund } from './log';
 
 export const ABGLEICH_ABSTAND_MS = 24 * 60 * 60 * 1000;
 /** Nach einem gescheiterten Abgleich so lange warten (styr-intern #52). */
@@ -113,7 +115,7 @@ export async function bild_holen(
 			});
 		return 'neu';
 	} catch (ursache) {
-		console.error(`[avatar] ${url} nicht erreichbar:`, (ursache as Error).message);
+		console.error(`[avatar] ${url} nicht erreichbar:`, grund(ursache));
 		return 'fehler';
 	}
 }
@@ -204,7 +206,7 @@ export async function abgleichen(
 				// Fällt der Anbieter aus, bleibt das gespeicherte Bild einfach stehen.
 				console.error(
 					`[abgleich] ${b.benutzername}: Userinfo nicht abrufbar:`,
-					(ursache as Error).message
+					grund(ursache)
 				);
 				userinfo_gescheitert = true;
 				break;
@@ -233,7 +235,7 @@ export function abgleich_wenn_faellig(
 	if (jetzt - (versucht.get(b.id) ?? 0) < WIEDERHOLUNG_MS) return;
 	versucht.set(b.id, jetzt);
 	const auftrag = abgleichen(b, { abruf })
-		.catch((e) => console.error('[abgleich]', e))
+		.catch((e) => console.error('[abgleich]', fuers_log(e)))
 		.finally(() => laufend.delete(b.id));
 	laufend.set(b.id, auftrag);
 	return auftrag;
@@ -272,7 +274,8 @@ export function alle_wenn_faellig(): void {
 	alle_zuletzt = Date.now();
 	void (async () => {
 		await sitzungen_aufraeumen();
+		await verbund_schluessel_aufraeumen();
 		if (!anmeldung_konfig().oidc) return;
 		for (const b of await db.select().from(benutzer).where(and(isNotNull(benutzer.oidcSub), isNull(benutzer.entferntAm)))) abgleich_wenn_faellig(b);
-	})().catch((e) => console.error('[abgleich] alle:', e));
+	})().catch((e) => console.error('[abgleich] alle:', fuers_log(e)));
 }

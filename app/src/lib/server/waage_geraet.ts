@@ -14,20 +14,35 @@
  * - **Was der Schlüssel öffnet:** alles unter `/waage/v1/` und sonst
  *   nichts (hooks.server.ts). Umgekehrt öffnen weder Sitzung noch
  *   Stations-Cookie noch Kurzbefehl-Schlüssel diese Wege.
- * - **Entfernen** wirkt beim nächsten Aufruf: 401.
+ * - **Entfernen** beendet den offenen Kanal und wirkt beim nächsten
+ *   Aufruf: 401. Neu koppeln ebenso für das alte Gerät.
  *
  * Das Koppeln ist der einzige Weg unter `/waage/v1/`, der ohne Schlüssel
  * offen ist. Gegen Raten bremst `koppeln_bremsen()`: fünf Versuche je
  * Minute und Absender.
  */
 import { createHash, randomBytes } from 'node:crypto';
+import { WAAGEN } from '$app/env/private';
 import { and, asc, eq, gt, isNotNull } from 'drizzle-orm';
 import { db } from './db';
+import { alle_stroeme_schliessen } from './live';
 import { waage, waageFirmware, type Waage } from './db/schema';
 import { KOPPEL_MS, koppel_hash, koppelcode_lesen, koppelcode_neu } from './station_geraet';
 
 export const WAAGE_VORSATZ = 'styrw_';
 const SCHLUESSEL_MUSTER = /^styrw_[A-Za-z0-9_-]{32}$/;
+
+let eingeschaltet = WAAGEN === 'an';
+
+/**
+ * Sind Küchenwaagen eingeschaltet (`WAAGEN=an`)? Ohne gibt es weder
+ * Einstellungen › Waagen noch „Mit der Waage wiegen“, und `/waage` und
+ * `/waage/v1/` antworten 404.
+ */
+export const waagen_an = () => eingeschaltet;
+
+/** Für Tests: ein- oder ausschalten, unabhängig von der Umgebung. */
+export const waagen_setzen = (an: boolean) => void (eingeschaltet = an);
 
 /** So oft darf ein Absender je Minute einen Koppelcode probieren. */
 export const KOPPEL_VERSUCHE = 5;
@@ -48,8 +63,9 @@ export async function waagen_lesen() {
 	return db.select().from(waage).orderBy(asc(waage.angelegtAm));
 }
 
-/** Wie viele Waagen gekoppelt sind: Nur dann bietet der Vorrat „Mit der Waage wiegen“ an. */
+/** Wie viele Waagen gekoppelt sind, ausgeschaltet keine: Nur mit einer zeigen Vorrat und Kochmodus etwas von der Waage. */
 export async function gekoppelte_waagen(): Promise<number> {
+	if (!waagen_an()) return 0;
 	return (await db.select({ id: waage.id }).from(waage).where(isNotNull(waage.schluesselHash))).length;
 }
 
@@ -102,7 +118,10 @@ export async function waage_koppeln(
 		})
 		.where(and(eq(waage.koppelHash, koppel_hash(code)), isNotNull(waage.koppelBis), gt(waage.koppelBis, jetzt)))
 		.returning();
-	return w ? { schluessel, waage: w } : null;
+	if (!w) return null;
+	// War schon ein Gerät gekoppelt, gilt sein Schlüssel nicht mehr.
+	alle_stroeme_schliessen();
+	return { schluessel, waage: w };
 }
 
 /**
@@ -121,6 +140,7 @@ export async function waage_pruefen(klartext: string, jetzt = new Date()): Promi
 /** Entfernt die Waage; ihr Schlüssel gilt ab sofort nicht mehr. */
 export async function waage_entfernen(id: string): Promise<boolean> {
 	const weg = await db.delete(waage).where(eq(waage.id, id)).returning({ id: waage.id });
+	if (weg.length > 0) alle_stroeme_schliessen();
 	return weg.length > 0;
 }
 

@@ -103,9 +103,9 @@
 		try {
 			const r = await preloadData(pfad('/einstellungen'));
 			if (r.type === 'loaded' && ist_einstellungen_daten(r.data)) {
-				const { push, mitteilungen, abo, schluessel, stationen, waagen, lagerorte, personen, anmeldung } = r.data;
+				const { push, mitteilungen, abo, schluessel, stationen, waagen, lagerorte, personen, verbindungen, anmeldung } = r.data;
 				pushState('', {
-					einstellungen: { push, mitteilungen, abo, schluessel, stationen, waagen, lagerorte, personen, anmeldung },
+					einstellungen: { push, mitteilungen, abo, schluessel, stationen, waagen, lagerorte, personen, verbindungen, anmeldung },
 					einstellungen_tiefe: 1
 				});
 			} else {

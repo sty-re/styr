@@ -47,6 +47,7 @@ import { handlungen } from '#lib/kochschritte';
 import type { Koch, Kochstand, KochTimer } from '#lib/mitkochen';
 import { ereignis_melden, melden } from './live';
 import { an_benutzer } from './push';
+import { fuers_log } from './log';
 
 type Timer = { id: string; nr: number; teil: number; sekunden: number; ende: number | null; rest_ms: number; gemeldet: boolean };
 type Sitzung = {
@@ -201,7 +202,7 @@ function wecker_stellen(jetzt: number) {
 	if (enden.length === 0) return;
 	wecker = setTimeout(
 		() => {
-			void timer_melden().catch((e) => console.error('[kochen]', e));
+			void timer_melden().catch((e) => console.error('[kochen]', fuers_log(e)));
 			wecker_stellen(Date.now());
 		},
 		Math.max(0, Math.min(...enden) - jetzt) + 50

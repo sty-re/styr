@@ -2,6 +2,92 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2026-12-23: **Küchenwaage auf dem Stand von main, mit Schalter.**
+  `WAAGEN=an` schaltet die Waagen ein, Standard ist aus (`waagen_an()` in
+  `lib/server/waage_geraet.ts`). Ohne gibt es Einstellungen › Waagen, „Mit
+  der Waage wiegen“ und das Gewicht im Kochmodus nicht, und `/waage` und
+  `/waage/v1/` antworten 404. Die Migration heißt jetzt `0032_waage`.
+  Entfernen und neu Koppeln beenden den offenen Kanal sofort, beim
+  Herunterfahren schließt er mit. Die Seiten der Waage gehen auch in Home
+  Assistant. `gewogen` mit einer Zutat, die nicht zur gezeigten Seite
+  gehört, bekommt 409, wie in der Schnittstelle beschrieben. Der
+  Testserver für Playwright rechnet in Berliner Zeit, sonst fielen die
+  Essen-Tests nach Mitternacht durch.
+
+- 2026-12-22: **`/metrics` für Prometheus.** Dieselben Zahlen, die Styr an
+  `METRIK_URL` schickt, holt sich Prometheus jetzt auch selbst ab. Das
+  verlangt einen Schlüssel, der kleinste („Nur Einkaufsliste“) genügt
+  ([architektur.md](architektur.md), „Zahlen nach VictoriaMetrics“).
+
+- 2026-12-22: **Trennen, während sich eine App anmeldet.** Am Ende kennen
+  sich Styr und Pleje beide oder keiner. Vorher hielt sich in seltenen
+  Fällen eine Seite noch für verbunden, etwa wenn jemand die Verbindung neu
+  prüfte und im selben Moment trennte. Verbindung und Schlüssel ändern sich
+  jetzt nur zusammen, in einer Transaktion hinter einer Sperre
+  (`verbund_sperren()`), Pleje erfährt vom Trennen immer, und wer sich
+  danach neu anmeldet, wartet, bis es das weiß. Geprüft mit echten Servern
+  an einer echten Postgres, mit zufälligen Pausen vor jeder Abfrage und
+  jedem Aufruf.
+
+- 2026-12-22: **Anmeldung, Schlüssel und Verbund zweimal unabhängig geprüft.**
+  Alle Funde behoben, jeder mit Test:
+  - Wer aus dem Haushalt entfernt wird, kommt nicht mehr über Einladungen,
+    Passwort-Links oder Verbindungen zurück, die er vorher selbst erzeugt
+    hat. Entfernen sich zwei gleichzeitig gegenseitig, bleibt eine Person
+    übrig. Offene Ereignisströme enden sofort, auch beim Widerrufen eines
+    Schlüssels.
+  - Von Sitzungen liegt nur noch der Hash in der Datenbank. Die Migration
+    `0030_nach_pruefung` rechnet um, alle bleiben angemeldet. Gescheiterte
+    Abfragen stehen ohne ihre Werte im Log (`lib/server/log.ts`).
+  - Die Bremse zählt Versuche vor dem Prüfen, gleichzeitige sind damit keine
+    freien mehr. Sie gilt auch für das bisherige Passwort beim Ändern, und
+    ein offener Link zum Neusetzen verfällt dabei. Ein Ausfall der Datenbank
+    zählt nicht als falsches Passwort.
+  - Verbund: Jeder ausgestellte Schlüssel endet mit seiner Herkunft
+    (`api_schluessel.angelegt_von`, `ueber_id`), abgelöste erst, wenn Pleje
+    den neuen benutzt, und Trennen erfahren immer beide. Mit zwei echten
+    Servern in einigen Hundert gleichzeitigen Läufen geprüft. Migration
+    `0031_nach_gegenlesen`.
+  - In Home Assistant gilt eine dort geöffnete Einladung, und Umleitungen
+    beim Seitenwechsel behalten den Pfad.
+  - `ADDRESS_HEADER` für den Betrieb hinter einem Proxy beschrieben und im
+    Beispiel mit Tailscale gesetzt.
+
+  Dazu Fassung 0.2.0.
+
+- 2026-12-22: **Datum ohne volle Sprachdaten.** Dem Node aus dem
+  Alpine-Paket, auf dem die Home-Assistant-App läuft, fehlen alle Sprachen
+  außer Englisch. `sv-SE` und `en-CA` lieferten dort `12/22/2026` statt
+  `2026-12-22`: Die Morgenmitteilung fand das Essen von heute nicht, und
+  „Bald wieder dran“ blieb leer. Der Berliner Kalendertag kommt jetzt aus
+  `tag_in_berlin()` in `lib/termine.ts`, das ohne Sprachdaten auskommt. Die
+  App braucht zusätzlich `icu-data-full`, damit Wochentage und Monate
+  deutsch sind (styr-homeassistant).
+
+- 2026-12-22: **Pflege-Kachel je Person.** Nicht jede Person im Haushalt
+  kümmert sich um Haus und Technik. Unter Einstellungen › Verbindungen
+  blendet jede die Kachel auf „Heute“ für sich aus (`benutzer.pflege_zeigen`,
+  Migration `0029_pflege_zeigen`, ab Werk an). Dazu prüft
+  `tests/migrationen.test.ts`, dass die Zeitstempel im Drizzle-Journal
+  steigen: Eine ältere Migration aus einem Zweig liefe auf schon
+  aktualisierten Instanzen sonst still nie. Zweige mit eigener Migration
+  (Waage, PR #5) erzeugen sie nach dem Zusammenführen neu.
+
+- 2026-12-22: **Verbund mit Pleje.** Einstellungen › Verbindungen: Adresse
+  und Schlüssel von Pleje (Pflege von Haus und Technik) eintragen, danach
+  kennen sich beide Apps. Styr stellt Pleje dafür einen Systemschlüssel aus
+  und meldet sich dort an; umgekehrt nimmt `POST /api/v1/verbund` Pleje
+  entgegen (`lib/server/verbund.ts`, docs/api.md). Trennen wirkt auf beiden
+  Seiten und nimmt nur ausgestellte Schlüssel mit. Auf „Heute“ gibt es dann
+  eine Kachel mit der Zahl der fälligen Pflegeaufgaben, die nach Pleje
+  führt (`lib/server/pflege.ts`, letzter Stand sofort, frisch im
+  Hintergrund). `GET /api/v1/info` nennt jetzt `app`, `link` und `ha_pfad`.
+  Neue Variablen `EIGENE_ADRESSE` und `HA_APP_SLUG`, beide freiwillig.
+  Tabelle `verbindung`, Migration `0028_verbund`. `docs/api-v1.openapi.yaml` ist wieder gültiges YAML.
+  `werkzeuge/symbole.ts` kann jetzt auch Zahlen wie `-6e-15`. 25 neue
+  Tests, dazu gegen ein echtes Pleje im Browser durchgespielt, von beiden
+  Seiten verbunden und getrennt.
+
 - 2026-12-18: **Küchenwaage: Serverseite.** Linus' Arbeit aus
   `styr-intern` (dort #91), übertragen auf den heutigen Stand. Neue Wege
   unter `/waage/v1/` (Koppeln, Kanal, Meldungen, Firmware je Platine mit
@@ -9,7 +95,7 @@ Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
   Geräteschlüssel als vierter Weg hinein, Einstellungen › Waagen unter
   „Vorrat“, „Mit der Waage wiegen“ im Vorratsblatt, das Gewicht im
   Kochmodus, Kochen an der Waage beginnen und beenden. Tabellen `waage`
-  und `waage_firmware` in einer Migration `0028_waage` (im Entwurf waren
+  und `waage_firmware` in einer Migration `0032_waage` (im Entwurf waren
   es 0020 und 0021, die es hier schon gibt). Das Ereignis `waage` geht an
   `/live`, nicht an `/api/v1/ereignisse`. Werkzeug
   `app/werkzeuge/waage-spielen.mjs`, Einzelheiten in [waage.md](waage.md).

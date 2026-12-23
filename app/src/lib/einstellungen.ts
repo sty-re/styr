@@ -24,10 +24,12 @@ export type EinstellungenDaten = {
 	/** Gekoppelte Scanstationen; `null`, wenn sie ausgeschaltet sind (STATIONEN). */
 	stationen: number | null;
 	/** Angelegte Küchenwaagen. */
-	waagen: number;
+	waagen: number | null;
 	/** Wie viele Lagerorte es gibt, „Sonstiges“ mitgezählt. */
 	lagerorte: number;
 	personen: number;
+	/** Verbundene Apps, z. B. „Pleje“; leer = keine. */
+	verbindungen: string;
 	/** Wie die Person sich anmeldet: „Passwort“ oder der Name des OIDC-Anbieters. */
 	anmeldung: string | null;
 };
@@ -41,9 +43,10 @@ export function ist_einstellungen_daten(d: unknown): d is EinstellungenDaten {
 		typeof x.abo === 'boolean' &&
 		typeof x.schluessel === 'number' &&
 		(typeof x.stationen === 'number' || x.stationen === null) &&
-		typeof x.waagen === 'number' &&
+		(typeof x.waagen === 'number' || x.waagen === null) &&
 		typeof x.lagerorte === 'number' &&
-		typeof x.personen === 'number'
+		typeof x.personen === 'number' &&
+		typeof x.verbindungen === 'string'
 	);
 }
 
@@ -76,6 +79,7 @@ export const UNTERMENUES: Record<string, string> = {
 	'/einstellungen/mitteilungen': 'Mitteilungen',
 	'/einstellungen/kalender': 'Kalender-Abo',
 	'/einstellungen/kurzbefehle': 'Kurzbefehle',
+	'/einstellungen/verbindungen': 'Verbindungen',
 	'/einstellungen/lagerorte': 'Lagerorte',
 	'/einstellungen/stationen': 'Scanstationen',
 	'/einstellungen/waagen': 'Waagen',

@@ -22,6 +22,7 @@ import { and, eq, gt, inArray } from 'drizzle-orm';
 import { db } from './db';
 import { einkaufsposten, kauf, lebensmittel } from './db/schema';
 import { menge_zeigen } from '#lib/menge';
+import { tag_in_berlin } from '#lib/termine';
 
 type Abfrage = Pick<typeof db, 'select' | 'insert' | 'update' | 'delete'>;
 
@@ -29,8 +30,7 @@ const TAG = 86_400_000;
 
 /** Kalendertag in Berlin als fortlaufende Zahl. */
 export function tag_nummer(d: Date): number {
-	const iso = d.toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' });
-	return Math.round(Date.parse(`${iso}T00:00:00Z`) / TAG);
+	return Math.round(Date.parse(`${tag_in_berlin(d)}T00:00:00Z`) / TAG);
 }
 
 export const MINDEST_EINKAUFSTAGE = 3;

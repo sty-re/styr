@@ -3,6 +3,7 @@
  * Auftrag und Angebot aus `GET /waage`. Geholt wird nach dem Signal
  * `waage` auf `/live` (lib/live.ts, lib/mitkochen.ts), nie im Takt.
  */
+import { pfad } from './pfad';
 import type { WaageSicht } from './server/waage';
 
 export type { WaageSicht };
@@ -20,7 +21,7 @@ export class Waagenblick {
 		}
 		this.#laeuft = true;
 		try {
-			const a = await fetch('/waage', { headers: { accept: 'application/json' } });
+			const a = await fetch(pfad('/waage'), { headers: { accept: 'application/json' } });
 			if (a.ok) this.sicht = (await a.json()) as WaageSicht;
 		} catch {
 			// Ohne Netz bleibt das letzte Gewicht stehen; der Kanal holt nach.

@@ -1,4 +1,4 @@
-import { fail } from '@sveltejs/kit';
+import { fail, redirect } from '@sveltejs/kit';
 import { WAAGE_CA_DATEI } from '$app/env/private';
 import type { Actions, PageServerLoad } from './$types';
 import { ist_uuid } from '#lib/uuid';
@@ -12,6 +12,7 @@ import {
 	waage_anlegen,
 	waage_entfernen,
 	waage_koppelcode,
+	waagen_an,
 	waagen_lesen,
 	WaagenFehler
 } from '#lib/server/waage_geraet';
@@ -24,6 +25,7 @@ import { ca_lesen } from '#lib/server/waage_ca';
  * Person darf das, wie bei den Scanstationen.
  */
 export const load: PageServerLoad = async () => {
+	if (!waagen_an()) redirect(303, '/einstellungen');
 	const jetzt = Date.now();
 	const da = verbundene_waagen();
 	return {
@@ -51,9 +53,12 @@ export const load: PageServerLoad = async () => {
 	};
 };
 
+const AUS = { fehler: 'Küchenwaagen sind ausgeschaltet (WAAGEN).' };
+
 export const actions: Actions = {
 	anlegen: async ({ request, locals }) => {
 		if (!locals.benutzer) return fail(401);
+		if (!waagen_an()) return fail(404, AUS);
 		const d = await request.formData();
 		try {
 			await waage_anlegen(String(d.get('name') ?? ''), locals.benutzer.id);
@@ -67,6 +72,7 @@ export const actions: Actions = {
 	/** Der Code kommt genau einmal zurück, gespeichert ist nur sein Hash. */
 	koppeln: async ({ request, locals }) => {
 		if (!locals.benutzer) return fail(401);
+		if (!waagen_an()) return fail(404, AUS);
 		const id = String((await request.formData()).get('id') ?? '');
 		if (!ist_uuid(id)) return fail(400);
 		try {
@@ -80,6 +86,7 @@ export const actions: Actions = {
 
 	entfernen: async ({ request, locals }) => {
 		if (!locals.benutzer) return fail(401);
+		if (!waagen_an()) return fail(404, AUS);
 		const id = String((await request.formData()).get('id') ?? '');
 		if (!ist_uuid(id) || !(await waage_entfernen(id))) return fail(404);
 		return { entfernt: true };
@@ -91,6 +98,7 @@ export const actions: Actions = {
 	 */
 	firmware: async ({ request, locals }) => {
 		if (!locals.benutzer) return fail(401);
+		if (!waagen_an()) return fail(404, AUS);
 		const datei = (await request.formData()).get('datei');
 		if (!(datei instanceof File) || datei.size === 0) return fail(400, { firmware_fehler: 'Bitte eine .bin-Datei wählen.' });
 		try {
@@ -106,6 +114,7 @@ export const actions: Actions = {
 	/** Zieht die Fassung einer Platine zurück; die Waagen sehen danach keine neue mehr. */
 	zurueckziehen: async ({ request, locals }) => {
 		if (!locals.benutzer) return fail(401);
+		if (!waagen_an()) return fail(404, AUS);
 		const platine = (await request.formData()).get('platine');
 		if (!platine_bekannt(platine) || !(await firmware_loeschen(platine))) return fail(404);
 		await firmware_geaendert();

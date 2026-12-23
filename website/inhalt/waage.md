@@ -9,7 +9,7 @@ og_alt: Rendering der Styr-Waage in Graphit mit Display und Drehknopf
 
 <p class="vorspann">Eine Küchenwaage, die mit deinem Styr spricht. Beim Kochen zeigt sie, was abzuwiegen ist. Im Vorrat wiegt sie nach, wie viel Mehl noch da ist.</p>
 
-Die Waage ist ein Entwurf. Gebaut ist noch keine, bestellt ist nichts, gemessen auch nichts. Die Bilder sind Renderings, keine Fotos. Auch der Teil von Styr, der mit der Waage spricht, ist noch nicht in Styr enthalten.
+Die Waage ist ein Entwurf. Gebaut ist noch keine, bestellt ist nichts, gemessen auch nichts. Die Bilder sind Renderings, keine Fotos. Der Teil von Styr, der mit der Waage spricht, ist in Styr enthalten und wird mit `WAAGEN=an` eingeschaltet. Mit einer echten Waage geprüft ist er noch nicht.
 
 ![Styr-Waage in Graphit, schräg von vorn: oben die Wiegeplatte, vorn die geneigte Front mit Display und Drehknopf](/bilder/waage/studio-dreiviertel-graphit.jpg)
 

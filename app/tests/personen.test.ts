@@ -8,10 +8,11 @@ import { db } from '#lib/server/db';
 import { apiSchluessel, benutzer, kauf, lebensmittel, passwortLink, pushAnmeldung, sitzung } from '#lib/server/db/schema';
 import { konfig_setzen } from '#lib/server/anmeldung_konfig';
 import { bremse_zuruecksetzen, lokal_anmelden, passwort_hashen } from '#lib/server/passwort';
-import { oidc_zulassen } from '#lib/server/konten';
+import { konto_mit_einladung, oidc_zulassen } from '#lib/server/konten';
 import { einladung_anlegen } from '#lib/server/einladung';
 import { AnmeldeFehler } from '#lib/server/anmeldefehler';
-import { ansprueche_lesen, sitzung_pruefen } from '#lib/server/auth';
+import { ansprueche_lesen, sitzung_pruefen, sitzungs_hash } from '#lib/server/auth';
+import { GET as ereignisse_get } from '../src/routes/api/v1/ereignisse/+server';
 import { schluessel_anlegen, schluessel_pruefen } from '#lib/server/api_schluessel';
 import {
 	passwort_link_anlegen,
@@ -53,7 +54,7 @@ async function lokale_person(name: string) {
 
 async function sitzungen(benutzerId: string, ...ids: string[]) {
 	for (const id of ids) {
-		await db.insert(sitzung).values({ id, benutzerId, laeuftAbAm: new Date(Date.now() + 60_000) });
+		await db.insert(sitzung).values({ id: sitzungs_hash(id), benutzerId, laeuftAbAm: new Date(Date.now() + 60_000) });
 	}
 }
 
@@ -97,11 +98,45 @@ describe('Person entfernen (styr-intern #94)', () => {
 
 		const [a] = await db.select().from(benutzer).where(eq(benutzer.id, anna.id));
 		expect(a.entferntAm).not.toBeNull();
-		expect((await db.select().from(sitzung)).map((s) => s.id)).toEqual(['jan-handy']);
+		expect((await db.select().from(sitzung)).map((s) => s.id)).toEqual([sitzungs_hash('jan-handy')]);
 		expect(await db.select().from(apiSchluessel)).toHaveLength(0);
 		expect(await db.select().from(pushAnmeldung)).toHaveLength(0);
 		expect((await db.select().from(kauf))[0].gekauftVon).toBe(anna.id);
 		expect((await lokal_anmelden('anna', PASSWORT, 'a')).ok).toBe(false);
+	});
+
+	it('nimmt auch mit, was sie vorher ausgestellt hat: Einladungen und Passwort-Links für andere', async () => {
+		const [jan, anna] = [await lokale_person('jan'), await lokale_person('anna')];
+		const einladung = (await einladung_anlegen(anna.id)).token;
+		const fuer_jan = (await passwort_link_anlegen(jan.id, anna.id)).token;
+		await person_entfernen(anna.id, jan.id);
+		await expect(konto_mit_einladung(einladung, { anzeigename: 'Anna', benutzername: 'anna2', passwort: PASSWORT })).rejects.toThrow(/gibt es nicht/);
+		expect((await passwort_link_lesen(fuer_jan)).stand).toBe('unbekannt');
+	});
+
+	it('was genau während des Entfernens noch entsteht, gilt auch nicht', async () => {
+		const [jan, anna] = [await lokale_person('jan'), await lokale_person('anna')];
+		const [, einladung, link] = await Promise.all([person_entfernen(anna.id, jan.id), einladung_anlegen(anna.id), passwort_link_anlegen(jan.id, anna.id)]);
+		await expect(konto_mit_einladung(einladung.token, { anzeigename: 'Anna', benutzername: 'anna2', passwort: PASSWORT })).rejects.toThrow(/gibt es nicht/);
+		expect((await passwort_link_lesen(link.token)).stand).toBe('unbekannt');
+	});
+
+	it('entfernen sich zwei gleichzeitig gegenseitig, bleibt eine Person übrig', async () => {
+		const [jan, anna] = [await lokale_person('jan'), await lokale_person('anna')];
+		const r = await Promise.allSettled([person_entfernen(anna.id, jan.id), person_entfernen(jan.id, anna.id)]);
+		expect(r.map((x) => x.status).sort()).toEqual(['fulfilled', 'rejected']);
+		expect((await db.select().from(benutzer)).filter((b) => !b.entferntAm)).toHaveLength(1);
+	});
+
+	it('beendet offene Ereignisströme', async () => {
+		const [jan, anna] = [await lokale_person('jan'), await lokale_person('anna')];
+		const r = await ereignisse_get({ request: new Request('http://styr.test/api/v1/ereignisse'), locals: { benutzer: anna, apiBereich: 'haushalt' } } as never);
+		const leser = r.body!.getReader();
+		await leser.read();
+		await person_entfernen(anna.id, jan.id);
+		let ende = false;
+		for (let i = 0; i < 5 && !ende; i++) ende = (await leser.read()).done;
+		expect(ende).toBe(true);
 	});
 
 	it('lässt sich nicht selbst entfernen', async () => {
@@ -175,7 +210,7 @@ describe('Link zum neuen Passwort (styr-intern #93)', () => {
 		expect(Object.keys(r.gesetzt)).toEqual(['styr_sitzung']);
 		const rest = await db.select().from(sitzung);
 		expect(rest).toHaveLength(1);
-		expect(rest[0].id).toBe(r.gesetzt.styr_sitzung);
+		expect(rest[0].id).toBe(sitzungs_hash(r.gesetzt.styr_sitzung));
 
 		expect((await lokal_anmelden('anna', NEU, 'a')).ok).toBe(true);
 		expect((await lokal_anmelden('anna', PASSWORT, 'a')).ok).toBe(false);

@@ -776,6 +776,7 @@
 	ich={data.benutzer
 		? { id: data.benutzer.id, name: data.benutzer.anzeigename, farbe: data.benutzer.farbe, bildUrl: data.benutzer.bildUrl }
 		: null}
+	waage={data.waage}
 	onschliessen={() => (kochen = false)}
 	onverbrauch={data.im_vorrat
 		? () => {

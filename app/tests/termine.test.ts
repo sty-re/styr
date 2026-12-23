@@ -4,7 +4,7 @@
  * Aufgaben am 2026-12-06 gegangen.
  */
 import { afterEach, describe, expect, it } from 'vitest';
-import { ab_heute, abschnitt_anfang, kurztag, tage_bis, woche_ab } from '#lib/termine';
+import { ab_heute, abschnitt_anfang, kurztag, tage_bis, woche_ab, tag_in_berlin } from '#lib/termine';
 
 /** Wie die Tage in der Datenbank: UTC-Mitternacht. */
 const tag = (text: string) => new Date(`${text}T00:00:00.000Z`);
@@ -54,5 +54,13 @@ describe('Abschnitte im Essensplan ab heute (2026-12-13)', () => {
 
 	it('schreibt den Tag kurz mit Wochentag', () => {
 		expect(kurztag('2026-12-19')).toBe('Sa, 19.12.');
+	});
+});
+
+describe('tag_in_berlin', () => {
+	it('ist der Berliner Kalendertag, immer als JJJJ-MM-TT', () => {
+		expect(tag_in_berlin(new Date('2026-12-21T23:30:00Z'))).toBe('2026-12-22');
+		expect(tag_in_berlin(new Date('2026-07-01T21:59:00Z'))).toBe('2026-07-01');
+		expect(tag_in_berlin(new Date('2026-07-01T22:00:00Z'))).toBe('2026-07-02');
 	});
 });

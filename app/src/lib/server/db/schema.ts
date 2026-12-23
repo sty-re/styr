@@ -22,6 +22,7 @@ import {
 	uniqueIndex,
 	uuid
 } from 'drizzle-orm/pg-core';
+import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 
 /**
  * `bytea` fuer die Rezeptbilder. Drizzle bringt den Typ nicht mit,
@@ -100,6 +101,8 @@ export const benutzer = pgTable(
 		 * Angebot, nicht für alle.
 		 */
 		schritteAbhaken: boolean('schritte_abhaken').notNull().default(false),
+		/** Kachel „Pflege“ auf Heute, wenn Pleje verbunden ist. Nicht jede Person im Haushalt kümmert sich darum. */
+		pflegeZeigen: boolean('pflege_zeigen').notNull().default(true),
 		/**
 		 * Aus dem Haushalt entfernt (styr-intern #94, lib/server/personen.ts). Die Zeile
 		 * bleibt, damit Einkäufe, Buchungen und Rezepte ihren Namen behalten;
@@ -184,6 +187,7 @@ export const benutzerBild = pgTable('benutzer_bild', {
 export const sitzung = pgTable(
 	'sitzung',
 	{
+		/** SHA-256 der Sitzungs-ID; im Klartext steht sie nur im Cookie. */
 		id: text('id').primaryKey(),
 		benutzerId: uuid('benutzer_id')
 			.notNull()
@@ -756,6 +760,15 @@ export const apiSchluessel = pgTable(
 		anfang: text('anfang').notNull(),
 		/** Geltungsbereich: `liste` (nur /api/liste) oder `haushalt` (vollständige /api/v1/). */
 		bereich: text('bereich').notNull().default('liste'),
+		/** Vom Verbund für diese App ausgestellt (`pleje`, lib/server/verbund.ts); „Trennen“ löscht ihn mit. */
+		fuer: text('fuer'),
+		/**
+		 * Wer ihn im Verbund entstehen ließ: die Person, die verbunden hat, oder
+		 * der Schlüssel, über den Home Assistant vermittelt hat. Er endet mit
+		 * ihnen, denn sie haben bestimmt, wohin er geht.
+		 */
+		angelegtVon: uuid('angelegt_von').references(() => benutzer.id, { onDelete: 'set null' }),
+		ueberId: uuid('ueber_id').references((): AnyPgColumn => apiSchluessel.id, { onDelete: 'cascade' }),
 		angelegtAm: timestamp('angelegt_am', { withTimezone: true }).notNull().defaultNow(),
 		zuletztBenutztAm: timestamp('zuletzt_benutzt_am', { withTimezone: true })
 	},
@@ -864,6 +877,27 @@ export const haushalt = pgTable('haushalt', {
 	/** Geheimer Teil der Adresse /kalender/abo/<token>.ics; leer = Abo aus. */
 	kalenderToken: text('kalender_token')
 });
+
+/**
+ * Andere Apps, mit denen Styr verbunden ist (lib/server/verbund.ts,
+ * docs/api.md › Verbund). Bisher nur `pleje`, die Pflege von Haus und Technik.
+ */
+export const verbindung = pgTable('verbindung', {
+	app: text('app').primaryKey(),
+	/** Unter dieser Adresse erreicht Styr die App. */
+	url: text('url').notNull(),
+	/** Ihr Schlüssel. Styr braucht ihn im Klartext, um sich dort anzumelden. */
+	schluessel: text('schluessel').notNull(),
+	/** Adresse für Browser; leer, wenn es nur die Seite in Home Assistant gibt. */
+	link: text('link'),
+	/** Seite in Home Assistant (`/app/…`), wenn die App dort läuft. */
+	haPfad: text('ha_pfad'),
+	instanzId: text('instanz_id'),
+	/** Kennt die andere App Styr auch? */
+	gegenseitig: boolean('gegenseitig').notNull().default(false),
+	geaendertAm: timestamp('geaendert_am', { withTimezone: true }).notNull().defaultNow()
+});
+export type Verbindung = typeof verbindung.$inferSelect;
 
 export type Benutzer = typeof benutzer.$inferSelect;
 export type Lebensmittel = typeof lebensmittel.$inferSelect;

@@ -86,7 +86,12 @@ export function strom_registrieren(schliessen: () => void): () => void {
 	return () => stroeme.delete(schliessen);
 }
 
-/** Schließt alle offenen SSE-Ströme (beim Herunterfahren). */
+/**
+ * Schließt alle offenen SSE-Ströme: beim Herunterfahren, und wenn ein Zugang
+ * wegfällt (Schlüssel widerrufen, Person oder Waage entfernt). Alle verbinden sich in
+ * Sekunden neu, wer nicht mehr darf, scheitert dabei. So muss niemand Buch
+ * führen, welcher Strom wem gehört.
+ */
 export function alle_stroeme_schliessen(): void {
 	for (const schliessen of [...stroeme]) {
 		try {

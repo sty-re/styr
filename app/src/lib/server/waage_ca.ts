@@ -13,6 +13,7 @@
  */
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
+import { grund } from './log';
 
 const PEM_MUSTER = /-----BEGIN CERTIFICATE-----\s*([A-Za-z0-9+/=\s]+?)\s*-----END CERTIFICATE-----/;
 
@@ -46,7 +47,7 @@ export async function ca_lesen(pfad: string | undefined): Promise<WaagenCa | nul
 	try {
 		text = await readFile(pfad, 'utf8');
 	} catch (f) {
-		console.error(`[waage] WAAGE_CA_DATEI ${pfad} nicht lesbar:`, (f as Error).message);
+		console.error(`[waage] WAAGE_CA_DATEI ${pfad} nicht lesbar:`, grund(f));
 		return null;
 	}
 	const ca = ca_aus_pem(text);

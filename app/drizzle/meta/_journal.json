@@ -201,8 +201,36 @@
     {
       "idx": 28,
       "version": "7",
-      "when": 1797627741081,
-      "tag": "0028_waage",
+      "when": 1797627741080,
+      "tag": "0028_verbund",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1797902226367,
+      "tag": "0029_pflege_zeigen",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1797906911517,
+      "tag": "0030_nach_pruefung",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1797910253373,
+      "tag": "0031_nach_gegenlesen",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1797984276627,
+      "tag": "0032_waage",
       "breakpoints": true
     }
   ]

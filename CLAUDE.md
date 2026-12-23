@@ -36,8 +36,9 @@ nur mit einem „Mehr“-Tab. Was dazukommt, gehört in einen der fünf.
 **Freiwillige Dienste sind ohne Konfiguration aus**, und die
 Oberfläche zeigt nur, was eingerichtet ist: Web Push (VAPID-Schlüssel),
 Home Assistant (`HA_BASIS` + `HA_TOKEN`), Metriken (`METRIK_URL`),
-Open Food Facts (`OPEN_FOOD_FACTS=an`) und Scanstationen
-(`STATIONEN=an`; die Kamera im Vorrat geht auch ohne). Alle Variablen mit Erklärung
+Open Food Facts (`OPEN_FOOD_FACTS=an`), Scanstationen
+(`STATIONEN=an`; die Kamera im Vorrat geht auch ohne) und Küchenwaagen
+(`WAAGEN=an`). Alle Variablen mit Erklärung
 stehen in `app/src/env.ts`.
 
 Mitteilungen gehen über Web Push und nur bei **zwei** Anlässen, für wen
@@ -173,7 +174,7 @@ nicht doppelt.
 **`/api/` ist der zweite Weg hinein**: Kurzbefehle und
 Sprachassistenten melden sich mit `Authorization: Bearer styr_…` an,
 Schlüssel aus Einstellungen › Kurzbefehle. Der Schlüssel gilt nur dort
-(`hooks.server.ts`). Was unter `/api/` neu dazukommt, ist damit ohne
+und für `/metrics` (`hooks.server.ts`). Was unter `/api/` neu dazukommt, ist damit ohne
 Sitzung erreichbar – nur Einkaufsliste-artige Dinge dorthin legen.
 
 **Das Cookie `styr_station` ist der dritte Weg** (styr-intern #74, nur mit
@@ -185,8 +186,8 @@ Stationsgerät offen. Die Station meldet sich alle 30 s über
 `/vorrat/station/lebenszeichen` und lädt im Ruhezustand von selbst
 neu, wenn eine neue Fassung eingespielt ist (styr-intern #75, `lib/lebenszeichen.ts`).
 
-**Der Schlüssel der Küchenwaage ist der vierte Weg** (seit 2026-12-18,
-[docs/waage.md](docs/waage.md)): `Authorization: Bearer styrw_…` gilt
+**Der Schlüssel der Küchenwaage ist der vierte Weg** (nur mit
+`WAAGEN=an`, sonst 404, [docs/waage.md](docs/waage.md)): `Authorization: Bearer styrw_…` gilt
 nur unter `/waage/v1/`, und dort gilt nur er (`waage_einlass()` in
 `hooks.server.ts`, 401 als JSON, nie eine Umleitung). Offen sind nur
 `/waage/v1/koppeln`, gebremst auf fünf Versuche je Minute, und

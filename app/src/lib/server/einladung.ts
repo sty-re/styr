@@ -51,12 +51,15 @@ export async function einladung_widerrufen(id: string): Promise<boolean> {
 
 export type EinladungsStand = 'gueltig' | 'benutzt' | 'abgelaufen' | 'unbekannt';
 
+/** Entstand die Einladung genau, während die Person entfernt wurde, die sie ausgestellt hat, liegt sie noch da und gilt trotzdem nicht. */
+const AUSSTELLER_DA = sql`exists (select 1 from benutzer a where a.id = ${einladung.angelegtVon} and a.entfernt_am is null)`;
+
 export async function einladung_lesen(
 	token: string,
 	verbindung: Pick<typeof db, 'select'> = db
 ): Promise<{ stand: EinladungsStand; einladung?: Einladung }> {
 	if (!ist_token(token)) return { stand: 'unbekannt' };
-	const [e] = await verbindung.select().from(einladung).where(eq(einladung.tokenHash, token_hash(token))).limit(1);
+	const [e] = await verbindung.select().from(einladung).where(and(eq(einladung.tokenHash, token_hash(token)), AUSSTELLER_DA)).limit(1);
 	if (!e) return { stand: 'unbekannt' };
 	if (e.eingeloestAm) return { stand: 'benutzt', einladung: e };
 	if (e.laeuftAbAm.getTime() <= Date.now()) return { stand: 'abgelaufen', einladung: e };
@@ -88,7 +91,8 @@ export async function einladung_einloesen(
 			and(
 				eq(einladung.tokenHash, token_hash(token)),
 				isNull(einladung.eingeloestAm),
-				gt(einladung.laeuftAbAm, sql`now()`)
+				gt(einladung.laeuftAbAm, sql`now()`),
+				AUSSTELLER_DA
 			)
 		)
 		.returning({ id: einladung.id });

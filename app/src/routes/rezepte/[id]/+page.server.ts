@@ -9,6 +9,7 @@ import { auf_die_liste, bedarf_fuer_rezept, einkaufsstand, fehlendes } from '#li
 import { liste_geaendert, melden } from '#lib/server/live';
 import { heute_als_text, tag_gueltig, tag_verschieben, wochenanfang } from '#lib/termine';
 import { schrittbilder_nachziehen, schrittbilder_von } from '#lib/server/schrittbilder';
+import { gekoppelte_waagen } from '#lib/server/waage_geraet';
 import { ist_uuid } from '#lib/uuid';
 
 /**
@@ -86,6 +87,8 @@ export const load: PageServerLoad = async ({ params }) => {
 
 	return {
 		rezept: gefunden,
+		// Nur mit einer gekoppelten Küchenwaage holt der Kochmodus ihr Gewicht.
+		waage: (await gekoppelte_waagen()) > 0,
 		heute,
 		montag,
 		belegt: belegt.map((b) => b.datum),

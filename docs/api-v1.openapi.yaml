@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Styr Schnittstelle v1
-  version: 0.1.0
+  version: 0.2.0
   description: >
     Versionierte JSON- und SSE-Schnittstelle von Styr für die
     Home-Assistant-Integration und eigene Clients. Alle Endpunkte unter
@@ -58,7 +58,7 @@ paths:
         - name: tage
           in: query
           required: false
-          description: Fenster in Tagen (0–365) für `ablaufend` und `ablaufend_anzahl`. Ohne Angabe: 7 Tage für `ablaufend`, ≤ 2 Tage für `ablaufend_anzahl`.
+          description: 'Fenster in Tagen (0–365) für `ablaufend` und `ablaufend_anzahl`. Ohne Angabe: 7 Tage für `ablaufend`, ≤ 2 Tage für `ablaufend_anzahl`.'
           schema:
             type: integer
             minimum: 0
@@ -122,7 +122,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ListeHinzufuegenAntwort'
         '200':
-          description: Mit `doppelt: false` stand das Lebensmittel bereits offen auf der Liste
+          description: 'Mit `doppelt: false` stand das Lebensmittel bereits offen auf der Liste'
           content:
             application/json:
               schema:
@@ -258,7 +258,7 @@ paths:
         - name: nachschub
           in: query
           required: false
-          description: Bei `1` oder `true` werden nur Zeilen mit `braucht_nachschub: true` geliefert.
+          description: 'Bei `1` oder `true` werden nur Zeilen mit `braucht_nachschub: true` geliefert.'
           schema:
             type: string
             enum: ['1', 'true']
@@ -291,7 +291,7 @@ paths:
               $ref: '#/components/schemas/VorratBuchenAnfrage'
       responses:
         '200':
-          description: Buchung ausgeführt (oder idempotent wiedererkannt bei `doppelt: true`)
+          description: 'Buchung ausgeführt (oder idempotent wiedererkannt bei `doppelt: true`)'
           content:
             application/json:
               schema:
@@ -305,7 +305,7 @@ paths:
         '404':
           $ref: '#/components/responses/NichtGefunden'
         '409':
-          description: Nichts zu entnehmen (`ergebnis: "leer"`) oder Packung schon vorhanden (`ergebnis: "schon_da"`)
+          description: 'Nichts zu entnehmen (`ergebnis: "leer"`) oder Packung schon vorhanden (`ergebnis: "schon_da"`)'
           content:
             application/json:
               schema:
@@ -367,14 +367,14 @@ paths:
         - name: von
           in: query
           required: false
-          description: Starttag (`JJJJ-MM-TT`). Standard: heute.
+          description: 'Starttag (`JJJJ-MM-TT`). Standard: heute.'
           schema:
             type: string
             format: date
         - name: bis
           in: query
           required: false
-          description: Endtag (`JJJJ-MM-TT`), höchstens 90 Tage ab `von`. Standard: `von + 6 Tage`.
+          description: 'Endtag (`JJJJ-MM-TT`), höchstens 90 Tage ab `von`. Standard: `von + 6 Tage`.'
           schema:
             type: string
             format: date
@@ -613,6 +613,149 @@ paths:
         '404':
           $ref: '#/components/responses/NichtGefunden'
 
+  /api/v1/verbund:
+    get:
+      tags: [Info]
+      operationId: verbundLesen
+      summary: Verbundene Apps lesen
+      responses:
+        '200':
+          description: Stand der Verbindungen
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [pleje]
+                properties:
+                  pleje:
+                    type: object
+                    required: [stand, url, gegenseitig]
+                    properties:
+                      stand:
+                        type: string
+                        enum: [aus, verbunden, fehler]
+                      url:
+                        type: [string, 'null']
+                      gegenseitig:
+                        type: boolean
+                        description: Kennt die andere App Styr auch?
+        '401':
+          $ref: '#/components/responses/NichtAngemeldet'
+        '403':
+          $ref: '#/components/responses/BereichFehlt'
+    post:
+      tags: [Info]
+      operationId: verbundAnmelden
+      summary: Eine andere App meldet sich an
+      description: >
+        Pleje nennt seine Adresse und stellt Styr einen Schlüssel aus. Styr fragt dort nach und
+        speichert nur, wenn wirklich Pleje antwortet. Hat sich Pleje mit einem geliehenen Schlüssel
+        gemeldet (Home Assistant vermittelt), holt es sich mit `brauche_schluessel` einen eigenen.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [app, url, schluessel]
+              properties:
+                app:
+                  type: string
+                  enum: [pleje]
+                url:
+                  type: string
+                  description: Unter dieser Adresse erreicht Styr die App.
+                schluessel:
+                  type: string
+                link:
+                  type: [string, 'null']
+                  description: Adresse für Browser.
+                brauche_schluessel:
+                  type: boolean
+                  default: false
+                  description: Die Antwort soll einen eigenen Schlüssel für die App enthalten.
+                ersetzen:
+                  type: boolean
+                  default: false
+                  description: Eine andere, schon verbundene Instanz ablösen.
+      responses:
+        '200':
+          description: Verbunden
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [app, instanz_id, version, link, ha_pfad, gegenseitig]
+                properties:
+                  app:
+                    type: string
+                    const: styr
+                  instanz_id:
+                    type: string
+                    format: uuid
+                  version:
+                    type: string
+                  link:
+                    type: [string, 'null']
+                  ha_pfad:
+                    type: [string, 'null']
+                  gegenseitig:
+                    type: boolean
+                  schluessel:
+                    type: string
+                    description: Nur mit `brauche_schluessel`, eigener Schlüssel für die App.
+        '400':
+          $ref: '#/components/responses/UngueltigeAnfrage'
+        '401':
+          $ref: '#/components/responses/NichtAngemeldet'
+        '403':
+          $ref: '#/components/responses/BereichFehlt'
+        '409':
+          description: Styr ist schon mit einer anderen Instanz verbunden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Fehler'
+        '422':
+          description: Unter `url` antwortet nicht die genannte App
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Fehler'
+
+  /api/v1/verbund/{app}:
+    delete:
+      tags: [Info]
+      operationId: verbundTrennen
+      summary: Verbindung trennen
+      parameters:
+        - name: app
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [pleje]
+      responses:
+        '200':
+          description: Getrennt
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [app, getrennt]
+                properties:
+                  app:
+                    type: string
+                  getrennt:
+                    type: boolean
+                    const: true
+        '401':
+          $ref: '#/components/responses/NichtAngemeldet'
+        '403':
+          $ref: '#/components/responses/BereichFehlt'
+        '404':
+          $ref: '#/components/responses/NichtGefunden'
+
   /api/v1/ereignisse:
     get:
       tags: [Ereignisse]
@@ -714,16 +857,25 @@ components:
 
     InfoAntwort:
       type: object
-      required: [version, instanz_id, haushalt_name, funktionen]
+      required: [app, version, instanz_id, haushalt_name, link, ha_pfad, funktionen]
       properties:
+        app:
+          type: string
+          const: styr
         version:
           type: string
-          example: 0.1.0
+          example: 0.2.0
         instanz_id:
           type: string
           format: uuid
         haushalt_name:
           type: [string, 'null']
+        link:
+          type: [string, 'null']
+          description: Adresse für Browser (`ORIGIN`), leer ohne eigene Adresse.
+        ha_pfad:
+          type: [string, 'null']
+          description: Seite in Home Assistant, wenn Styr dort als App läuft.
         funktionen:
           type: object
           required: [web_push, ha_spiegelung, metriken, open_food_facts, oidc]

@@ -11,17 +11,27 @@ import { KOPPEL_MS } from '#lib/server/station_geraet';
 import {
 	bremse_vergessen,
 	waage_anlegen,
+	waage_entfernen,
 	waage_koppelcode,
-	waage_koppeln
+	waage_koppeln,
+	waagen_setzen
 } from '#lib/server/waage_geraet';
 import { gewicht_uebernehmen, meldung, stand, waage_vergessen } from '#lib/server/waage';
 import { alles_vergessen, nachricht } from '#lib/server/kochen';
-import { schluessel_anlegen } from '#lib/server/api_schluessel';
+import { schluessel_anlegen, system_schluessel_anlegen } from '#lib/server/api_schluessel';
 import { handle } from '../src/hooks.server';
 import { POST as koppeln_post } from '../src/routes/waage/v1/koppeln/+server';
 import { GET as rezepte_get } from '../src/routes/waage/v1/rezepte/+server';
 import { GET as rezept_get } from '../src/routes/waage/v1/rezept/[id]/+server';
 import { ca_aus_pem, ca_lesen } from '#lib/server/waage_ca';
+import { GET as waage_live } from '../src/routes/waage/v1/live/+server';
+import { GET as live } from '../src/routes/live/+server';
+import { GET as ereignisse } from '../src/routes/api/v1/ereignisse/+server';
+import { alle_stroeme_schliessen, melden } from '#lib/server/live';
+import { GET as waage_stand } from '../src/routes/waage/+server';
+import { actions as waagen_seite, load as waagen_laden } from '../src/routes/einstellungen/waagen/+page.server';
+import { load as einstellungen_laden } from '../src/routes/einstellungen/+page.server';
+import { actions as vorrat_seite, load as vorrat_laden } from '../src/routes/vorrat/+page.server';
 import { leeren } from './hilfe';
 import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -36,7 +46,7 @@ beforeEach(async () => {
 afterEach(() => waage_vergessen());
 
 async function person() {
-	const [b] = await db.insert(benutzer).values({ authentikSub: 'test:jan', benutzername: 'jan', anzeigename: 'Jan' }).returning();
+	const [b] = await db.insert(benutzer).values({ oidcSub: 'test:anna', benutzername: 'anna', anzeigename: 'Anna' }).returning();
 	return b;
 }
 
@@ -122,12 +132,16 @@ describe('Was der Schlüssel öffnet', () => {
 		expect((await hook('/vorrat', mit)).text).toMatch(/^\/anmelden/);
 		expect((await hook('/waage', mit)).text).toMatch(/^\/anmelden/);
 		expect((await hook('/api/liste', mit)).status).toBe(401);
+		expect((await hook('/api/v1/info', mit)).status).toBe(401);
 	});
 
 	it('ohne Waagenschlüssel kommt niemand hinein, auch nicht mit Kurzbefehl-Schlüssel', async () => {
 		const b = await person();
 		const api = await schluessel_anlegen(b.id, 'Siri');
-		for (const koepfe of [{}, { authorization: `Bearer ${api.klartext}` }, { authorization: 'Bearer styrw_' + 'x'.repeat(32) }]) {
+		const haushalt = await schluessel_anlegen(b.id, 'Haushalt', 'haushalt');
+		const system = await system_schluessel_anlegen('Home Assistant');
+		const fremd = [api, haushalt, system].map((k) => ({ authorization: `Bearer ${k.klartext}` }));
+		for (const koepfe of [{}, ...fremd, { authorization: 'Bearer styrw_' + 'x'.repeat(32) }]) {
 			const r = await hook('/waage/v1/live', koepfe);
 			expect(r.status).toBe(401);
 			expect(JSON.parse(r.text)).toHaveProperty('fehler');
@@ -143,6 +157,90 @@ describe('Was der Schlüssel öffnet', () => {
 	it('die CA des Tors ist ohne Schlüssel offen, sonst nichts daneben', async () => {
 		expect((await hook('/waage/v1/ca')).text).toBe('durch');
 		expect((await hook('/waage/v1/ca/x')).status).toBe(401);
+	});
+});
+
+/** Alles, was ein Kanal schreibt, bis er schließt. */
+const mitlesen = (antwort: Response) => antwort.text();
+
+describe('Kanäle', () => {
+	it('der Kanal der Waage schließt beim Herunterfahren', async () => {
+		const { w } = await gekoppelt();
+		const antwort = await waage_live({
+			request: new Request('https://styr.test/waage/v1/live'),
+			locals: { waage: w }
+		} as any);
+		await stand();
+		alle_stroeme_schliessen();
+		expect(await mitlesen(antwort)).toContain('event: stand');
+	});
+
+	it('entfernen und neu koppeln beenden den offenen Kanal sofort', async () => {
+		const { w } = await gekoppelt();
+		const oeffnen = () => waage_live({ request: new Request('https://styr.test/waage/v1/live'), locals: { waage: w } } as any);
+		const alt = await oeffnen();
+		const { code } = await waage_koppelcode(w.id);
+		await waage_koppeln(code);
+		// Ohne Schließen käme text() nie zurück.
+		await mitlesen(alt);
+		const neu = await oeffnen();
+		await waage_entfernen(w.id);
+		await mitlesen(neu);
+	});
+
+	it('das Signal waage geht an offene Seiten, nicht an /api/v1/ereignisse', async () => {
+		const request = new Request('https://styr.test/live');
+		const seite = await live({ request, locals: {} } as any);
+		const v1 = await ereignisse({ request, locals: { apiSystem: { id: 'x', name: 'HA' }, apiBereich: 'haushalt' } } as any);
+		expect(v1.status).toBe(200);
+		melden('waage');
+		melden('liste');
+		alle_stroeme_schliessen();
+		expect(await mitlesen(seite)).toContain('event: waage');
+		const text = await mitlesen(v1);
+		expect(text).toContain('event: liste');
+		expect(text).not.toContain('waage');
+	});
+});
+
+describe('Schalter WAAGEN', () => {
+	afterEach(() => waagen_setzen(true));
+	const formular = (felder: Record<string, string>) =>
+		new Request('https://styr.test/', { method: 'POST', body: new URLSearchParams(felder) });
+	async function wurf(f: () => unknown) {
+		try {
+			await f();
+			return null;
+		} catch (w) {
+			return w as { status: number; location?: string };
+		}
+	}
+	const vorrat_daten = async (): Promise<any> => vorrat_laden({ cookies: { get: () => undefined }, locals: {} } as any);
+
+	it('an: die Zeile in den Einstellungen, der Vorrat und die Wege sind da', async () => {
+		const b = await person();
+		const { schluessel } = await gekoppelt();
+		expect(((await einstellungen_laden({ locals: { benutzer: b } } as any)) as any).waagen).toBe(1);
+		expect((await vorrat_daten()).waagen).toBe(1);
+		expect((await hook('/waage/v1/live', { authorization: `Bearer ${schluessel}` })).text).toBe('durch');
+	});
+
+	it('aus: nichts davon, und jeder Weg der Waage sagt 404', async () => {
+		const b = await person();
+		const { schluessel } = await gekoppelt();
+		waagen_setzen(false);
+		for (const weg of ['koppeln', 'ca', 'live', 'melden', 'rezepte', 'firmware/testboard']) {
+			expect((await hook(`/waage/v1/${weg}`, { authorization: `Bearer ${schluessel}` })).status, weg).toBe(404);
+		}
+		expect(await wurf(() => waage_stand({ locals: { benutzer: b } } as any))).toMatchObject({ status: 404 });
+		expect(await wurf(() => waagen_laden({} as any))).toMatchObject({ status: 303, location: '/einstellungen' });
+		expect(((await einstellungen_laden({ locals: { benutzer: b } } as any)) as any).waagen).toBeNull();
+		expect((await vorrat_daten()).waagen).toBe(0);
+		const anlegen: any = await waagen_seite.anlegen({ request: formular({ name: 'Neu' }), locals: { benutzer: b } } as any);
+		expect(anlegen.status).toBe(404);
+		const auftrag: any = await vorrat_seite.waage_auftrag({ request: formular({ id: crypto.randomUUID() }), locals: { benutzer: b } } as any);
+		expect(auftrag.status).toBe(404);
+		expect(await db.select().from(waage)).toHaveLength(1);
 	});
 });
 
@@ -187,7 +285,7 @@ describe('CA des Tors', () => {
 
 /* --- Kochen ---------------------------------------------------------- */
 
-const JAN = { id: 'j', name: 'Jan', farbe: '#d13438', bildUrl: null };
+const ANNA = { id: 'a', name: 'Anna', farbe: '#d13438', bildUrl: null };
 
 /** Ein Rezept mit Zutaten in g, kg, ml und Stück und drei Sätzen. Gibt Rezept- und Zutat-Ids zurück. */
 async function rezept_anlegen() {
@@ -210,7 +308,7 @@ async function rezept_anlegen() {
 }
 
 function kochen(rezeptId: string, seite: number) {
-	return nachricht(rezeptId, JAN, { art: 'abgleichen', geraet: 'tel', sitzung: null, version: null, seite, haken: [], timer: [] })!
+	return nachricht(rezeptId, ANNA, { art: 'abgleichen', geraet: 'tel', sitzung: null, version: null, seite, haken: [], timer: [] })!
 		.stand!;
 }
 
@@ -240,13 +338,22 @@ describe('Kochen an der Waage', () => {
 		expect(vorher.kochen?.seite).toBe(2);
 
 		expect((await meldung(W, { art: 'weiter', id: id(), seite: 1 })).status).toBe(200);
-		let s = nachricht(r.id, JAN, { art: 'abgleichen', geraet: 'tel', sitzung: k.sitzung, version: k.version, ...{ seite: 0, haken: [], timer: [] } })!.stand!;
+		let s = nachricht(r.id, ANNA, { art: 'abgleichen', geraet: 'tel', sitzung: k.sitzung, version: k.version, ...{ seite: 0, haken: [], timer: [] } })!.stand!;
 		expect(s.seite).toBe(2);
 
 		const a = await meldung(W, { art: 'weiter', id: id(), seite: 2 });
-		s = nachricht(r.id, JAN, { art: 'abgleichen', geraet: 'tel', sitzung: k.sitzung, version: null, seite: 0, haken: [], timer: [] })!.stand!;
+		s = nachricht(r.id, ANNA, { art: 'abgleichen', geraet: 'tel', sitzung: k.sitzung, version: null, seite: 0, haken: [], timer: [] })!.stand!;
 		expect(s.seite).toBe(3);
 		expect(a.body.nr).toBeGreaterThan(vorher.nr);
+	});
+
+	it('„gewogen“ mit einer Zutat, die nicht zur Seite gehört, gibt 409 und hakt nichts ab', async () => {
+		const { r, mehl } = await rezept_anlegen();
+		kochen(r.id, 2);
+		expect((await meldung(W, { art: 'gewogen', id: id(), zutat: mehl, g: 503 })).status).toBe(409);
+		alles_vergessen();
+		kochen(r.id, 0);
+		expect((await stand()).kochen?.wiegen[0]).toMatchObject({ erledigt: false });
 	});
 
 	it('eine Meldung mit derselben id zählt einmal', async () => {
@@ -257,7 +364,7 @@ describe('Kochen an der Waage', () => {
 		expect((await stand()).kochen?.wiegen[0]).toMatchObject({ erledigt: true, gewogen_g: 503 });
 
 		// Am Telefon wieder abgehakt; dieselbe Meldung kommt ein zweites Mal an.
-		nachricht(r.id, JAN, { art: 'haken', geraet: 'tel', sitzung: k.sitzung, id: mehl, an: false });
+		nachricht(r.id, ANNA, { art: 'haken', geraet: 'tel', sitzung: k.sitzung, id: mehl, an: false });
 		expect((await meldung(W, m)).status).toBe(200);
 		expect((await stand()).kochen?.wiegen[0].erledigt).toBe(false);
 	});
@@ -334,7 +441,7 @@ describe('Entdecken an der Waage', () => {
 
 		// Ein Telefon steigt ein und blättert; noch einmal „kochen“ fängt nicht von vorn an.
 		const k = kochen(r.id, 0);
-		nachricht(r.id, JAN, { art: 'seite', geraet: 'tel', sitzung: k.sitzung, seite: 2 });
+		nachricht(r.id, ANNA, { art: 'seite', geraet: 'tel', sitzung: k.sitzung, seite: 2 });
 		await meldung(W, { art: 'kochen', id: id(), rezept: r.id });
 		expect((await stand()).kochen?.seite).toBe(2);
 
@@ -346,7 +453,7 @@ describe('Entdecken an der Waage', () => {
 		const m = { art: 'kochen', id: id(), rezept: r.id };
 		await meldung(W, m);
 		const k = kochen(r.id, 0);
-		nachricht(r.id, JAN, { art: 'beenden', geraet: 'tel', sitzung: k.sitzung });
+		nachricht(r.id, ANNA, { art: 'beenden', geraet: 'tel', sitzung: k.sitzung });
 		expect((await stand()).kochen).toBeNull();
 
 		// Dieselbe Meldung kommt ein zweites Mal an: Die beendete Sitzung bleibt beendet.
@@ -366,7 +473,7 @@ describe('Beenden an der Waage', () => {
 		expect((await meldung(W, m)).status).toBe(200);
 		expect((await stand()).kochen).toBeNull();
 		// Das offene Telefon erfährt beim nächsten Abgleich, wer beendet hat.
-		const a = nachricht(r.id, JAN, { art: 'abgleichen', geraet: 'tel', sitzung: k.sitzung, version: k.version, seite: 2, haken: [], timer: [] });
+		const a = nachricht(r.id, ANNA, { art: 'abgleichen', geraet: 'tel', sitzung: k.sitzung, version: k.version, seite: 2, haken: [], timer: [] });
 		expect(a).toEqual({ stand: null, beendet: 'Die Waage „Küche“' });
 		expect(await db.select().from(gekocht)).toHaveLength(0);
 

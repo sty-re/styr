@@ -6,11 +6,19 @@ Vorrat wiegt sie eine Zeile in g oder kg. Die Firmware liegt im Repo
 `styr-waage`, die gemeinsame Vorlage dort in `docs/schnittstelle.md`.
 Wer die Schnittstelle ändert, ändert zuerst die Vorlage.
 
+Die Waage ist ein optionaler Teil von Styr: **`WAAGEN=an`** schaltet
+sie ein, Standard ist aus (`app/src/env.ts`, `waagen_an()` in
+`waage_geraet.ts`). Ohne gibt es weder Einstellungen › Waagen noch „Mit
+der Waage wiegen“ noch das Gewicht im Kochmodus. `/waage` und alles unter
+`/waage/v1/` antworten 404, auch Koppeln und CA. Gekoppelte Waagen und
+ihre Firmware bleiben in der Datenbank und gelten nach dem Einschalten
+wieder.
+
 ## Gebaut
 
 | Teil | Wo |
 |---|---|
-| Tabellen `waage`, `waage_firmware` | Migration 0028, `app/src/lib/server/db/schema.ts` |
+| Tabellen `waage`, `waage_firmware` | Migration 0032, `app/src/lib/server/db/schema.ts` |
 | Koppeln, Schlüssel, Bremse, Firmware je Platine | `app/src/lib/server/waage_geraet.ts` |
 | CA des Tors, Fingerabdruck | `app/src/lib/server/waage_ca.ts` |
 | Stand, Meldungen, Auftrag, Angebot, Übernehmen | `app/src/lib/server/waage.ts` |
@@ -63,7 +71,8 @@ Stations-Cookie gibt es den **Geräteschlüssel der Waage**:
   Station. Koppelcode, Alphabet und Hash kommen aus
   `station_geraet.ts` (`koppelcode_neu()`, `koppel_hash()`).
 - Neu koppeln ersetzt den Schlüssel, sobald der neue Code benutzt ist.
-  Entfernen wirkt beim nächsten Aufruf.
+  Entfernen und neu Koppeln beenden den offenen Kanal sofort, der alte
+  Schlüssel bekommt danach 401.
 
 Die Waage darf damit: den Stand lesen, blättern und Zutaten abhaken,
 Gewichte melden, ein Gewicht für einen Auftrag vom Telefon übernehmen
@@ -209,7 +218,7 @@ Aufruf neu. Das Tor reicht `/waage/v1/ca` durch wie jeden Weg unter
 - Der Container `styr` bindet **nur diese eine Datei** schreibgeschützt
   ein (`/run/waage-ca/root.crt`), nicht den Ordner: Daneben liegt
   `root.key`.
-- In `.env` steht `WAAGE_CA_DATEI=/run/waage-ca/root.crt`. Fehlt die
+- Am Container `styr` steht `WAAGE_CA_DATEI=/run/waage-ca/root.crt`. Fehlt die
   Variable, antwortet `/waage/v1/ca` mit 404 und die Koppelseite zeigt
   keinen Fingerabdruck; eine Waage mit `https://` kann dann nicht
   koppeln.
@@ -252,8 +261,8 @@ https://styr.lan:8443 {
 }
 ```
 
-In `.env` dazu `WAAGE_CA_DATEI=/run/waage-ca/root.crt` und
-`ADDRESS_HEADER=X-Forwarded-For`. Erst das Tor starten: Fehlt
+Am Container `styr` dazu `WAAGEN=an`, `WAAGE_CA_DATEI=/run/waage-ca/root.crt` und
+`ADDRESS_HEADER=x-forwarded-For`. Erst das Tor starten: Fehlt
 `root.crt` beim Start von `styr`, legt Docker an ihrer Stelle einen
 leeren Ordner an. Hängt `styr` im Netz-Namensraum eines Sidecars,
 erreicht das Tor es unter dem Namen des Sidecars.

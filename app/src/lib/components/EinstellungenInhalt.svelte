@@ -206,9 +206,10 @@
 				{#if daten.push}{@render verweis('/einstellungen/mitteilungen', 'Mitteilungen', daten.mitteilungen)}{/if}
 				{@render verweis('/einstellungen/kalender', 'Kalender-Abo', daten.abo ? 'An' : 'Aus')}
 				{@render verweis('/einstellungen/kurzbefehle', 'Siri und Kurzbefehle', schluessel_text)}
+				{@render verweis('/einstellungen/verbindungen', 'Verbindungen', daten.verbindungen || 'Keine')}
 				{@render verweis('/einstellungen/lagerorte', 'Lagerorte', lagerorte_text)}
 				{#if daten.stationen !== null}{@render verweis('/einstellungen/stationen', 'Scanstationen', stationen_text)}{/if}
-				{@render verweis('/einstellungen/waagen', 'Waagen', waagen_text)}
+				{#if daten.waagen !== null}{@render verweis('/einstellungen/waagen', 'Waagen', waagen_text)}{/if}
 				{@render verweis('/einstellungen/personen', 'Personen', personen_text)}
 			</div>
 		</section>
@@ -234,11 +235,19 @@
 		</section>
 
 		<section>
+			<h2>Andere Apps</h2>
+			<div class="karte">
+				{@render verweis('/einstellungen/verbindungen', 'Verbindungen', daten.verbindungen || 'Keine')}
+			</div>
+			<p class="fussnote">Pleje für die Pflege von Haus und Geräten, Home Assistant für alles andere.</p>
+		</section>
+
+		<section>
 			<h2>Vorrat</h2>
 			<div class="karte">
 				{@render verweis('/einstellungen/lagerorte', 'Lagerorte', lagerorte_text)}
 				{#if daten.stationen !== null}{@render verweis('/einstellungen/stationen', 'Scanstationen', stationen_text)}{/if}
-				{@render verweis('/einstellungen/waagen', 'Waagen', waagen_text)}
+				{#if daten.waagen !== null}{@render verweis('/einstellungen/waagen', 'Waagen', waagen_text)}{/if}
 			</div>
 			<p class="fussnote">
 				Wo Vorräte liegen.{#if daten.stationen !== null} Ein festes Gerät mit Scanner am Vorrat, ohne eigene Anmeldung koppeln.{/if} Die Küchenwaage ebenfalls ohne eigene Anmeldung koppeln.

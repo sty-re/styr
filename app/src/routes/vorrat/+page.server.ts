@@ -23,7 +23,7 @@ import { ist_uuid } from '#lib/uuid';
 import { code_aktionen, hauscode_anlegen } from '#lib/server/codes';
 import { stationen_an } from '#lib/server/station_geraet';
 import { lebensmittel_umbenennen, lebensmittel_zusammenfuehren, UmbenennFehler } from '#lib/server/zusammenfuehren';
-import { gekoppelte_waagen } from '#lib/server/waage_geraet';
+import { gekoppelte_waagen, waagen_an } from '#lib/server/waage_geraet';
 import {
 	angebot_verwerfen,
 	auftrag_anlegen,
@@ -135,6 +135,8 @@ export const load: PageServerLoad = async ({ cookies }) => {
 		waagen: await gekoppelte_waagen()
 	};
 };
+
+const WAAGEN_AUS = { fehler: 'Küchenwaagen sind ausgeschaltet (WAAGEN).' };
 
 export const actions: Actions = {
 	hinzufuegen: async ({ request, locals }) => {
@@ -349,6 +351,7 @@ export const actions: Actions = {
 
 	/** „Mit der Waage wiegen“: Die Waage zeigt die Zeile und schickt ihr Gewicht. */
 	waage_auftrag: async ({ request, locals }) => {
+		if (!waagen_an()) return fail(404, WAAGEN_AUS);
 		const id = String((await request.formData()).get('id') ?? '');
 		if (!ist_uuid(id)) return fail(400);
 		try {
@@ -360,6 +363,7 @@ export const actions: Actions = {
 	},
 
 	waage_leergewicht: async ({ request }) => {
+		if (!waagen_an()) return fail(404, WAAGEN_AUS);
 		const d = await request.formData();
 		const g = menge_lesen(String(d.get('g') ?? '').trim() || '0');
 		if (g === null || !leergewicht_setzen(String(d.get('auftrag') ?? ''), g)) return fail(400);
@@ -367,6 +371,7 @@ export const actions: Actions = {
 	},
 
 	waage_abbrechen: async ({ request }) => {
+		if (!waagen_an()) return fail(404, WAAGEN_AUS);
 		const auftrag = String((await request.formData()).get('auftrag') ?? '');
 		if (!auftrag) return fail(400);
 		auftrag_beenden(auftrag);
@@ -379,6 +384,7 @@ export const actions: Actions = {
 	 * Auftrag nur einmal, auch wenn der Knopf an der Waage schneller war.
 	 */
 	waage_uebernehmen: async ({ request, locals }) => {
+		if (!waagen_an()) return fail(404, WAAGEN_AUS);
 		const d = await request.formData();
 		const vorratId = String(d.get('id') ?? '');
 		const g = Number(d.get('g'));
@@ -409,6 +415,7 @@ export const actions: Actions = {
 	},
 
 	waage_angebot_verwerfen: async ({ request }) => {
+		if (!waagen_an()) return fail(404, WAAGEN_AUS);
 		angebot_verwerfen(String((await request.formData()).get('angebot') ?? ''));
 		return { erfolg: true };
 	},

@@ -63,6 +63,7 @@
 		schrittbilder = [],
 		bild = null,
 		ich = null,
+		waage = false,
 		onschliessen,
 		onverbrauch
 	}: {
@@ -77,6 +78,8 @@
 		bild?: string | null;
 		/** Wer hier kocht, für die eigene Plakette. */
 		ich?: Koch | null;
+		/** Ist eine Küchenwaage gekoppelt? Nur dann wird nach ihrem Gewicht gefragt. */
+		waage?: boolean;
 		onschliessen: () => void;
 		/** „Vorrat anpassen“ auf dem Schlussbild; ohne gibt es den Knopf nicht. */
 		onverbrauch?: () => void;
@@ -105,7 +108,7 @@
 	   steht ihr Gewicht groß unter den Mengen. Geholt wird nach dem
 	   Signal `waage` auf dem Kanal des Mitkochens. */
 	const blick = new Waagenblick();
-	const wiegen_hier = $derived(zu_wiegen(inhalt_seite).length > 0);
+	const wiegen_hier = $derived(waage && zu_wiegen(inhalt_seite).length > 0);
 	const waage_gewicht = $derived(
 		wiegen_hier && blick.sicht?.kochen?.rezeptId === rezeptId ? (blick.sicht.gewicht ?? null) : null
 	);

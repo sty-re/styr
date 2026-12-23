@@ -8,6 +8,7 @@ import { db } from '#lib/server/db';
 import { benutzer, pushAnmeldung, sitzung } from '#lib/server/db/schema';
 import { leeren } from './hilfe';
 import { konfig_setzen } from '#lib/server/anmeldung_konfig';
+import { sitzungs_hash } from '#lib/server/auth';
 import { POST as abmelden } from '../src/routes/abmelden/+server';
 
 const widerrufen = vi.hoisted(() => [] as string[]);
@@ -63,7 +64,7 @@ describe('Abmelden (styr-intern #51)', () => {
 		await geraet(ben, 'https://push.test/ben-mac');
 		await geraet(anna, 'https://push.test/anna-ipad');
 		await db.insert(sitzung).values({
-			id: 'sitzung-1',
+			id: sitzungs_hash('sitzung-1'),
 			benutzerId: ben.id,
 			laeuftAbAm: new Date(Date.now() + 60_000),
 			refreshToken: 'rt-ben'
@@ -91,7 +92,7 @@ describe('Abmelden (styr-intern #51)', () => {
 
 	it('geht auch ohne Endpunkt und ohne Refresh-Token', async () => {
 		const ben = await person('ben');
-		await db.insert(sitzung).values({ id: 'sitzung-1', benutzerId: ben.id, laeuftAbAm: new Date(Date.now() + 60_000) });
+		await db.insert(sitzung).values({ id: sitzungs_hash('sitzung-1'), benutzerId: ben.id, laeuftAbAm: new Date(Date.now() + 60_000) });
 		expect((await abmelden_als(ben, {})).ziel).toBe('/abgemeldet');
 		expect(await db.select().from(sitzung)).toHaveLength(0);
 		expect(widerrufen).toEqual([]);
@@ -100,7 +101,7 @@ describe('Abmelden (styr-intern #51)', () => {
 	it('widerruft nicht, wenn der Anbieter keinen Endpunkt dafür nennt', async () => {
 		const ben = await person('ben');
 		await db.insert(sitzung).values({
-			id: 'sitzung-1',
+			id: sitzungs_hash('sitzung-1'),
 			benutzerId: ben.id,
 			laeuftAbAm: new Date(Date.now() + 60_000),
 			refreshToken: 'rt-ben'

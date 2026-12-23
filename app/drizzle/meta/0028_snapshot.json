@@ -1,5 +1,5 @@
 {
-  "id": "6a877992-7901-4a6c-8c11-c87c8278dcc2",
+  "id": "1dd43de3-938a-4be2-bc46-e235dd96c248",
   "prevId": "2390156b-8fd4-4669-9c5d-9666b15786fb",
   "version": "7",
   "dialect": "postgresql",
@@ -2157,6 +2157,89 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.verbindung": {
+      "name": "verbindung",
+      "schema": "",
+      "columns": {
+        "app": {
+          "name": "app",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "url": {
+          "name": "url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "schluessel": {
+          "name": "schluessel",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "link": {
+          "name": "link",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ha_pfad": {
+          "name": "ha_pfad",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "instanz_id": {
+          "name": "instanz_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "gegenseitig": {
+          "name": "gegenseitig",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "schluessel_id": {
+          "name": "schluessel_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "geaendert_am": {
+          "name": "geaendert_am",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "verbindung_schluessel_id_api_schluessel_id_fk": {
+          "name": "verbindung_schluessel_id_api_schluessel_id_fk",
+          "tableFrom": "verbindung",
+          "tableTo": "api_schluessel",
+          "columnsFrom": [
+            "schluessel_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.vorrat": {
       "name": "vorrat",
       "schema": "",
@@ -2657,249 +2740,6 @@
             "id"
           ],
           "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.waage": {
-      "name": "waage",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "schluessel_hash": {
-          "name": "schluessel_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "koppel_hash": {
-          "name": "koppel_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "koppel_bis": {
-          "name": "koppel_bis",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "angelegt_von": {
-          "name": "angelegt_von",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "angelegt_am": {
-          "name": "angelegt_am",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "gekoppelt_am": {
-          "name": "gekoppelt_am",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "zuletzt_gesehen": {
-          "name": "zuletzt_gesehen",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "geraet": {
-          "name": "geraet",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "fassung": {
-          "name": "fassung",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "platine": {
-          "name": "platine",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "akku": {
-          "name": "akku",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "laedt": {
-          "name": "laedt",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "rssi": {
-          "name": "rssi",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "waage_schluessel_idx": {
-          "name": "waage_schluessel_idx",
-          "columns": [
-            {
-              "expression": "schluessel_hash",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "waage_koppel_idx": {
-          "name": "waage_koppel_idx",
-          "columns": [
-            {
-              "expression": "koppel_hash",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "waage_angelegt_von_benutzer_id_fk": {
-          "name": "waage_angelegt_von_benutzer_id_fk",
-          "tableFrom": "waage",
-          "tableTo": "benutzer",
-          "columnsFrom": [
-            "angelegt_von"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.waage_firmware": {
-      "name": "waage_firmware",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "platine": {
-          "name": "platine",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "fassung": {
-          "name": "fassung",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "daten": {
-          "name": "daten",
-          "type": "bytea",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "groesse": {
-          "name": "groesse",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "sha256": {
-          "name": "sha256",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "hochgeladen_von": {
-          "name": "hochgeladen_von",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "hochgeladen_am": {
-          "name": "hochgeladen_am",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "waage_firmware_platine_idx": {
-          "name": "waage_firmware_platine_idx",
-          "columns": [
-            {
-              "expression": "platine",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "waage_firmware_hochgeladen_von_benutzer_id_fk": {
-          "name": "waage_firmware_hochgeladen_von_benutzer_id_fk",
-          "tableFrom": "waage_firmware",
-          "tableTo": "benutzer",
-          "columnsFrom": [
-            "hochgeladen_von"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },

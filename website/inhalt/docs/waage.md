@@ -13,13 +13,15 @@ Die Styr-Waage ist eine Küchenwaage mit Display und Drehknopf, die über WLAN m
 
 ## Stand
 
-Die Waage ist ein Entwurf. Gehäuse, Platinen und Firmware sind gezeichnet und geschrieben, gebaut ist noch keine. Bestellt ist nichts, gemessen ist nichts. Die Bilder auf [sty.re/waage](https://sty.re/waage/) sind Renderings, dort läuft auch die Oberfläche der Waage zum Ausprobieren im Browser. Der Teil von Styr, der mit der Waage spricht, ist noch nicht in Styr enthalten, Einstellungen › Waagen gibt es also noch nicht. Eine Bauanleitung kommt, wenn ein Muster läuft.
+Die Waage ist ein Entwurf. Gehäuse, Platinen und Firmware sind gezeichnet und geschrieben, gebaut ist noch keine. Bestellt ist nichts, gemessen ist nichts. Die Bilder auf [sty.re/waage](https://sty.re/waage/) sind Renderings, dort läuft auch die Oberfläche der Waage zum Ausprobieren im Browser. Der Teil von Styr, der mit der Waage spricht, ist in Styr enthalten, aber noch mit keiner echten Waage geprüft. Eine Bauanleitung kommt, wenn ein Muster läuft.
 
 {{waage-baudaten}}
 
 ## Einrichten und koppeln
 
 Eingerichtet wird am Display der Waage, ohne App und ohne Rechner. Gekoppelt wird wie bei der [Scanstation](/scanstation/#geraet-koppeln) mit einem Code.
+
+In Styr ist die Waage ein Teil zum Einschalten: `WAAGEN=an` in der Umgebung. Ohne gibt es weder Einstellungen › Waagen noch **Mit der Waage wiegen**, und die Wege der Waage antworten mit 404.
 
 1. In Styr unter Einstellungen › **Waagen** eine Waage mit Namen anlegen und **Koppeln** antippen. Styr zeigt einen Code aus zehn Zeichen. Er gilt einmal und zehn Minuten.
 2. An der Waage unter Einstellungen › **WLAN und Styr** das WLAN wählen und das Kennwort eingeben.
@@ -29,7 +31,7 @@ Eingerichtet wird am Display der Waage, ohne App und ohne Rechner. Gekoppelt wir
 
 Die Waage spricht nur mit Styr, über HTTP oder HTTPS. Einem VPN wie Tailscale kann sie nicht beitreten. Hängt Styr nur in einem solchen Netz, braucht die Waage eine Adresse im WLAN der Küche. Dort muss nur der Pfad `/waage/v1/` offen sein, ein Reverse Proxy kann alles andere sperren.
 
-Der Schlüssel, den die Waage beim Koppeln bekommt, gilt nur für die Wege der Waage, nicht für die App. **Entfernen** in Styr sperrt sie beim nächsten Aufruf. Sie wiegt danach weiter, nur ohne Styr.
+Der Schlüssel, den die Waage beim Koppeln bekommt, gilt nur für die Wege der Waage, nicht für die App. **Entfernen** in Styr trennt und sperrt sie sofort. Sie wiegt danach weiter, nur ohne Styr.
 
 ## Wiegen
 
