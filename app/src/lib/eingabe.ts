@@ -129,6 +129,10 @@ const einheiten: Record<string, string> = {
 	dl: 'dl'
 };
 
+/** „Prisen“ → „Prise“, „Gramm“ → „g“; null, wenn das Wort keine Einheit ist. */
+export const einheit_lesen = (wort: string): string | null =>
+	Object.hasOwn(einheiten, wort.toLowerCase()) ? einheiten[wort.toLowerCase()] : null;
+
 const BRUCHZEICHEN: Record<string, number> = { '½': 0.5, '¼': 0.25, '¾': 0.75, '⅓': 1 / 3, '⅔': 2 / 3, '⅛': 0.125 };
 const auf_hundertstel = (x: number) => Math.round(x * 100) / 100;
 
