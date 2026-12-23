@@ -31,6 +31,11 @@ bricht der Lauf ab, statt fremde Daten zu benutzen. Andere Ports setzen
 `E2E_PORT` und `E2E_DB_PORT`, so laufen auch zwei Geräte zugleich (dann
 mit eigenem `--output`).
 
+**In der CI** laufen sie im Abbild `mcr.microsoft.com/playwright`, das
+Browser und Systempakete mitbringt. Wer `@playwright/test` hebt, hebt in
+`.github/workflows/pruefen.yml` das Abbild und `PLAYWRIGHT` mit, sonst
+bricht der Lauf gleich am Anfang ab.
+
 ## Geräte
 
 | Projekt | Engine | Breite | Warum |
