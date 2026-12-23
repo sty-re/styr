@@ -17,14 +17,16 @@ Die Waage ist ein Entwurf. Gebaut ist noch keine, bestellt ist nichts, gemessen 
 
 Hier läuft die Firmware der Waage im Browser, derselbe Code wie auf dem Gerät. Tippen geht auf dem Display, der Knopf dreht mit Mausrad, Ziehen am Rand oder den Pfeiltasten und drückt mit Klick, Enter oder Leertaste. Gewicht legst du mit dem Regler auf. Styr ist hier nur gespielt, mit acht Beispielrezepten.
 
+Ein Rezept aufnehmen geht hier auch: auf den Strich unten in der Mitte tippen, dann auf **Aufnehmen**. Gewicht auflegen, benennen und wählen, was damit passiert. Das fertige Rezept steht danach unter **Entdecken**.
+
 <div class="demo"><iframe src="/waage/demo/" title="Styr-Waage zum Ausprobieren" loading="lazy" allow="autoplay"></iframe></div>
 
 <p class="demo-link"><a href="/waage/demo/">Im ganzen Fenster öffnen</a></p>
 
 ## Auf dem Display
 
-![Display mit dem Gewicht 248 g und dem Knopf Entdecken](/bilder/waage/wiegen.png "**Wiegen** Ohne Netz und ohne Styr bleibt sie eine Küchenwaage mit Tara.")
-![Display im Kochmodus: Mehl, 320 g von 500 g, noch 180 g, darunter Zurück, Tara, Beenden und Weiter](/bilder/waage/kochen-ziel.png "**Kochen** Der Balken zeigt, wie viel von der Zutat schon in der Schüssel ist.")
+![Display mit dem Gewicht 248 g, oben links Entdecken](/bilder/waage/wiegen.png "**Wiegen** Ohne Netz und ohne Styr bleibt sie eine Küchenwaage mit Tara.")
+![Display im Kochmodus: Mehl, 320 g von 500 g, noch 180 g, darunter Zurück, Beenden, ein Timer und Weiter](/bilder/waage/kochen-ziel.png "**Kochen** Die Fläche füllt sich, je mehr von der Zutat in der Schüssel ist.")
 ![Display mit Mehl Type 405, 812 g, bisher 1000 g und dem Knopf Übernehmen](/bilder/waage/vorrat.png "**Vorrat** Ein Druck auf den Knopf übernimmt das Gewicht als neuen Bestand.")
 
 Diese Anzeigen sind keine Renderings. Die Firmware hat sie selbst gezeichnet, im Simulator auf dem Rechner.
@@ -35,13 +37,17 @@ Die Waage verbindet sich über WLAN direkt mit deinem Styr-Server. Es gibt keine
 
 - **Entdecken:** Die Rezepte aus Styr lassen sich an der Waage durchblättern und ansehen, mit Foto, Zutaten und Schritten. **Kochen** startet das Rezept, **Beenden** schließt es in Styr wieder. Das geht auch ohne Telefon in der Hand, etwa für Kinder.
 - **Kochen:** Hat ein Schritt Zutaten in Gramm, zeigt die Waage Ziel und Stand. Weiter und Zurück blättern das Rezept in Styr auf allen Geräten.
-- **Aufnehmen, geplant:** Nach Gefühl kochen, und ein Rezept entsteht. Auflegen, den vorgeschlagenen Namen mit dem Knopf nehmen, sagen, was damit passiert. Styr kann das schon, am Telefon auch ganz ohne Waage. Die Firmware kann es auch.
+- **Aufnehmen:** Nach Gefühl kochen, und ein Rezept entsteht. Auflegen, den vorgeschlagenen Namen mit dem Knopf nehmen, wählen, was damit passiert, und die Uhr läuft. Fotos macht das Telefon. Es geht dort auch [ganz ohne Waage](https://docs.sty.re/rezepte-aufnehmen/).
 - **Vorrat:** Am Telefon tippt man bei einer Zeile auf **Mit der Waage wiegen** und legt die Packung auf. Gebucht wird erst, wenn jemand das Gewicht übernimmt. Die Waage selbst bucht nichts.
 - **Aktualisieren:** Neue Firmware kommt von deinem Styr-Server, nachts oder auf einen Tipp. Läuft die neue Fassung nicht sauber an, startet wieder die alte.
 
 ![Entdecken: Pizzateig mit Foto, 45 Minuten, 4 Portionen](/bilder/waage/entdecken-liste.png)
-![Rezept Pizzateig mit Foto und Zutaten, darunter Liste, Wiegen, Schritte und Kochen](/bilder/waage/entdecken-rezept.png)
+![Rezept Pizzateig mit fünf Zutaten, darunter Zurück, Schritte, Aufnehmen und Kochen](/bilder/waage/entdecken-rezept.png)
 ![Erster Schritt des Pizzateigs mit Foto und Text](/bilder/waage/entdecken-schritt.png)
+
+![Aufnehmen: Was ist das? 503 g, vorgeschlagen sind Hackfleisch, Mehl und Zucker](/bilder/waage/aufnehmen-was.png)
+![Aufnehmen: Und jetzt? Zur Wahl stehen Anbraten, Mischen, Köcheln, Kneten, Schneiden und Backen](/bilder/waage/aufnehmen-verb.png)
+![Aufnehmen: Anbraten läuft seit 8:12, darunter Rückgängig, Zutat dazu und Schritt fertig](/bilder/waage/aufnehmen-uhr.png)
 
 ## Ohne Styr
 
@@ -52,9 +58,9 @@ Die Waage verbindet sich über WLAN direkt mit deinem Styr-Server. Es gibt keine
 - **Kürzel und Gesten:** Knopf kurz und lang, Drehen, Doppeltipp und Wischen in vier Richtungen lassen sich frei belegen.
 - **Ton:** dezente Töne bei Tara, erreichtem Ziel und Fehler, dazu der Timeralarm. Lautstärke, Rückmeldungen und Timerton sind getrennt schaltbar.
 
-![Zuwiegen: drei Zutaten mit 300, 180 und 12 g, aktuelle Zutat 145 g, Gesamt 637 g](/bilder/waage/zuwiegen.png)
-![Stückzählen: Referenzmenge 10 Stück wählen und auflegen](/bilder/waage/stueck.png)
-![Küchentimer mit 3:14 und den Knöpfen Zurück, Löschen und Pause](/bilder/waage/timer-laeuft.png)
+![Zuwiegen: vierte Zutat mit 145 g, Gesamt 637 g](/bilder/waage/zuwiegen.png)
+![Stückzählen: 10 Stück als Referenz, je 12,5 g](/bilder/waage/stueck.png)
+![Küchentimer mit 3:14, darunter Abbrechen und Pause, oben Löschen](/bilder/waage/timer-laeuft.png)
 
 ## Aufbau
 
