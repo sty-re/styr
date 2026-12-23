@@ -15,7 +15,7 @@
  * danach als eigene Seite.
  */
 import { createHash } from 'node:crypto';
-import { alle_zutaten, hat_kreis, vorgaenger, type Zutatzeile } from '#lib/rezept_dokument';
+import { alle_zutaten, hat_kreis, vorgaenger, type Rezeptschritt, type Zutatzeile } from '#lib/rezept_dokument';
 import { einheit_grundform } from '#lib/menge';
 import { text_umrechnen, zutat_umrechnen } from '#lib/portionen';
 import type { EntfalteterSchritt, EntfaltetesRezept, EntfalteteZutat, Listenzutat } from '#lib/kochseiten';
@@ -55,7 +55,10 @@ function aufklappen(bestand: Bestand, stand: Dokumentstand, faktor: number, weg:
 		ersatz: z.ersatz
 	});
 
-	const fest = alle_zutaten(stand.dokument).filter((z) => !z.skaliert);
+	const feste = alle_zutaten(stand.dokument).filter((z) => !z.skaliert);
+	/** Welche Mengen im Satz fest sind: die eigenen, und die anderer Schritte nur, wo dieselbe Zutat hier nicht mitrechnet. */
+	const fest = (s: Rezeptschritt) =>
+		feste.filter((z) => s.zutaten.includes(z) || !s.zutaten.some((x) => x.skaliert && (x.lebensmittelId ? x.lebensmittelId === z.lebensmittelId : x.name === z.name)));
 	const teile = schritte.map((s): Teil => {
 		const anderes = s.unterrezept ? bestand.get(s.unterrezept.id) : undefined;
 		const name = anderes ? anderes.dokument.titel || 'Ohne Titel' : null;
@@ -76,7 +79,7 @@ function aufklappen(bestand: Bestand, stand: Dokumentstand, faktor: number, weg:
 			aus: titel === null ? null : { id: stand.id, titel },
 			stelle: s.id,
 			abschnitt: erster ? null : s.abschnitt,
-			text: text_umrechnen(s.text || (erster ? '' : (name ?? '')), faktor, fest),
+			text: text_umrechnen(s.text || (erster ? '' : (name ?? '')), faktor, fest(s)),
 			dauer_s: s.dauer_s,
 			laeuft_allein: s.laeuft_allein,
 			platz: s.platz,

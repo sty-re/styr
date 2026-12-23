@@ -1,7 +1,7 @@
 import { and, asc, eq, gte, lte, sql } from 'drizzle-orm';
 import type { PageServerLoad } from './$types';
 import { db } from '#lib/server/db';
-import { essensplan, rezept, rezeptBild } from '#lib/server/db/schema';
+import { essensplan, rezept } from '#lib/server/db/schema';
 import { heute_als_text, tag_verschieben } from '#lib/termine';
 import { bedarf_fuer } from '#lib/server/essensplan';
 import { zaehler_namen } from '#lib/server/zaehler';
@@ -33,11 +33,10 @@ export const load: PageServerLoad = async ({ locals }) => {
 				titel: rezept.titel,
 				freitext: essensplan.freitext,
 				rezeptId: essensplan.rezeptId,
-				hatBild: sql<boolean>`${rezeptBild.id} is not null`
+				hatBild: sql<boolean>`${rezept.bildId} is not null`
 			})
 			.from(essensplan)
 			.leftJoin(rezept, eq(rezept.id, essensplan.rezeptId))
-			.leftJoin(rezeptBild, eq(rezeptBild.rezeptId, essensplan.rezeptId))
 			.where(and(gte(essensplan.datum, heute), lte(essensplan.datum, bis)))
 			.orderBy(asc(essensplan.datum), asc(essensplan.position), asc(essensplan.angelegtAm)),
 		bedarf_fuer([heute]),

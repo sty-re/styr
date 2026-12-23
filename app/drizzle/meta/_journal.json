@@ -253,6 +253,13 @@
       "when": 1797989478124,
       "tag": "0035_gekocht_portionen",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1797999288070,
+      "tag": "0036_rezept_titelbild",
+      "breakpoints": true
     }
   ]
 }

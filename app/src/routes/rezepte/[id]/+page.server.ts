@@ -1,8 +1,8 @@
-import { error, fail } from '@sveltejs/kit';
+import { error, fail, redirect } from '@sveltejs/kit';
 import { and, asc, eq, gte, lte, max, ne, or, sql } from 'drizzle-orm';
 import type { Actions, PageServerLoad } from './$types';
 import { db } from '#lib/server/db';
-import { essensplan, rezept, rezeptBild } from '#lib/server/db/schema';
+import { essensplan, rezept } from '#lib/server/db/schema';
 import { als_fail } from '#lib/server/fehler';
 import { essen_planen, rezept_einkaufen } from '#lib/server/plan';
 import { rezept_vorhanden } from '#lib/server/rezepte';
@@ -29,14 +29,16 @@ export const load: PageServerLoad = async ({ params, url }) => {
 			portionen: rezept.portionen,
 			dauerMinuten: rezept.dauerMinuten,
 			quelle: rezept.quelle,
-			hatBild: sql<boolean>`${rezeptBild.id} is not null`
+			entwurf: rezept.entwurf,
+			hatBild: sql<boolean>`${rezept.bildId} is not null`
 		})
 		.from(rezept)
-		.leftJoin(rezeptBild, eq(rezeptBild.rezeptId, rezept.id))
 		.where(eq(rezept.id, params.id))
 		.limit(1);
 
 	if (!gefunden) error(404, 'Dieses Rezept gibt es nicht.');
+	// Lesen, planen und kochen lässt sich nur ein fertiges.
+	if (gefunden.entwurf) redirect(303, `/rezepte/${params.id}/bearbeiten`);
 
 	// Gelesen und eingekauft wird für so viele, wie gewählt sind, sonst wie
 	// gerade gekocht wird oder heute geplant ist. Kocht schon jemand, gilt im

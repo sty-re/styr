@@ -8,7 +8,7 @@
 import { json } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
 import { db } from './db';
-import { rezeptBild, rezeptSchrittBild } from './db/schema';
+import { rezeptSchrittBild } from './db/schema';
 import { fuer_geraet, JpegFehler } from './jpeg';
 import { BILD_BREITE, BILD_HOEHE } from './waage';
 import { ist_uuid } from '#lib/uuid';
@@ -24,8 +24,8 @@ const groesse = (x: string | null, standard: number) => {
 	return Number.isInteger(n) ? Math.min(1600, Math.max(16, n)) : standard;
 };
 
-async function laden(art: Bildart, id: string) {
-	const t = art === 'schritt' ? rezeptSchrittBild : rezeptBild;
+async function laden(id: string) {
+	const t = rezeptSchrittBild;
 	const [bild] = await db.select({ daten: t.daten, typ: t.typ }).from(t).where(eq(t.id, id)).limit(1);
 	return bild;
 }
@@ -38,7 +38,7 @@ export async function bild_fuer_waage(art: Bildart, id: string, url: URL): Promi
 	const schluessel = `${art}:${id}:${b}x${h}`;
 	let aus = zwischen.get(schluessel);
 	if (!aus) {
-		const bild = await laden(art, id);
+		const bild = await laden(id);
 		if (!bild) return json({ fehler: 'Kein Bild.' }, { status: 404 });
 		if (bild.typ !== 'image/jpeg') return json({ fehler: 'Das Foto ist kein JPEG.' }, { status: 415 });
 		try {
