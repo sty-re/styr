@@ -100,7 +100,7 @@
 	 */
 	const px_min = $derived.by(() => {
 		const kuerzester = Math.min(...plan.zeilen.map((z) => (z.bis_s - z.von_s) / 60));
-		return Math.max(platz / Math.max(1, plan.gesamt_s / 60), Math.min(28 / kuerzester, 14));
+		return Math.max(platz / Math.max(1, plan.gesamt_s / 60), Math.min(26 / kuerzester, 14));
 	});
 	/** Was auf einen Block passt, ungefähr gemessen. Ein halbes Wort hilft niemandem. */
 	const passt = (t: string, w: number) => t.length * 8 + 16 <= w;

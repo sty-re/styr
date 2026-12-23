@@ -615,6 +615,16 @@ td:first-child code {
 	max-width: 25rem;
 }
 
+/* Bildschirmfoto vom Rechner */
+.bild.breit {
+	max-width: none;
+}
+
+.bild.breit img {
+	height: auto;
+	border: 1px solid var(--linie);
+}
+
 .start main > .bild {
 	max-width: 46rem;
 }

@@ -328,6 +328,8 @@
 		printErr: function (t) { console.warn(t); }
 	}).then(function (m) {
 		M = m;
+		/* Messwerte der Oberfläche, in der Konsole: console.log(styrMessung()) */
+		window.styrMessung = function () { return M.ccall('web_messung', 'string', [], []); };
 		bild = new ImageData(new Uint8ClampedArray(M.HEAPU8.buffer, M._web_rgba(), 800 * 480 * 4), 800, 480);
 		M.ccall('web_start', null, ['string', 'number', 'number'],
 			[lesen(SPEICHER) || '', $('gekoppelt').checked ? 1 : 0, $('erreichbar').checked ? 1 : 0]);

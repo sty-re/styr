@@ -37,11 +37,11 @@ Der Schlüssel, den die Waage beim Koppeln bekommt, gilt nur für die Wege der W
 
 Ohne Styr und ohne Netz ist sie eine Küchenwaage: bis 5 kg in Schritten von 1 g, Tara mit einem Druck auf den Knopf, Abgleich mit einem bekannten Gewicht am Gerät. Nichts wartet auf das Netz.
 
-Der Griff unten am Display öffnet die Werkzeuge:
+Der Strich unten in der Mitte des Displays öffnet die Werkzeuge:
 
 - **Einheiten:** g, kg, ml für Wasser (1,00 g/ml) und für Milch (1,03 g/ml), oz. Die Standardeinheit steht in den Einstellungen.
-- **Zielgewicht:** ein Ziel von 10 bis 5000 g mit Balken und Rest, auch ohne Rezept.
-- **Zuwiegen:** bis zu zwölf Zutaten nacheinander in eine Schüssel. Jede wird für sich tariert, die Liste zeigt jede Zutat und die Summe.
+- **Zielgewicht:** ein Ziel von 10 bis 5000 g mit Rest und einer Fläche, die sich füllt, auch ohne Rezept.
+- **Zuwiegen:** bis zu zwölf Zutaten nacheinander in eine Schüssel. Jede wird für sich tariert, oben steht die Summe.
 - **Küchentimer:** 10 s bis 99 min. Er läuft beim Wiegen weiter und hält die Waage wach.
 - **Stückzählen:** 5, 10, 20 oder 50 Stück auflegen und einmessen, dann zeigt sie die Stückzahl.
 - **Bäckerprozente:** ein Gewicht als 100 % setzen, etwa das Mehl, und jede weitere Zutat in Prozent davon ablesen.
@@ -49,16 +49,16 @@ Der Griff unten am Display öffnet die Werkzeuge:
 
 ### Kürzel und Gesten
 
-![Kürzel und Gesten: Knopf kurz Tara, Knopf lang An Styr senden, Drehen Einheit, Doppeltipp Wert halten](/bilder/waage/kuerzel.png)
+![Kürzel und Gesten: Knopf kurz Tara, Knopf lang An Styr senden, Drehen Auswahl](/bilder/waage/kuerzel.png)
 
-Unter Einstellungen › **Kürzel und Gesten** lässt sich jeder Auslöser im Wiegen frei belegen, etwa mit Tara, Einheit, Küchentimer, Zuwiegen, Entdecken oder Stummschaltung. **Standard** stellt alles zurück. Nur das Ausschalten bleibt fest.
+Unter Einstellungen › **Kürzel und Gesten** lässt sich jeder Auslöser im Wiegen frei belegen, etwa mit Tara, Einheit, Küchentimer, Zuwiegen, Entdecken, Aufnehmen oder Stummschaltung. **Standard** stellt alles zurück. Nur das Ausschalten bleibt fest.
 
 | Auslöser | ab Werk |
 |---|---|
 | Knopf kurz | Tara, im Kochmodus Weiter, bei einer Bitte vom Telefon Übernehmen |
 | Knopf 0,8 bis 3 s | das Gewicht Styr für den Vorrat anbieten |
 | Knopf ab 3 s | ausschalten, fest |
-| Drehen | Einheit wechseln, in Listen und Menüs wählen |
+| Drehen | auswählen, was sich antippen lässt, Drücken löst es aus |
 | Doppeltipp auf die Zahl | Wert halten |
 | Wischen nach links | Einheit wechseln |
 | Wischen nach rechts | Zuwiegen |
@@ -85,15 +85,15 @@ Ohne Bitte vom Telefon bietet ein langer Druck das Gewicht nur an. Es steht dann
 
 ![Entdecken: Pizzateig mit Foto, 45 Minuten, 4 Portionen](/bilder/waage/entdecken-liste.png)
 
-**Entdecken** unten links im Wiegen zeigt die Rezepte aus Styr. Blättern geht mit Wischen oder dem Drehknopf. **Ansehen** zeigt Foto, Dauer, Portionen, Zutaten und die Schritte. **Kochen** startet das Rezept in Styr, wie der Kochmodus am Telefon. Liegt etwas auf der Platte, steht das Gewicht klein oben, und **Wiegen** führt jederzeit zurück.
+**Entdecken** oben links im Wiegen zeigt die Rezepte aus Styr. Blättern geht mit Wischen oder dem Drehknopf. **Ansehen** zeigt die Zutaten, **Schritte** die Zubereitung mit Fotos. **Kochen** startet das Rezept in Styr, wie der Kochmodus am Telefon. Liegt etwas auf der Platte, steht das Gewicht klein oben, und **Wiegen** führt jederzeit zurück.
 
 Entdecken ist zum Lesen und Kochen gedacht, auch für Kinder. Ein Rezept ändern oder löschen lässt sich an der Waage nicht, und gebucht wird nichts. Ohne Verbindung bleibt die zuletzt geladene Liste da.
 
-Entdecken und Beenden an der Waage brauchen eine Fassung von Styr, die beides kennt. Sie ist noch nicht erschienen.
+Entdecken, Aufnehmen und Beenden an der Waage brauchen eine Fassung von Styr, die das kennt. Sie ist noch nicht erschienen.
 
 ## Kochen
 
-![Display im Kochmodus: Mehl, 320 g von 500 g, noch 180 g, darunter Zurück, Tara, Beenden und Weiter](/bilder/waage/kochen-ziel.png)
+![Display im Kochmodus: Mehl, 320 g von 500 g, noch 180 g, darunter Zurück, Beenden, ein Timer und Weiter](/bilder/waage/kochen-ziel.png)
 
 Läuft in Styr der Kochmodus, zeigt die Waage den Schritt mit Text, Foto und Timern. Nennt der Schritt Zutaten in g oder kg, zeigt sie Ziel und Stand, eine Zutat nach der anderen. Eine abgewogene Zutat hakt sie in Styr ab, und am Telefon steht das Gewicht der Waage im Kochmodus.
 
@@ -106,11 +106,27 @@ Läuft in Styr der Kochmodus, zeigt die Waage den Schritt mit Text, Foto und Tim
 
 ## Rezepte aufnehmen
 
-Geplant ist, dass die Waage beim Kochen mitschreibt: auflegen, den vorgeschlagenen Namen mit dem Knopf nehmen, ein Verb wählen, und die Uhr läuft. In Styr ist das fertig und geht am Telefon schon ohne Waage, siehe [Rezepte beim Kochen aufnehmen](/rezepte-aufnehmen/). Die Firmware kann es auch.
+![Aufnehmen: Was ist das? 503 g, vorgeschlagen sind Hackfleisch, Mehl und Zucker](/bilder/waage/aufnehmen-was.png)
+![Aufnehmen: Und jetzt? Zur Wahl stehen Anbraten, Mischen, Köcheln, Kneten, Schneiden und Backen](/bilder/waage/aufnehmen-verb.png)
+![Aufnehmen: Anbraten läuft seit 8:12, darunter Rückgängig, Zutat dazu und Schritt fertig](/bilder/waage/aufnehmen-uhr.png)
+
+Du kochst nach Gefühl, und Waage und Styr schreiben mit.
+
+1. In den Werkzeugen **Aufnehmen** antippen.
+2. Etwas auflegen. Der Knopf nimmt den vorgeschlagenen Namen, **Andere** zeigt mehr. Danach geht die Waage auf null, für die nächste Zutat in derselben Schüssel.
+3. Wählen, was damit passiert, etwa **Anbraten**. Die Uhr läuft.
+4. **Schritt fertig** oder gleich die nächste Zutat auflegen. Was allein weiterläuft, steht klein über der Zahl.
+5. **Beenden**, dann **Alles runden** oder **Genau lassen**.
+
+**Zutat dazu** trägt ein, was sich nicht wiegen lässt, etwa 2 EL Olivenöl. **Rückgängig** nimmt den letzten Handgriff zurück. Das Telefon zeigt dieselbe Aufnahme und macht die Fotos.
+
+**Aufnehmen** in einem Rezept unter **Entdecken** kocht es nach. Was anders war, steht danach am Telefon zum Übernehmen.
+
+Am Telefon geht das alles auch ohne Waage: [Rezepte beim Kochen aufnehmen](/rezepte-aufnehmen/).
 
 ## Aktualisieren
 
-![Einstellungen der Waage mit Schlafen nach, WLAN und Styr, Abgleich und der Zeile Fassung: 1.0.1 laden](/bilder/waage/einstellungen-neue-fassung.png)
+![Einstellungen der Waage mit Fassung: 1.0.1 laden, Kürzel und Gesten und Standardeinheit](/bilder/waage/einstellungen-neue-fassung.png)
 
 Neue Firmware lädt man in Styr unter Einstellungen › **Waagen** hoch. Die Waagen holen sie von dort, nie aus dem Internet.
 

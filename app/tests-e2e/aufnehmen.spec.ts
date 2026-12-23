@@ -79,6 +79,9 @@ test('Sprechen statt tippen, danach Sätze glätten', async ({ page }) => {
 	await page.waitForURL(/\/rezepte\/[0-9a-f-]+\/aufnehmen$/);
 	await bereit(page);
 	const id = page.url().split('/').at(-2)!;
+	// Neu laden mitten in der Aufnahme: Mit Mikrofon muss die Seite auch vom Server kommen.
+	expect((await page.reload())?.status()).toBe(200);
+	await bereit(page);
 	const knopf = (name: string) => page.getByRole('button', { name, exact: true });
 	const plus = knopf('Zutat oder Schritt dazu');
 	const text = page.locator('.text');

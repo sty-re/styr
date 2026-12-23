@@ -17,8 +17,16 @@ Einkaufsliste, Vorrat, Essensplan und Rezepte für alle im Haushalt, in Home Ass
 ![Einkaufsliste nach Abteilungen des Ladens geordnet](bild:liste "**Einkaufsliste** Eine Liste für alle. Wer abhakt, hakt es für alle ab.")
 ![Vorrat nach Orten mit Mengen und Mindestmengen](bild:vorrat "**Vorrat** Was zur Neige geht, kommt mit einem Tipp auf die Liste.")
 ![Essensplan der Woche mit der Spalte Noch besorgen](bild:essen "**Essensplan** Rechnet die Woche gegen den Vorrat und sagt, was noch fehlt.")
-![Rezeptseite mit Zutaten und Zubereitung](bild:rezept "**Rezepte** Zeigen, was sich mit dem Vorrat kochen lässt. Import von Rezeptseiten im Netz.")
+![Rezeptseite mit Zutaten und Zubereitung](bild:rezept "**Rezepte** Zeigen, was sich mit dem Vorrat kochen lässt, und rechnen auf deine Portionen um.")
 ![Kochmodus mit einem Schritt, seinen Zutaten und einem Timer](bild:kochen "**Kochmodus** Schritt für Schritt, mit Timern, auf mehreren Geräten zugleich.")
+
+## Rezepte
+
+Ein Rezept besteht aus Schritten, jeder mit Satz, Zutaten, Zeit und Foto. Du tippst es ein, holst es von einer Rezeptseite im Netz oder [nimmst es beim Kochen auf](https://docs.sty.re/rezepte-aufnehmen/). Der Zeitplan rechnet von der Essenszeit zurück und zeigt, was nebeneinander läuft.
+
+![Zeitplan der Lasagne am Rechner: Schritte auf einer Uhr von 17:15 bis 19:00, getrennt nach Hände, Herd und Ofen](bild:zeitplan)
+
+Styr kann ein Rezept auch [vom Foto lesen oder aufschreiben, was du sagst](https://docs.sty.re/rezepte-lesen-lassen/). Dafür braucht es einen eigenen Schlüssel bei Anthropic oder OpenAI oder einen eigenen Server. Ohne ist es aus. Mehr zu [Rezepten](https://docs.sty.re/rezepte/).
 
 ## Installieren
 
@@ -43,10 +51,11 @@ Styr hat eigene Konten mit Passwort. Wer schon einen Anbieter für Single Sign-o
 
 ![Zwei Styr-Waagen auf einer Arbeitsplatte, links in Graphit, rechts in Weiß mit dem Vorratsauftrag für Mehl auf dem Display](/bilder/waage/kueche-beide-farben.jpg)
 
-Eine Küchenwaage, die mit Styr spricht. Beim Kochen zeigt sie, was abzuwiegen ist, und im Vorrat wiegt sie nach, wie viel noch da ist. Noch ist sie ein Entwurf, die Bilder sind Renderings. [Mehr zur Waage](/waage/)
+Eine Küchenwaage, die mit Styr spricht. Beim Kochen zeigt sie, was abzuwiegen ist, oder schreibt mit, was du hineingibst. Im Vorrat wiegt sie nach, wie viel noch da ist. Sie ist ein Entwurf, gebaut ist noch keine, das Bild ist ein Rendering. [Mehr zur Waage](/waage/)
 
 ## Mehr
 
 - [Scanstation](https://docs.sty.re/scanstation/): ein Tablet mit Handscanner am Vorratsregal bucht, was herausgenommen und eingeräumt wird.
 - [Siri und Kurzbefehle](https://docs.sty.re/kurzbefehle-und-api/): „Auf die Liste“ trägt ein, ohne die App zu öffnen.
+- [Terminal und Assistenten](https://docs.sty.re/terminal-und-assistenten/): Styr mit dem Programm `styr` bedienen, oder über MCP mit einem Assistenten wie Claude.
 - [Home Assistant](https://docs.sty.re/home-assistant/): Einkaufsliste als To-do-Liste, Essensplan als Kalender, Vorrat als Sensoren, Aktionen und Assist.

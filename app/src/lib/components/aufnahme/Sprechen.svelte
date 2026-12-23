@@ -5,7 +5,7 @@
 	 * lib/gesprochen_deuten.ts. Ist es unsicher und ein Modell eingerichtet,
 	 * zerlegt das es vorher in kurze Stücke.
 	 */
-	import { onDestroy } from 'svelte';
+	import { onMount } from 'svelte';
 	import type { Aufnahmeleitung } from '#lib/aufnahme.svelte';
 	import { gemeintes_gewicht, gesprochenes_deuten, type Umgebung } from '#lib/gesprochen_deuten';
 	import { hinweis_zeigen } from '#lib/hinweis.svelte';
@@ -119,7 +119,8 @@
 		schreibt?.abort();
 		schreibt = null;
 	}
-	onDestroy(abbrechen);
+	// Nicht `onDestroy`: Das liefe auch auf dem Server, und dort gibt es kein Mikrofon.
+	onMount(() => abbrechen);
 </script>
 
 {#if mikrofon.zustand !== 'aus' || schreibt}

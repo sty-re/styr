@@ -2,6 +2,19 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2026-12-23: **Website auf dem Stand der Rezepte.** Bilder von Heute,
+  Essen, Rezept, Kochmodus und Aufnehmen erneuert, neu sind Editor,
+  Zeitplan, „Nach einer Zutat rechnen“, Abfotografieren und das gelesene
+  Rezept. Alle erzeugt `website/werkzeuge/bildschirmfotos.mjs`, auch die vom
+  Aufnehmen, am Rechner ohne San Francisco mit Inter als Ersatz
+  (`website/LIESMICH.md`). Die Waage-Demo kann aufnehmen, Bilder und Texte
+  der Waage zeigen die neue Oberfläche der Firmware.
+  - Behoben: Lud man eine laufende Aufnahme neu und war Sprechen
+    eingerichtet, kam Fehler 500 (`Sprechen.svelte`).
+  - Der Zeitplan rollt nicht mehr wegen weniger Pixel: Ein kurzer Block
+    darf 26 statt 28 px schmal sein, die Lasagne passt damit bei 1200 px
+    ganz ins Bild (`Zeitplan.svelte`).
+
 - 2026-12-23: **Lesen und Sprechen: sechs Regeln an je einer Stelle.** Aus der
   Nachprüfung:
   - Hinaus geht nur, was jemand mit genau diesen Empfängern gesehen hat, jetzt

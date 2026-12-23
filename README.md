@@ -56,10 +56,10 @@ selbst gehostet, als App auf iPhone und iPad.</p>
 - **Einkaufsliste:** eine Liste für alle, nach Abteilungen des Ladens geordnet. Wer abhakt, hakt es für alle ab, ohne Neuladen.
 - **Vorrat:** Bestände nach Orten, mit Mindestmengen und Haltbarkeit. Was zur Neige geht, kommt mit einem Tipp auf die Liste. Strichcodes liest die Kamera oder eine [Scanstation](https://docs.sty.re/scanstation/) am Regal.
 - **Essensplan:** rechnet die Woche gegen den Vorrat und sagt, was noch zu besorgen ist.
-- **Rezepte:** zeigen, was sich mit dem Vorrat kochen lässt. Import von Rezeptseiten im Netz, Kochmodus Schritt für Schritt mit Timern auf mehreren Geräten zugleich.
+- **Rezepte:** zeigen, was sich mit dem Vorrat kochen lässt. Schritt für Schritt schreiben, von Rezeptseiten holen oder beim Kochen [aufnehmen](https://docs.sty.re/rezepte-aufnehmen/), mit Fotos, Portionen und Zeitplan. Kochmodus mit Timern auf mehreren Geräten zugleich.
 - **Mitteilungen:** morgens, was es zu essen gibt, was fehlt und was bald abläuft, und wenn beim Kochen ein Timer um ist.
 - **Für alle im Haushalt:** eigene Konten mit Passwort oder Anmeldung über [OpenID Connect](https://docs.sty.re/anmeldung-oidc/), weitere Personen per Einladungslink.
-- **Anbindungen:** [Home Assistant](https://docs.sty.re/home-assistant/), [Siri und Kurzbefehle](https://docs.sty.re/kurzbefehle-und-api/) und eine offene API.
+- **Anbindungen:** [Home Assistant](https://docs.sty.re/home-assistant/), [Siri und Kurzbefehle](https://docs.sty.re/kurzbefehle-und-api/), [Terminal und Assistenten](https://docs.sty.re/terminal-und-assistenten/) und eine offene API.
 
 Styr läuft im Browser und als App auf dem Home-Bildschirm von iPhone und
 iPad, ohne App Store. Die Oberfläche ist deutsch.

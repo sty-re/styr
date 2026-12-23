@@ -16,9 +16,9 @@ offen. Die Schritte zum Abhaken stehen in
   Kamera, und stimmt das Wiegen mit einer echten Waage?
 - **Rezepte lesen lassen:** Gemessen ist `claude-opus-5-6` mit den eigenen
   Beispielen ([ki.md](ki.md) › Stand). Offen sind echte Buchseiten und
-  echte Handschrift vom Telefon, OpenAI, ein Modell auf eigener Hardware
-  und verteilte Mengen (`ki-pruefen.mjs --nur geteilt`). Am iPhone:
-  Kamera für mehrere Seiten, Mikrofon mit Halten und Antippen, Pegel.
+  echte Handschrift vom Telefon, OpenAI und ein Modell auf eigener
+  Hardware. Am iPhone: Kamera für mehrere Seiten, Mikrofon mit Halten und
+  Antippen, Pegel.
 - **Ohne Netz:** Der Flugmodus-Test der Liste, und ob der Start bei
   zähem Netz nach vier Sekunden zur gemerkten Liste springt
   (`start_laden` im Service Worker).
@@ -92,9 +92,6 @@ offen. Die Schritte zum Abhaken stehen in
 - **Einheiten umrechnen.** „1 Packung Mehl“ im Vorrat gegen „500 g“ im
   Rezept ergibt heute *andere Einheit*. Eine Umrechnung bräuchte
   Angaben je Lebensmittel. Erst, wenn es im Alltag stört.
-- **Aufnehmen an der Waage.** Der Server ist fertig und mit
-  `waage-spielen.mjs` durchgespielt, das Protokoll steht in
-  `docs/schnittstelle.md` im Repo `styr-waage`. Es fehlt die Firmware.
 - **Alte Spalten entfernen:** `rezept.anleitung`, dazu `nr` und
   `schritt_text` an `rezept_schritt_bild`, sobald keine Instanz mehr
   umziehen muss. Fotos, zu denen der Umzug keinen Schritt fand, stehen
