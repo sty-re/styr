@@ -8,7 +8,7 @@ reihe: 8
 
 Die Scanstation ist ein Bildschirm mit einem USB-Handscanner neben dem Vorratsregal, etwa ein altes Tablet oder ein Raspberry Pi mit Display. Darauf läuft die Stationsseite von Styr im Vollbild. Wer etwas aus dem Regal nimmt, scannt es. Wer einkauft, scannt beim Einräumen. Der Vorrat zählt dann mit, ohne dass jemand tippt.
 
-Die Station ist ein Teil zum Einschalten: `STATIONEN=an` in der Umgebung. Ohne gibt es weder die Stationsseite noch Einstellungen › Scanstationen. Mit der Kamera im Vorrat scannen geht in beiden Fällen.
+Die Station ist ein Teil zum Einschalten: `STATIONEN=an` in der Umgebung, in der [App für Home Assistant](/home-assistant/#optionen-der-app) die Option `scan_stations`. Ohne gibt es weder die Stationsseite noch Einstellungen › Scanstationen. Mit der Kamera im Vorrat scannen geht in beiden Fällen.
 
 ## Was ein Scan macht
 
