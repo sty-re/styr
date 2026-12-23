@@ -107,15 +107,19 @@ jobs:
       - run: npm ci
       - id: fassung
         run: echo "playwright=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
-      - id: browser-cache
-        uses: actions/cache@v6
+      - uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.fassung.outputs.playwright }}-${{ matrix.browser }}
-      - if: steps.browser-cache.outputs.cache-hit != 'true'
-        run: npx playwright install --with-deps ${{ matrix.browser }}
-      - if: steps.browser-cache.outputs.cache-hit == 'true'
-        run: npx playwright install-deps ${{ matrix.browser }}
+      # Einen Browser aus dem Zwischenspeicher lädt das nicht noch einmal. Der
+      # Paketspiegel des Runners hängt manchmal, dann lieber gleich neu versuchen.
+      - run: |
+          for versuch in 1 2 3; do
+            timeout -k 10 240 npx playwright install --with-deps ${{ matrix.browser }} && exit 0
+            sudo pkill -9 apt-get || true
+            sudo dpkg --configure -a || true
+          done
+          exit 1
       - run: npx playwright test --project=${{ matrix.projekt }}
       - if: failure()
         uses: actions/upload-artifact@v7
