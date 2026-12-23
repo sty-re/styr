@@ -25,7 +25,7 @@ Eine gekoppelte Scanstation lädt von selbst neu, sobald sie eine Minute nicht b
 
 ## Eine feste Fassung verwenden
 
-Ohne Angabe zieht Compose `ghcr.io/sty-re/styr:latest`. Wer selbst bestimmen will, wann es weitergeht, trägt ein Tag in die `.env` ein:
+Ohne Angabe zieht Compose `ghcr.io/sty-re/styr:latest`, das ist die neueste veröffentlichte Fassung. Den Entwicklungsstand gibt es als `ghcr.io/sty-re/styr:main`. Wer selbst bestimmen will, wann es weitergeht, trägt ein Tag in die `.env` ein:
 
 ```env
 STYR_IMAGE=ghcr.io/sty-re/styr:1.2
