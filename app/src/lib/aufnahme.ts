@@ -80,9 +80,9 @@ export type Handlung =
 	/**
 	 * Gesagt statt angetippt: ein Satz oder ein Verb, mit den Zutaten und der
 	 * Zeit, die darin vorkamen. Beginnt einen Schritt wie `verb`, auch mit
-	 * `zu`. Mit `schritt` ist es der neue Satz dieses Schritts, wenn dort noch
-	 * `alt` steht. Hat ihn inzwischen jemand geschrieben, bleibt der, und das
-	 * Gesagte steht dahinter.
+	 * `zu`. Mit `schritt` ist es der neue Satz dieses Schritts, der bis dahin
+	 * `alt` hieß. Steht dort inzwischen etwas Eigenes, wird es ein neuer
+	 * Schritt (`beschreibbar()`).
 	 */
 	| { art: 'satz'; text: string; schritt?: string; zu?: string; alt?: string; zutaten?: { name: string; menge: number | null; einheit: string | null }[]; sekunden?: number }
 	| { art: 'text'; schritt: string; text: string }
@@ -399,7 +399,7 @@ function zutat_eintragen(a: Aufnahme, id: string, neu: Zutatzeile, h: Wohin, t: 
 
 /**
  * Der Schritt für ein Verb oder einen gesagten Satz: der, der darauf wartet,
- * sonst ein neuer. `zu` siehe `Handlung`. `beginnt`: Danach läuft seine Uhr.
+ * wenn dort nichts Eigenes steht, sonst ein neuer. `zu` siehe `Handlung`. `beginnt`: Danach läuft seine Uhr.
  * `schon`: Das Gewicht, zu dem es gehört, stand schon da, und sein Schritt
  * tut bereits `dasselbe`.
  */
@@ -407,26 +407,28 @@ function neuer_griff(a: Aufnahme, zu: string | undefined, id: string, t: number,
 	const { dokument: d, lage: l } = a;
 	const doppelt = zu && l.statt?.[zu] ? zu : undefined;
 	const eigener = schritt_von(d, doppelt);
-	if (eigener) return { s: eigener, beginnt: false, schon: false };
+	if (eigener && beschreibbar(a, eigener)) return { s: eigener, beginnt: false, schon: false };
+	/** Unter welcher Id ein neuer entsteht: Das Gerät kennt ihn schon unter dieser. */
+	const neu = eigener || !doppelt ? schritt_id(id) : doppelt;
 	const seiner = doppelt && schritt_von(d, l.statt![doppelt].id);
 	if (seiner && dasselbe(seiner)) return { s: seiner, beginnt: false, schon: true };
-	if (l.phase === 'durchsehen') return { s: fertiger_schritt(a, doppelt ?? schritt_id(id)), beginnt: false, schon: false };
-	const wartet = l.jetzt?.beginn === null ? schritt_von(d, l.jetzt.schritt) : undefined;
+	if (l.phase === 'durchsehen') return { s: fertiger_schritt(a, neu), beginnt: false, schon: false };
+	const dran = l.jetzt?.beginn === null ? schritt_von(d, l.jetzt.schritt) : undefined;
+	const wartet = dran && beschreibbar(a, dran) ? dran : undefined;
 	// Hier wartet etwas anderes auf sein Verb.
-	if (wartet && doppelt && wartet !== seiner) return { s: daneben(a, doppelt), beginnt: false, schon: false };
+	if (wartet && doppelt && wartet !== seiner) return { s: daneben(a, neu), beginnt: false, schon: false };
 	if (wartet) return { s: wartet, beginnt: true, schon: false };
 	beiseite(a, t);
-	return { s: anlegen(a, doppelt ?? schritt_id(id)), beginnt: true, schon: false };
+	return { s: anlegen(a, neu), beginnt: true, schon: false };
 }
 
-/** Der Satz `heute` und dahinter, was `neu` gegenüber `alt` dazutut. Einen Satz von Styr ersetzt ein ganzer neuer. */
-function dahinter(heute: string, alt: string, neu: string, von_styr: boolean): string {
-	const klein = (t: string) => t.toLocaleLowerCase('de');
-	const ergaenzt = klein(neu).startsWith(klein(alt));
-	const mehr = ergaenzt ? neu.slice(alt.length).replace(/^[\s.]+/, '') : neu;
-	if (von_styr && !ergaenzt) return neu;
-	return !mehr || heute.includes(mehr) ? heute : `${heute}${/[.!?]$/.test(heute) ? '' : '.'} ${mehr}`;
-}
+/** **Eigener Text wird nie ersetzt:** Verben und Gesprochenes schreiben nur, wo noch nichts steht oder ein Satz, den Styr selbst gebaut hat, gleich ob die Uhr läuft. Die Sätze eines nachgekochten Rezepts sind eigene. */
+export const beschreibbar = ({ lage }: Pick<Aufnahme, 'lage'>, s: Rezeptschritt): boolean =>
+	!s.text.trim() || (!lage.herkunft[s.id] && verb_des_satzes(s.text, namen(s)) !== null);
+
+/** Was ein ergänzter Satz gegenüber dem alten dazutut: „Zwiebeln anbraten. Mit Deckel drauf.“ → „Mit Deckel drauf.“ Ein ganz neuer kommt ganz. */
+const nur_das_neue = (alt: string, neu: string): string =>
+	alt && neu.toLocaleLowerCase('de').startsWith(alt.toLocaleLowerCase('de')) ? neu.slice(alt.length).replace(/^[\s.]+/, '') || neu : neu;
 
 /** Handlungen, die nur die laufende Aufnahme betreffen und am Rezept nichts hinzufügen. */
 export const OHNE_INHALT: readonly Handlung['art'][] = ['beenden', 'runden', 'schritt_fertig', 'schritt_beginnen'];
@@ -594,14 +596,17 @@ export function anwenden(vorher: Aufnahme, h: Handlung, id: string, t: number): 
 			break;
 		}
 		case 'satz': {
-			const text = h.text.replace(/\s+/g, ' ').trim().slice(0, HOECHSTENS.text);
-			if (!text) geht_nicht('Was wird getan?');
+			const ganz = h.text.replace(/\s+/g, ' ').trim().slice(0, HOECHSTENS.text);
+			if (!ganz) geht_nicht('Was wird getan?');
+			const ziel = h.schritt ? schritt(h.schritt) : undefined;
+			const hier = ziel && beschreibbar(a, ziel) ? ziel : undefined;
+			// Sagte jemand inzwischen dort etwas Eigenes, kommt nur mit, was neu gesagt ist. Hat dort Styr anders gebaut, steht es dahinter.
+			const mehr = nur_das_neue(h.alt ?? '', ganz);
+			const text = !ziel || !hier ? mehr : hier.text && h.alt !== undefined && hier.text !== h.alt && mehr !== ganz ? `${hier.text} ${mehr}`.slice(0, HOECHSTENS.text) : ganz;
 			const nur_verb = /^\p{L}+(?: lassen| stellen)?$/u.test(text);
 			const gebaut = (x: Rezeptschritt) => verb_des_satzes(x.text, namen(x));
 			const dasselbe = (x: Rezeptschritt) => !!gebaut(x) && (nur_verb ? gebaut(x)!.name === verb_lesen(text).name : falten(kurz_verb(x.text)) === falten(kurz_verb(text)));
-			const { s, beginnt, schon } = h.schritt ? { s: schritt(h.schritt), beginnt: false, schon: false } : neuer_griff(a, h.zu, id, t, dasselbe);
-			/** Der Satz danach. Was inzwischen jemand anderes schrieb, bleibt davor stehen. */
-			const satz = h.alt === undefined || !s.text || s.text === h.alt ? text : dahinter(s.text, h.alt, text, gebaut(s) !== null);
+			const { s, beginnt, schon } = hier ? { s: hier, beginnt: false, schon: false } : neuer_griff(a, h.zu, id, t, dasselbe);
 			(h.zutaten ?? []).forEach((z, i) => {
 				const da = im_rezept(a, z.name, z.menge, z.einheit);
 				if (da) return void (l.zuletzt = da);
@@ -614,9 +619,9 @@ export function anwenden(vorher: Aufnahme, h: Handlung, id: string, t: number): 
 				if (!schon) verb_setzen(s, text);
 			} else {
 				const { dauer_s: _, ...hitze } = angaben_aus_text(text);
-				s.text = satz.slice(0, HOECHSTENS.text);
+				s.text = text;
 				if (hitze.grad !== null || hitze.hitze !== null) Object.assign(s, hitze);
-				Object.assign(s, ablauf_ableiten(s.text, s));
+				Object.assign(s, ablauf_ableiten(text, s));
 			}
 			if (h.sekunden) {
 				s.dauer_s = Math.max(1, Math.round(h.sekunden));

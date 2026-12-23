@@ -11,7 +11,7 @@
  * **Nichts Zerstörendes:** Löschen, Zurücknehmen und Beenden gehen nur mit
  * dem Finger. Alles andere nimmt Rückgängig wieder zurück.
  */
-import { anwenden, AufnahmeFehler, laeufe, naechster_schritt, ohne_namen, SCHON_EINGETRAGEN, SchonEingetragen, schritt_von, type Aufnahme, type Handlung } from './aufnahme';
+import { anwenden, AufnahmeFehler, beschreibbar, laeufe, naechster_schritt, ohne_namen, SCHON_EINGETRAGEN, SchonEingetragen, schritt_von, type Aufnahme, type Handlung } from './aufnahme';
 import { eingabe_zerlegen, einheit_lesen, falten, name_aufraeumen } from './eingabe';
 import { teilschritte } from './kochschritte';
 import { namensvarianten } from './mehrzahl';
@@ -169,8 +169,9 @@ function deuten(roh: string, a: Aufnahme, k: Umgebung, bekannte: ReadonlySet<str
 	const uebrig = ohne_zeiten(g.text).replace(/\d+\s*(?:°\s*C?|Grad)/gi, '');
 	const sicher = !ERZAEHLT.test(t) && t.split(' ').length <= LANG && !/\d/.test(uebrig);
 	const ziel = l.jetzt?.beginn != null ? jetzt : (laeuft[0] ?? (jetzt ? undefined : zuletzt_fertig));
-	if (ziel?.text) {
-		if (hat_verb(t) && laeuft.includes(ziel) && !l.herkunft[ziel.id] && nur_genauer(g.text, ziel)) return { handlungen: [{ art: 'satz', schritt: ziel.id, alt: ziel.text, ...satz }], sicher };
+	// Nur zu einem Satz, den Styr gebaut hat. Zu etwas Eigenem kommt nichts dazu, das wird ein neuer Schritt.
+	if (ziel?.text && beschreibbar(a, ziel)) {
+		if (hat_verb(t) && laeuft.includes(ziel) && nur_genauer(g.text, ziel)) return { handlungen: [{ art: 'satz', schritt: ziel.id, alt: ziel.text, ...satz }], sicher };
 		if (!hat_verb(t)) return { handlungen: [{ art: 'satz', schritt: ziel.id, alt: ziel.text, ...satz, text: `${als_satz(ziel.text)} ${satz.text}` }], sicher };
 	}
 	return { handlungen: [{ art: 'satz', ...satz, ...(dauer_s === null ? {} : { sekunden: dauer_s }) }], sicher };

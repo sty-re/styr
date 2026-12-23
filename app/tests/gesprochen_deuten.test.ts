@@ -180,14 +180,35 @@ describe('Freie Sätze', () => {
 		expect(steht(['Zwei Zwiebeln', 'anbraten', 'Den Knoblauch kurz anbraten.'])).toEqual(['2 Zwiebeln anbraten.', 'Den Knoblauch kurz anbraten.']);
 	});
 
-	it('hat inzwischen jemand anderes den Satz geschrieben, bleibt er, und das Gesagte steht dahinter', () => {
+	it('ersetzt auch vor dem Start der Uhr nichts Eigenes, und ergänzt es nicht', () => {
+		const a = nach(neu(), { art: 'wiegen', g: 300, name: 'Reis' });
+		const eigen = nach(a, { art: 'text', schritt: a.dokument.schritte[0].id, text: 'Den Reis mit etwas Salz kochen.' });
+		expect(eigen.lage.jetzt?.beginn).toBeNull();
+		for (const [gesagt, neuer] of [['Die Bohnen ohne Salz kochen.', 'Die Bohnen ohne Salz kochen.'], ['Jetzt kochen.', 'Alles kochen.'], ['Mit Deckel drauf.', 'Mit Deckel drauf.'], ['Zehn Minuten kochen.', 'Alles kochen.']]) {
+			let b = eigen;
+			for (const { id, handlung } of deuten(gesagt, eigen).handlungen) b = anwenden(b, handlung, id, 0);
+			expect(b.dokument.schritte.map((s) => s.text), gesagt).toEqual(['Den Reis mit etwas Salz kochen.', neuer]);
+			expect(b.dokument.schritte[0].zutaten).toHaveLength(1);
+		}
+		// Hat Styr den Satz gebaut oder steht noch keiner da, ist es derselbe Schritt.
+		expect(steht(['Die Bohnen ohne Salz kochen.'], a)).toEqual(['Die Bohnen ohne Salz kochen. + 300 g Reis']);
+	});
+
+	it('beim Nachkochen sind die Sätze des Rezepts eigene', () => {
+		const s = neuer_schritt({ text: 'Zwiebeln anbraten.', zutaten: [neue_zutat({ name: 'Zwiebeln', menge: 2 })] });
+		const a: Aufnahme = { dokument: { ...neues_dokument('Soße'), schritte: [s] }, lage: neue_lage('nachkochen', { [s.id]: s.id }) };
+		const b = nach(a, { art: 'schritt_beginnen', schritt: s.id });
+		expect(steht(['Die Zwiebeln langsam anbraten.', 'Mit Deckel drauf.'], b)[0]).toBe('2 Zwiebeln anbraten.');
+	});
+
+	it('hat inzwischen jemand anderes den Satz geschrieben, bleibt er, und das Gesagte wird ein neuer Schritt', () => {
 		const a = nach(neu(), { art: 'zutat_dazu', name: 'Zwiebeln', menge: 2 }, { art: 'verb', verb: 'Anbraten' });
 		const [{ id, handlung }] = deuten('Die Zwiebeln langsam anbraten.', a).handlungen;
 		const anders = nach(a, { art: 'text', schritt: a.dokument.schritte[0].id, text: 'Mein Satz.' });
-		expect(anwenden(anders, handlung, id, 0).dokument.schritte.map((s) => s.text)).toEqual(['Mein Satz. Die Zwiebeln langsam anbraten.']);
-		// Eine Ergänzung kommt genauso dahinter, ohne den alten Satz mitzubringen.
+		expect(anwenden(anders, handlung, id, 0).dokument.schritte.map((s) => s.text)).toEqual(['Mein Satz.', 'Die Zwiebeln langsam anbraten.']);
+		// Von einer Ergänzung nur das Neue, ohne den alten Satz mitzubringen.
 		const mehr = deuten('Mit Deckel drauf.', a).handlungen[0];
-		expect(anwenden(anders, mehr.handlung, mehr.id, 0).dokument.schritte.map((s) => s.text)).toEqual(['Mein Satz. Mit Deckel drauf.']);
+		expect(anwenden(anders, mehr.handlung, mehr.id, 0).dokument.schritte.map((s) => s.text)).toEqual(['Mein Satz.', 'Mit Deckel drauf.']);
 	});
 
 	it('Erzähltes und übrige Zahlen sind unsicher: Dann kann ein Modell helfen', () => {
