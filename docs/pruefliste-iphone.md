@@ -175,6 +175,12 @@ Einstellungen. Bis dahin stand es fest auf 17 pt.
 - [ ] VoiceOver: Der Streifen liest „Schritt 3: …“, nach dem Umsortieren
       sagt es die neue Stelle.
 - [ ] Größte Textgröße: Nichts liegt übereinander, die Seite rollt.
+- [ ] **Rezept abfotografieren** (nur eingerichtet, [ki.md](ki.md)): drei
+      Seiten nacheinander aufnehmen, alle stehen richtig herum im Blatt.
+      Während des Lesens den Namen tippen, er bleibt.
+- [ ] **Mikrofon** antippen und „Fertig“; gedrückt halten und loslassen:
+      Beides schreibt den Satz auf, der Pegel schlägt aus, und nach dem
+      Aufhören ist der orange Punkt von iOS weg.
 - [ ] **Kochmodus** mit der Lasagne: „Essen um“ öffnet das Zeitrad. Unter
       dem Schritt steht, was läuft und was kommt, der Ring ist ganz zu
       sehen.

@@ -1032,7 +1032,7 @@ components:
           description: Seite in Home Assistant, wenn Styr dort als App läuft.
         funktionen:
           type: object
-          required: [web_push, ha_spiegelung, metriken, open_food_facts, oidc]
+          required: [web_push, ha_spiegelung, metriken, open_food_facts, rezepte_lesen, sprache, oidc]
           properties:
             web_push:
               type: boolean
@@ -1042,6 +1042,12 @@ components:
               type: boolean
             open_food_facts:
               type: boolean
+            rezepte_lesen:
+              type: boolean
+              description: Rezepte von Fotos und aus Text lesen lassen, Sätze glätten.
+            sprache:
+              type: boolean
+              description: Gesprochenes aufschreiben.
             oidc:
               type: boolean
 

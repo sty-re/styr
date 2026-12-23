@@ -90,6 +90,10 @@ vier Fotos von Commons nach (nicht im Repo), darunter
 und Lizenzen aller Fotos, die Testdaten je benutzt haben, stehen in
 [testdaten.md](testdaten.md).
 
+**Beispielbilder zum Lesen.** `app/werkzeuge/ki-beispiele/` ist für Styr
+gemacht, Rezepte und Gestaltung eingeschlossen, und steht mit unter der
+AGPL. Gesetzt sind sie in Lora und Caveat (beide **SIL OFL 1.1**).
+
 **Daten von Open Food Facts.** Mit `OPEN_FOOD_FACTS=an` fragt Styr
 Open Food Facts nach unbekannten Codes und speichert Namen und Foto in der Datenbank.
 Die Datenbank von Open Food Facts steht unter ODbL, die Fotos unter

@@ -101,8 +101,8 @@ HTTPS. Wie das mit einem Proxy oder mit Tailscale geht, steht in der
 | Aktualisieren | [docs.sty.re/aktualisieren](https://docs.sty.re/aktualisieren/) |
 | Sicherheit | [docs.sty.re/sicherheit](https://docs.sty.re/sicherheit/) |
 
-Freiwillige Teile wie Home Assistant, Open Food Facts und Scanstationen
-sind aus, bis sie eingerichtet sind. Die Oberfläche zeigt nur, was
+Freiwillige Teile wie Home Assistant, Open Food Facts, Scanstationen und
+[Rezepte lesen lassen](https://docs.sty.re/rezepte-lesen-lassen/) sind aus, bis sie eingerichtet sind. Die Oberfläche zeigt nur, was
 eingeschaltet ist.
 
 ## Entwickeln

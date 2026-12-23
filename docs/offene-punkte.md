@@ -14,6 +14,11 @@ offen. Die Schritte zum Abhaken stehen in
 - **Rezepteditor:** Bleiben Satz und Knöpfe über der Tastatur, geht das
   Ziehen im Streifen nach langem Druck, öffnet „Foto aufnehmen“ gleich die
   Kamera, und stimmt das Wiegen mit einer echten Waage?
+- **Rezepte lesen lassen:** Mit einem echten Modell ist noch nichts
+  geprüft: `node werkzeuge/ki-pruefen.mjs` ([ki.md](ki.md)), danach echte
+  Buchseiten und Handschrift vom Telefon. Stimmen die Kosten auf der
+  Webseite, und liest ein Modell auf eigener Hardware brauchbar? Am iPhone:
+  Kamera für mehrere Seiten, Mikrofon mit Halten und Antippen, Pegel.
 - **Ohne Netz:** Der Flugmodus-Test der Liste, und ob der Start bei
   zähem Netz nach vier Sekunden zur gemerkten Liste springt
   (`start_laden` im Service Worker).

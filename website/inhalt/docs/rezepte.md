@@ -11,11 +11,14 @@ Ein Rezept besteht aus Schritten. Jeder Schritt ist eine Seite, beim Schreiben u
 
 ## Ein Rezept anlegen
 
-Unter **Rezepte** auf **+** tippen. Styr öffnet ein leeres Rezept. Es gibt drei Wege, und man kann sie mischen:
+Unter **Rezepte** auf **+** tippen. Styr öffnet ein leeres Rezept. Es gibt vier Wege, und man kann sie mischen:
 
 - **Tippen:** „800 g Tomaten dazugeben, 45 Minuten köcheln“. Zutat, Menge und Zeit werden eigene Zeilen. Mit Enter geht es zum nächsten Schritt.
 - **Aus Verben:** „Anbraten“ antippen und die Zutaten dazu. Den Satz schreibt Styr, ändern lässt er sich immer.
 - **Aus dem Netz:** Statt des Namens den Link zu einem Rezept einfügen. Styr holt Zutaten, Schritte und Fotos von dort.
+- **Als Text:** Ein ganzes Rezept aus einer Mail oder Notiz einfügen. Styr erkennt Name, Zutaten und Schritte.
+
+Ist es eingerichtet, kommt ein Rezept auch per Foto aus dem Kochbuch oder gesprochen hinein: [Rezepte lesen lassen](/rezepte-lesen-lassen/).
 
 Gesichert wird von allein, auch ohne Verbindung. Bis zu **Fertig** steht das Rezept in der Übersicht unter „Entwürfe“. Wer sich abmeldet, während noch etwas nicht gesichert ist, wird vorher gefragt.
 

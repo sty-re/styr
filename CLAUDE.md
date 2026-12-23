@@ -37,8 +37,9 @@ nur mit einem „Mehr“-Tab. Was dazukommt, gehört in einen der fünf.
 Oberfläche zeigt nur, was eingerichtet ist: Web Push (VAPID-Schlüssel),
 Home Assistant (`HA_BASIS` + `HA_TOKEN`), Metriken (`METRIK_URL`),
 Open Food Facts (`OPEN_FOOD_FACTS=an`), Scanstationen
-(`STATIONEN=an`; die Kamera im Vorrat geht auch ohne) und Küchenwaagen
-(`WAAGEN=an`). Alle Variablen mit Erklärung
+(`STATIONEN=an`; die Kamera im Vorrat geht auch ohne), Küchenwaagen
+(`WAAGEN=an`) und Rezepte lesen lassen (`KI_ANBIETER`, zum Sprechen
+`KI_SPRACHE_ADRESSE`, [docs/ki.md](docs/ki.md)). Alle Variablen mit Erklärung
 stehen in `app/src/env.ts`.
 
 Mitteilungen gehen über Web Push und nur bei **zwei** Anlässen, für wen
@@ -116,6 +117,12 @@ Was der Editor den Server fragt, geht durch `lib/rezept_leitung.ts`, nie
 mit einem eigenen `fetch`: Dort hängen Person, Kennzeichen und 401 daran.
 Ids im Browser macht `neue_id()` aus `lib/uuid.ts`, `crypto.randomUUID`
 gibt es über http nicht.
+**Ein Modell fragt nur `fragen()`** in `lib/server/ki.ts`, nie mit
+Werkzeugen, und was es schreibt, sind Daten: Rezepte gehen durch
+`lib/gelesen.ts` und `dokument_pruefen()`, geglättete Sätze durch
+`lib/glaetten.ts`. Unsicheres steht in `Rezeptdokument.fraglich`
+(`lib/fraglich.ts`). Alles muss auch ohne eingerichteten Anbieter gehen,
+und auf keinem Knopf steht „KI“.
 Wo ein Schritt läuft und ob von allein, sagt überall `ablauf_ableiten()`
 in `lib/verben.ts`.
 
@@ -275,6 +282,7 @@ Werte liest der Server beim Start. Lokal bauen mit
 | [docs/oberflaeche-vorrat.md](docs/oberflaeche-vorrat.md) | Vorratsseite: „Braucht Nachschub“ ab 2026-12-13, Orte zuklappen, Suche und Scannen |
 | [docs/oberflaeche-rezepte.md](docs/oberflaeche-rezepte.md) | Rezeptübersicht ab 2026-12-13 („Alles da“, „Fast alles da“), Rezeptseite und Kochmodus ab 2026-12-06: Zutaten/Zeit/Hitze im Schritt, Schrittfotos, Timer, Abhaken |
 | [docs/oberflaeche-rezepteditor.md](docs/oberflaeche-rezepteditor.md) | Rezepteditor ab 2026-12-23: Seiten, Sichern, Zusammenführen, Zeitplan, Fassungen |
+| [docs/ki.md](docs/ki.md) | Rezepte lesen lassen, Sprechen, Sätze glätten: Einrichten, Aufbau, Entscheidungen, Prüfen mit echtem Modell |
 | [docs/oberflaechentests.md](docs/oberflaechentests.md) | Playwright-Tests: Ausführen, Geräte, Regeln für neue Tests, bekannte Befunde, Grenzen |
 | [docs/pruefliste-iphone.md](docs/pruefliste-iphone.md) | Was nur am Gerät zu prüfen ist, zum Abhaken |
 | [docs/scanstation.md](docs/scanstation.md) | Scanstation: Entscheidungen (styr-intern #57–#87), Open Food Facts, Scanner einstellen, Offenes |

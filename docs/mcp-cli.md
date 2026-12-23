@@ -93,6 +93,15 @@ um, ohne etwas zu speichern. Ein Entwurf steht in `rezepte.liste` mit
 `entwurf: true`; planen, einkaufen und kochen lässt er sich erst nach
 `rezepte.fertig`.
 
+**Lesen lassen** ([ki.md](ki.md)) gibt es nur, wo es eingerichtet ist:
+`rezepte.aus_fotos` und `rezepte.aus_text` legen einen Entwurf an und nennen
+unter `fraglich`, was jemand nachsehen soll; im Dokument steht dasselbe Feld
+mit Ids. `rezepte.glaetten` zeigt klarere Sätze und sichert sie erst mit
+`uebernehmen`. `sprache.verstehen` schreibt eine Aufnahme auf. Ein Assistent,
+der das Rezept selbst schon verstanden hat, nimmt besser `rezepte.anlegen`:
+Das kostet nichts. Diese Befehle dauern bis zu fünf Minuten, so lange wartet
+die CLI. Ein Proxy davor braucht dann dieselbe Frist.
+
 ## Rechte
 
 Es gilt der Bereich des Schlüssels, jeder schließt den vorigen ein:

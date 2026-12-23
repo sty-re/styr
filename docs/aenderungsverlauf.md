@@ -2,6 +2,22 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2026-12-23: **Rezepte lesen lassen.** Freiwillig und ohne Konfiguration
+  aus ([ki.md](ki.md)): Mit `KI_ANBIETER` (Claude, OpenAI oder ein eigener
+  Server) liest der Editor ein Rezept von bis zu fünf Fotos oder aus
+  eingefügtem Text, mit `KI_SPRACHE_ADRESSE` schreibt er auf, was man
+  spricht. „Sätze glätten“ schlägt klarere Sätze vor und lässt nur durch,
+  was dasselbe sagt. Dazu die Befehle `rezepte.aus_fotos`,
+  `rezepte.aus_text`, `rezepte.glaetten` und `sprache.verstehen`. Außerdem:
+  - Was schlecht zu lesen war, ist markiert, bis es jemand bestätigt oder
+    ändert (`rezept.fraglich`, Migration `0038_fragliches_und_hinweise`).
+  - Ein langer eingefügter Text wird auch ohne Modell ein Rezept
+    (`lib/text_lesen.ts`). Vorher wurde er ein einziger Satz.
+  - „Salz, Pfeffer“ in einer Zeile sind zwei Zutaten, auch beim Import von
+    Webseiten. Vorher ging der Pfeffer verloren.
+  - „In 3 Stränge teilen“ legt keine Zutat „Stränge“ mehr an.
+  - Rückgängig bis zum leeren Rezept zeigt wieder das Namensfeld.
+
 - 2026-12-23: **Rezepteditor: dritte Prüfung.** Styr läuft im Browser auch
   über http, dort gibt es `crypto.randomUUID` nicht (`neue_id()` in
   `lib/uuid.ts`). Dazu:

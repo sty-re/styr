@@ -50,6 +50,23 @@ Fassungen, Varianten, Quelle und Löschen stehen deshalb hinter „…“.
 - **Tastatur am iPhone:** Der Editor ist so hoch wie `visualViewport`. Der
   Streifen macht Platz, Satz und Knöpfe bleiben über der Tastatur.
 
+## Lesen lassen und Sprechen
+
+Nur eingerichtet zu sehen, der Rest steht in [ki.md](ki.md).
+
+- **Die Kamera** neben „oder schreiben“ fragt bei einem leeren Rezept:
+  „Rezept abfotografieren“ oder „Foto fürs Rezept“. Das Blatt sammelt bis zu
+  fünf Seiten, ein gefüllter Knopf: erst „Foto aufnehmen“, dann „Lesen“.
+- **Das Mikrofon** steht daneben. Während jemand spricht, ersetzt die
+  Sprechleiste die Knöpfe unten: Abbrechen, Pegel, Zeit, Fertig. An einem
+  geschriebenen Schritt heißt es im Menü „Weitersprechen“.
+- **Während gelesen wird**, steht oben eine Zeile mit „Abbrechen“, kein
+  Balken und nichts, was sich bewegt. Alles andere bleibt bedienbar.
+- **Fragliches** steht in der Farbe für „knapp“, daneben „Stimmt“. Unter
+  einem Satz steht dazu „Schlecht zu lesen“, im Streifen ein Punkt.
+- **Langer eingefügter Text** wird auch ohne Einrichtung ein Rezept
+  (`lib/text_lesen.ts`). Eine umbrochene Zeile aus einem PDF bleibt ein Satz.
+
 ## Zeilen und Blätter
 
 Keine Karten: Zeilen mit Haarlinie, die Werte rechts fett. Ein Tipp öffnet
