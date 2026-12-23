@@ -15,7 +15,7 @@
  */
 import { and, asc, count, eq } from 'drizzle-orm';
 import { db } from './db';
-import { rezept, rezeptBild } from './db/schema';
+import { rezept, rezeptSchrittBild } from './db/schema';
 import { menge_zeigen } from '#lib/menge';
 import { zeit_und_hitze } from '#lib/schritt_details';
 import { ist_uuid } from '#lib/uuid';
@@ -45,11 +45,11 @@ export async function rezepte_fuer_waage(ab: number, anzahl: number): Promise<{ 
 			titel: rezept.titel,
 			minuten: rezept.dauerMinuten,
 			portionen: rezept.portionen,
-			bildId: rezeptBild.id,
-			bildTyp: rezeptBild.typ
+			bildId: rezeptSchrittBild.id,
+			bildTyp: rezeptSchrittBild.typ
 		})
 		.from(rezept)
-		.leftJoin(rezeptBild, eq(rezeptBild.rezeptId, rezept.id))
+		.leftJoin(rezeptSchrittBild, eq(rezeptSchrittBild.id, rezept.bildId))
 		.where(eq(rezept.entwurf, false))
 		.orderBy(asc(rezept.titel), asc(rezept.id))
 		.limit(Math.min(Math.max(anzahl, 0), SEITE_HOECHSTENS))
@@ -70,9 +70,9 @@ export async function rezepte_fuer_waage(ab: number, anzahl: number): Promise<{ 
 export async function rezept_fuer_waage(id: string): Promise<RezeptLang | null> {
 	if (!ist_uuid(id)) return null;
 	const [kopf] = await db
-		.select({ foto: rezeptBild.id, typ: rezeptBild.typ })
+		.select({ foto: rezeptSchrittBild.id, typ: rezeptSchrittBild.typ })
 		.from(rezept)
-		.leftJoin(rezeptBild, eq(rezeptBild.rezeptId, rezept.id))
+		.leftJoin(rezeptSchrittBild, eq(rezeptSchrittBild.id, rezept.bildId))
 		.where(and(eq(rezept.id, id), eq(rezept.entwurf, false)));
 	const r = kopf ? await rezept_entfalten(id) : null;
 	if (!r) return null;

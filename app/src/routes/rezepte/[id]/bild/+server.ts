@@ -3,7 +3,9 @@ import type { RequestHandler } from './$types';
 import { bild_koepfe, bildtyp } from '#lib/server/bildtyp';
 import { ist_uuid } from '#lib/uuid';
 import { Fachfehler } from '#lib/server/fehler';
-import { REZEPTBILD_HOECHSTENS, rezeptbild_entfernen, rezeptbild_lesen, rezeptbild_setzen } from '#lib/server/rezepte';
+import { rezeptbild_lesen } from '#lib/server/rezepte';
+import { titelbild_abnehmen, titelbild_setzen } from '#lib/server/rezept_handgriffe';
+import { SCHRITTBILD_HOECHSTGROESSE } from '#lib/server/schrittbilder';
 
 /**
  * Liefert das Bild aus. Es haengt an der Sitzung wie jede andere Seite
@@ -11,7 +13,7 @@ import { REZEPTBILD_HOECHSTENS, rezeptbild_entfernen, rezeptbild_lesen, rezeptbi
  * nicht am Login vorbei zu holen sein.
  *
  * Mit ETag: Das Bild aendert sich nur, wenn ein neues hochgeladen
- * wird, und dann bekommt die Zeile eine neue Id. Der Browser fragt
+ * wird, und dann hat es eine neue Id. Der Browser fragt
  * danach nur noch kurz nach und laedt nicht jedes Mal neu.
  */
 export const GET: RequestHandler = async ({ params, request, setHeaders }) => {
@@ -35,8 +37,8 @@ export const GET: RequestHandler = async ({ params, request, setHeaders }) => {
  * Browser hat es vorher verkleinert (lib/bild.ts), hier kommt also
  * schon JPEG an.
  *
- * Ein Bild je Rezept: Ein zweites ersetzt das erste, statt sich
- * danebenzulegen.
+ * Ein Titelbild je Rezept: Ein zweites ersetzt das erste. Der Editor geht
+ * nicht hier entlang, für ihn ist es ein Feld im Dokument (`../dokument`).
  */
 export const POST: RequestHandler = async ({ params, request, locals }) => {
 	if (!locals.benutzer) error(401, 'Nicht angemeldet.');
@@ -48,10 +50,10 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 
 	const daten = new Uint8Array(await request.arrayBuffer());
 	if (daten.byteLength === 0) error(400, 'Das Bild ist leer.');
-	if (daten.byteLength > REZEPTBILD_HOECHSTENS) error(413, 'Das Bild ist zu groß.');
+	if (daten.byteLength > SCHRITTBILD_HOECHSTGROESSE) error(413, 'Das Bild ist zu groß.');
 
 	try {
-		await rezeptbild_setzen(params.id, daten, typ);
+		await titelbild_setzen(params.id, daten, typ, locals.benutzer.id);
 	} catch (f) {
 		if (f instanceof Fachfehler) error(f.status, f.message);
 		throw f;
@@ -63,6 +65,11 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 export const DELETE: RequestHandler = async ({ params, locals }) => {
 	if (!locals.benutzer) error(401, 'Nicht angemeldet.');
 	if (!ist_uuid(params.id)) error(404, 'Kein Bild.');
-	await rezeptbild_entfernen(params.id);
+	try {
+		await titelbild_abnehmen(params.id, locals.benutzer.id);
+	} catch (f) {
+		// Wo kein Rezept ist, ist auch kein Bild.
+		if (!(f instanceof Fachfehler && f.status === 404)) throw f;
+	}
 	return json({ erfolg: true });
 };

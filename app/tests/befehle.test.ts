@@ -6,7 +6,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { db } from '#lib/server/db';
-import { apiSchluessel, benutzer, einkaufsposten, rezept, rezeptBild, sitzung, verbindung, vorratBuchung, type Benutzer } from '#lib/server/db/schema';
+import { apiSchluessel, benutzer, einkaufsposten, rezept, sitzung, verbindung, vorratBuchung, type Benutzer } from '#lib/server/db/schema';
 import { schluessel_anlegen, schluessel_ausstellen, schluessel_widerrufen, system_schluessel_anlegen } from '#lib/server/api_schluessel';
 import { konfig_setzen } from '#lib/server/anmeldung_konfig';
 import { einladung_anlegen, einladung_lesen } from '#lib/server/einladung';
@@ -19,7 +19,7 @@ import { waagen_setzen } from '#lib/server/waage_geraet';
 import { GET as liste_alt } from '../src/routes/api/liste/+server';
 import { anfrage, befehl, geht, person, PNG } from './befehle_weg';
 import { formularfelder } from './formularfelder';
-import { leeren } from './hilfe';
+import { leeren, titelbild_geben } from './hilfe';
 
 beforeEach(async () => {
 	alles_vergessen();
@@ -219,7 +219,7 @@ describe('Rechte', () => {
 		const erg: Record<string, any> = {};
 		const ruf = async (name: string, eingabe: unknown = {}) => (erg[name] = await geht(token, name, eingabe));
 		const [r] = await db.insert(rezept).values({ titel: 'Dal' }).returning();
-		await db.insert(rezeptBild).values({ rezeptId: r.id, daten: PNG, typ: 'image/png', groesse: PNG.byteLength });
+		await titelbild_geben(r.id, PNG, 'image/png');
 		await ruf('styr.info');
 		await ruf('heute.zeigen');
 		await ruf('liste.eintragen', { eingabe: '2 l Milch', notiz: 'Bio' });

@@ -1,0 +1,354 @@
+/**
+ * Ein Browser aus Pappe für den Rezepteditor: IndexedDB, Web Locks und
+ * `fetch`, dazu ein Server, der sich verhält wie der echte. Mehrere Tabs
+ * teilen sich eine Datenbank und die Sperren, wie im richtigen Browser.
+ *
+ * Nachgebaut ist, worauf es ankommt: Schreibende Transaktionen laufen
+ * nacheinander, alles oder nichts, gültig erst mit `complete`. Reicht der
+ * Platz nicht, bricht die ganze Transaktion ab. **Ein Tab kann abstürzen:**
+ * Dann erfährt er nichts mehr, was nicht abgeschlossen ist, geht verloren,
+ * und seine Sperren fallen.
+ */
+import { alle_fotos, alle_zutaten, type Rezeptdokument } from '#lib/rezept_dokument';
+import type { Stand } from '#lib/rezept_editor.svelte';
+import { seite_im } from '#lib/rezept_leitung';
+
+export const kopie = <T>(x: T): T => structuredClone(x);
+const spaeter = (ms = 0) => new Promise<void>((r) => setTimeout(r, ms));
+
+/* --- IndexedDB ------------------------------------------------------------ */
+
+type Laden = { schluessel: string; inhalt: Map<string, unknown> };
+export class Bereich {
+	constructor(
+		readonly von: string,
+		readonly bis: string
+	) {}
+	static bound = (von: string, bis: string) => new Bereich(von, bis);
+}
+const trifft = (wo: string | Bereich, k: string) => (typeof wo === 'string' ? k === wo : k >= wo.von && k <= wo.bis);
+const groesse = (x: unknown): number =>
+	x instanceof ArrayBuffer ? x.byteLength : x && typeof x === 'object' ? Object.values(x).reduce((s: number, y) => s + groesse(y), 0) : String(x).length;
+
+export class Datenbank {
+	laeden = new Map<string, Laden>();
+	/** Bytes, die hineinpassen. */
+	platz = Infinity;
+	gesperrt = false;
+	/** Lesen geht, jedes Schreiben bricht ab. */
+	nur_lesen = false;
+	/** Wie lange ein Abschluss dauert. */
+	dauer = () => 1;
+	#kette: Promise<unknown> = Promise.resolve();
+
+	alles<T = any>(laden: string): T[] {
+		return [...(this.laeden.get(laden)?.inhalt.values() ?? [])] as T[];
+	}
+
+	fuer(tab: { tot: boolean }): IDBFactory {
+		const anfrage = (tun: (a: any) => void) => {
+			const a: any = { onsuccess: null, onerror: null, result: undefined, error: null };
+			queueMicrotask(() => !tab.tot && tun(a));
+			return a;
+		};
+		const db: any = {
+			get objectStoreNames() {
+				return [];
+			},
+			createObjectStore: (name: string, { keyPath }: { keyPath: string }) => void this.laeden.set(name, { schluessel: keyPath, inhalt: new Map() }),
+			close() {},
+			transaction: (_: string[], art: string) => this.#transaktion(tab, art === 'readwrite')
+		};
+		return {
+			open: () =>
+				anfrage((a) => {
+					if (this.gesperrt) {
+						a.error = new DOMException('gesperrt', 'InvalidStateError');
+						return a.onerror?.();
+					}
+					a.result = db;
+					if (this.laeden.size === 0) a.onupgradeneeded?.();
+					a.onsuccess?.();
+				})
+		} as unknown as IDBFactory;
+	}
+
+	#transaktion(tab: { tot: boolean }, schreibt: boolean) {
+		const tx: any = { oncomplete: null, onabort: null, error: null };
+		/** Was diese Transaktion ändert, bis zum Abschluss nur hier. `undefined`: gelöscht. */
+		const neu = new Map<string, Map<string, unknown>>();
+		const reihe: (() => void)[] = [];
+		let abgebrochen = false;
+		const sicht = (name: string) => new Map([...this.laeden.get(name)!.inhalt, ...(neu.get(name) ?? [])]);
+		const setzen = (name: string, k: string, v: unknown) => {
+			if (!neu.has(name)) neu.set(name, new Map());
+			neu.get(name)!.set(k, v);
+		};
+		const anfrage = (tun: () => unknown) => {
+			const a: any = { onsuccess: null, onerror: null, result: undefined, error: null };
+			reihe.push(() => {
+				if (abgebrochen) return;
+				a.result = tun();
+				a.onsuccess?.();
+			});
+			return a;
+		};
+		tx.abort = () => (abgebrochen = true);
+		tx.objectStore = (name: string) => {
+			const { schluessel } = this.laeden.get(name)!;
+			const finden = (wo?: string | Bereich) => [...sicht(name)].filter(([k, v]) => v !== undefined && (wo === undefined || trifft(wo, k))).map(([, v]) => kopie(v));
+			return {
+				get: (k: string) => anfrage(() => finden(k)[0]),
+				getAll: (wo?: Bereich) => anfrage(() => finden(wo)),
+				put: (v: any) => {
+					// Der Browser kopiert beim Aufruf, nicht erst beim Schreiben.
+					const wert = kopie(v);
+					return anfrage(() => setzen(name, wert[schluessel], wert));
+				},
+				delete: (wo: string | Bereich) => anfrage(() => [...sicht(name).keys()].filter((k) => trifft(wo, k)).forEach((k) => setzen(name, k, undefined)))
+			};
+		};
+		const lauf = async () => {
+			for (;;) {
+				// So lange Anfragen kommen, ist die Transaktion offen. Danach schließt sie der Browser.
+				for (let still = 0; still < 20 && reihe.length === 0; still++) await Promise.resolve();
+				const naechste = reihe.shift();
+				if (!naechste || tab.tot) break;
+				naechste();
+				await Promise.resolve();
+			}
+			if (schreibt && !tab.tot && !abgebrochen) await spaeter(this.dauer());
+			// Stürzt der Tab vor dem Abschluss ab, ist nichts davon geschehen.
+			if (tab.tot) return;
+			if (!abgebrochen && neu.size > 0) {
+				const danach = new Map([...this.laeden].map(([n, l]) => [n, new Map([...sicht(n)].filter(([, v]) => v !== undefined))]));
+				const vorher = [...this.laeden.values()].reduce((s, l) => s + groesse([...l.inhalt.values()]), 0);
+				const nachher = [...danach.values()].reduce((s, l) => s + groesse([...l.values()]), 0);
+				if (this.nur_lesen || (nachher > this.platz && nachher > vorher)) {
+					abgebrochen = true;
+					tx.error = new DOMException('voll', 'QuotaExceededError');
+				} else for (const [n, l] of danach) this.laeden.get(n)!.inhalt = l;
+			}
+			await Promise.resolve();
+			if (abgebrochen) tx.onabort?.();
+			else tx.oncomplete?.();
+		};
+		if (schreibt) this.#kette = this.#kette.then(lauf, lauf);
+		else void this.#kette.then(lauf, lauf);
+		return tx;
+	}
+}
+
+/* --- Web Locks -------------------------------------------------------------- */
+
+export class Sperren {
+	#gehalten = new Map<string, { tab: { tot: boolean }; frei: () => void }>();
+	#warten: { name: string; tab: { tot: boolean }; dran: () => void }[] = [];
+
+	fuer(tab: { tot: boolean }) {
+		const nehmen = async (name: string, tun: (s: unknown) => unknown) => {
+			let frei = () => {};
+			this.#gehalten.set(name, { tab, frei: () => frei() });
+			const zu = new Promise<void>((r) => (frei = r));
+			void zu.then(() => this.#weiter(name));
+			try {
+				return await tun({ name });
+			} finally {
+				if (!tab.tot) this.#gehalten.get(name)?.frei();
+			}
+		};
+		return {
+			request: async (name: string, a: any, b?: any) => {
+				const tun = b ?? a;
+				await Promise.resolve();
+				if (this.#gehalten.has(name)) {
+					if (b && a.ifAvailable) return tun(null);
+					await new Promise<void>((dran) => this.#warten.push({ name, tab, dran }));
+				}
+				return nehmen(name, tun);
+			},
+			query: async () => ({ held: [...this.#gehalten.keys()].map((name) => ({ name })), pending: [] })
+		} as unknown as Pick<LockManager, 'request' | 'query'>;
+	}
+	#weiter(name: string) {
+		this.#gehalten.delete(name);
+		this.#warten = this.#warten.filter((w) => !w.tab.tot);
+		const i = this.#warten.findIndex((w) => w.name === name);
+		if (i >= 0) this.#warten.splice(i, 1)[0].dran();
+	}
+	/** Ein abgestürzter Tab hält nichts mehr. */
+	fallen(tab: { tot: boolean }) {
+		for (const s of [...this.#gehalten.values()]) if (s.tab === tab) s.frei();
+	}
+}
+
+/* --- Server ------------------------------------------------------------------ */
+
+const json = (x: unknown, status = 200, von_styr = true) =>
+	new Response(JSON.stringify(x), { status, headers: { 'content-type': 'application/json', ...(von_styr ? { 'x-styr': '1' } : {}) } });
+export const seite_html = (status = 200) => new Response('<html>', { status, headers: { 'content-type': 'text/html' } });
+
+/** Ein Rezept auf dem Server. Er prüft Version und Person, kennt nur Fotos, die er hat, und zählt mit, was ankam. */
+export class Server {
+	stand: Required<Stand>;
+	/** Wer zuletzt gesichert hat. */
+	geaendert_von: string | null = null;
+	fassungen = new Map<string, { dokument: Rezeptdokument; wer: string }>();
+	fotos = new Map<string, { bytes: ArrayBuffer; wer: string }>();
+	geloescht = false;
+	/** Was ihn erreicht hat, in der Reihenfolge. */
+	anfragen: { was: string; wer: string }[] = [];
+	/** Bei jedem Entwurf, der ein Rezept wird: was veröffentlicht wurde. */
+	veroeffentlicht: { wer: string; sicherung: string; dokument: Rezeptdokument }[] = [];
+	/** Meldet jede angenommene Sicherung mit der Version, die sie ergab. */
+	bei_annahme = (_sicherung: string, _version: number) => {};
+	/** Fotos, die er nicht nimmt. */
+	nimmt_nicht = (_: string) => false;
+
+	constructor(
+		readonly rezept: string,
+		dokument: Rezeptdokument,
+		entwurf = false
+	) {
+		this.stand = { version: 1, entwurf, dokument: kopie(dokument), von: null, sicherungen: [] };
+	}
+
+	antwort(wer: string, status = 200) {
+		return json({ ...this.stand, von: this.geaendert_von === wer ? null : this.geaendert_von }, status);
+	}
+
+	sichern(n: { id?: string; version: number; dokument: Rezeptdokument; fertig?: boolean; neue_version?: boolean }, wer: string): 'veraltet' | 'gesichert' {
+		if (n.version !== this.stand.version) return 'veraltet';
+		const d = this.#mit_fotos(n.dokument);
+		// Lebensmittel zuordnen, mit dem Namen, den es schon hat.
+		for (const z of alle_zutaten(d)) if (!z.lebensmittelId) Object.assign(z, { lebensmittelId: crypto.randomUUID(), name: z.name === 'Zwiebel' ? 'Zwiebeln' : z.name });
+		const entwurf = this.stand.entwurf && !n.fertig;
+		if (JSON.stringify(d) === JSON.stringify(this.stand.dokument) && entwurf === this.stand.entwurf && !n.neue_version) return 'gesichert';
+		if (this.stand.entwurf && !entwurf) this.veroeffentlicht.push({ wer, sicherung: n.id ?? '', dokument: kopie(d) });
+		const version = this.stand.version + 1;
+		this.stand = { version, entwurf, dokument: d, von: null, sicherungen: n.id ? [...this.stand.sicherungen, { id: n.id, version }].slice(-20) : this.stand.sicherungen };
+		this.geaendert_von = wer;
+		if (n.id) this.bei_annahme(n.id, version);
+		return 'gesichert';
+	}
+
+	/** Ein Foto, das er nicht hat, nennt er auch nicht. */
+	#mit_fotos(dokument: Rezeptdokument): Rezeptdokument {
+		const d = kopie(dokument);
+		const da = (b: string | null) => (b && this.fotos.has(b) ? b : null);
+		d.bildId = da(d.bildId);
+		for (const s of d.schritte) s.bildId = da(s.bildId);
+		return d;
+	}
+
+	/** Jemand anderes sichert. */
+	fremd(wie: (d: Rezeptdokument) => Rezeptdokument, wer = 'Clara') {
+		this.sichern({ version: this.stand.version, dokument: wie(kopie(this.stand.dokument)) }, wer);
+	}
+
+	annehmen(weg: string, init: RequestInit, wer: string): Response {
+		const url = new URL(weg, 'http://styr.test');
+		const was = url.pathname.split('/').at(-1)!;
+		const method = init.method ?? 'GET';
+		this.anfragen.push({ was: `${method} ${was}`, wer });
+		if (this.geloescht) return json({ art: 'rezept_weg', rezept: this.rezept }, 410);
+		if (was === 'dokument') {
+			if (method === 'GET') return this.antwort(wer);
+			if (method === 'DELETE') {
+				this.geloescht = true;
+				return json({ erfolg: true });
+			}
+			const n = JSON.parse(String(init.body));
+			return this.antwort(wer, this.sichern(n, wer) === 'veraltet' ? 409 : 200);
+		}
+		if (was === 'fassungen') {
+			const n = JSON.parse(String(init.body));
+			this.fassungen.set(n.id, { dokument: this.#mit_fotos(n.dokument), wer });
+			return json({ erfolg: true });
+		}
+		if (was === 'schrittbild') {
+			const id = url.searchParams.get('id')!;
+			if (this.nimmt_nicht(id)) return json({ message: 'Das ist kein Bild.' }, 415);
+			if (!this.fotos.has(id)) this.fotos.set(id, { bytes: kopie(init.body as ArrayBuffer), wer });
+			return json({ erfolg: true });
+		}
+		return json({ message: 'Not Found' }, 404);
+	}
+
+	/** Alle Dokumente, in denen etwas stehen kann. */
+	get staende(): Rezeptdokument[] {
+		return [this.stand.dokument, ...[...this.fassungen.values()].map((f) => f.dokument)];
+	}
+	/** Fotos, die irgendwo genannt sind, aber keine Bytes haben. */
+	get ohne_bytes(): string[] {
+		return this.staende.flatMap(alle_fotos).filter((id) => !this.fotos.has(id));
+	}
+}
+
+/* --- Tab ---------------------------------------------------------------------- */
+
+/** Was sich Tabs eines Geräts teilen. */
+export type Geraet = {
+	db: Datenbank;
+	sperren: Sperren | null;
+	server: Server;
+	/** Wer in diesem Browser angemeldet ist, gleich in welchem Tab. null: niemand. */
+	angemeldet: string | null;
+};
+export const geraet = (server: Server, { mit_locks = true, angemeldet = 'anna' }: { mit_locks?: boolean; angemeldet?: string | null } = {}): Geraet => ({
+	db: new Datenbank(),
+	sperren: mit_locks ? new Sperren() : null,
+	server,
+	angemeldet
+});
+
+/** Eine geladene Seite. `netz`, `hin` und `zurueck` gelten nur für sie. */
+export class Tab {
+	tot = false;
+	netz = true;
+	hin = 0;
+	zurueck = 0;
+	/** Kommt an, aber die Antwort geht verloren. */
+	antwort_weg = false;
+	/** Statt des Servers antwortet das, etwa ein Proxy. */
+	statt: ((weg: string, init: RequestInit) => Response | null) | null = null;
+	readonly seite: ReturnType<typeof seite_im>;
+
+	constructor(readonly geraet: Geraet) {
+		this.seite = seite_im({
+			indexedDB: () => geraet.db.fuer(this),
+			locks: () => geraet.sperren?.fuer(this),
+			fetch: (weg, init) => this.#fetch(String(weg), init ?? {}),
+			jetzt: () => Date.now()
+		});
+	}
+
+	async #fetch(weg: string, init: RequestInit): Promise<Response> {
+		const nie = new Promise<never>(() => {});
+		const kaputt = () => {
+			throw new TypeError('fetch failed');
+		};
+		await spaeter(this.hin);
+		if (this.tot) return nie;
+		if (!this.netz) return kaputt();
+		const antwort = this.statt?.(weg, init) ?? this.#zum_server(weg, init);
+		const weg_damit = this.antwort_weg;
+		await spaeter(this.zurueck);
+		if (this.tot) return nie;
+		return !this.netz || weg_damit ? kaputt() : antwort;
+	}
+	#zum_server(weg: string, init: RequestInit): Response {
+		const wer = new Headers(init.headers).get('x-styr-person') ?? '';
+		const { angemeldet } = this.geraet;
+		// Wie hooks.server.ts: Die Sitzung und die genannte Person müssen zusammenpassen.
+		if (angemeldet === null || wer !== angemeldet) return json({ fehler: 'Bitte anmelden.' }, 401);
+		// Gehandelt wird immer als die Person der Sitzung.
+		return this.geraet.server.annehmen(weg, init, angemeldet);
+	}
+
+	/** Der Tab ist von einem Moment zum anderen weg. */
+	abstuerzen() {
+		this.tot = true;
+		this.geraet.sperren?.fallen(this);
+	}
+}

@@ -15,7 +15,7 @@
  */
 import { eq } from 'drizzle-orm';
 import { db } from './db';
-import { rezept, rezeptBild, rezeptSchrittBild } from './db/schema';
+import { rezept, rezeptSchrittBild } from './db/schema';
 import { Fachfehler } from './fehler';
 import { bildtyp } from './bildtyp';
 import { AbrufFehler, holen as abrufen } from './abruf';
@@ -103,7 +103,8 @@ export async function rezept_uebernehmen(
 	if (vorhanden) return { id: vorhanden.id, neu: false };
 
 	const gelesen = await holer(url);
-	const bild = gelesen.bildUrl ? await bildholer(gelesen.bildUrl) : null;
+	const geholt = gelesen.bildUrl ? await bildholer(gelesen.bildUrl) : null;
+	const bild = geholt && { id: crypto.randomUUID(), ...geholt };
 	// Fotos zu den Schritten (2026-12-06): nebeneinander holen, jedes
 	// für sich Beiwerk. `schrittbilder` ist bei alten Testdaten nicht da.
 	const fotos = (
@@ -122,14 +123,14 @@ export async function rezept_uebernehmen(
 			portionen: gelesen.portionen ?? 4,
 			dauer_minuten: gelesen.dauerMinuten !== null && gelesen.dauerMinuten <= DAUER_HOECHSTENS_MIN ? gelesen.dauerMinuten : null,
 			quelle,
+			bildId: bild?.id ?? null,
 			schritte,
 			zutaten
 		},
 		{
 			wer: benutzerId ?? null,
 			dazu: async (tx, rezeptId) => {
-				if (bild) await tx.insert(rezeptBild).values({ rezeptId, ...bild, groesse: bild.daten.byteLength });
-				const passende = fotos.filter((f) => !fotos_ohne.some((o) => o.id === f.id));
+				const passende = [...(bild ? [bild] : []), ...fotos.filter((f) => !fotos_ohne.some((o) => o.id === f.id))];
 				if (passende.length > 0)
 					await tx
 						.insert(rezeptSchrittBild)

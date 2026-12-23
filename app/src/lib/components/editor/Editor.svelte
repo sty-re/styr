@@ -17,8 +17,8 @@
 	import type { Bekanntes } from '#lib/eingabe';
 	import { feld_beginnt, feld_geaendert, feld_kann } from '#lib/feld_verlauf';
 	import { hinweis_zeigen } from '#lib/hinweis.svelte';
-	import { am_netz, keine_verbindung, offline } from '#lib/netz';
-	import { host, ist_link, rezept_holen } from '#lib/neues_rezept.svelte';
+	import { keine_verbindung, offline } from '#lib/netz';
+	import { host, ist_link } from '#lib/neues_rezept.svelte';
 	import { pfad } from '#lib/pfad';
 	import {
 		ist_leer,
@@ -35,8 +35,8 @@
 		zwei_fotos
 	} from '#lib/rezept_bearbeiten';
 	import { HOECHSTENS, neuer_schritt } from '#lib/rezept_dokument';
-	import { RezeptEditor, type Stand } from '#lib/rezept_editor.svelte';
-	import { ablage_fuer, festhalten, leitung_fuer, nachholen } from '#lib/rezept_leitung';
+	import { RezeptEditor, type Scheitern, type Stand } from '#lib/rezept_editor.svelte';
+	import { ablage_fuer, angebote, festhalten, leitung_fuer, nachholen, uebernehmen, verwerfen, type Angebot } from '#lib/rezept_leitung';
 	import { Waagenblick } from '#lib/waage.svelte';
 	import type { Ablaufschritt } from '#lib/zeitplan';
 	import Aktionsblatt from '../Aktionsblatt.svelte';
@@ -60,7 +60,6 @@
 		id,
 		stand,
 		wer,
-		hatBild,
 		rezepte,
 		ablaeufe,
 		nicht_einfuegen,
@@ -72,7 +71,6 @@
 		stand: Stand;
 		/** Wer angemeldet ist: Was im Gerät liegt, gehört dieser Person. */
 		wer: string;
-		hatBild: boolean;
 		rezepte: Rezeptkurz[];
 		ablaeufe: Record<string, Ablaufschritt[]>;
 		nicht_einfuegen: string[];
@@ -84,7 +82,11 @@
 	/* Der Editor wird einmal je Rezept gebaut; die Seite setzt bei einem anderen neu an ({#key}). */
 	const sagen = (text: string) => hinweis_zeigen({ text }, 7000);
 	const bearbeitung = untrack(() => ({ wer, rezept: id, id: crypto.randomUUID() }));
-	const editor = untrack(() => new RezeptEditor(stand, { leitung: leitung_fuer(id, wer), ablage: ablage_fuer(bearbeitung), sagen }));
+	/** Alles, was dieser Editor den Server fragt, geht hier entlang. */
+	const leitung = untrack(() => leitung_fuer(id, wer));
+	const editor = untrack(() => new RezeptEditor(stand, { leitung, ablage: ablage_fuer(bearbeitung), sagen }));
+	const warum = (a: Scheitern) =>
+		a.art === 'netz' ? 'Keine Verbindung. Später noch einmal versuchen.' : a.art === 'abgemeldet' ? 'Du bist nicht mehr angemeldet.' : a.art === 'fehlt' ? 'Dieses Rezept gibt es nicht mehr.' : a.fehler;
 	const blick = untrack(() => (waage ? new Waagenblick() : null));
 	const dok = $derived(editor.dok);
 
@@ -209,12 +211,9 @@
 		for (const r of new Set(dok.schritte.flatMap((s) => s.unterrezept?.id ?? []))) if (!untrack(() => alle_ablaeufe)[r]) void ablauf_holen(r);
 	});
 	async function ablauf_holen(r: string) {
-		try {
-			const a = await fetch(pfad(`/rezepte/${r}/ablauf`), { headers: { accept: 'application/json' } });
-			if (a.ok) nachgeladen = { ...nachgeladen, [r]: await a.json() };
-		} catch {
-			// Beim nächsten Öffnen des Zeitplans wieder.
-		}
+		const a = await leitung.ablauf(r);
+		// Ging es nicht, beim nächsten Öffnen des Zeitplans wieder.
+		if (a.art === 'da') nachgeladen = { ...nachgeladen, [r]: a.schritte };
 	}
 
 	/* --- Verbinden ----------------------------------------------------- */
@@ -341,8 +340,7 @@
 	const plan_zu = () => (plan = false);
 
 	/* --- Titelbild ----------------------------------------------------- */
-	const lokales_bild = $derived(editor.foto(null));
-	const titelbild = $derived(lokales_bild ? lokales_bild.url : hatBild ? pfad(`/rezepte/${id}/bild`) : null);
+	const titelbild = $derived(dok.bildId ? (editor.foto(dok.bildId)?.url ?? pfad(`/rezepte/${id}/schrittbild/${dok.bildId}`)) : null);
 
 	/* Einfügen und Hineinziehen, am Rechner. */
 	let darueber = $state(false);
@@ -360,11 +358,14 @@
 	}
 
 	/* --- Kommen und Gehen ---------------------------------------------- */
-	/** Statt eines Namens ein Link zu einem Rezept im Netz. Er ist kein Name und kommt nicht ins Dokument. */
+	/** Statt eines Namens ein Link zu einem Rezept im Netz. Er ist kein Name, kommt nicht ins Dokument und zählt nur, solange noch nichts dasteht. */
 	let link = $state<string | null>(null);
 	/** Von wo es gerade geholt wird. */
 	let holt = $state<string | null>(null);
 	let abgebaut = false;
+	$effect(() => {
+		if (!rezept_leer(dok)) link = null;
+	});
 
 	function name_tippen(t: string) {
 		link = editor.entwurf && ist_link(t) && rezept_leer({ ...editor.dok, titel: '' }) ? t : null;
@@ -373,16 +374,15 @@
 	async function name_verlassen() {
 		editor.gruppe_beenden();
 		if (link === null || holt || !rezept_leer(editor.dok)) return;
-		holt = host(link.trim());
-		const a = await rezept_holen(link);
-		const von = holt;
+		const von = (holt = host(link.trim()));
+		const a = await leitung.importieren(link.trim());
 		holt = null;
-		if ('fehler' in a) hinweis_zeigen({ text: a.fehler }, 5000);
-		// Wer inzwischen woanders ist, bleibt dort.
-		else if (abgebaut) hinweis_zeigen({ text: `Das Rezept von ${von} ist da.` }, 5000);
+		if (a.art !== 'da') hinweis_zeigen({ text: warum(a) }, 5000);
+		// Wer inzwischen woanders ist oder selbst schreibt, bleibt dort.
+		else if (abgebaut || !rezept_leer(editor.dok)) hinweis_zeigen({ text: `Das Rezept von ${von} ist da. Du findest es unter Rezepte.` }, 5000);
 		else {
 			link = null;
-			await verlassen(a.weg);
+			await verlassen(`/rezepte/${a.id}${a.neu ? '?neu=import' : ''}`);
 		}
 	}
 
@@ -399,15 +399,14 @@
 	}
 	async function aufraeumen() {
 		const leer = editor.entwurf && rezept_leer(editor.dok) && !titelbild;
-		if ((await editor.sichern()) && leer) await fetch(pfad(`/rezepte/${id}/dokument?leer`), { method: 'DELETE', keepalive: true }).catch(() => {});
+		if ((await editor.sichern()) && leer) await leitung.loeschen(true);
 	}
 	const zurueck_weg = $derived(editor.entwurf ? '/rezepte' : `/rezepte/${id}`);
 
 	async function fertig() {
 		schrittseite?.uebernehmen();
 		// Der Link im Namensfeld wird gerade geholt, oder jetzt.
-		if (holt) return;
-		if (link !== null) return name_verlassen();
+		if (link !== null && rezept_leer(editor.dok)) return name_verlassen();
 		if (editor.entwurf && rezept_leer(editor.dok) && !titelbild) return verlassen('/rezepte');
 		if (offener && ist_leer(offener)) editor.aendern((d) => schritt_entfernen(d, offener.id));
 		if (!editor.dok.titel.trim()) {
@@ -417,43 +416,47 @@
 			(anfang ? namensfeld : titelseite)?.fokus();
 			return;
 		}
-		if (await editor.sichern(true)) return verlassen(`/rezepte/${id}`);
-		if (editor.zustand === 'ohne_netz') hinweis_zeigen({ text: 'Ohne Verbindung. Alles bleibt auf diesem Gerät und geht hoch, sobald sie wieder da ist.' }, 6000);
+		if (await editor.veroeffentlichen()) return verlassen(`/rezepte/${id}`);
+		if (editor.zustand === 'ohne_netz') hinweis_zeigen({ text: 'Ohne Verbindung wird es nicht fertig. Tippe noch einmal, sobald sie wieder da ist.' }, 6000);
 		else if (editor.fehler) hinweis_zeigen({ text: editor.fehler }, 6000);
-		// Sonst steht schon da, warum: abgemeldet, oder jemand anderes hat dasselbe geändert.
+		// Sonst steht schon da, warum: abgemeldet, ein Foto hängt, oder jemand anderes hat etwas geändert.
 	}
 
 	async function variante() {
 		if (!(await editor.alles_oben())) return keine_verbindung('Das Rezept');
-		try {
-			const a = await fetch(pfad(`/rezepte/${id}/variante`), { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
-			if (!a.ok) throw new Error(String(a.status));
-			const { id: neu } = (await a.json()) as { id: string };
-			await goto(pfad(`/rezepte/${neu}/bearbeiten?variante`));
-		} catch (f) {
-			if (am_netz(f)) keine_verbindung();
-			else hinweis_zeigen({ text: 'Das hat nicht geklappt.' });
-		}
+		const a = await leitung.variante();
+		if (a.art === 'da') await goto(pfad(`/rezepte/${a.id}/bearbeiten?variante`));
+		else hinweis_zeigen({ text: warum(a) });
 	}
 
 	async function rezept_weg() {
 		loeschen = false;
-		geht = true;
-		try {
-			const a = await fetch(pfad(`/rezepte/${id}/dokument`), { method: 'DELETE' });
-			if (!a.ok) throw new Error(String(a.status));
-			geloescht = true;
-			await goto(pfad('/rezepte'), { refreshAll: true });
-		} catch (f) {
-			geht = false;
-			if (am_netz(f)) keine_verbindung('Das Rezept');
-			else hinweis_zeigen({ text: 'Das hat nicht geklappt.' });
-		}
+		const a = await leitung.loeschen();
+		if (a.art !== 'da' && a.art !== 'fehlt') return hinweis_zeigen({ text: warum(a) });
+		geht = geloescht = true;
+		await goto(pfad('/rezepte'), { refreshAll: true });
 	}
 	let geloescht = false;
 
+	/* Nimmt das Gerät nichts an und ist noch nicht alles oben, ginge es mit der Seite verloren. */
+	let trotzdem = false;
+	let ziel = $state<URL | null>(null);
+	const ginge_verloren = () => !geloescht && !trotzdem && !editor.sauber && !editor.ablage_geht;
+	function trotzdem_verlassen() {
+		const wohin = ziel!;
+		ziel = null;
+		trotzdem = true;
+		void goto(wohin, { refreshAll: true });
+	}
+
 	/* Über die Seitenleiste hinaus: Dann räumt das hier auf, ohne dass jemand wartet. */
-	beforeNavigate(({ type }) => {
+	beforeNavigate(({ type, to, cancel }) => {
+		if (ginge_verloren()) {
+			// Beim Schließen fragt der Browser selbst.
+			cancel();
+			if (type !== 'leave' && to) ziel = to.url;
+			return;
+		}
 		// Ohne Netz hält das Layout den Wechsel an, der Editor bleibt offen.
 		if (type === 'leave' || geht || geloescht || offline()) return;
 		geht = true;
@@ -466,13 +469,14 @@
 		const zeit_da = () => {
 			if (document.visibilityState === 'hidden') {
 				schrittseite?.uebernehmen();
-				editor.merken();
+				editor.sofort_merken();
 				void editor.sichern();
 			} else if (editor.zustand === 'ohne_netz' || editor.zustand === 'abgemeldet') void editor.wieder_da();
 			else void editor.holen();
+			if (document.visibilityState === 'visible') void nach_angeboten_sehen();
 		};
 		const wieder_da = () => void editor.wieder_da();
-		const weg = () => editor.merken();
+		const weg = () => editor.sofort_merken();
 		document.addEventListener('visibilitychange', zeit_da);
 		window.addEventListener('online', wieder_da);
 		window.addEventListener('pagehide', weg);
@@ -481,9 +485,8 @@
 			if (abgebaut) return;
 			const unberuehrt = rezept_leer(editor.dok) && !editor.kann_zurueck;
 			await editor.holen();
-			if (!unberuehrt || editor.kann_zurueck || editor.dok.schritte.length === 0) return;
-			seite = erste();
-			anfang = false;
+			if (unberuehrt && !editor.kann_zurueck) von_vorn();
+			await nach_angeboten_sehen();
 		});
 		if (blick) void blick.holen();
 
@@ -501,18 +504,49 @@
 			window.removeEventListener('pagehide', weg);
 			abgebaut = true;
 			if (geloescht) {
-				editor.verwerfen();
-				los();
+				void editor.verwerfen().finally(los);
 				return;
 			}
-			void editor.alles_oben().finally(() => {
+			void editor.alles_oben().finally(async () => {
 				const offen = !editor.sauber;
-				editor.schliessen();
+				await editor.schliessen();
 				los();
 				if (offen) void nachholen(wer, sagen);
 			});
 		};
 	});
+
+	/** Kam in ein leeres Rezept etwas hinein, zeigt es seinen ersten Schritt. */
+	function von_vorn() {
+		if (editor.dok.schritte.length === 0) return;
+		seite = erste();
+		anfang = false;
+	}
+
+	/* --- Liegen geblieben ---------------------------------------------- */
+	let liegt = $state.raw<Angebot[]>([]);
+	let wegwerfen = $state<Angebot | null>(null);
+	async function nach_angeboten_sehen() {
+		liegt = await angebote(wer, id);
+	}
+	async function nehmen(a: Angebot) {
+		schrittseite?.uebernehmen();
+		const war_leer = rezept_leer(editor.dok);
+		const e = await uebernehmen(wer, a.id, editor);
+		if (e === 'weg') hinweis_zeigen({ text: 'Das ist schon übernommen, vielleicht in einem anderen Tab.' });
+		else if (e === 'netz') hinweis_zeigen({ text: 'Dafür fehlt gerade die Verbindung. Die Änderungen bleiben hier liegen.' }, 5000);
+		else if (war_leer) von_vorn();
+		await nach_angeboten_sehen();
+	}
+	async function liegen_gebliebenes_verwerfen() {
+		const a = wegwerfen!;
+		wegwerfen = null;
+		await verwerfen(wer, a.id);
+		await nach_angeboten_sehen();
+	}
+	const uhrzeit = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '2-digit' });
+	const mit_tag = new Intl.DateTimeFormat('de-DE', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+	const wann = (a: Angebot) => (new Date(a.wann).toDateString() === new Date().toDateString() ? uhrzeit : mit_tag).format(a.wann);
 
 	/* Ein neues Rezept beginnt mit dem Namen. Nur mit Tastatur: Am Telefon verdeckte ihre Einblendung die Verben. */
 	onMount(() => {
@@ -541,7 +575,7 @@
 		holt
 			? `Rezept wird von ${holt} geholt …`
 			: editor.zustand === 'ohne_netz' || editor.zustand === 'abgemeldet'
-				? `${editor.zustand === 'ohne_netz' ? 'Ohne Verbindung' : 'Du bist nicht mehr angemeldet'}. ${editor.gemerkt ? 'Dein Stand bleibt auf diesem Gerät.' : 'Dein Stand steht nur auf dieser Seite, lass sie offen.'}`
+				? `${editor.zustand === 'ohne_netz' ? 'Ohne Verbindung' : 'Du bist nicht mehr angemeldet'}. ${editor.ablage_geht ? 'Dein Stand bleibt auf diesem Gerät.' : 'Dein Stand steht nur auf dieser Seite, lass sie offen.'}`
 				: editor.zustand === 'abgelehnt' || editor.zustand === 'fehlt'
 					? (editor.fehler ?? '')
 					: ''
@@ -612,9 +646,16 @@
 		<p class="meldung" role="status">
 			{meldung}
 			{#if editor.zustand === 'abgemeldet'}
-				<a href={pfad(`/anmelden?weiter=${encodeURIComponent(`/rezepte/${id}/bearbeiten`)}`)} data-sveltekit-reload target={editor.gemerkt ? undefined : '_blank'}>Anmelden</a>
+				<a href={pfad(`/anmelden?weiter=${encodeURIComponent(`/rezepte/${id}/bearbeiten`)}`)} data-sveltekit-reload target={editor.ablage_geht ? undefined : '_blank'}>Anmelden</a>
 			{/if}
 		</p>
+		{#each liegt as a (a.id)}
+			<div class="liegt">
+				<p>Nicht gesicherte Änderungen von {wann(a)}{#if a.grund}. {a.grund}{/if}</p>
+				<button type="button" class="ed-aktion" onclick={() => nehmen(a)}>Übernehmen</button>
+				<button type="button" class="ed-aktion rot" onclick={() => (wegwerfen = a)}>Verwerfen</button>
+			</div>
+		{/each}
 		<div class="inhalt">
 			{#snippet schritt()}
 				{#if seite.art === 'schritt'}
@@ -667,7 +708,7 @@
 					detail={schritt}
 				/>
 			{:else if seite.art === 'titel'}
-				<Titelseite bind:this={titelseite} {editor} {titelbild} onbild={(daten) => editor.titelbild_setzen(daten)} onbildweg={() => editor.titelbild_setzen(null)} onzutat={(w) => (zutat = w)} onweiter={() => zu_schritt(0)} />
+				<Titelseite bind:this={titelseite} {editor} {titelbild} onbild={(daten) => editor.foto_setzen(null, daten)} onbildweg={() => editor.aendern((d) => ({ ...d, bildId: null }))} onzutat={(w) => (zutat = w)} onweiter={() => zu_schritt(0)} />
 			{:else}
 				{@render schritt()}
 			{/if}
@@ -723,7 +764,7 @@
 	onschliessen={() => (anteil = null)}
 />
 <QuelleBlatt {editor} offen={quelle} onschliessen={() => (quelle = false)} />
-<FassungenBlatt {editor} rezeptId={id} offen={fassungen} {titel_von} onschliessen={() => (fassungen = false)} />
+<FassungenBlatt {editor} {leitung} offen={fassungen} {titel_von} onschliessen={() => (fassungen = false)} />
 <RezeptWahl offen={rezeptwahl !== null} rezepte={einfuegbar} onwahl={rezept_einfuegen} onschliessen={() => (rezeptwahl = null)} />
 <Eingabedialog
 	offen={ueberschrift !== null}
@@ -746,6 +787,19 @@
 		{ text: `Das von Schritt ${zwei_stelle + 1}`, tun: () => foto_behalten('hinten') }
 	]}
 	onabbrechen={() => (zwei = null)}
+/>
+<Aktionsblatt
+	offen={ziel !== null}
+	nachricht="Deine letzten Änderungen sind noch nicht gesichert, und auf diesem Gerät ließen sie sich nicht ablegen. Verlässt du die Seite, sind sie weg."
+	aktionen={[{ text: 'Trotzdem verlassen', zerstoerend: true, tun: trotzdem_verlassen }]}
+	abbrechen_text="Hier bleiben"
+	onabbrechen={() => (ziel = null)}
+/>
+<Aktionsblatt
+	offen={wegwerfen !== null}
+	nachricht={wegwerfen ? `Änderungen von ${wann(wegwerfen)} verwerfen? Das lässt sich nicht zurücknehmen.` : ''}
+	aktionen={[{ text: 'Verwerfen', zerstoerend: true, tun: liegen_gebliebenes_verwerfen }]}
+	onabbrechen={() => (wegwerfen = null)}
 />
 <Aktionsblatt
 	offen={loeschen}
@@ -861,6 +915,24 @@
 
 	.inhalt {
 		container-type: inline-size;
+	}
+
+	.liegt {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		column-gap: var(--raum-5);
+		margin-bottom: var(--raum-4);
+		border-bottom: 0.5px solid var(--linie-stark);
+	}
+
+	.liegt p {
+		flex: 1 0 100%;
+		font-size: var(--hinweis);
+	}
+
+	.liegt .rot {
+		color: var(--signal-leer);
 	}
 
 	.meldung a {

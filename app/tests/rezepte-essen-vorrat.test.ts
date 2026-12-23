@@ -4,7 +4,7 @@
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { db } from '#lib/server/db';
-import { essensplan, rezept, rezeptBild, rezeptZutat, vorrat } from '#lib/server/db/schema';
+import { essensplan, rezept, rezeptSchrittBild, rezeptZutat, vorrat } from '#lib/server/db/schema';
 import { kochschritte } from '#lib/kochschritte';
 import { rezept_aus_html } from '#lib/rezept_lesen';
 import { tag_gueltig } from '#lib/termine';
@@ -114,7 +114,7 @@ describe('Gelöschtes Rezept (styr-intern #22)', () => {
 			headers: { 'content-type': 'application/json' },
 			body: JSON.stringify({ version: 1, dokument })
 		});
-		expect(await status_von(() => dokument_senden({ params: { id }, request, locals: { benutzer: ben } } as any))).toBe(404);
+		expect(await status_von(() => dokument_senden({ params: { id }, request, locals: { benutzer: ben } } as any))).toBe(410);
 		const einkaufen = await aktion(rezept_aktionen, 'einkaufen', {}, { id });
 		expect(einkaufen).toMatchObject({ status: 404, data: { fehler: 'Dieses Rezept gibt es nicht mehr.' } });
 		expect(await db.select().from(rezeptZutat)).toHaveLength(0);
@@ -146,7 +146,7 @@ describe('Rezeptbild (styr-intern #23)', () => {
 			body: '<svg xmlns="http://www.w3.org/2000/svg"><script>1</script></svg>'
 		});
 		expect(await status_von(() => bild_senden({ params: { id: r.id }, request, locals: { benutzer: ben } } as any))).toBe(415);
-		expect(await db.select().from(rezeptBild)).toHaveLength(0);
+		expect(await db.select().from(rezeptSchrittBild)).toHaveLength(0);
 	});
 
 	it('gibt 404 statt 500 für eine kaputte oder unbekannte Id', async () => {

@@ -5,13 +5,12 @@
  */
 import { and, asc, eq, gte, lte, max, sql } from 'drizzle-orm';
 import { db } from './db';
-import { essensplan, rezept, rezeptBild } from './db/schema';
+import { essensplan, rezept, rezeptSchrittBild } from './db/schema';
 import { bedarf_fuer_rezept, einkaufsstand } from './essensplan';
 import { Fachfehler } from './fehler';
 import type { Rezeptdokument } from '#lib/rezept_dokument';
 import { rezepte_mit_gedaechtnis } from './gedaechtnis';
 import { kochbare_rezepte } from './kochbar';
-import { melden } from './live';
 import { rezept_entfalten, rezepte_entfalten } from './rezept_entfalten';
 import { anleitung_schreiben } from '#lib/anleitung';
 import type { EntfaltetesRezept } from '#lib/kochseiten';
@@ -21,8 +20,6 @@ import { ist_uuid } from '#lib/uuid';
 
 const FEHLT = 'Dieses Rezept gibt es nicht.';
 const WEG = 'Dieses Rezept gibt es nicht mehr.';
-/** Dasselbe Maß wie im Browser (lib/bild.ts), hier als Grenze gegen alles andere. */
-export const REZEPTBILD_HOECHSTENS = 3 * 1024 * 1024;
 
 /** Alle fertigen Rezepte mit Gedächtnis und Kochbarkeit, auf Wunsch auch die Entwürfe. */
 export async function rezepte_lesen({ entwuerfe = false } = {}) {
@@ -37,10 +34,9 @@ export async function rezepte_lesen({ entwuerfe = false } = {}) {
 				quelle: rezept.quelle,
 				entwurf: rezept.entwurf,
 				geaendertAm: rezept.geaendertAm,
-				hatBild: sql<boolean>`${rezeptBild.id} is not null`
+				hatBild: sql<boolean>`${rezept.bildId} is not null`
 			})
 			.from(rezept)
-			.leftJoin(rezeptBild, eq(rezeptBild.rezeptId, rezept.id))
 			.where(entwuerfe ? undefined : eq(rezept.entwurf, false))
 			.orderBy(asc(rezept.titel)),
 		rezepte_mit_gedaechtnis(heute_als_text()),
@@ -112,10 +108,9 @@ export async function rezept_lesen(id: string, { portionen, entwuerfe = false }:
 					entwurf: rezept.entwurf,
 					angelegtAm: rezept.angelegtAm,
 					geaendertAm: rezept.geaendertAm,
-					hatBild: sql<boolean>`${rezeptBild.id} is not null`
+					hatBild: sql<boolean>`${rezept.bildId} is not null`
 				})
 				.from(rezept)
-				.leftJoin(rezeptBild, eq(rezeptBild.rezeptId, rezept.id))
 				.where(and(eq(rezept.id, id), entwuerfe ? undefined : eq(rezept.entwurf, false)))
 				.limit(1)
 		: [];
@@ -248,23 +243,13 @@ export async function rezept_vorhanden(id: string): Promise<void> {
 	if (r.entwurf) throw new Fachfehler('Dieses Rezept ist noch ein Entwurf.', 404);
 }
 
+/** Das Titelbild mit seinen Bytes, oder `null`. */
 export async function rezeptbild_lesen(rezeptId: string) {
-	const [bild] = await db.select().from(rezeptBild).where(eq(rezeptBild.rezeptId, rezeptId)).limit(1);
+	const [bild] = await db
+		.select({ id: rezeptSchrittBild.id, daten: rezeptSchrittBild.daten, typ: rezeptSchrittBild.typ, groesse: rezeptSchrittBild.groesse })
+		.from(rezept)
+		.innerJoin(rezeptSchrittBild, eq(rezeptSchrittBild.id, rezept.bildId))
+		.where(eq(rezept.id, rezeptId))
+		.limit(1);
 	return bild ?? null;
-}
-
-/** Ein Bild je Rezept: Ein zweites ersetzt das erste. Auch ein Entwurf darf eins haben. */
-export async function rezeptbild_setzen(rezeptId: string, daten: Uint8Array, typ: string): Promise<void> {
-	const [r] = ist_uuid(rezeptId) ? await db.select({ id: rezept.id }).from(rezept).where(eq(rezept.id, rezeptId)) : [];
-	if (!r) throw new Fachfehler(WEG, 404);
-	await db.transaction(async (tx) => {
-		await tx.delete(rezeptBild).where(eq(rezeptBild.rezeptId, rezeptId));
-		await tx.insert(rezeptBild).values({ rezeptId, daten, typ, groesse: daten.byteLength });
-	});
-	melden('rezepte');
-}
-
-export async function rezeptbild_entfernen(rezeptId: string): Promise<void> {
-	await db.delete(rezeptBild).where(eq(rezeptBild.rezeptId, rezeptId));
-	melden('rezepte');
 }

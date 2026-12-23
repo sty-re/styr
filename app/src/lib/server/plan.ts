@@ -7,7 +7,7 @@
  */
 import { and, asc, eq, gte, lte, sql } from 'drizzle-orm';
 import { db } from './db';
-import { essensplan, rezept, rezeptBild } from './db/schema';
+import { essensplan, rezept } from './db/schema';
 import { auf_die_liste, bedarf_fuer, bedarf_fuer_rezept, fehlendes, type Bedarf } from './essensplan';
 import { Fachfehler } from './fehler';
 import { liste_geaendert, melden } from './live';
@@ -76,11 +76,10 @@ export async function plan_lesen(von_roh?: string | null, bis_roh?: string | nul
 				freitext: essensplan.freitext,
 				portionen: essensplan.portionen,
 				titel: rezept.titel,
-				hatBild: sql<boolean>`${rezeptBild.id} is not null`
+				hatBild: sql<boolean>`${rezept.bildId} is not null`
 			})
 			.from(essensplan)
 			.leftJoin(rezept, eq(rezept.id, essensplan.rezeptId))
-			.leftJoin(rezeptBild, eq(rezeptBild.rezeptId, essensplan.rezeptId))
 			.where(and(gte(essensplan.datum, von), lte(essensplan.datum, bis)))
 			.orderBy(asc(essensplan.datum), asc(essensplan.position), asc(essensplan.angelegtAm)),
 		bedarf_fuer(ab_heute(tage, heute_als_text()))
@@ -106,9 +105,8 @@ export async function plan_lesen(von_roh?: string | null, bis_roh?: string | nul
 /** Name und Bild. Ein Entwurf zählt nur, wo er schon steht (`auch_entwurf`). */
 async function rezept_info(id: string, auch_entwurf = false) {
 	const [r] = await db
-		.select({ titel: rezept.titel, entwurf: rezept.entwurf, hatBild: sql<boolean>`${rezeptBild.id} is not null` })
+		.select({ titel: rezept.titel, entwurf: rezept.entwurf, hatBild: sql<boolean>`${rezept.bildId} is not null` })
 		.from(rezept)
-		.leftJoin(rezeptBild, eq(rezeptBild.rezeptId, rezept.id))
 		.where(eq(rezept.id, id))
 		.limit(1);
 	if (!r) throw new Fachfehler(REZEPT_FEHLT, 404);

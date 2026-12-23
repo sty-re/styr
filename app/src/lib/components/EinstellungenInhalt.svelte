@@ -79,7 +79,7 @@
 	 */
 	let abmelde_form: HTMLFormElement | undefined = $state();
 	/** Liegen Rezeptänderungen nur in diesem Gerät? Mit dem Abmelden gehen sie, also vorher fragen. */
-	let ungesichert_da = $state(false);
+	let frage = $state<{ text: string; trotzdem: () => void } | null>(null);
 	let meldet_ab = $state(false);
 	async function abmelden_absenden(e: SubmitEvent) {
 		e.preventDefault();
@@ -88,15 +88,19 @@
 		// Vielleicht geht noch alles hoch. Ein Server, der nicht antwortet, hält das Abmelden nicht auf.
 		await Promise.race([nachholen(benutzer.id, (text) => hinweis_zeigen({ text }, 5000)), new Promise((r) => setTimeout(r, 4000))]);
 		if (await ungesichert(benutzer.id)) {
-			ungesichert_da = true;
+			frage = { text: 'Änderungen an einem Rezept liegen nur auf diesem Gerät. Mit dem Abmelden sind sie weg.', trotzdem: () => abmelden(false) };
 			meldet_ab = false;
-		} else await wirklich_abmelden();
+		} else await abmelden(false);
 	}
-	async function wirklich_abmelden() {
+	async function abmelden(auf_jeden_fall: boolean) {
 		const form = abmelde_form!;
 		meldet_ab = true;
-		ungesichert_da = false;
-		if (benutzer) await vergessen(benutzer.id);
+		frage = null;
+		if (benutzer && !(await vergessen(benutzer.id)) && !auf_jeden_fall) {
+			frage = { text: 'Deine Rezeptänderungen ließen sich auf diesem Gerät nicht löschen. Wer es nach dir benutzt, könnte sie lesen.', trotzdem: () => abmelden(true) };
+			meldet_ab = false;
+			return;
+		}
 		const endpunkt = await geraet_austragen();
 		(form.elements.namedItem('endpunkt') as HTMLInputElement).value = endpunkt ?? '';
 		form.submit();
@@ -293,10 +297,10 @@
 </div>
 
 <Aktionsblatt
-	offen={ungesichert_da}
-	nachricht="Änderungen an einem Rezept liegen nur auf diesem Gerät. Mit dem Abmelden sind sie weg."
-	aktionen={[{ text: 'Trotzdem abmelden', zerstoerend: true, tun: wirklich_abmelden }]}
-	onabbrechen={() => (ungesichert_da = false)}
+	offen={frage !== null}
+	nachricht={frage?.text}
+	aktionen={[{ text: 'Trotzdem abmelden', zerstoerend: true, tun: () => frage?.trotzdem() }]}
+	onabbrechen={() => (frage = null)}
 />
 
 <style>

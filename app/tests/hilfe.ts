@@ -1,5 +1,6 @@
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db';
+import { rezept, rezeptSchrittBild } from '#lib/server/db/schema';
 import { anleitung_lesen } from '#lib/anleitung';
 import { zutaten_lesen } from '#lib/rezept_lesen';
 import { rezept_anlegen } from '#lib/server/rezept_dokument';
@@ -8,7 +9,7 @@ import { rezept_anlegen } from '#lib/server/rezept_dokument';
 export async function leeren() {
 	await db.execute(sql`
 		truncate table benutzer, sitzung, lebensmittel, vorrat, einkaufsposten, rezept,
-		rezept_bild, rezept_schritt_bild, rezept_zutat, essensplan, push_anmeldung, haushalt, api_schluessel, kauf,
+		rezept_schritt_bild, rezept_zutat, essensplan, push_anmeldung, haushalt, api_schluessel, kauf,
 		produkt, vorrat_buchung, scan_eingang, station, produkt_bild, gekocht, einladung, lagerort, verbindung, waage, waage_firmware restart identity cascade
 	`);
 }
@@ -31,4 +32,11 @@ export async function aktion(
 		body: new URLSearchParams(felder)
 	});
 	return aktionen[name]({ request, params, locals: {} });
+}
+
+/** Gibt einem Rezept ein Titelbild, ohne Umweg über das Dokument. */
+export async function titelbild_geben(rezeptId: string, daten: Uint8Array = new Uint8Array([1]), typ = 'image/jpeg') {
+	const [foto] = await db.insert(rezeptSchrittBild).values({ rezeptId, daten, typ, groesse: daten.byteLength }).returning();
+	await db.update(rezept).set({ bildId: foto.id }).where(eq(rezept.id, rezeptId));
+	return foto;
 }

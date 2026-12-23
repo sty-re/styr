@@ -35,7 +35,7 @@
 <div class="titelseite" class:mit-foto={!!titelbild}>
 	{#if titelbild}
 		<div class="fotospalte">
-			<Foto adresse={titelbild} lokal={editor.foto(null)} beschreibung="Titelbild" onfoto={onbild} onweg={onbildweg} onnochmal={() => editor.foto_nochmal(null)} />
+			<Foto adresse={titelbild} lokal={editor.foto(editor.dok.bildId)} beschreibung="Titelbild" onfoto={onbild} onweg={onbildweg} onnochmal={() => editor.foto_nochmal(editor.dok.bildId)} />
 		</div>
 	{/if}
 	<div>

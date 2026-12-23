@@ -322,7 +322,9 @@ await sql`update rezept set beschreibung = 'Mit Hackfleischsoße und Béchamel.'
 const titelfoto = foto('2/26/Lasagna_bolognese.jpg/1280px-Lasagna_bolognese.jpg');
 const titeldaten = titelfoto ? await foto_laden(titelfoto) : null;
 if (titeldaten)
-	await sql`insert into rezept_bild (rezept_id, daten, typ, groesse) values (${rz['Lasagne']}, ${titeldaten}, 'image/jpeg', ${titeldaten.byteLength})`;
+	await sql`with bild as (
+		insert into rezept_schritt_bild (rezept_id, daten, typ, groesse) values (${rz['Lasagne']}, ${titeldaten}, 'image/jpeg', ${titeldaten.byteLength}) returning id
+	) update rezept set bild_id = (select id from bild) where id = ${rz['Lasagne']}`;
 
 // Früher Geplantes – das Gedächtnis („Lange nicht gegessen“)
 await sql`insert into essensplan (datum, rezept_id, angelegt_von) values (${tag(-35)}, ${rz['Lasagne']}, ${anna.id})`;

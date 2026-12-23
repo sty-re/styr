@@ -126,6 +126,7 @@ export const DOKUMENT = gruppe(
 		portionen: frei(PORTIONEN),
 		dauer_minuten: leerbar(ganzzahl('Gesamtdauer, nur wenn die Schritte keine Zeiten haben', { von: 1, bis: 43_200 })),
 		quelle: leerbar(text('Adresse oder Buch', { hoechstens: HOECHSTENS.text })),
+		bildId: leerbar(id('Titelbild, eins der Fotos dieses Rezepts. Weggelassen: bleibt, wie es ist. null: keins')),
 		schritte: mehrere('Die Schritte in ihrer Reihenfolge', schritt, HOECHSTENS.schritte, 0),
 		zutaten: frei(mehrere('Zutaten, die zu keinem Schritt gehören', zutat, HOECHSTENS.zutaten, 0))
 	},

@@ -583,8 +583,16 @@ export const rezept = pgTable(
 		anleitung: text('anleitung'),
 		/** Woher das Rezept stammt: Kochbuch, Link, "von Mama". */
 		quelle: text('quelle'),
+		/** Das Titelbild. */
+		bildId: uuid('bild_id').references((): AnyPgColumn => rezeptSchrittBild.id, { onDelete: 'set null' }),
 		/** Zählt bei jedem Sichern hoch. Wer eine ältere schickt, bekommt 409. */
 		version: integer('version').notNull().default(1),
+		/**
+		 * Die letzten Sicherungen des Editors, jede mit der Id, die er ihr gab,
+		 * und der Version, die sie ergab. Ging die Antwort verloren, sieht er
+		 * hier, ob sie ankam.
+		 */
+		sicherungen: jsonb('sicherungen').$type<{ id: string; version: number }[]>().notNull().default([]),
 		/** Noch nicht „Fertig“: steht nur in der Übersicht unter „Entwürfe“. */
 		entwurf: boolean('entwurf').notNull().default(false),
 		varianteVon: uuid('variante_von').references((): AnyPgColumn => rezept.id, { onDelete: 'set null' }),
@@ -606,38 +614,18 @@ export const rezept = pgTable(
 );
 
 /**
- * Das Bild liegt **in der Datenbank**, nicht als Datei daneben.
+ * Alle Fotos eines Rezepts, das Titelbild und die der Schritte. Welches
+ * wo hingehört, steht am Rezept (`rezept.bild_id`) und am Schritt
+ * (`rezept_schritt.bild_id`). Gelöscht wird ein Foto erst, wenn weder
+ * das Rezept noch eine Fassung es nennt (`fotos_aufraeumen()` in
+ * lib/server/schrittbilder.ts).
  *
- * Damit faellt es in denselben taeglichen `pg_dump` wie alles andere
- * (siehe docker/): Eine Wiederherstellung bringt Rezept und Bild
- * zusammen zurueck. Ein Verzeichnis im Volume waere nur von einer
- * Sicherung des ganzen Hosts erfasst – mit Verzug und nur im Ganzen.
- *
- * Eigene Tabelle statt einer Spalte an `rezept`, damit die Liste der
- * Rezepte nicht versehentlich die Bilder mitlaedt.
- *
- * Der Browser verkleinert vor dem Hochladen auf hoechstens 1600 px und
- * JPEG – siehe lib/bild.ts. Ein Rezeptbild wiegt damit ein paar
- * hundert Kilobyte, nicht ein paar Megabyte.
- */
-export const rezeptBild = pgTable('rezept_bild', {
-	id: uuid('id').primaryKey().defaultRandom(),
-	rezeptId: uuid('rezept_id')
-		.notNull()
-		.unique()
-		.references(() => rezept.id, { onDelete: 'cascade' }),
-	daten: bytea('daten').notNull(),
-	typ: text('typ').notNull().default('image/jpeg'),
-	groesse: integer('groesse').notNull(),
-	angelegtAm: timestamp('angelegt_am', { withTimezone: true }).notNull().defaultNow()
-});
-
-/**
- * Fotos zu einzelnen Schritten (2026-12-06). Wie `rezept_bild` in der
- * Datenbank, damit sie im täglichen Dump stecken. Welcher Schritt eins
- * zeigt, steht am Schritt (`rezept_schritt.bild_id`). Gelöscht wird ein
- * Foto erst, wenn weder ein Schritt noch eine Fassung es nennt
- * (`fotos_aufraeumen()` in lib/server/schrittbilder.ts).
+ * **In der Datenbank**, nicht als Datei daneben: So stecken sie in
+ * demselben täglichen `pg_dump` wie alles andere (siehe docker/), und
+ * eine Wiederherstellung bringt Rezept und Fotos zusammen zurück. Eigene
+ * Tabelle, damit die Liste der Rezepte sie nicht mitlädt. Der Browser
+ * verkleinert vor dem Hochladen (lib/bild.ts), eins wiegt ein paar
+ * hundert Kilobyte.
  */
 export const rezeptSchrittBild = pgTable(
 	'rezept_schritt_bild',

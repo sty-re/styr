@@ -14,7 +14,6 @@ import {
 	lebensmittel,
 	produkt,
 	rezept,
-	rezeptBild,
 	vorrat,
 	vorratBuchung
 } from '#lib/server/db/schema';
@@ -46,7 +45,7 @@ import { scan_verarbeiten } from '#lib/server/station';
 import { heute_als_text, tag_verschieben } from '#lib/termine';
 import { dokument_lesen } from '#lib/server/rezept_dokument';
 import { zuhoeren } from '#lib/server/live';
-import { leeren, rezept_aus_text } from './hilfe';
+import { leeren, rezept_aus_text, titelbild_geben } from './hilfe';
 
 beforeEach(async () => {
 	alles_vergessen();
@@ -337,7 +336,7 @@ describe('Essensplan, Rezepte und Heute (/api/v1/)', () => {
 		await db.update(rezept).set({ dauerMinuten: 25 });
 		await db.insert(rezept).values({ titel: 'Halb fertig', entwurf: true });
 		const bildBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
-		await db.insert(rezeptBild).values({ rezeptId: r.id, daten: bildBytes, typ: 'image/jpeg', groesse: bildBytes.byteLength });
+		await titelbild_geben(r.id, bildBytes);
 
 		// Rezeptliste, Detail und Bild
 		const rezepte = await (await rezepte_get({ locals } as never)).json();

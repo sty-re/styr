@@ -1,9 +1,10 @@
 /** Rezepte: „Alles da“ und „Fast alles da“ (2026-12-13). */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { abschnitte_bilden, plan_text, zu_lesen, zutaten_text } from '#lib/rezept_uebersicht';
-import { aktion, leeren } from './hilfe';
+import { leeren } from './hilfe';
 import { load } from '../src/routes/rezepte/+page.server';
-import { actions as rezept_aktionen } from '../src/routes/rezepte/+page.server';
+import { neues_dokument } from '#lib/rezept_dokument';
+import { rezept_anlegen } from '#lib/server/rezept_dokument';
 
 const HEUTE = '2026-12-13';
 const rezept = (id: string, mehr = {}) => ({ id, zutaten: 3, hatBild: false, zuletzt: null, demnaechst: null, ...mehr });
@@ -81,7 +82,7 @@ describe('Seite', () => {
 	it('liest das Cookie, kommt ohne Rezepte und Vorrat aus und zeigt Neues als Entwurf', async () => {
 		const laden = async () => (await load({ cookies: { get: () => 'fast' } } as any)) as any;
 		expect(await laden()).toMatchObject({ rezepte: [], abschnitte: [], zu: ['fast'] });
-		await aktion(rezept_aktionen, 'anlegen', { titel: 'Reste' }).catch(() => {});
+		await rezept_anlegen(neues_dokument('Reste'), { wer: null, entwurf: true });
 		expect(await laden()).toMatchObject({ rezepte: [], entwuerfe: [{ titel: 'Reste' }], abschnitte: [] });
 	});
 });

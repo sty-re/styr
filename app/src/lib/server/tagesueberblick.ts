@@ -5,7 +5,7 @@
  */
 import { and, asc, eq, gte, lte, sql } from 'drizzle-orm';
 import { db } from './db';
-import { essensplan, lebensmittel, rezept, rezeptBild, vorrat } from './db/schema';
+import { essensplan, lebensmittel, rezept, vorrat } from './db/schema';
 import { bedarf_fuer } from './essensplan';
 import { wird_gekocht } from './kochen';
 import { lagerorte_lesen } from './lagerorte';
@@ -34,11 +34,10 @@ export async function tagesueberblick(tage?: number) {
 				titel: rezept.titel,
 				freitext: essensplan.freitext,
 				rezeptId: essensplan.rezeptId,
-				hatBild: sql<boolean>`${rezeptBild.id} is not null`
+				hatBild: sql<boolean>`${rezept.bildId} is not null`
 			})
 			.from(essensplan)
 			.leftJoin(rezept, eq(rezept.id, essensplan.rezeptId))
-			.leftJoin(rezeptBild, eq(rezeptBild.rezeptId, essensplan.rezeptId))
 			.where(and(gte(essensplan.datum, heute), lte(essensplan.datum, bis)))
 			.orderBy(asc(essensplan.datum), asc(essensplan.position), asc(essensplan.angelegtAm)),
 		bedarf_fuer([heute]),

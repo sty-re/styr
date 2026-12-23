@@ -22,7 +22,7 @@ export const ist_leer = (s: Rezeptschritt) =>
 	!s.text.trim() && !s.abschnitt && s.zutaten.length === 0 && s.bildId === null && !s.unterrezept && s.dauer_s === null && s.grad === null && !s.hitze;
 
 export const rezept_leer = (d: Rezeptdokument) =>
-	!d.titel.trim() && !d.beschreibung && !d.quelle && d.zutaten.length === 0 && d.schritte.every(ist_leer);
+	!d.titel.trim() && !d.beschreibung && !d.quelle && d.bildId === null && d.zutaten.length === 0 && d.schritte.every(ist_leer);
 
 /* --- Worauf ein Schritt wartet --------------------------------------- */
 

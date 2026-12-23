@@ -18,7 +18,6 @@ import {
 	benutzerBild,
 	gekocht,
 	rezept,
-	rezeptBild,
 	vorrat,
 	vorratBuchung,
 	type Benutzer
@@ -170,11 +169,10 @@ export async function offene_fragen(jetzt = Date.now()) {
 			titel: rezept.titel,
 			portionen: gekocht.portionen,
 			gekochtAm: gekocht.gekochtAm,
-			bildId: rezeptBild.id
+			bildId: rezept.bildId
 		})
 		.from(gekocht)
 		.innerJoin(rezept, eq(rezept.id, gekocht.rezeptId))
-		.leftJoin(rezeptBild, eq(rezeptBild.rezeptId, gekocht.rezeptId))
 		.where(offen(jetzt))
 		.orderBy(desc(gekocht.gekochtAm));
 	const fragen = [];
@@ -216,8 +214,9 @@ export async function verbrauch_oeffnen(
 	portionen: number | null = null
 ): Promise<Geoeffnet> {
 	return db.transaction(async (tx) => {
-		const [r] = await tx.select({ titel: rezept.titel }).from(rezept).where(eq(rezept.id, rezeptId)).for('update');
-		if (!r) return { art: 'nichts' };
+		const [r] = await tx.select({ titel: rezept.titel, entwurf: rezept.entwurf }).from(rezept).where(eq(rezept.id, rezeptId)).for('update');
+		// Einen Entwurf kocht man nicht, also gibt es auch nichts abzubuchen.
+		if (!r || r.entwurf) return { art: 'nichts' };
 		let g = await offenes(rezeptId, jetzt, tx);
 		if (!g) {
 			const schon = await erledigt_von(rezeptId, new Date(jetzt - (neu ? DASSELBE_MS : FRAGEN_MS)), tx);

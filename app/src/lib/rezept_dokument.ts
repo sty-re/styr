@@ -51,6 +51,8 @@ export type Rezeptdokument = {
 	/** Nur, wenn die Schritte keine Zeiten haben, etwa nach einem Import. */
 	dauer_minuten: number | null;
 	quelle: string | null;
+	/** Das Titelbild, eins der Fotos des Rezepts. */
+	bildId: string | null;
 	schritte: Rezeptschritt[];
 	zutaten: Zutatzeile[];
 };
@@ -107,6 +109,7 @@ export const neues_dokument = (titel = ''): Rezeptdokument => ({
 	portionen: 4,
 	dauer_minuten: null,
 	quelle: null,
+	bildId: null,
 	schritte: [],
 	zutaten: []
 });
@@ -171,11 +174,14 @@ export type Grenzen = { schritte: number; zutaten: number; text: number };
  * Was schon größer ist, etwa ein umgezogenes Rezept mit 230 Schritten,
  * darf es bleiben und sich weiter bearbeiten lassen.
  */
-export const grenzen_fuer = (bisher: Rezeptdokument | null): Grenzen => ({
-	schritte: Math.max(HOECHSTENS.schritte, bisher?.schritte.length ?? 0),
-	zutaten: Math.max(HOECHSTENS.zutaten, bisher ? alle_zutaten(bisher).length : 0),
-	text: Math.max(HOECHSTENS.text, bisher?.beschreibung?.length ?? 0, ...(bisher?.schritte.map((s) => s.text.length) ?? []))
-});
+export const grenzen_fuer = (...bisher: (Rezeptdokument | null)[]): Grenzen => {
+	const da = bisher.filter((d) => d !== null);
+	return {
+		schritte: Math.max(HOECHSTENS.schritte, ...da.map((d) => d.schritte.length)),
+		zutaten: Math.max(HOECHSTENS.zutaten, ...da.map((d) => alle_zutaten(d).length)),
+		text: Math.max(HOECHSTENS.text, ...da.flatMap((d) => [d.beschreibung?.length ?? 0, ...d.schritte.map((s) => s.text.length)]))
+	};
+};
 
 const id = (x: unknown, was: string): string =>
 	typeof x === 'string' && ist_uuid(x) ? x.toLowerCase() : falsch(`${was} hat keine gültige Id.`);
@@ -226,9 +232,10 @@ function schritt_pruefen(x: unknown, nr: number, g: Grenzen): Rezeptschritt {
 /**
  * Prüft ein Dokument von außen und gibt es bereinigt zurück. Wirft
  * `DokumentFehler`. Der Titel darf leer sein: Ein Entwurf hat oft noch
- * keinen. `g`: siehe `grenzen_fuer()`.
+ * keinen. `g`: siehe `grenzen_fuer()`. `bild` gilt, wenn das Dokument
+ * nichts zum Titelbild sagt: Wer das Feld nicht kennt, nimmt es nicht weg.
  */
-export function dokument_pruefen(x: unknown, g: Grenzen = HOECHSTENS): Rezeptdokument {
+export function dokument_pruefen(x: unknown, g: Grenzen = HOECHSTENS, bild: string | null = null): Rezeptdokument {
 	const d = objekt(x, 'Das Rezept');
 	const dokument: Rezeptdokument = {
 		titel: text(d.titel, 'Der Name', HOECHSTENS.titel) ?? '',
@@ -236,6 +243,7 @@ export function dokument_pruefen(x: unknown, g: Grenzen = HOECHSTENS): Rezeptdok
 		portionen: zahl(d.portionen, 'Portionen', 1, 99, true) ?? 4,
 		dauer_minuten: zahl(d.dauer_minuten, 'Die Dauer', 1, 30 * 1440, true),
 		quelle: text(d.quelle, 'Die Quelle', HOECHSTENS.text),
+		bildId: d.bildId === undefined ? bild : id_oder_null(d.bildId, 'Das Titelbild'),
 		schritte: liste(d.schritte, 'Schritte', g.schritte).map((s, nr) => schritt_pruefen(s, nr, g)),
 		zutaten: liste(d.zutaten, 'Zutaten', g.zutaten).map(zutat_pruefen)
 	};
@@ -254,4 +262,9 @@ export function dokument_pruefen(x: unknown, g: Grenzen = HOECHSTENS): Rezeptdok
 export const alle_zutaten = (d: Pick<Rezeptdokument, 'schritte' | 'zutaten'>): Zutatzeile[] => [
 	...d.schritte.flatMap((s) => s.zutaten),
 	...d.zutaten
+];
+
+/** Die Ids aller Fotos, das Titelbild zuerst. */
+export const alle_fotos = (d: Pick<Rezeptdokument, 'schritte' | 'bildId'>): string[] => [
+	...new Set([d.bildId, ...d.schritte.map((s) => s.bildId)].filter((id) => id !== null))
 ];

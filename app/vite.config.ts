@@ -26,6 +26,8 @@ function service_worker_relativ(): Plugin {
  * eigenen svelte.config.js.
  */
 export default defineConfig({
+	// Mehrere Server aus demselben node_modules (Oberflächentests je Gerät, Worktrees) nähmen sich sonst die Zwischenablage weg.
+	cacheDir: process.env.VITE_ZWISCHENABLAGE || undefined,
 	plugins: [
 		sveltekit({
 			adapter: adapter(),
