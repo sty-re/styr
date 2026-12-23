@@ -9,7 +9,7 @@
  * Dann erfährt er nichts mehr, was nicht abgeschlossen ist, geht verloren,
  * und seine Sperren fallen.
  */
-import { abschluss, anwenden, AufnahmeFehler, doppeltes_gewicht, lage_richten, neue_lage, OHNE_INHALT, SCHON_EINGETRAGEN, type Aufnahme, type Aufnahmelage, type Handlung } from '#lib/aufnahme';
+import { abschluss, anwenden, AufnahmeFehler, benennen_id, doppeltes_benennen, doppeltes_gewicht, lage_richten, neue_lage, OHNE_INHALT, SCHON_EINGETRAGEN, type Aufnahme, type Aufnahmelage, type Handlung } from '#lib/aufnahme';
 import { nachtrag_einfuegen } from '#lib/aufnahme_schlange';
 import { abweichungen_uebernehmen, gemessenes_einsetzen, vergleich_stand, vergleichen, type Vorlage } from '#lib/aufnahme_vergleich';
 import { zusammenfuehren } from '#lib/rezept_abgleich';
@@ -314,19 +314,25 @@ export class Server implements Annahme {
 		if (n.art === 'zurueck') {
 			const h = this.aufnahme && this.handlungen.findLast((x) => x.vorher);
 			const e = h && zusammenfuehren(h.nachher!, h.vorher!.dokument, a.dokument);
-			if (!h || h.id !== n.ziel || !e || e.streit) {
+			if (!h || (h.id !== n.ziel && h.id !== benennen_id(n.ziel)) || !e || e.streit) {
 				this.ohne_wirkung.add(n.id);
 				return { was: null };
 			}
 			this.handlungen.push({ id: n.id, was: h.was });
-			this.#aufnahme_sichern({ dokument: e.dokument, lage: { ...h.vorher!.lage, tara: h.gewogen ? { nr: a.lage.tara.nr + 1, g: -h.gewogen } : a.lage.tara, gewogen: a.lage.gewogen, statt: a.lage.statt } }, wer);
+			this.#aufnahme_sichern({ dokument: e.dokument, lage: { ...h.vorher!.lage, tara: h.gewogen ? { nr: a.lage.tara.nr + 1, g: -h.gewogen } : a.lage.tara, gewogen: { ...a.lage.gewogen, ...h.vorher!.lage.gewogen }, statt: { ...a.lage.statt, ...h.vorher!.lage.statt } } }, wer);
 			delete h.vorher;
 			return { was: h.was };
 		}
 		const { id, her_ms: _, ...h } = n;
 		if (this.aufnahme) {
 			if (h.art === 'wiegen' && h.tara_nr !== undefined && h.tara_nr !== a.lage.tara.nr) {
-				this.aufnahme = doppeltes_gewicht(a, h, id).lage;
+				const vorher = doppeltes_gewicht(a, h, id);
+				this.aufnahme = vorher.lage;
+				const n = this.handlungen.some((x) => x.id === benennen_id(id)) ? null : doppeltes_benennen(vorher, h, id, wann);
+				if (n) {
+					this.#aufnahme_sichern(n, wer);
+					this.handlungen.push({ id: benennen_id(id), was: n.was, vorher: kopie(vorher), nachher: kopie(this.stand.dokument) });
+				}
 				throw new AufnahmeFehler(SCHON_EINGETRAGEN);
 			}
 			const neu = anwenden(a, h as Handlung, id, wann);

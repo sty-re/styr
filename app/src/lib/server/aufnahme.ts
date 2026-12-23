@@ -34,6 +34,8 @@ import {
 	lage_richten,
 	neue_lage,
 	noch_offen,
+	benennen_id,
+	doppeltes_benennen,
 	doppeltes_gewicht,
 	SCHON_EINGETRAGEN,
 	schritt_id,
@@ -398,10 +400,22 @@ export async function aufnahme_handeln(rezeptId: string, roh: Handlung, id: stri
 		if (schon) return null;
 		// Dasselbe Gewicht, vom Telefon und an der Waage bestätigt: Eins davon zählt. Gemerkt wird, wo es steht.
 		doppelt = h.art === 'wiegen' && h.tara_nr !== undefined && h.tara_nr !== a.lage.tara.nr;
-		if (doppelt) return { neu: doppeltes_gewicht(a, h as Extract<Handlung, { art: 'wiegen' }>, id), dazu: async () => {} };
+		let vorher: Aufnahme = { dokument: a.dokument, lage: a.lage };
+		let handlung = id;
 		let e: ReturnType<typeof anwenden>;
 		try {
-			e = anwenden(a, h, id, jetzt);
+			if (doppelt && h.art === 'wiegen') {
+				vorher = doppeltes_gewicht(vorher, h, id);
+				handlung = benennen_id(id);
+				// Das Benennen zählt einmal: Hat es jemand zurückgenommen, benennt dieselbe Meldung nicht noch einmal.
+				const [benannt] = await db
+					.select({ nr: aufnahmeHandlung.nr })
+					.from(aufnahmeHandlung)
+					.where(and(eq(aufnahmeHandlung.rezeptId, a.rezeptId), eq(aufnahmeHandlung.handlung, handlung)));
+				const n = benannt ? null : doppeltes_benennen(vorher, h, id, jetzt);
+				if (!n) return { neu: vorher, dazu: async () => {} };
+				e = n;
+			} else e = anwenden(a, h, id, jetzt);
 		} catch (f) {
 			if (f instanceof AufnahmeFehler) throw new Fachfehler(f.message, 409);
 			throw f;
@@ -418,10 +432,10 @@ export async function aufnahme_handeln(rezeptId: string, roh: Handlung, id: stri
 				const { dokument: nachher } = (await dokument_lesen(rezeptId, tx))!;
 				await tx.insert(aufnahmeHandlung).values({
 					rezeptId: a.rezeptId,
-					handlung: id,
+					handlung,
 					was,
-					gewogen: h.art === 'wiegen' ? h.g : null,
-					vorher: { dokument: a.dokument, lage: a.lage },
+					gewogen: h.art === 'wiegen' && !doppelt ? h.g : null,
+					vorher,
 					nachher
 				});
 				const [alt] = await tx
@@ -460,13 +474,14 @@ export async function aufnahme_zurueck(rezeptId: string, id: string, jetzt = Dat
 			return null;
 		}
 		const h = await letzte_handlung(a);
-		if (!h || (ziel && h.handlung !== ziel)) return null;
+		// Vom abgelehnten Gewicht gilt nur das Benennen, also ist das gemeint.
+		if (!h || (ziel && h.handlung !== ziel && h.handlung !== benennen_id(ziel))) return null;
 		was = h.was;
 		const { vorher } = h;
 		// Der Zähler läuft weiter, sonst übersähe die Waage die nächste Zutat. Ihre Null geht um genau dieses Gewicht zurück.
 		const tara = h.gewogen === null ? a.lage.tara : { nr: a.lage.tara.nr + 1, g: -h.gewogen };
 		return {
-			neu: { dokument: h.dokument, lage: { ...vorher.lage, tara, gewogen: a.lage.gewogen, statt: a.lage.statt } },
+			neu: { dokument: h.dokument, lage: { ...vorher.lage, tara, gewogen: { ...a.lage.gewogen, ...vorher.lage.gewogen }, statt: { ...a.lage.statt, ...vorher.lage.statt } } },
 			dazu: async (tx) => {
 				await tx.update(aufnahmeHandlung).set({ vorher: null, nachher: null }).where(eq(aufnahmeHandlung.nr, h.nr));
 				await tx.insert(aufnahmeHandlung).values({ rezeptId: a.rezeptId, handlung: id, was: h.was });

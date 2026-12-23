@@ -360,8 +360,8 @@ export class Schlange {
 				if (e.antwort) this.#anfang?.angekommen.push(w);
 				const danach = this.#wartet[1];
 				const zurueck = danach?.handlung.art === 'zurueck' && danach.handlung.ziel === w.id;
-				// Dann hat auch das Zurücknehmen danach nichts zu tun.
-				if (zurueck) this.weg(w, danach);
+				// Dann hat auch das Zurücknehmen danach nichts zu tun. Beim Gewicht vielleicht doch: Sein Name kann gelten.
+				if (zurueck && !e.antwort) this.weg(w, danach);
 				else if (w.handlung.art === 'foto' && this.#fotos.has(w.id)) this.#ablehnen(w, e.fehler);
 				else {
 					this.weg(w);

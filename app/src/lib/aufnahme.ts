@@ -406,6 +406,19 @@ export function doppeltes_gewicht(a: Aufnahme, h: { g: number; tara_nr?: number 
 	return { ...a, lage: { ...a.lage, statt: { ...a.lage.statt, [zutat_id(id)]: { id: zutat, g: h.g }, [schritt_id(id)]: { id: schritt } } } };
 }
 
+/**
+ * Nannte die abgelehnte Meldung einen Namen, und die Zutat, in der das
+ * Gewicht steht, hat noch keinen, bekommt sie ihn. `a` kommt aus
+ * `doppeltes_gewicht()`. Zurücknehmen lässt sich das für sich, deshalb hat es
+ * eine eigene Id: `benennen_id()`. null: Es gibt nichts zu benennen.
+ */
+export function doppeltes_benennen(a: Aufnahme, h: { name?: string }, id: string, t: number): (Aufnahme & { was: string }) | null {
+	const da = alle_zutaten(a.dokument).find((z) => z.id === a.lage.statt?.[zutat_id(id)]?.id);
+	if (!da || !ohne_namen(da.name) || !h.name || ohne_namen(name_aufraeumen(h.name))) return null;
+	return anwenden(a, { art: 'benennen', zutat: da.id, name: h.name }, benennen_id(id), t);
+}
+export const benennen_id = (handlung: string) => schritt_id(handlung);
+
 /** Die Handlung mit den Ids, die es hier gibt. */
 function umleiten(a: Aufnahme, h: Handlung): Handlung {
 	const { dokument: d, lage: l } = a;
@@ -454,7 +467,10 @@ export function anwenden(vorher: Aufnahme, h: Handlung, id: string, t: number): 
 	switch (h.art) {
 		case 'wiegen': {
 			// Weiter als dieser Stand kann nur sein, wer mehr weiß. Der Server nimmt nur genau seine (lib/server/aufnahme.ts).
-			if (h.tara_nr !== undefined && h.tara_nr < l.tara.nr) throw new SchonEingetragen(doppeltes_gewicht(vorher, h, id));
+			if (h.tara_nr !== undefined && h.tara_nr < l.tara.nr) {
+				const da = doppeltes_gewicht(vorher, h, id);
+				throw new SchonEingetragen(doppeltes_benennen(da, h, id, t) ?? da);
+			}
 			if (!(h.g > 0)) geht_nicht('Auf der Waage liegt nichts.');
 			const z = neue_zutat({ id: zutat_id(id), name: name_lesen(d, h.name), menge: h.g, einheit: 'g', gemessen: h.g });
 			const nr = Math.max(l.tara.nr, h.tara_nr ?? 0);
@@ -478,8 +494,12 @@ export function anwenden(vorher: Aufnahme, h: Handlung, id: string, t: number): 
 			was = `Name ${name}`;
 			// Gewogen und danach benannt, und das Rezept nennt es schon: dann gehört das Gewicht dorthin.
 			mit_satz(a, s, () => {
-				if (!l.herkunft[z.id] && im_rezept(a, name, z.menge, z.einheit)) liste.splice(liste.indexOf(z), 1);
-				else if (z.name !== name) {
+				const im = l.herkunft[z.id] ? null : im_rezept(a, name, z.menge, z.einheit);
+				if (im) {
+					liste.splice(liste.indexOf(z), 1);
+					for (const [nr, x] of Object.entries(l.gewogen ?? {})) if (x === z.id) l.gewogen![nr] = im;
+					for (const x of Object.values(l.statt ?? {})) if (x.id === z.id) x.id = im;
+				} else if (z.name !== name) {
 					z.name = name;
 					z.lebensmittelId = null;
 				}

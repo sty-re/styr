@@ -107,7 +107,9 @@ diese Vorlage.
   dem doppelten Gewicht vielleicht schon einen Schritt begonnen. In der
   Schüssel ist es einmal, also kommen Text, Zeit, Foto und Name an den
   Schritt und die Zutat, wo es schon steht (`statt` in der Lage,
-  `doppeltes_gewicht()`). Dasselbe Verb an beiden Geräten ist ein Schritt.
+  `doppeltes_gewicht()`). Hat die Zutat noch keinen Namen, gilt der aus der
+  abgelehnten Meldung, vom Telefon wie von der Waage. Rückgängig nimmt
+  dieses Benennen für sich zurück. Dasselbe Verb an beiden Geräten ist ein Schritt.
   Ein anderes Verb wird ein eigener Schritt ohne die Zutat, ebenso alles am
   Telefon, wenn jemand den anderen Schritt inzwischen weggenommen hat. Die
   Absage bringt den Stand gleich mit.

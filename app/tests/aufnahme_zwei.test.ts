@@ -20,7 +20,7 @@
  * `LAUF=123` spielt nur diese Folge nach, `AB=1000 LAEUFE=800` sucht weiter.
  */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { neue_lage, OHNE_INHALT, schritt_id, type Handlung } from '#lib/aufnahme';
+import { neue_lage, OHNE_INHALT, ohne_namen, schritt_id, type Handlung } from '#lib/aufnahme';
 import { Aufnahmeleitung } from '#lib/aufnahme.svelte';
 import { mit_wartendem, type Handlungen } from '#lib/aufnahme_schlange';
 import { abweichungen_uebernehmen, vergleichen } from '#lib/aufnahme_vergleich';
@@ -207,8 +207,12 @@ async function lauf(saat: number) {
 		if (a.status !== 409 || !weg.includes('/aufnehmen/') || typeof init.body !== 'string') return a;
 		const n = JSON.parse(init.body);
 		if (n.art === 'uebernehmen') return a;
-		if (n.art === 'wiegen') doppelte.add(schritt_id(n.id));
-		else if (an_doppeltem(n.id)) fehler.push(`${n.art} am Schritt eines doppelten Gewichts abgelehnt`);
+		if (n.art === 'wiegen') {
+			// Eine Zutat, die noch keinen Namen hat, bekommt den aus der abgelehnten Meldung.
+			const da = server.aufnahme && alle_zutaten(server.stand.dokument).find((z) => z.id === server.aufnahme!.gewogen?.[n.tara_nr]);
+			if (da && n.name && ohne_namen(da.name) && !doppelte.has(schritt_id(n.id))) fehler.push(`${n.name} heißt noch ${da.name}`);
+			doppelte.add(schritt_id(n.id));
+		} else if (an_doppeltem(n.id)) fehler.push(`${n.art} am Schritt eines doppelten Gewichts abgelehnt`);
 		void a.clone().json().then(({ fehler: f }) => /^(?:Das ist schon eingetragen|Diese[nr]? (?:Schritt|Zutat) gibt es nicht mehr)\.$/.test(f) || fehler.push(`abgelehnt: ${f}`));
 		for (const k of alle_kuechen) for (const s of k.getan.get(n.id) ?? []) darf_fehlen.add(s);
 		return a;
@@ -234,11 +238,11 @@ async function lauf(saat: number) {
 	const waage_schickt = (h: Handlung) =>
 		server.annehmen(`/rezepte/${KOPIE}/aufnehmen/stand`, { method: 'POST', body: JSON.stringify({ id: crypto.randomUUID().replaceAll('-', '').slice(0, 16), her_ms: 0, ...h }) }, 'waage');
 	/** Die Waage bestätigt selbst, mit dem Stand, den sie zuletzt sah. */
-	const waage_bestaetigt = () => {
+	const waage_bestaetigt = (spaeter = false) => {
 		const w = liegt;
 		if (!w || !server.aufnahme) return;
-		const antwort = waage_schickt({ art: 'wiegen', g: w.g, name: w.name, tara_nr: w.tara_nr });
-		if (antwort.status === 200) eintragen(w.name, w.g);
+		const antwort = waage_schickt({ art: 'wiegen', g: w.g, name: spaeter ? undefined : w.name, tara_nr: w.tara_nr });
+		if (antwort.status === 200 && !spaeter) eintragen(w.name, w.g);
 		else if (w.tara_nr === server.aufnahme.tara.nr) fehler.push('die Waage durfte nicht');
 	};
 
@@ -317,7 +321,8 @@ async function lauf(saat: number) {
 		k.tab.netz = false;
 		tun(k, { art: 'wiegen', g: b.g, name: b.name, tara_nr: b.tara_nr }, ...eintragen(b.name, b.g));
 		const mein = l.dokument.schritte.find((s) => s.zutaten.some((z) => z.name === b.name));
-		waage_bestaetigt();
+		// Mal mit Namen, mal mit „Später“.
+		waage_bestaetigt(zufall() < 0.5);
 		if (zufall() < 0.4) waage_schickt({ art: 'verb', verb: eins_von(['Schneiden', 'Mischen']) });
 		for (let i = 1 + bis(4); i > 0 && mein; i--) {
 			const n = ++nr;

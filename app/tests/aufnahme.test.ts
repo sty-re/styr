@@ -398,6 +398,31 @@ describe('Was die Waage nicht darf', () => {
 });
 
 describe('Ein Gewicht, das spät ankommt', () => {
+	it('gibt der Zutat ohne Namen seinen, auch von der Waage, und nur einmal', async () => {
+		await meldung(w, { art: 'aufnahme_beginnen', id: hex() });
+		const id = (await stand()).aufnahme!.rezept;
+		await telefon(id, { art: 'wiegen', g: 503, tara_nr: 0 });
+		const meldet = hex();
+		const wiegen = () => waage('wiegen', { g: 503, name: 'Mehl', tara_nr: 0 }, meldet);
+		expect((await wiegen()).status).toBe(409);
+		expect((await stand()).aufnahme!.zutaten).toMatchObject([{ name: 'Mehl', menge: 503 }]);
+		expect((await stand()).aufnahme!.tara.nr).toBe(1);
+		await waage('zurueck');
+		expect((await stand()).aufnahme!.zutaten).toMatchObject([{ name: 'Zutat 1', menge: 503 }]);
+		expect((await stand()).aufnahme!.tara.nr).toBe(1);
+		// Ging nur die Antwort verloren, kommt dieselbe Meldung noch einmal.
+		expect((await wiegen()).status).toBe(409);
+		expect((await stand()).aufnahme!.zutaten).toMatchObject([{ name: 'Zutat 1' }]);
+	});
+
+	it('beim Nachkochen geht es damit an die Zutat des Rezepts', async () => {
+		const original = await rezept_anlegen({ ...neues_dokument('Teig'), schritte: [neuer_schritt({ text: 'Mehl sieben.', zutaten: [neue_zutat({ name: 'Mehl', menge: 500, einheit: 'g' })] })] }, { wer: anna.id });
+		await meldung(w, { art: 'aufnahme_beginnen', id: hex(), rezept: original });
+		await waage('wiegen', { g: 620, tara_nr: 0 });
+		await expect(telefon((await stand()).aufnahme!.rezept, { art: 'wiegen', g: 620, name: 'Mehl', tara_nr: 0 })).rejects.toMatchObject({ status: 409 });
+		expect((await stand()).aufnahme!.zutaten).toMatchObject([{ name: 'Mehl', menge: 620, gemessen: true }]);
+	});
+
 	it('zählt nur zu der Null, zu der es gehört', async () => {
 		const wiegt = (g: number, tara_nr?: number) => meldung(w, { art: 'gewicht', g, stabil: true, ueberlast: false, tara_nr });
 		await meldung(w, { art: 'aufnahme_beginnen', id: hex() });

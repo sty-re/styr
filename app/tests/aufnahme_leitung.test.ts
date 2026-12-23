@@ -688,6 +688,25 @@ describe('Ohne Netz gewogen, und die Waage war schneller', () => {
 		expect(await wieder_da()).toEqual([['', ['703 Dinkelmehl'], null, false]]);
 	});
 
+	it('der Name vom Telefon gilt, wenn an der Waage „Später“ gedrückt wurde, und ein vorhandener bleibt', async () => {
+		const ohne = await vorher({});
+		expect(await ohne.wieder_da()).toEqual([['', ['503 Mehl'], null, false]]);
+		// Das Benennen lässt sich für sich zurücknehmen, das Gewicht steht noch da.
+		ohne.a.l.nimm_zurueck();
+		expect(await ohne.wieder_da()).toEqual([['', ['503 Zutat 1'], null, false]]);
+		expect(gesagt).toEqual(['Das ist schon eingetragen.', 'Zurückgenommen: Name Mehl']);
+		const mit = await vorher({ name: 'Dinkelmehl' });
+		expect(await mit.wieder_da()).toEqual([['', ['503 Dinkelmehl'], null, false]]);
+	});
+
+	it('nahm das Telefon sein Gewicht ohne Netz wieder zurück, gilt auch der Name nicht', async () => {
+		const { a, wieder_da } = await vorher({});
+		// Es war schon unterwegs, sonst ginge es gar nicht erst hinaus.
+		await a.ruhe();
+		a.l.nimm_zurueck();
+		expect(await wieder_da()).toEqual([['', ['503 Zutat 1'], null, false]]);
+	});
+
 	it('ein anderer Tab holt es nach, auch wenn dazwischen „Fertig“ kam', async () => {
 		const { id, a, mein } = await vorher();
 		a.l.tun({ art: 'verb', verb: 'Kneten' });
