@@ -7,8 +7,9 @@
  * ganze, unter 10 auf eine Nachkommastelle, Gezähltes auf halbe, unter
  * 1 auf viertel. Aus etwas wird dabei nie nichts.
  */
-import { menge_lesen } from './eingabe';
-import { einheit_fuer, zahl_zeigen } from './menge';
+import { ZAHL_IM_TEXT, einheit_lesen, zahl_lesen } from './eingabe';
+import { einheit_fuer, gleiche_einheit, zahl_zeigen } from './menge';
+import { schritt_details } from './schritt_details';
 
 const auf = (x: number, schritt: number) => Math.round(x / schritt) * schritt;
 
@@ -39,31 +40,34 @@ export function faktor_nach_zutat(vorhanden: number, im_rezept: number | null): 
 
 /* --- Mengen, die noch im Text stehen -------------------------------- */
 
-const ZAHL = String.raw`\d+(?:[.,/]\d+)?(?:\s?[½¼¾⅓⅔⅛])?|[½¼¾⅓⅔⅛]`;
 const EINHEITEN =
 	'kg|g|Gramm|Kilo|ml|cl|dl|l|Liter|EL|TL|Esslöffel|Teelöffel|Msp\\.|Prisen?|Stück|Dosen?|Packung(?:en)?|Päckchen|Becher|Zehen?|Bund|Scheiben?|Tassen?|Gläser|Glas|Flaschen?|Zweige?|Stangen?';
 /** „je 100 g“ ist die Größe eines Stücks. Die bleibt, es werden mehr Stücke. */
 const TEXTMENGE = new RegExp(
-	String.raw`(?<![\p{L}\d.,/])(?<je>(?:je|jeweils|pro|à)\s+(?:ca\.\s+|etwa\s+)?)?(?<von>${ZAHL})(?:(?<strich>\s*(?:–|-|bis)\s*)(?<bis>${ZAHL}))?(?<luecke>\s*)(?<einheit>${EINHEITEN})(?![\p{L}])`,
+	String.raw`(?<![\p{L}\d.,/])(?<je>(?:je|jeweils|pro|à)\s+(?:ca\.\s+|etwa\s+)?)?(?<von>${ZAHL_IM_TEXT})(?:(?<strich>\s*(?:–|-|bis)\s*)(?<bis>${ZAHL_IM_TEXT}))?(?<luecke>\s*)(?<einheit>${EINHEITEN})(?![\p{L}])`,
 	'gu'
 );
 const KLEIN: Record<string, string> = { Gramm: 'g', Kilo: 'kg', Liter: 'l' };
 
-function lesen(zahl: string): number | null {
-	const teile = zahl.trim().match(/^(\d+)\s?([½¼¾⅓⅔⅛])$/);
-	if (teile) return Number(teile[1]) + (menge_lesen(teile[2]) ?? 0);
-	return menge_lesen(zahl.trim());
-}
+type Fest = { name: string; menge: number | null; einheit: string | null };
 
-/** „200 ml Wasser angießen“ für die doppelte Menge: „400 ml Wasser angießen“. */
-export function text_umrechnen(text: string, faktor: number): string {
+/**
+ * „200 ml Wasser angießen“ für die doppelte Menge: „400 ml Wasser
+ * angießen“. `fest` sind Zutaten, die nicht mitrechnen: Ihre Menge bleibt
+ * auch im Satz stehen.
+ */
+export function text_umrechnen(text: string, faktor: number, fest: readonly Fest[] = []): string {
 	if (faktor === 1) return text;
 	return text.replace(TEXTMENGE, (ganz, ...rest) => {
 		const g = rest.at(-1) as Record<string, string | undefined>;
 		if (g.je) return ganz;
+		const stelle = rest.at(-3) as number;
+		const danach = text.slice(stelle + ganz.length).match(/^\s*(?:\p{L}[\p{L}-]*\s*){1,2}/u)?.[0] ?? '';
+		const gemeint = fest.filter((z) => schritt_details(danach, [{ id: '', bezeichnung: z.name, menge: z.menge, einheit: z.einheit }]).zutaten.length > 0);
+		if (gemeint.some((z) => z.menge === null || (z.menge === zahl_lesen(g.von!) && gleiche_einheit(z.einheit, einheit_lesen(g.einheit!) ?? g.einheit!)))) return ganz;
 		const einheit = KLEIN[g.einheit!] ?? g.einheit!;
 		const neu = (z: string | undefined) => {
-			const n = z === undefined ? null : lesen(z);
+			const n = z === undefined ? null : zahl_lesen(z);
 			return n === null ? null : menge_umrechnen(n, einheit, faktor);
 		};
 		const von = neu(g.von);

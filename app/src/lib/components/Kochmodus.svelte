@@ -50,7 +50,7 @@
 	import { MediaQuery } from 'svelte/reactivity';
 	import { einheit_fuer, zahl_zeigen } from '#lib/menge';
 	import { hinweis_zeigen } from '#lib/hinweis.svelte';
-	import { seite_inhalt, seitenversatz, seitenzahl, zu_wiegen, type EntfaltetesRezept, type EntfalteterSchritt } from '#lib/kochseiten';
+	import { schritt_anzeige, seite_inhalt, seitenversatz, seitenzahl, zu_wiegen, type EntfaltetesRezept, type EntfalteterSchritt } from '#lib/kochseiten';
 	import { Waagenblick, gramm_zeigen } from '#lib/waage.svelte';
 	import { farbton_von, type Farbton } from '#lib/bildfarbe';
 	import { mitkochen, type Handlung, type Koch, type Kochstand, type KochTimer } from '#lib/mitkochen';
@@ -318,13 +318,19 @@
 		verbindung?.tun({ art: 'timer_weg', id: t.id });
 	}
 
-	/** Die Seite, auf der ein Timer steht, gezählt wie in „Schritt 3 von 9“. */
+	/** Die Seite, auf der ein Timer steht, gezählt wie in „Schritt 3 von 9“. -1: Den Schritt gibt es nicht mehr. */
 	const timer_seite = (t: Timer) => schritte.findIndex((s) => s.id === t.schritt);
 
+	/** Hat ein Timer auf der gezeigten Seite einen Ring? Einer aus dem Terminal oder von einem Assistenten nicht. */
+	const im_ring = (t: Timer) =>
+		!ist_zutatenseite && !!schritt && (details?.zeiten ?? []).some((_, j) => t.id === timer_id(schritt, j));
 	/** Timer, die auf der Seite darunter nicht selbst stehen. */
-	const timer_woanders = $derived(
-		timer.filter((t) => ist_zutatenseite || !schritt || t.schritt !== schritt.id)
-	);
+	const timer_woanders = $derived(timer.filter((t) => !im_ring(t)));
+	/** Gibt es zu dem Timer irgendwo einen Ring? Sonst wird er oben bedient. */
+	const hat_ring = (t: Timer) => {
+		const i = timer_seite(t);
+		return i >= 0 && schritt_anzeige(schritte[i], zutaten).zeiten.some((_, j) => t.id === timer_id(schritte[i], j));
+	};
 
 	/* --- Was läuft, was kommt (2026-12-23) ---------------------------- */
 	const plan = $derived(zeitplan(schritte));
@@ -341,7 +347,7 @@
 		return hat_uhr && !breit.current ? zeilen.slice(0, 1) : zeilen;
 	});
 	/** Oben bleibt, was unten nicht steht: abgelaufen, angehalten, oder unten war kein Platz. */
-	const timer_oben = $derived(timer_woanders.filter((t) => t.fertig || !ablauf.some((a) => a.art === 'laeuft' && a.id === t.schritt)));
+	const timer_oben = $derived(timer_woanders.filter((t) => t.fertig || !hat_ring(t) || !ablauf.some((a) => a.schluessel === `timer-${t.id}`)));
 
 	const uhr_format = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 	const um = (t: number) => uhr_format.format(t);
@@ -431,6 +437,7 @@
 		return () => clearInterval(takt);
 	});
 
+	const timer_ort = (t: Timer) => (timer_seite(t) < 0 ? '' : `Schritt ${timer_seite(t) + 1}`);
 	/** Zur Seite eines Timers springen. */
 	const zu_timer = (t: Timer) => blaettern(Math.max(timer_seite(t), 0) + versatz);
 
@@ -663,11 +670,21 @@
 				{#each timer_oben as t (t.id)}
 					{@const steht = !t.fertig && t.ende === null}
 					<li class="timer" class:um={t.fertig} class:pause={steht}>
-						<button type="button" class="timer-ziel" onclick={() => zu_timer(t)}>
-							<Symbol name="uhr" groesse="1.4rem" />
-							<span class="zeit" role="timer">{t.fertig ? 'Zeit ist um' : uhr(rest(t))}</span>
-							<span class="wo">Schritt {timer_seite(t) + 1}{steht ? ' · Pause' : ''}</span>
-						</button>
+						{#if hat_ring(t) || t.fertig}
+							<button type="button" class="timer-ziel" disabled={timer_seite(t) < 0} onclick={() => zu_timer(t)}>
+								<Symbol name="uhr" groesse="1.4rem" />
+								<span class="zeit" role="timer">{t.fertig ? 'Zeit ist um' : uhr(rest(t))}</span>
+								<span class="wo">{timer_ort(t)}{steht ? ' · Pause' : ''}</span>
+							</button>
+						{:else}
+							<!-- Kein Ring auf irgendeiner Seite: Anhalten und wegnehmen geht gleich hier. -->
+							<button type="button" class="timer-ziel" onclick={() => timer_pause(t)}>
+								<Symbol name="uhr" groesse="1.4rem" />
+								<span class="zeit" role="timer">{uhr(rest(t))}</span>
+								<span class="wo">{[timer_ort(t), steht ? 'fortsetzen' : 'anhalten'].filter(Boolean).join(' ')}</span>
+							</button>
+							<button type="button" class="timer-ok" onclick={() => timer_weg(t)} aria-label="Timer löschen"><Symbol name="kreuz" groesse="0.8em" /></button>
+						{/if}
 						{#if t.fertig}
 							<button type="button" class="timer-ok" onclick={() => timer_weg(t)} aria-label="Timer schließen">
 								OK
@@ -875,7 +892,7 @@
 
 		{#if ablauf.length > 0}
 			<ul class="ablauf" aria-label="Ablauf">
-				{#each ablauf as a (a.art + a.id)}
+				{#each ablauf as a (a.schluessel)}
 					<li class={a.art}>
 						{#if a.art === 'essen'}
 							<span class="was">Essen</span><span class="um">um {um(a.um)}</span>

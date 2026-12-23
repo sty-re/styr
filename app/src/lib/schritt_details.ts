@@ -166,16 +166,17 @@ export function angaben_aus_text(text: string): Schrittangaben {
 }
 
 /**
- * Zeiten und Hitze zum Anzeigen. Es gelten die Felder des Schritts. Sagen
- * sie dasselbe wie der Satz (oder nichts), kommt beides aus dem Satz: Dort
- * steht es genauer („3–4 Min.“, zwei Zeiten in einem Satz sind zwei Uhren).
+ * Zeiten und Hitze zum Anzeigen. Es gelten die Felder des Schritts, wie im
+ * Zeitplan: Wer die Zeit entfernt, bekommt auch keine Uhr mehr. Sagen sie
+ * dasselbe wie der Satz, kommt beides aus dem Satz: Dort steht es genauer
+ * („3–4 Min.“, zwei Zeiten in einem Satz sind zwei Uhren).
  */
 export function zeit_und_hitze(s: Schrittangaben & { text: string }): Pick<SchrittDetails, 'zeiten' | 'hitze'> {
 	const t = angaben_aus_text(s.text);
-	const zeit_im_text = s.dauer_s === null || s.dauer_s === t.dauer_s;
-	const hitze_im_text = (s.grad === null && s.hitze === null) || (s.grad === t.grad && s.hitze === t.hitze);
-	const zeiten = zeit_im_text ? zeiten_lesen(s.text) : [{ text: dauer_text(s.dauer_s!), sekunden: s.dauer_s! }];
-	if (hitze_im_text) return { zeiten, hitze: hitze_lesen(s.text) };
+	const zeiten =
+		s.dauer_s === null ? [] : s.dauer_s === t.dauer_s ? zeiten_lesen(s.text) : [{ text: dauer_text(s.dauer_s), sekunden: s.dauer_s }];
+	if (s.grad === null && s.hitze === null) return { zeiten, hitze: [] };
+	if (s.grad === t.grad && s.hitze === t.hitze) return { zeiten, hitze: hitze_lesen(s.text) };
 	const eigene: Hitze =
 		s.grad === null
 			? { text: s.hitze! }

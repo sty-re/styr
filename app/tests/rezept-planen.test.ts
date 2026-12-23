@@ -6,6 +6,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { db } from '#lib/server/db';
 import { einkaufsposten, essensplan, rezept } from '#lib/server/db/schema';
+import { neue_zutat } from '#lib/rezept_dokument';
+import { rezept_anlegen } from '#lib/server/rezept_dokument';
 import { heute_als_text, tag_verschieben } from '#lib/termine';
 import { aktion, leeren } from './hilfe';
 import { rezepte_anlegen, vorrat_anlegen } from './daten';
@@ -51,6 +53,16 @@ describe('Auf den Essensplan', () => {
 		expect(r2).toMatchObject({ eingetragen: 0 });
 		const am_tag = await db.select().from(essensplan).where(eq(essensplan.datum, morgen));
 		expect(am_tag.map((p) => p.position).sort()).toEqual([0, 1]);
+	});
+
+	it('kauft für so viele ein, wie auf dem Plan stehen', async () => {
+		const id = await rezept_anlegen(
+			{ titel: 'Brot', portionen: 1, schritte: [], zutaten: [neue_zutat({ name: 'Roggenmehl', menge: 100, einheit: 'g' })] },
+			{ wer: null }
+		);
+		await aktion(actions, 'planen', { datum: heute_als_text(), liste: 'an', portionen: '5.5' }, { id });
+		expect(await db.select({ p: essensplan.portionen }).from(essensplan)).toEqual([{ p: 6 }]);
+		expect(await db.select({ m: einkaufsposten.menge }).from(einkaufsposten)).toEqual([{ m: 600 }]);
 	});
 
 	it('nimmt keine vergangenen oder unsinnigen Tage an', async () => {

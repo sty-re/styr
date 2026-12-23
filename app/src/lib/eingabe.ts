@@ -160,6 +160,14 @@ function gemischte_zahl(ganz: string, bruch: string | undefined): number | null 
 	return teil !== null && teil < 1 ? auf_hundertstel(Number(ganz) + teil) : null;
 }
 
+/** Eine Zahl mitten im Text, als Muster: „2“, „1,5“, „1/2“, „1½“, „1 1/2“. Gelesen mit `zahl_lesen()`. */
+export const ZAHL_IM_TEXT = String.raw`\d+\s+\d+/\d+|\d+(?:[.,/]\d+)?(?:\s?[½¼¾⅓⅔⅛])?|[½¼¾⅓⅔⅛]`;
+
+export function zahl_lesen(text: string): number | null {
+	const teile = text.trim().match(/^(\d+)\s*(?:\s(\d+\/\d+)|([½¼¾⅓⅔⅛]))$/);
+	return teile ? gemischte_zahl(teile[1], teile[2] ?? teile[3]) : menge_lesen(text.trim());
+}
+
 export function eingabe_zerlegen(text: string): {
 	menge: number | null;
 	einheit: string | null;

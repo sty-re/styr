@@ -138,12 +138,14 @@ export const actions: Actions = {
 		const datum = String(daten.get('datum') ?? '');
 		if (!tag_gueltig(datum)) return fail(400, { fehler: 'Bitte einen Tag wählen.' });
 		if (datum < heute_als_text()) return fail(400, { fehler: 'Dieser Tag ist schon vorbei.' });
-		const portionen = gewaehlte_portionen(daten.get('portionen'));
+		// Der Plan kennt nur ganze Portionen. Eingekauft wird für dieselbe Zahl.
+		const gewaehlt = gewaehlte_portionen(daten.get('portionen'));
+		const portionen = gewaehlt && Math.max(1, Math.round(gewaehlt));
 		return tun(async () => {
 			await rezept_vorhanden(params.id);
 			// Der Plan kennt nur ganze Portionen.
 			await essen_planen(
-				{ datum, rezept_id: params.id, portionen: portionen && Math.max(1, Math.round(portionen)) },
+				{ datum, rezept_id: params.id, portionen },
 				locals.benutzer?.id
 			);
 			const eingetragen = daten.get('liste') === 'an' ? await rezept_einkaufen(params.id, locals.benutzer?.id, portionen) : 0;
