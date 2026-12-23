@@ -26,6 +26,16 @@ export function essenszeit_merken(t: string) {
 
 export const sekunden_am_tag = (t: string) => Number(t.slice(0, 2)) * 3600 + Number(t.slice(3)) * 60;
 
+/** Knapp vorbei zählt noch als heute: Wer um zehn nach sieben „19:00“ stellt, isst gleich. */
+const VORBEI_S = 3 * 3600;
+/** Die nächste Gelegenheit dieser Uhrzeit, als Zeitpunkt in ms. */
+export function naechste_uhrzeit(t: string, jetzt = Date.now()): number {
+	const d = new Date(jetzt);
+	let s = sekunden_am_tag(t) - (d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds());
+	if (s < -VORBEI_S) s += TAG_S;
+	return jetzt + s * 1000;
+}
+
 /** Sekunden seit Mitternacht, auch über den Tag hinaus, als „17:05“. */
 export function uhrzeit(s: number): string {
 	const minuten = Math.round((((s % TAG_S) + TAG_S) % TAG_S) / 60) % 1440;

@@ -56,7 +56,7 @@
 	import { mitkochen, type Handlung, type Koch, type Kochstand, type KochTimer } from '#lib/mitkochen';
 	import { uhr } from '#lib/uhr';
 	import { zutat_teile } from '#lib/schritt_details';
-	import { essenszeit_lesen, essenszeit_merken, ist_uhrzeit, sekunden_am_tag } from '#lib/essenszeit';
+	import { essenszeit_lesen, essenszeit_merken, ist_uhrzeit, naechste_uhrzeit } from '#lib/essenszeit';
 	import { hat_nebeneinander, kochablauf } from '#lib/kochablauf';
 	import { kurz_text } from '#lib/verben';
 	import { zeitplan } from '#lib/zeitplan';
@@ -342,19 +342,11 @@
 	const um = (t: number) => uhr_format.format(t);
 	const kurzname = (id: string) => kurz_text(schritte.find((s) => s.id === id)?.text ?? '');
 	const zu_schritt = (id: string) => blaettern(Math.max(0, schritte.findIndex((s) => s.id === id)) + versatz);
-	const uhr_des_tages = (t: number) => {
-		const d = new Date(t);
-		return d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds();
-	};
-	/** Die nächste Gelegenheit dieser Uhrzeit. Knapp vorbei zählt noch als heute. */
 	function essen_waehlen(text: string) {
 		if (!ist_uhrzeit(text)) return;
 		essenszeit_merken(text);
-		const nun = Date.now();
-		let s = sekunden_am_tag(text) - uhr_des_tages(nun);
-		if (s < -3 * 3600) s += 86_400;
-		essen = nun + s * 1000;
-		verbindung?.tun({ art: 'essen', essen_ms: essen - nun });
+		essen = naechste_uhrzeit(text);
+		verbindung?.tun({ art: 'essen', essen_ms: essen - Date.now() });
 	}
 	const angaben = $derived(
 		details ? inhalt_seite.zutaten.length + details.hitze.length : 0

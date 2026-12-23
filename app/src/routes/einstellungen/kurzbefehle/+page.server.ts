@@ -1,9 +1,10 @@
 import { fail } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
+import { als_fail } from '#lib/server/fehler';
 import {
 	HOECHSTENS,
 	ist_api_bereich,
-	schluessel_anlegen,
+	schluessel_ausstellen,
 	schluessel_von,
 	schluessel_widerrufen,
 	system_schluessel_liste,
@@ -12,8 +13,8 @@ import {
 
 /**
  * Kurzbefehle, Sprachassistenten und Home Assistant: eigene Schlüssel für
- * `/api/liste` (Bereich `liste`) oder die vollständige `/api/v1/` (Bereich
- * `haushalt`) anlegen und widerrufen (lib/server/api_schluessel.ts).
+ * `/api/liste` (Bereich `liste`), `/api/v1/` (`haushalt`) oder alles, was die
+ * Person selbst darf (`alles`), anlegen und widerrufen (lib/server/api_schluessel.ts).
  * Systemschlüssel (z. B. von der Home-Assistant-App) erscheinen getrennt
  * und lassen sich hier ebenfalls widerrufen.
  */
@@ -42,14 +43,14 @@ export const actions: Actions = {
 	anlegen: async ({ request, locals }) => {
 		if (!locals.benutzer) return fail(401);
 		const daten = await request.formData();
-		const name = String(daten.get('name') ?? '').trim() || 'Kurzbefehl';
-		if (name.length > 60) return fail(400, { fehler: 'Der Name ist zu lang.' });
 		const bereich_roh = String(daten.get('bereich') ?? 'liste').trim();
 		const bereich: ApiBereich = ist_api_bereich(bereich_roh) ? bereich_roh : 'liste';
-		if ((await schluessel_von(locals.benutzer.id)).length >= HOECHSTENS)
-			return fail(400, { fehler: `Mehr als ${HOECHSTENS} Schlüssel braucht es nicht – bitte erst einen widerrufen.` });
-		const { klartext } = await schluessel_anlegen(locals.benutzer.id, name, bereich);
-		return { neu: { name, klartext, bereich } };
+		try {
+			const { name, klartext } = await schluessel_ausstellen(locals.benutzer.id, String(daten.get('name') ?? ''), bereich);
+			return { neu: { name, klartext, bereich } };
+		} catch (f) {
+			return als_fail(f);
+		}
 	},
 
 	widerrufen: async ({ request, locals }) => {

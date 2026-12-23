@@ -5,6 +5,7 @@
 	import { pfad } from '#lib/pfad';
 	import Aktionsblatt from '#lib/components/Aktionsblatt.svelte';
 	import Blatt from '#lib/components/Blatt.svelte';
+	import { BEREICHE, bereich_name, type ApiBereich } from '#lib/schluesselbereiche';
 	import type { ActionData, PageData } from './$types';
 
 	/**
@@ -24,10 +25,9 @@
 	let form_anlegen: HTMLFormElement | undefined = $state();
 	let form_widerrufen: HTMLFormElement | undefined = $state();
 	let name_wert = $state('Kurzbefehl iPhone');
-	let bereich_wert = $state<'liste' | 'haushalt'>('liste');
+	let bereich_wert = $state<ApiBereich>('liste');
 	let widerruf_id = $state('');
 
-	const bereich_name = (b: string) => (b === 'haushalt' ? 'Haushalt (API v1)' : 'Nur Einkaufsliste');
 
 	const datum = new Intl.DateTimeFormat('de-DE', { day: 'numeric', month: 'short', year: 'numeric' });
 	const zuletzt = (iso: string | null) => (iso ? `zuletzt am ${datum.format(new Date(iso))}` : 'noch nie benutzt');
@@ -212,19 +212,22 @@
 			<label class="blatt-zeile">
 				<span>Bereich</span>
 				<select bind:value={bereich_wert}>
-					<option value="liste">Nur Einkaufsliste</option>
-					<option value="haushalt">Haushalt (API v1)</option>
+					{#each BEREICHE as b (b.schluessel)}
+						<option value={b.schluessel}>{b.name}</option>
+					{/each}
 				</select>
 			</label>
 		</div>
-		<p class="blatt-fussnote">
-			{#if bereich_wert === 'haushalt'}
-				Vollständiger Zugriff auf <code>/api/v1/</code> (Einkaufsliste, Vorrat, Essensplan, Rezepte, Ereignisse),
-				z. B. für die Home-Assistant-Integration.
-			{:else}
-				Nur Einkaufsliste lesen und eintragen (<code>/api/liste</code>), etwa für Siri-Kurzbefehle.
-			{/if}
-		</p>
+		{#if bereich_wert !== 'alles'}
+			<p class="blatt-fussnote">
+				{#if bereich_wert === 'haushalt'}
+					Vollständiger Zugriff auf <code>/api/v1/</code> (Einkaufsliste, Vorrat, Essensplan, Rezepte, Ereignisse),
+					z. B. für die Home-Assistant-Integration.
+				{:else}
+					Nur Einkaufsliste lesen und eintragen (<code>/api/liste</code>), etwa für Siri-Kurzbefehle.
+				{/if}
+			</p>
+		{/if}
 	</form>
 </Blatt>
 

@@ -32,6 +32,7 @@
  */
 import { and, desc, eq, gte, isNull, sql } from 'drizzle-orm';
 import { db } from './db';
+import { Fachfehler } from './fehler';
 import {
 	einkaufsposten,
 	kauf,
@@ -112,7 +113,7 @@ export type Gebucht =
 	/** Eine Packung mit dieser Seriennummer liegt schon an der Zeile (styr-intern #81). Nichts gebucht. */
 	| { art: 'schon_da'; vorher: number };
 
-export class BuchungsFehler extends Error {}
+export class BuchungsFehler extends Fachfehler {}
 
 /** Das Ergebnis einer früheren Buchung mit demselben Schlüssel. */
 async function schon_gebucht(q: Abfrage, schluessel: string): Promise<Gebucht | null> {

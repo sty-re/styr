@@ -1,31 +1,17 @@
-import { error, fail, redirect } from '@sveltejs/kit';
+import { error, fail } from '@sveltejs/kit';
 import { and, asc, eq, gte, lte, max, ne, or, sql } from 'drizzle-orm';
 import type { Actions, PageServerLoad } from './$types';
 import { db } from '#lib/server/db';
 import { essensplan, rezept, rezeptBild } from '#lib/server/db/schema';
-import { auf_die_liste, bedarf_fuer_rezept, einkaufsstand, fehlendes, geplante_portionen } from '#lib/server/essensplan';
-import { laufende_sitzung, portionen_lesen } from '#lib/server/kochen';
-import { rezept_loeschen } from '#lib/server/rezept_dokument';
+import { als_fail } from '#lib/server/fehler';
+import { essen_planen, rezept_einkaufen } from '#lib/server/plan';
+import { rezept_vorhanden } from '#lib/server/rezepte';
 import { rezept_entfalten } from '#lib/server/rezept_entfalten';
-import { liste_geaendert, melden } from '#lib/server/live';
+import { bedarf_fuer_rezept, einkaufsstand, fehlendes, geplante_portionen } from '#lib/server/essensplan';
+import { laufende_sitzung, portionen_lesen } from '#lib/server/kochen';
 import { heute_als_text, tag_gueltig, tag_verschieben, wochenanfang } from '#lib/termine';
 import { gekoppelte_waagen } from '#lib/server/waage_geraet';
 import { ist_uuid } from '#lib/uuid';
-
-/**
- * Gibt es das Rezept (noch)? Wer es in einem anderen Fenster gelöscht
- * hat, bekommt sonst einen Fehler 500 statt eines Satzes (styr-intern
- * #22). Einen Entwurf plant und kauft man nicht.
- */
-async function gibt_es(id: string) {
-	if (!ist_uuid(id)) return false;
-	const [r] = await db
-		.select({ id: rezept.id })
-		.from(rezept)
-		.where(and(eq(rezept.id, id), eq(rezept.entwurf, false)));
-	return Boolean(r);
-}
-const WEG = { fehler: 'Dieses Rezept gibt es nicht mehr.' };
 
 /** „6“, „5.84“ aus Adresse oder Formular. null: keine Angabe. */
 const gewaehlte_portionen = (x: unknown) => portionen_lesen(Number(x || NaN));
@@ -130,13 +116,12 @@ export const load: PageServerLoad = async ({ params, url }) => {
 
 export const actions: Actions = {
 	/** "Einkaufen" in der Knopfreihe: Was fehlt oder knapp ist, auf die Liste. */
-	einkaufen: async ({ params, request, locals }) => {
-		if (!(await gibt_es(params.id))) return fail(404, WEG);
-		const portionen = gewaehlte_portionen((await request.formData()).get('portionen'));
-		const eingetragen = await auf_die_liste(await bedarf_fuer_rezept(params.id, portionen), locals.benutzer?.id);
-		if (eingetragen > 0) liste_geaendert();
-		return { erfolg: true, eingetragen };
-	},
+	einkaufen: async ({ params, request, locals }) =>
+		tun(async () => {
+			await rezept_vorhanden(params.id);
+			const portionen = gewaehlte_portionen((await request.formData()).get('portionen'));
+			return { erfolg: true, eingetragen: await rezept_einkaufen(params.id, locals.benutzer?.id, portionen) };
+		}),
 
 	/**
 	 * "Auf den Essensplan …" (Paket B, wie "Torte für …" in der Torterei):
@@ -149,38 +134,26 @@ export const actions: Actions = {
 		const datum = String(daten.get('datum') ?? '');
 		if (!tag_gueltig(datum)) return fail(400, { fehler: 'Bitte einen Tag wählen.' });
 		if (datum < heute_als_text()) return fail(400, { fehler: 'Dieser Tag ist schon vorbei.' });
-
-		if (!(await gibt_es(params.id))) return fail(404, WEG);
-
 		const portionen = gewaehlte_portionen(daten.get('portionen'));
-		const [r] = await db.select({ portionen: rezept.portionen }).from(rezept).where(eq(rezept.id, params.id));
-		// Der Plan kennt nur ganze Portionen, und wie im Rezept heißt: keine Angabe.
-		const ganze = portionen === null ? null : Math.max(1, Math.round(portionen));
-
-		const [letzter] = await db
-			.select({ hoechste: sql<number>`coalesce(max(${essensplan.position}), -1)` })
-			.from(essensplan)
-			.where(eq(essensplan.datum, datum));
-		await db.insert(essensplan).values({
-			datum,
-			rezeptId: params.id,
-			portionen: ganze === r?.portionen ? null : ganze,
-			position: (letzter?.hoechste ?? -1) + 1,
-			angelegtVon: locals.benutzer?.id
+		return tun(async () => {
+			await rezept_vorhanden(params.id);
+			// Der Plan kennt nur ganze Portionen.
+			await essen_planen(
+				{ datum, rezept_id: params.id, portionen: portionen && Math.max(1, Math.round(portionen)) },
+				locals.benutzer?.id
+			);
+			const eingetragen = daten.get('liste') === 'an' ? await rezept_einkaufen(params.id, locals.benutzer?.id, portionen) : 0;
+			return { erfolg: true, geplant: datum, eingetragen };
 		});
-		melden('essensplan');
-
-		let eingetragen = 0;
-		if (daten.get('liste') === 'an') {
-			eingetragen = await auf_die_liste(await bedarf_fuer_rezept(params.id, portionen), locals.benutzer?.id);
-			if (eingetragen > 0) liste_geaendert();
-		}
-		return { erfolg: true, geplant: datum, eingetragen };
 	},
 
-	/** Zutaten und Bild haengen am Fremdschluessel und gehen mit. */
-	loeschen: async ({ params }) => {
-		await rezept_loeschen(params.id);
-		redirect(303, '/rezepte');
-	}
 };
+
+/** Führt eine Änderung aus; ein Fachfehler wird zur Meldung auf der Seite. */
+async function tun<T>(f: () => Promise<T>) {
+	try {
+		return await f();
+	} catch (e) {
+		return als_fail(e);
+	}
+}

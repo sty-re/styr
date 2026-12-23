@@ -226,7 +226,7 @@ describe('Entwürfe', () => {
 			return [u.rezepte.length, u.entwuerfe.length, (await kochbare_rezepte()).length, (await rezepte_mit_gedaechtnis(heute_als_text())).length];
 		};
 		expect(await sichtbar()).toEqual([0, 1, 0, 0]);
-		expect(await aktion(essen, 'planen', { datum: heute_als_text(), rezept_id: id })).toMatchObject({ status: 400 });
+		expect(await aktion(essen, 'planen', { datum: heute_als_text(), rezept_id: id })).toMatchObject({ status: 404 });
 
 		const s = await lesen(id);
 		const ohne_namen = await ruf(PUT, 'PUT', { version: s.version, dokument: s.dokument, fertig: true }, { id });

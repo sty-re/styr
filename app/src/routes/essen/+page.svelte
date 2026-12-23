@@ -97,15 +97,15 @@
 
 	/* --- Für wie viele (2026-12-23) ---------------------------------- */
 	const portionen_von = (e: Geplant) => e.portionen ?? e.im_rezept ?? 1;
-	let fuer = $state<{ id: string; name: string; vorher: number; zahl: number } | null>(null);
+	let fuer = $state<{ id: string; name: string; im_rezept: number | null; vorher: number; zahl: number } | null>(null);
 	const fuer_gezeigt = zuletzt(() => fuer);
 	function portionen_oeffnen(e: Geplant) {
-		fuer = { id: e.id, name: e.titel ?? 'Essen', vorher: portionen_von(e), zahl: portionen_von(e) };
+		fuer = { id: e.id, name: e.titel ?? 'Essen', im_rezept: e.im_rezept, vorher: portionen_von(e), zahl: portionen_von(e) };
 	}
 	function portionen_sichern() {
 		const f = fuer;
 		fuer = null;
-		if (f && f.zahl !== f.vorher) void absenden('portionen', { id: f.id, portionen: String(f.zahl) }, `„${f.name}“`);
+		if (f && f.zahl !== f.vorher) void absenden('portionen', { id: f.id, portionen: f.zahl === f.im_rezept ? '' : String(f.zahl) }, `„${f.name}“`);
 	}
 
 	/* --- Noch besorgen (2026-12-13, vorher „Was fehlt“ mit allem) ------

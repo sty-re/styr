@@ -2,8 +2,22 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2026-12-23: **Rezepte erzählen, Schritte ändern, lesbare Antworten im
+  Terminal.** Die Rezeptbefehle arbeiten auf dem Rezeptdokument:
+  `rezepte.anlegen` macht aus erzählten Sätzen ein ganzes Rezept, kleine
+  Befehle ändern einzelne Schritte und Zutaten
+  (`lib/server/rezept_handgriffe.ts`), dazu Entwürfe, Fassungen,
+  Varianten, Rezepte im Rezept, Umrechnen und ein Zeitplan zur
+  Essenszeit. Essensplan und Kochen nehmen Portionen. `styr` zeigt Sätze
+  und Tabellen statt Feldnamen, IDs nur mit `--ids`; was dasteht, sagt
+  jeder Befehl selbst (`befehle/anzeige.ts`). `rezepte.schritte` ist weg,
+  `rezepte.zeigen` nennt die Schritte mit Nummer. „1 Ei“ und „2 EL Öl“
+  zählen in einem getippten Satz jetzt als Zutat. Geprüft: Migration 0034
+  auf leerer Datenbank und auf Stand 0033 mit alten Rezepten samt Umzug
+  beim Start, die CLI gegen den Dev-Server
+  ([mcp-cli.md](mcp-cli.md) › Rezepte).
 - 2026-12-23: **Rezepte bestehen aus Schritten.** Die Grundlage für den
-  Rezepteditor (Migration `0033_rezeptschritte`). Ein Schritt ist ein
+  Rezepteditor (Migration `0034_rezeptschritte`). Ein Schritt ist ein
   Datensatz mit Zutaten, Zeit, Hitze und Foto und im Kochmodus, auf der
   Rezeptseite und an der Waage dieselbe Seite. Vorhandene Rezepte ziehen
   beim ersten Start um, der alte Text bleibt als Fassung „Vor der
@@ -13,6 +27,21 @@ Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
   rechnen damit. Die Schnittstelle liefert zu einem Rezept auch
   `schritte`. Die alte Bearbeitungsansicht ist weg, der Editor folgt
   ([architektur.md](architektur.md) › Rezepte als Dokument aus Schritten).
+- 2026-12-23: **Befehle, MCP und die CLI `styr`.** Alles, was die
+  Oberfläche kann, geht jetzt auch über ein Verzeichnis von Befehlen
+  (`lib/server/befehle/`): im Terminal mit `styr` (Ordner `cli/`), für
+  Assistenten über MCP unter `/api/mcp`, sonst über `/api/v1/befehle`.
+  Neuer Bereich `alles` für Schlüssel, der als die Person handelt. Ein
+  Schlüssel, der über einen anderen entsteht, endet mit ihm, ebenso
+  Einladungen und Passwort-Links (Migration `0033_herkunft_links`). `styr
+  anmelden` lässt sich im Browser unter `/verbinden` bestätigen. Logik,
+  die nur in Formularaktionen oder in `/api/v1/` stand, liegt jetzt in
+  Modulen (`plan.ts`, `bestand.ts`, `rezepte.ts`, `scannen.ts`,
+  `mitteilungen.ts`, `tagesueberblick.ts`). Ein Test schlägt fehl, wenn
+  eine neue Aktion keinen Befehl hat oder dem ein Formularfeld fehlt.
+  „Einräumen“ nimmt sich nur noch über das Journal zurück. Geprüft gegen den
+  Dev-Server und den gebauten Server, MCP mit den offiziellen Clients in
+  beiden Protokollfassungen. Doku: [mcp-cli.md](mcp-cli.md).
 
 - 2026-12-23: **Küchenwaage auf dem Stand von main, mit Schalter.**
   `WAAGEN=an` schaltet die Waagen ein, Standard ist aus (`waagen_an()` in

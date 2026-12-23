@@ -137,7 +137,9 @@ export const einladung = pgTable('einladung', {
 	angelegtAm: timestamp('angelegt_am', { withTimezone: true }).notNull().defaultNow(),
 	laeuftAbAm: timestamp('laeuft_ab_am', { withTimezone: true }).notNull(),
 	eingeloestVon: uuid('eingeloest_von').references(() => benutzer.id, { onDelete: 'set null' }),
-	eingeloestAm: timestamp('eingeloest_am', { withTimezone: true })
+	eingeloestAm: timestamp('eingeloest_am', { withTimezone: true }),
+	/** Über diesen Schlüssel entstanden (Befehl `personen.einladen`): Endet er, endet auch die Einladung. */
+	ueberId: uuid('ueber_id').references((): AnyPgColumn => apiSchluessel.id, { onDelete: 'cascade' })
 });
 export type Einladung = typeof einladung.$inferSelect;
 
@@ -157,7 +159,9 @@ export const passwortLink = pgTable('passwort_link', {
 	angelegtVon: uuid('angelegt_von').references(() => benutzer.id, { onDelete: 'set null' }),
 	angelegtAm: timestamp('angelegt_am', { withTimezone: true }).notNull().defaultNow(),
 	laeuftAbAm: timestamp('laeuft_ab_am', { withTimezone: true }).notNull(),
-	eingeloestAm: timestamp('eingeloest_am', { withTimezone: true })
+	eingeloestAm: timestamp('eingeloest_am', { withTimezone: true }),
+	/** Über diesen Schlüssel entstanden, wie bei `einladung.ueberId`. */
+	ueberId: uuid('ueber_id').references((): AnyPgColumn => apiSchluessel.id, { onDelete: 'cascade' })
 });
 
 /**

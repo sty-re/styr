@@ -38,6 +38,7 @@
  */
 import { and, asc, desc, eq, gte, isNotNull, isNull, lt, sql } from 'drizzle-orm';
 import { db } from './db';
+import { Fachfehler } from './fehler';
 import {
 	einkaufsposten,
 	kauf,
@@ -544,7 +545,7 @@ export type Zuordnung = {
 	ort?: string | null;
 };
 
-export class ZuordnungsFehler extends Error {}
+export class ZuordnungsFehler extends Fachfehler {}
 
 /** „1 Dose“, „500 g“, „6“ → Menge und Einheit je Scan; ohne Einheit eine Packung. */
 export function je_scan_lesen(w: FormDataEntryValue | null): { menge: number; einheit: string } {

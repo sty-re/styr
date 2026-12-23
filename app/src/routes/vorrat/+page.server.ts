@@ -1,39 +1,43 @@
 import { fail } from '@sveltejs/kit';
-import { and, asc, eq, inArray, ne, sql } from 'drizzle-orm';
+import { asc, eq, inArray, sql } from 'drizzle-orm';
 import type { Actions, PageServerLoad } from './$types';
 import { db } from '#lib/server/db';
-import { einkaufsposten, lebensmittel, produkt, scanEingang, vorrat, vorratCharge } from '#lib/server/db/schema';
-import { datum_setzen, entnahme_reihenfolge, merkmale_setzen } from '#lib/server/chargen';
-import { eingabe_zerlegen, name_aufraeumen, einheit_waehlen, menge_lesen } from '#lib/eingabe';
-import { einheit_grundform } from '#lib/menge';
-import { bekannte_lebensmittel, lebensmittel_finden } from '#lib/server/lebensmittel';
-import { liste_geaendert, melden } from '#lib/server/live';
+import { einkaufsposten, lebensmittel, produkt, scanEingang, vorrat } from '#lib/server/db/schema';
+import {
+	mehrere_nachkaufen,
+	packung_aendern,
+	packung_loeschen,
+	packungen_je_zeile,
+	vorrat_eintragen,
+	zeile_bearbeiten,
+	zeile_loeschen,
+	zeilen_wiederherstellen
+} from '#lib/server/bestand';
+import { als_fail } from '#lib/server/fehler';
+import { menge_lesen } from '#lib/eingabe';
+import { bekannte_lebensmittel } from '#lib/server/lebensmittel';
+import { liste_geaendert } from '#lib/server/live';
 import { buchen, nachkaufen, vorrat_geaendert, zuruecknehmen } from '#lib/server/vorrat';
-import { eingang_lesen, eingang_zuordnen, je_scan_lesen, produkt_anzeigen, ZuordnungsFehler } from '#lib/server/station';
-import { produkt_nachschlagen } from '#lib/server/open_food_facts';
+import { eingang_lesen, eingang_zuordnen, je_scan_lesen } from '#lib/server/station';
 import { fotos_von } from '#lib/server/produktbild';
 import { gtin_anzeigen, ist_hauscode } from '#lib/scan';
-import { abschnitt_von, abschnitte_bilden, ort_vorauswahl } from '#lib/orte';
+import { abschnitte_bilden } from '#lib/orte';
 import { lagerorte_lesen } from '#lib/server/lagerorte';
-import { kategorien } from '#lib/kategorien';
-import { zeilen_lesen, zeilen_zuruecklegen } from '#lib/server/rueckgaengig';
+import { zeilen_lesen } from '#lib/server/rueckgaengig';
+import { eingang_verwerfen, eingang_zuruecklegen, produkt_lesen } from '#lib/server/scannen';
 import { tag_gueltig } from '#lib/termine';
-import type { DatumArt } from '#lib/haltbarkeit';
 import { ist_uuid } from '#lib/uuid';
-import { code_aktionen, hauscode_anlegen } from '#lib/server/codes';
+import { code_aktionen } from '#lib/server/codes';
 import { stationen_an } from '#lib/server/station_geraet';
-import { lebensmittel_umbenennen, lebensmittel_zusammenfuehren, UmbenennFehler } from '#lib/server/zusammenfuehren';
+import { lebensmittel_umbenennen, lebensmittel_zusammenfuehren } from '#lib/server/zusammenfuehren';
 import { gekoppelte_waagen, waagen_an } from '#lib/server/waage_geraet';
 import {
 	angebot_verwerfen,
 	auftrag_anlegen,
 	auftrag_beenden,
-	gewicht_uebernehmen,
-	leergewicht_setzen,
-	WaagenFehler
+	gewogenes_uebernehmen,
+	leergewicht_setzen
 } from '#lib/server/waage';
-
-const MASSEINHEITEN = new Set(['g', 'kg', 'ml', 'l']);
 
 /**
  * Welche Orte zugeklappt sind, merkt sich jedes Gerät selbst (Cookie,
@@ -41,19 +45,6 @@ const MASSEINHEITEN = new Set(['g', 'kg', 'ml', 'l']);
  * erscheint und nicht erst offen aufblitzt (2026-12-04).
  */
 const ZU_COOKIE = 'styr_vorrat_zu';
-
-/** Eine Charge für das Blatt (styr-intern #84). Zeiten als ISO-Text, JSON kennt kein Datum. */
-function charge_zeigen(c: typeof vorratCharge.$inferSelect) {
-	return {
-		id: c.id,
-		menge: c.menge,
-		haltbarBis: c.haltbarBis ? c.haltbarBis.toISOString() : null,
-		datumArt: (c.datumArt === 'mhd' || c.datumArt === 'verbrauch' ? c.datumArt : null) as DatumArt | null,
-		nurMonat: c.nurMonat,
-		los: c.los,
-		serie: c.serie
-	};
-}
 
 export const load: PageServerLoad = async ({ cookies }) => {
 	const orte = await lagerorte_lesen();
@@ -102,16 +93,7 @@ export const load: PageServerLoad = async ({ cookies }) => {
 
 	// Die Packungen je Zeile (styr-intern #84), in Entnahme-Reihenfolge: Das Blatt
 	// zeigt sie so, die Zeile nimmt die erste für ihre Angabe.
-	const chargen = new Map<string, ReturnType<typeof charge_zeigen>[]>();
-	if (bestand.length > 0) {
-		const alle = await db
-			.select()
-			.from(vorratCharge)
-			.where(and(inArray(vorratCharge.vorratId, bestand.map((b) => b.id)), sql`${vorratCharge.menge} > 0`));
-		const nach_zeile = new Map<string, typeof alle>();
-		for (const c of alle) nach_zeile.set(c.vorratId, [...(nach_zeile.get(c.vorratId) ?? []), c]);
-		for (const [id, cs] of nach_zeile) chargen.set(id, entnahme_reihenfolge(cs).map(charge_zeigen));
-	}
+	const chargen = await packungen_je_zeile(bestand.map((b) => b.id));
 
 	return {
 		/** Scanstationen eingeschaltet (STATIONEN): nur dann die Verweise dorthin. */
@@ -141,80 +123,19 @@ const WAAGEN_AUS = { fehler: 'Küchenwaagen sind ausgeschaltet (WAAGEN).' };
 export const actions: Actions = {
 	hinzufuegen: async ({ request, locals }) => {
 		const daten = await request.formData();
-		const eingabe = String(daten.get('eingabe') ?? '').trim();
-		if (!eingabe) return fail(400, { fehler: 'Bitte etwas eintragen.' });
-		if (eingabe.length > 200) return fail(400, { fehler: 'Das ist zu lang.' });
-
-		const zerlegt = eingabe_zerlegen(eingabe);
-		const name = name_aufraeumen(zerlegt.name);
-		if (!name) return fail(400, { fehler: 'Bitte etwas eintragen.' });
-
-		const orte = await lagerorte_lesen();
-		const gewuenscht = String(daten.get('ort') ?? '');
-		const ort = orte.some((o) => o.schluessel === gewuenscht) ? gewuenscht : ort_vorauswahl(orte);
-		const eintrag = await lebensmittel_finden(name, zerlegt.einheit);
-
-		const einheit = einheit_grundform(
-			einheit_waehlen(zerlegt.menge, zerlegt.einheit, eintrag.standardEinheit) ?? 'Stück'
-		);
-
-		// "Butter" allein hieße "1 g Butter" (styr-intern #18). Gezählt wird ohne
-		// Zahl nur, was man zählen kann; das Einräumen von der Liste lehnt
-		// denselben Fall ab.
-		if (zerlegt.menge === null && MASSEINHEITEN.has(einheit)) {
-			const beispiel = { g: '500 g', kg: '1 kg', ml: '250 ml', l: '1 l' }[einheit];
-			return fail(400, { fehler: `Wie viel? Etwa „${beispiel} ${name}“.` });
+		try {
+			const { hauscode, abschnitt } = await vorrat_eintragen(
+				{
+					eingabe: String(daten.get('eingabe') ?? '').trim(),
+					ort: String(daten.get('ort') ?? ''),
+					mit_hauscode: daten.get('hauscode') === '1'
+				},
+				locals.benutzer?.id
+			);
+			return { erfolg: true, hauscode, abschnitt };
+		} catch (f) {
+			return als_fail(f);
 		}
-
-		// Gibt es das Lebensmittel am selben Ort **in derselben Einheit**
-		// schon, wird aufaddiert statt eine zweite Zeile anzulegen – zwei
-		// Zeilen "Milch" im Kühlschrank wären der Anfang vom Datenmüll.
-		// Die Einheit gehört zum Vergleich: "1 l" und "500 ml" zu 501
-		// zusammenzuzaehlen, wie es bis zum 2026-11-17 geschah, war falsch
-		// (aufgefallen im Test). Styr rechnet nicht um, also bleiben es
-		// zwei Zeilen.
-		const [vorhanden] = await db
-			.select({ id: vorrat.id })
-			.from(vorrat)
-			.where(
-				sql`${vorrat.lebensmittelId} = ${eintrag.id} and ${vorrat.ort} = ${ort} and ${vorrat.einheit} = ${einheit}`
-			)
-			.limit(1);
-
-		// Seit 2026-12-06 über die gemeinsame Buchung (lib/server/vorrat.ts):
-		// Journal, und zwei schnelle Einträge überschreiben sich nicht.
-		await buchen({
-			vorratId: vorhanden?.id,
-			neu: { lebensmittelId: eintrag.id, einheit, ort },
-			menge: zerlegt.menge ?? 1,
-			quelle: 'hand',
-			benutzerId: locals.benutzer?.id
-		});
-
-		// Aus dem Blatt „Ohne Code“ mit „Hauscode anlegen“
-		// (2026-12-07): Ein Scan zählt, was gerade eingetragen wurde
-		// („6 Eier“ → 6 Stück je Scan). Gibt es schon einen Hauscode mit
-		// derselben Menge, bleibt es bei dem; eine andere Packungsgröße
-		// (12 statt 6 Eier) bekommt einen eigenen.
-		let haus: string | null = null;
-		if (daten.get('hauscode') === '1') {
-			const je_scan = zerlegt.menge ?? 1;
-			const [da] = await db
-				.select({ code: produkt.code })
-				.from(produkt)
-				.where(
-					sql`${produkt.lebensmittelId} = ${eintrag.id} and ${produkt.code} like 'STRH%' and ${produkt.menge} = ${je_scan} and ${produkt.einheit} = ${einheit}`
-				)
-				.limit(1);
-			haus = da?.code ?? (await hauscode_anlegen({ lebensmittelId: eintrag.id, menge: je_scan, einheit, ort })).code;
-		}
-		vorrat_geaendert();
-		// In welchem Abschnitt es steht, damit die Seite ihn aufklappt.
-		const [l] = await db
-			.select({ kategorie: lebensmittel.kategorie })
-			.from(lebensmittel)
-			.where(eq(lebensmittel.id, eintrag.id));
-		return { erfolg: true, hauscode: haus, abschnitt: abschnitt_von(ort, l?.kategorie ?? 'sonstiges') };
 	},
 
 	/** Plus und Minus an der Zeile. Unter null geht es nicht (lib/server/vorrat.ts). */
@@ -253,38 +174,20 @@ export const actions: Actions = {
 		}
 		const ort = String(daten.get('ort') ?? '');
 
-		const zeile = await db.transaction(async (tx) => {
-			const [z] = await tx
-				.update(vorrat)
-				.set({
+		try {
+			await zeile_bearbeiten(
+				id,
+				{
 					mindestmenge: mindest,
-					ort: (await lagerorte_lesen(tx)).some((o) => o.schluessel === ort) ? ort : null,
-					geaendertAm: new Date(),
-					geaendertVon: locals.benutzer?.id
-				})
-				.where(eq(vorrat.id, id))
-				.returning({ lebensmittelId: vorrat.lebensmittelId, haltbarBis: vorrat.haltbarBis });
-			// Das Datum gehört seit styr-intern #80 den Chargen: Das Feld zeigt das früheste
-			// und setzt es an der Charge, die als nächste drankommt
-			// (lib/server/chargen.ts). Unverändert bleibt alles, wie es ist.
-			const datum = haltbar === '' ? null : new Date(haltbar);
-			if (mit_datum && z && (z.haltbarBis?.getTime() ?? null) !== (datum?.getTime() ?? null)) await datum_setzen(tx, id, datum);
-			return z;
-		});
-
-		// Die Kategorie gehört dem Lebensmittel, nicht der Zeile: Sie gilt
-		// an jedem Ort und auf der Liste, die danach umsortiert.
-		const kategorie = String(daten.get('kategorie') ?? '');
-		if (zeile && kategorien.some((k) => k.schluessel === kategorie)) {
-			const geaendert = await db
-				.update(lebensmittel)
-				.set({ kategorie })
-				.where(and(eq(lebensmittel.id, zeile.lebensmittelId), ne(lebensmittel.kategorie, kategorie)))
-				.returning({ id: lebensmittel.id });
-			if (geaendert.length > 0) melden('liste');
+					ort,
+					kategorie: String(daten.get('kategorie') ?? ''),
+					haltbarBis: !mit_datum ? undefined : haltbar === '' ? null : new Date(haltbar)
+				},
+				locals.benutzer?.id
+			);
+		} catch (f) {
+			return als_fail(f);
 		}
-
-		vorrat_geaendert();
 		return { erfolg: true };
 	},
 
@@ -309,25 +212,21 @@ export const actions: Actions = {
 			return fail(400, { fehler: 'Bitte eine Zahl eintragen.' });
 		}
 
-		const [c] = await db
-			.select({ menge: vorratCharge.menge })
-			.from(vorratCharge)
-			.where(and(eq(vorratCharge.id, id), eq(vorratCharge.vorratId, vorratId)));
-		if (!c) return fail(404, { fehler: 'Diese Packung gibt es nicht mehr.' });
-
-		if (menge !== null && menge !== c.menge) {
-			await buchen({ vorratId, chargeId: id, menge: menge - c.menge, quelle: 'hand', benutzerId: locals.benutzer?.id });
-		}
-		if (menge !== 0) {
-			await db.transaction((tx) =>
-				merkmale_setzen(tx, vorratId, id, {
+		try {
+			await packung_aendern(
+				vorratId,
+				id,
+				{
+					menge: menge ?? undefined,
 					haltbarBis: datum_roh === '' ? null : new Date(datum_roh),
 					datumArt: art,
 					nurMonat: daten.get('nur_monat') === '1'
-				})
+				},
+				locals.benutzer?.id
 			);
+		} catch (f) {
+			return als_fail(f);
 		}
-		vorrat_geaendert();
 		return { erfolg: true };
 	},
 
@@ -337,14 +236,11 @@ export const actions: Actions = {
 		const id = String(daten.get('id') ?? '');
 		const vorratId = String(daten.get('vorrat') ?? '');
 		if (!ist_uuid(id) || !ist_uuid(vorratId)) return fail(400);
-		const [c] = await db
-			.select({ menge: vorratCharge.menge })
-			.from(vorratCharge)
-			.where(and(eq(vorratCharge.id, id), eq(vorratCharge.vorratId, vorratId)));
-		if (!c) return fail(404, { fehler: 'Diese Packung gibt es nicht mehr.' });
-		const r = await buchen({ vorratId, chargeId: id, menge: -c.menge, quelle: 'hand', benutzerId: locals.benutzer?.id });
-		vorrat_geaendert();
-		return { erfolg: true, buchung: r.art === 'gebucht' ? r.buchung.id : null };
+		try {
+			return { erfolg: true, buchung: await packung_loeschen(vorratId, id, locals.benutzer?.id) };
+		} catch (f) {
+			return als_fail(f);
+		}
 	},
 
 	/* --- Küchenwaage (2026-12-18, lib/server/waage.ts) --------------- */
@@ -357,8 +253,7 @@ export const actions: Actions = {
 		try {
 			return { auftrag: await auftrag_anlegen(id, locals.benutzer?.id ?? null) };
 		} catch (f) {
-			if (f instanceof WaagenFehler) return fail(400, { fehler: f.message });
-			throw f;
+			return als_fail(f);
 		}
 	},
 
@@ -393,24 +288,19 @@ export const actions: Actions = {
 		const angebot = String(d.get('angebot') ?? '');
 		if (!ist_uuid(vorratId) || !Number.isFinite(g) || leer === null) return fail(400);
 		try {
-			const r = await gewicht_uebernehmen({
-				vorratId,
-				brutto_g: g,
-				leergewicht_g: leer,
-				benutzerId: locals.benutzer?.id ?? null,
-				schluessel: auftrag ? `waage:${auftrag}` : angebot ? `waage:${angebot}` : undefined
-			});
-			const buchung = r.art === 'gebucht' && !r.doppelt ? r.buchung.id : null;
-			if (auftrag) auftrag_beenden(auftrag, 'uebernommen', buchung);
-			if (angebot) angebot_verwerfen(angebot);
 			return {
 				erfolg: true,
-				buchung,
-				nachher: r.art === 'gebucht' ? r.nachher : r.vorher
+				...(await gewogenes_uebernehmen({
+					vorratId,
+					brutto_g: g,
+					leergewicht_g: leer,
+					benutzerId: locals.benutzer?.id ?? null,
+					auftrag,
+					angebot
+				}))
 			};
 		} catch (f) {
-			if (f instanceof WaagenFehler) return fail(400, { fehler: f.message });
-			throw f;
+			return als_fail(f);
 		}
 	},
 
@@ -435,36 +325,19 @@ export const actions: Actions = {
 		const daten = await request.formData();
 		const id = String(daten.get('id') ?? '');
 		if (!ist_uuid(id)) return fail(400);
-		// Die Chargen gehen mit der Zeile (cascade) und kommen mit Rückgängig wieder.
-		const geloescht = await db.transaction(async (tx) => {
-			const chargen = await tx.select().from(vorratCharge).where(eq(vorratCharge.vorratId, id));
-			const zeilen = await tx.delete(vorrat).where(eq(vorrat.id, id)).returning();
-			return zeilen.map((z) => ({ ...z, chargen }));
-		});
-		vorrat_geaendert();
-		return { erfolg: true, geloescht };
+		return { erfolg: true, geloescht: await zeile_loeschen(id) };
 	},
 
 	/** "Rückgängig" nach dem Entfernen (lib/server/rueckgaengig.ts). */
 	wiederherstellen: async ({ request }) => {
 		const daten = await request.formData();
-		const n = await zeilen_zuruecklegen(vorrat, daten);
-		// Die Chargen stecken in jeder Zeile (`entfernen`). Fehlen sie, legt
-		// die nächste Buchung eine Charge mit dem Datum der Zeile an.
-		let chargen: unknown[] = [];
+		let roh: unknown;
 		try {
-			const roh = JSON.parse(String(daten.get('zeilen') ?? '[]'));
-			if (Array.isArray(roh)) chargen = roh.flatMap((z) => (Array.isArray(z?.chargen) ? z.chargen : []));
+			roh = JSON.parse(String(daten.get('zeilen') ?? ''));
 		} catch {
-			chargen = [];
+			return fail(400);
 		}
-		if (n > 0 && chargen.length > 0) {
-			const f = new FormData();
-			f.set('zeilen', JSON.stringify(chargen));
-			await zeilen_zuruecklegen(vorratCharge, f);
-		}
-		if (n > 0) vorrat_geaendert();
-		return n === 0 ? fail(400) : { erfolg: true };
+		return (await zeilen_wiederherstellen(roh)) === 0 ? fail(400) : { erfolg: true };
 	},
 
 	/**
@@ -492,13 +365,7 @@ export const actions: Actions = {
 	alle_auf_die_liste: async ({ request, locals }) => {
 		const ids = (await request.formData()).getAll('id').map(String).filter(ist_uuid);
 		if (ids.length === 0) return fail(400);
-		const eingetragen = await db.transaction(async (q) => {
-			let n = 0;
-			for (const id of new Set(ids)) if ((await nachkaufen(id, locals.benutzer?.id, q))?.postenId) n++;
-			return n;
-		});
-		if (eingetragen > 0) liste_geaendert();
-		return { erfolg: true, eingetragen };
+		return { erfolg: true, eingetragen: await mehrere_nachkaufen(ids, locals.benutzer?.id) };
 	},
 
 	/* --- Eingang der Scanstation (styr-intern #71) --------------------------- */
@@ -507,10 +374,12 @@ export const actions: Actions = {
 	eingang_oeffnen: async ({ request }) => {
 		const id = String((await request.formData()).get('produkt') ?? '');
 		if (!ist_uuid(id)) return fail(400);
-		const [p] = await db.select().from(produkt).where(eq(produkt.id, id));
-		if (!p) return fail(404);
-		// Was an der Station ohne Netz oder über der Drossel nicht gefragt wurde, jetzt.
-		return { produkt: await produkt_anzeigen(await produkt_nachschlagen(p)) };
+		try {
+			// Was an der Station ohne Netz oder über der Drossel nicht gefragt wurde, jetzt.
+			return { produkt: await produkt_lesen(id, true) };
+		} catch (f) {
+			return als_fail(f);
+		}
 	},
 
 	/** Zuordnen und nachbuchen, was beim Einräumen gescannt wurde. */
@@ -532,8 +401,7 @@ export const actions: Actions = {
 			);
 			return { erfolg: true, gebucht };
 		} catch (f) {
-			if (f instanceof ZuordnungsFehler) return fail(400, { fehler: f.message });
-			throw f;
+			return als_fail(f);
 		}
 	},
 
@@ -541,14 +409,11 @@ export const actions: Actions = {
 	eingang_verwerfen: async ({ request }) => {
 		const id = String((await request.formData()).get('produkt') ?? '');
 		if (!ist_uuid(id)) return fail(400);
-		const geloescht = await db.delete(scanEingang).where(eq(scanEingang.produktId, id)).returning();
-		vorrat_geaendert();
-		return { erfolg: true, geloescht };
+		return { erfolg: true, geloescht: await eingang_verwerfen(id) };
 	},
 
 	eingang_wiederherstellen: async ({ request }) => {
-		const n = await zeilen_zuruecklegen(scanEingang, await request.formData());
-		if (n > 0) vorrat_geaendert();
+		const n = await eingang_zuruecklegen(zeilen_lesen(scanEingang, await request.formData()));
 		return n === 0 ? fail(400) : { erfolg: true };
 	},
 
@@ -562,8 +427,7 @@ export const actions: Actions = {
 		try {
 			return { ergebnis: await lebensmittel_umbenennen(id, String(d.get('name') ?? '')) };
 		} catch (f) {
-			if (f instanceof UmbenennFehler) return fail(400, { fehler: f.message });
-			throw f;
+			return als_fail(f);
 		}
 	},
 
@@ -576,8 +440,7 @@ export const actions: Actions = {
 		try {
 			return { ergebnis: await lebensmittel_zusammenfuehren(quelle, ziel, locals.benutzer?.id ?? null) };
 		} catch (f) {
-			if (f instanceof UmbenennFehler) return fail(400, { fehler: f.message });
-			throw f;
+			return als_fail(f);
 		}
 	},
 

@@ -14,6 +14,7 @@ Unter Einstellungen › **Kurzbefehle** › **Neuer Schlüssel …** einen Namen
 
 - Jeder Schlüssel gehört einer Person. Was darüber eingetragen wird, steht unter ihrem Namen.
 - Ein Schlüssel öffnet nur `/api/` und `/metrics`, keine andere Seite von Styr.
+- Mit **Bereich** legst du fest, was er darf. Für einen Kurzbefehl reicht **Nur Einkaufsliste**. Für das Terminal und Assistenten gibt es [eine eigene Seite](/terminal-und-assistenten/).
 - Bis zu zehn Schlüssel je Person. **Widerrufen** sperrt einen sofort.
 
 Der Schlüssel geht in den Kopf jeder Anfrage:

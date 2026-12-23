@@ -1,6 +1,6 @@
 {
-  "id": "a888d33c-e2c8-4c93-abce-ffa7a3ca713e",
-  "prevId": "374eb193-9b5b-4ec5-a4e9-892eb38fdf18",
+  "id": "0ac2f1cd-b605-4483-b15e-07b1a4d58d5c",
+  "prevId": "8385f78b-45b2-4b04-94c9-58f6cf743732",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -712,6 +712,12 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "ueber_id": {
+          "name": "ueber_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {},
@@ -740,6 +746,19 @@
             "id"
           ],
           "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "einladung_ueber_id_api_schluessel_id_fk": {
+          "name": "einladung_ueber_id_api_schluessel_id_fk",
+          "tableFrom": "einladung",
+          "tableTo": "api_schluessel",
+          "columnsFrom": [
+            "ueber_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
           "onUpdate": "no action"
         }
       },
@@ -908,7 +927,7 @@
         },
         "portionen": {
           "name": "portionen",
-          "type": "double precision",
+          "type": "integer",
           "primaryKey": false,
           "notNull": false
         },
@@ -1328,6 +1347,12 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "ueber_id": {
+          "name": "ueber_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {},
@@ -1356,6 +1381,19 @@
             "id"
           ],
           "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "passwort_link_ueber_id_api_schluessel_id_fk": {
+          "name": "passwort_link_ueber_id_api_schluessel_id_fk",
+          "tableFrom": "passwort_link",
+          "tableTo": "api_schluessel",
+          "columnsFrom": [
+            "ueber_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
           "onUpdate": "no action"
         }
       },

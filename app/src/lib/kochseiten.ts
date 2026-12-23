@@ -27,6 +27,8 @@ export type EntfalteterSchritt = Omit<Rezeptschritt, 'nach' | 'unterrezept' | 'z
 	rezeptId: string;
 	/** Das Rezept im Rezept, zu dem er gehört. */
 	aus: { id: string; titel: string } | null;
+	/** Der Schritt des gelesenen Rezepts selbst: dieser, oder der, der das andere Rezept einsetzt. */
+	stelle: string;
 	bildTyp: string | null;
 	nach: string[];
 	zutaten: EntfalteteZutat[];
