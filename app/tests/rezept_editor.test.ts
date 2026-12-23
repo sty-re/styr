@@ -265,6 +265,19 @@ describe('Ohne Netz', () => {
 		expect(texte(server.stand.dokument)).toEqual(['A', 'B', 'Köcheln.']);
 		expect(ablage.inhalt).toBeNull();
 	});
+	it('schickt beim Nachholen nichts, was schon angekommen ist', async () => {
+		const { editor, server, ablage } = aufbau();
+		editor.aendern((d) => text(d, 0, 'A'));
+		editor.merken();
+		const gemerkt = kopie(ablage.inhalt!);
+		await warten();
+		const anfragen = server.anfragen;
+		const neu = new RezeptEditor(kopie(server.stand), { leitung: server, ablage, gemerkt });
+		const e = neu.aufholen();
+		await warten();
+		expect(await e).toEqual({ oben: true, neu: false });
+		expect(server.anfragen).toBe(anfragen);
+	});
 	it('sichert ein Foto erst am Schritt, wenn es oben ist', async () => {
 		const { editor, server, ablage } = aufbau();
 		server.netz = false;

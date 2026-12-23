@@ -68,7 +68,7 @@
 </script>
 
 <nav bind:this={wurzel} class="leiste" aria-label="Schritte" data-rollt>
-	<button type="button" class="teil titel" aria-current={aktiv === 'titel' ? 'step' : undefined} aria-label="Name und Titelbild" onclick={() => onwahl('titel')}>
+	<button type="button" class="teil titel" aria-current={aktiv === 'titel' ? 'step' : undefined} aria-label="{editor.dok.titel || 'Ohne Namen'}, Name und Titelbild" onclick={() => onwahl('titel')}>
 		<span class="bild">
 			{#if titelbild}<img src={titelbild} alt="" draggable="false" />{:else}<Symbol name="blatt" groesse="1.25em" />{/if}
 		</span>

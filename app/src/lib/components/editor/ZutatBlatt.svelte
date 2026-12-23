@@ -49,6 +49,8 @@
 	let id = $state('');
 	let schritt = $state<string | null>(null);
 	let name = $state('');
+	/** Der Name, wie er zuletzt übernommen wurde. Der Server kann ihn danach anpassen („Zwiebel“ → „Zwiebeln“). */
+	let benannt = '';
 	let namensfeld: Vorschlagsfeld | undefined = $state();
 	/** Was auf der Waage stand, als das Wiegen begann. null: Es wird nicht gewogen. */
 	let tara = $state<number | null>(null);
@@ -68,7 +70,7 @@
 	function beginnen(an: string | null, welche: string | null, gleich_wiegen: boolean) {
 		id = welche ?? crypto.randomUUID();
 		schritt = an;
-		name = finden(id)?.name ?? '';
+		name = benannt = finden(id)?.name ?? '';
 		tara = gleich_wiegen ? (gewicht?.g ?? 0) : null;
 		if (!welche) namensfeld?.fokus();
 	}
@@ -81,12 +83,12 @@
 	function name_nehmen() {
 		const getippt = name.trim();
 		const alt = finden(id);
-		if (!getippt || getippt === alt?.name) {
-			name = alt?.name ?? '';
+		if (!getippt || getippt === alt?.name || (alt && getippt === benannt)) {
+			name = benannt = alt?.name ?? '';
 			return;
 		}
 		const e = eingabe_zerlegen(getippt);
-		name = name_aufraeumen(e.name);
+		name = benannt = name_aufraeumen(e.name);
 		setzen({ name, lebensmittelId: null, ...(e.menge === null ? {} : { menge: e.menge, einheit: e.einheit }) });
 	}
 

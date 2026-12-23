@@ -98,7 +98,7 @@ test('Neues Rezept: Verb, getippter Satz, Foto, Zeit, umsortieren, fertig', asyn
 test('Ein leeres neues Rezept bleibt nicht liegen', async ({ page }) => {
 	// `page.request` meldet einen 404 nicht in der Konsole, die Seite selbst soll keinen auslösen.
 	const id = await neues_rezept(page);
-	await page.getByRole('button', { name: 'Zurück', exact: true }).click();
+	await page.getByRole('button', { name: 'Zurück: Rezepte' }).click();
 	await page.waitForURL('**/rezepte');
 	expect((await page.request.get(`/rezepte/${id}/dokument`)).status()).toBe(404);
 });

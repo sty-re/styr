@@ -7,8 +7,6 @@
 	const id = $derived(page.params.id!);
 </script>
 
-<svelte:head><title>{data.stand.dokument.titel || 'Neues Rezept'} bearbeiten – Styr</title></svelte:head>
-
 {#key id}
 	<Editor {id} wer={data.benutzer?.id ?? ''} {...data} />
 {/key}

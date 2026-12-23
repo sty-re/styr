@@ -17,7 +17,7 @@
 	import type { Bekanntes } from '#lib/eingabe';
 	import { feld_beginnt, feld_geaendert, feld_kann } from '#lib/feld_verlauf';
 	import { hinweis_zeigen } from '#lib/hinweis.svelte';
-	import { am_netz, keine_verbindung } from '#lib/netz';
+	import { am_netz, keine_verbindung, offline } from '#lib/netz';
 	import { host, ist_link, rezept_holen } from '#lib/neues_rezept.svelte';
 	import { pfad } from '#lib/pfad';
 	import {
@@ -332,7 +332,8 @@
 		else void schrittseite?.foto_nehmen(datei);
 	}
 	function eingefuegt(e: ClipboardEvent) {
-		const datei = bild_aus(e.clipboardData);
+		// Text aus Word und Co. bringt oft ein Bild von sich mit. Gemeint ist der Text.
+		const datei = e.clipboardData?.getData('text/plain') ? null : bild_aus(e.clipboardData);
 		if (!datei || (plan && !schrittseite)) return;
 		e.preventDefault();
 		bild_nehmen(datei);
@@ -423,7 +424,8 @@
 
 	/* Über die Seitenleiste hinaus: Dann räumt das hier auf, ohne dass jemand wartet. */
 	beforeNavigate(({ type }) => {
-		if (type === 'leave' || geht || geloescht) return;
+		// Ohne Netz hält das Layout den Wechsel an, der Editor bleibt offen.
+		if (type === 'leave' || geht || geloescht || offline()) return;
 		geht = true;
 		schrittseite?.uebernehmen();
 		void aufraeumen();
@@ -444,7 +446,7 @@
 		document.addEventListener('visibilitychange', zeit_da);
 		window.addEventListener('online', wieder_da);
 		window.addEventListener('pagehide', weg);
-		void editor.fotos_nachholen().then(() => editor.sichern());
+		void editor.fotos_nachholen().then(() => editor.zustand === 'offen' && editor.aufholen());
 		if (blick) void blick.holen();
 
 		// Schreibt jemand anderes am selben Rezept, kommt es hier an.
@@ -499,6 +501,7 @@
 	);
 </script>
 
+<svelte:head><title>{plan ? 'Zeitplan: ' : ''}{dok.titel || 'Neues Rezept'}{plan ? '' : ' bearbeiten'} – Styr</title></svelte:head>
 <svelte:window onkeydown={kuerzel} onpaste={eingefuegt} />
 <svelte:document onfocusin={(e) => feld_beginnt(e.target)} onfocusout={() => setTimeout(anfang_beenden)} oninput={feld_geaendert} />
 
@@ -542,8 +545,9 @@
 	{/if}
 
 	<header>
-		<button type="button" class="kopfknopf zurueck" onclick={() => (plan ? plan_zu() : verlassen(zurueck_weg))} aria-label={plan ? 'Zurück zu den Schritten' : 'Zurück'}>
+		<button type="button" class="kopfknopf zurueck" onclick={() => (plan ? plan_zu() : verlassen(zurueck_weg))}>
 			<Symbol name="winkel-links" groesse="1.35em" />
+			<span class="nur-vorlesen">Zurück:</span>
 			<span class="wohin">{plan ? 'Schritte' : editor.entwurf ? 'Rezepte' : dok.titel || 'Rezept'}</span>
 		</button>
 		<div class="rechts">
@@ -557,6 +561,7 @@
 	</header>
 
 	<div class="rolle" bind:this={rolle}>
+		{#if !plan}<h1 class="nur-vorlesen">{dok.titel || 'Neues Rezept'} bearbeiten</h1>{/if}
 		<p class="meldung" role="status">{meldung}</p>
 		<div class="inhalt">
 			{#snippet schritt()}

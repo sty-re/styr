@@ -308,6 +308,17 @@ export class RezeptEditor {
 		else void this.sichern();
 	}
 
+	/**
+	 * Was vom letzten Mal im Gerät lag, hochbringen. Erst nachsehen: Oft kam
+	 * es noch an, nur die Antwort nicht mehr. `neu`: Es fehlte wirklich etwas.
+	 */
+	async aufholen(): Promise<{ oben: boolean; neu: boolean }> {
+		const stand = await this.#leitung.lesen();
+		if (stand && stand.version > this.#version && !(await this.#zusammen(this.#zu_senden(), stand))) return { oben: this.#ohne_netz(), neu: false };
+		const vorher = this.#version;
+		return { oben: await this.sichern(), neu: this.#version !== vorher };
+	}
+
 	/** Eine Fassung gilt wieder, oder sonst ein Stand vom Server. Rückgängig führt zurück. */
 	ersetzen(stand: Stand) {
 		this.#zurueck.push(this.#dok);

@@ -195,6 +195,8 @@
 						<div class="bahn">
 							{#each spur.bloecke as b (b.s.id)}
 								{@const w = px(b.z.bis_s - b.z.von_s)}
+								{@const wort = passt(kurz(b.s), w) && w >= 56 ? (w >= 170 ? text(b.s) : kurz(b.s)) : null}
+								{@const lang = dauer_text(b.z.bis_s - b.z.von_s)}
 								{@const zieht = zug?.an && zug.id === b.s.id}
 								<button
 									type="button"
@@ -204,7 +206,7 @@
 									class:an={gewaehlt === b.s.id}
 									class:zieht
 									aria-pressed={gewaehlt === b.s.id}
-									aria-label="Schritt {b.nr}: {text(b.s)}, {um(b.z.von_s)}, {dauer(b.z)}"
+									aria-label="{wort ? `${wort} ${lang}, ` : ''}Schritt {b.nr}: {text(b.s)}, {um(b.z.von_s)}, {dauer(b.z)}"
 									title="{text(b.s)}, {um(b.z.von_s)}, {dauer(b.z)}"
 									style:left="{px(b.z.von_s)}px"
 									style:width="{Math.max(10, w - 3)}px"
@@ -216,7 +218,7 @@
 									onpointercancel={() => (zug = null)}
 									onclick={() => onwahl(b.s.id)}
 								>
-									{#if passt(kurz(b.s), w) && w >= 56}<span class="titel">{w >= 170 ? text(b.s) : kurz(b.s)}</span><span class="dauer">{dauer_text(b.z.bis_s - b.z.von_s)}</span>
+									{#if wort}<span class="titel">{wort}</span>{' '}<span class="dauer">{lang}</span>
 									{:else if w >= 20}<span class="titel nr">{b.nr}</span>{/if}
 								</button>
 							{/each}

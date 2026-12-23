@@ -149,10 +149,10 @@ export async function nachholen(wer: string, sagen: (text: string) => void): Pro
 			if (!gemerkt) continue;
 			const editor = new RezeptEditor(gemerkt, { leitung: leitung_fuer(id), ablage: ablage_fuer(id, wer), gemerkt, sagen });
 			await editor.fotos_nachholen();
-			const oben = await editor.sichern();
+			const { oben, neu } = await editor.aufholen();
 			if (editor.zustand === 'fehlt') ablage_fuer(id, wer).loeschen();
 			else editor.schliessen();
-			if (oben) sagen(gemerkt.dokument.titel ? `„${gemerkt.dokument.titel}“ ist jetzt gesichert.` : 'Das Rezept ist jetzt gesichert.');
+			if (oben && neu) sagen(gemerkt.dokument.titel ? `„${gemerkt.dokument.titel}“ ist jetzt gesichert.` : 'Das Rezept ist jetzt gesichert.');
 		}
 	} catch {
 		// Kein Speicher, dann gibt es auch nichts nachzuholen.
