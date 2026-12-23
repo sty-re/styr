@@ -172,7 +172,10 @@ Faust: Ohne Auftrag bleibt ein Gewicht ein Angebot.
   zweimal. Beim Zurücknehmen einer gewogenen Zutat zählt sie auch hoch,
   `tara.g` ist dann deren Gewicht, negativ. Beim Durchsehen ist `nr` die
   Zahl der Schritte und `zutaten` leer: Die Waage zeigt dort nur den
-  Namen. Alles Weitere in [aufnehmen.md](aufnehmen.md).
+  Namen. Beenden ohne Eintrag meldet `aufnahme_verwerfen` mit `nur_leer`:
+  Hat inzwischen jemand am Telefon etwas eingetragen, bleibt die Aufnahme,
+  und es kommt 409. Ein Name in einer Meldung muss nicht mehr unter den
+  Vorschlägen stehen, es gilt der vom Zeitpunkt des Drucks. Alles Weitere in [aufnehmen.md](aufnehmen.md).
 - **Schrittfotos ohne neue Abhängigkeit.** sharp brächte libvips als
   native Bibliothek ins Abbild. `lib/server/jpeg.ts` liest Baseline-JPEG
   (das schreibt der Browser beim Hochladen, `lib/bild.ts`), verkleinert

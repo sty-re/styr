@@ -17,7 +17,7 @@
  *   anderen Anlass hatte. So gibt es eine je Bearbeitung und nicht eine
  *   je Tastendruck.
  */
-import { and, asc, desc, eq, getTableColumns, inArray, isNotNull, ne, notInArray, sql, type AnyColumn, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, getTableColumns, inArray, isNotNull, isNull, ne, not, notInArray, sql, type AnyColumn, type SQL } from 'drizzle-orm';
 import type { PgTable } from 'drizzle-orm/pg-core';
 import { isDeepStrictEqual } from 'node:util';
 import {
@@ -502,8 +502,13 @@ export async function leeren_entwurf_loeschen(id: string, auch_aufnahme = false)
 		if (!stand?.entwurf || !rezept_leer(stand.dokument)) return false;
 		if (!auch_aufnahme && (await wird_aufgenommen(tx, id))) return false;
 		// Ein Foto kann schon da sein, bevor sein Schritt gesichert ist, und eine Fassung, obwohl der Stand leer ist.
-		for (const t of [rezeptBild, rezeptSchrittBild, rezeptFassung]) {
-			if ((await tx.select({ id: t.id }).from(t).where(eq(t.rezeptId, id)).limit(1)).length > 0) return false;
+		// Was in einer Aufnahme fotografiert und wieder zurückgenommen wurde, und ihre Zwischenstände, zählen nicht.
+		const zurueckgenommen = auch_aufnahme
+			? sql`exists (select 1 from ${aufnahmeHandlung} where ${aufnahmeHandlung.handlung} = ${rezeptSchrittBild.id}::text)`
+			: sql`false`;
+		const zwischenstand = auch_aufnahme ? and(eq(rezeptFassung.anlass, 'aufnahme'), isNull(rezeptFassung.name))! : sql`false`;
+		for (const [t, ohne] of [[rezeptBild, sql`false`], [rezeptSchrittBild, zurueckgenommen], [rezeptFassung, zwischenstand]] as const) {
+			if ((await tx.select({ id: t.id }).from(t).where(and(eq(t.rezeptId, id), not(ohne))).limit(1)).length > 0) return false;
 		}
 		await zeilen_loeschen(tx, id);
 		return true;

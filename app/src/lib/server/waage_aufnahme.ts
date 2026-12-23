@@ -21,6 +21,7 @@ import {
 	kann_zurueck,
 	laufende_aufnahme,
 	laufzeiten,
+	NICHT_LEER,
 	verbvorschlaege,
 	vorschlaege,
 	type Stand
@@ -206,7 +207,9 @@ export async function aufnahme_melden(n: Record<string, unknown>, id: string, je
 		const a: Stand | null = await laufende_aufnahme(jetzt);
 		if (!a || a.id !== n.aufnahme) return fehler(409, 'Diese Aufnahme läuft nicht mehr.');
 		if (n.art === 'aufnahme_zurueck') await aufnahme_zurueck(a.rezeptId, id, jetzt);
-		else if (n.art === 'aufnahme_verwerfen') await aufnahme_verwerfen(a.rezeptId, { jetzt });
+		else if (n.art === 'aufnahme_verwerfen') {
+			if ((await aufnahme_verwerfen(a.rezeptId, { jetzt, nur_leer: n.nur_leer === true })) === undefined) throw NICHT_LEER();
+		}
 		else if (n.art === 'aufnahme_fertig') {
 			if (a.lage.art === 'nachkochen') return fehler(409, 'Was davon ins Rezept soll, wird am Telefon gewählt.');
 			await aufnahme_fertig(a.rezeptId, { runden: n.runden !== false, titel: text(n.titel) }, jetzt);

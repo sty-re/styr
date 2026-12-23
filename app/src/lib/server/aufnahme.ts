@@ -556,6 +556,7 @@ export function aufnahme_uebernehmen(rezeptId: string, ohne: readonly string[], 
 	});
 }
 
+export const NICHT_LEER = () => new Fachfehler('Inzwischen ist etwas eingetragen.', 409);
 /**
  * Aufnahme und Entwurf sind weg. Ein nachgekochtes Rezept bleibt, wie es
  * war. Mit `nur_leer` nur, wenn wirklich nichts darin steht: Vielleicht hat

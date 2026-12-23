@@ -235,7 +235,8 @@ if (befehl === 'koppeln') {
 		else if (a.ansicht === 'verb') await aufnahme_melden('verb', { verb: a.verben[0] });
 		else if (a.ansicht === 'uhr') await aufnahme_melden('schritt_fertig');
 		// Noch nichts aufgenommen: Zum Durchsehen gäbe es nichts.
-		else await aufnahme_melden(a.nr === 1 && !a.zurueck ? 'verwerfen' : 'beenden');
+		else if (a.nr === 1 && !a.zurueck) await aufnahme_melden('verwerfen', { nur_leer: true });
+		else await aufnahme_melden('beenden');
 	} else if (s.vorrat) console.log(await melden({ art: 'angebot', id: id(), g, auftrag: s.vorrat.auftrag }));
 	else if (s.kochen) console.log(await melden({ art: 'weiter', id: id(), seite: s.kochen.seite }));
 	else console.log(await melden({ art: 'angebot', id: id(), g }));

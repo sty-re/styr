@@ -23,6 +23,7 @@ import {
 	aufnahmen_lesen,
 	laufende_aufnahme,
 	laufzeiten,
+	NICHT_LEER,
 	vorschlaege,
 	type Stand
 } from '../aufnahme';
@@ -111,7 +112,7 @@ function lage_text({ aufnahme: a }: Lage): Anzeige {
 	];
 }
 
-const tun = async (a: Stand, h: Handlung) => lage(await aufnahme_handeln(a.rezeptId, h, crypto.randomUUID()));
+const tun = async (a: Stand, h: Handlung, id: string = crypto.randomUUID()) => lage(await aufnahme_handeln(a.rezeptId, h, id));
 const wohin = (a: Stand, e: { schritt?: string; dazu?: boolean }) => ({ ...(e.schritt === undefined ? {} : { schritt: schritt_in(a, e.schritt) }), dazu: e.dazu });
 
 /** Wo eine beendete Aufnahme gelandet ist. */
@@ -297,7 +298,7 @@ export const befehle = [
 			const { daten, typ } = bild_auspacken(e.bild, SCHRITTBILD_HOECHSTGROESSE);
 			const id = await schrittbild_speichern(a.rezeptId, daten, typ);
 			if (!id) throw new Fachfehler('Diese Aufnahme gibt es nicht mehr.', 404);
-			return tun(a, { art: 'foto', bild: id, schritt });
+			return tun(a, { art: 'foto', bild: id, schritt }, id);
 		},
 		anzeige: (r) => lage_text(r)
 	}),
@@ -371,9 +372,9 @@ export const befehle = [
 		name: 'aufnahme.verwerfen',
 		beschreibung: 'Löscht die Aufnahme. Ein nachgekochtes Rezept bleibt, wie es war.',
 		art: 'zerstoerend',
-		felder: { aufnahme: kennung('Aufnahme') },
+		felder: { aufnahme: kennung('Aufnahme'), nur_leer: frei(ja_nein('Nur, wenn noch nichts eingetragen ist')) },
 		tun: async (e) => {
-			await aufnahme_verwerfen((await finden(e.aufnahme)).rezeptId);
+			if ((await aufnahme_verwerfen((await finden(e.aufnahme)).rezeptId, { nur_leer: e.nur_leer })) === undefined) throw NICHT_LEER();
 			return { verworfen: true };
 		},
 		anzeige: () => 'Die Aufnahme ist gelöscht.'

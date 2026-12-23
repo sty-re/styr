@@ -14,6 +14,7 @@ import { waage_anlegen, waagen_setzen } from '#lib/server/waage_geraet';
 import { alles_vergessen, geraet_beginnen } from '#lib/server/kochen';
 import { zuhoeren_ereignisse } from '#lib/server/live';
 import { dokument_lesen, dokument_sichern, fassungen_lesen, rezept_anlegen } from '#lib/server/rezept_dokument';
+import { schrittbild_speichern } from '#lib/server/schrittbilder';
 import { neue_zutat, neuer_schritt, neues_dokument } from '#lib/rezept_dokument';
 import { POST as beginnen_post } from '../src/routes/rezepte/aufnehmen/+server';
 import { POST as foto_post } from '../src/routes/rezepte/[id]/aufnehmen/foto/+server';
@@ -260,6 +261,38 @@ describe('Verlässlich', () => {
 		// Das Verb hat nichts gewogen: Die Waage bleibt, wo sie ist.
 		expect(await tara()).toEqual({ nr: 3, g: -100 });
 		expect(await tara()).toEqual({ nr: 4, g: -503 });
+	});
+
+	it('nimmt den Namen, der beim Druck dastand, auch wenn die Vorschläge inzwischen andere sind', async () => {
+		await vorrat_anlegen('Hackfleisch', 500, 'g');
+		await vorrat_anlegen('Mehl', 1000, 'g');
+		await neu();
+		await legen(1000);
+		const [vorher] = (await stand()).aufnahme!.vorschlaege;
+		await legen(500);
+		expect((await stand()).aufnahme!.vorschlaege[0]).not.toBe(vorher);
+		expect((await waage('wiegen', { g: 500, name: vorher })).status).toBe(200);
+		expect((await stand()).aufnahme!.zutaten).toMatchObject([{ name: vorher, menge: 500 }]);
+	});
+
+	it('verwirft mit nur_leer nur, wenn nichts eingetragen ist', async () => {
+		const id = await neu();
+		// Eingetragen, fotografiert, lange gewartet und alles zurückgenommen: Es steht wieder nichts darin.
+		const t0 = Date.now() - 60 * MIN;
+		const foto = uuid();
+		await telefon(id, { art: 'verb', verb: 'Kneten' }, t0);
+		await schrittbild_speichern(id, new Uint8Array([1]), 'image/jpeg', foto);
+		await telefon(id, { id: foto, art: 'foto', bild: foto }, t0 + 40 * MIN);
+		await waage('zurueck');
+		await waage('zurueck');
+		// Die Waage zeigt noch das Leere, da trägt am Telefon jemand etwas ein.
+		await telefon(id, { art: 'wiegen', g: 500, name: 'Mehl' });
+		expect(await waage('verwerfen', { nur_leer: true })).toEqual({ status: 409, body: { fehler: 'Inzwischen ist etwas eingetragen.' } });
+		expect((await stand()).aufnahme!.zutaten).toHaveLength(1);
+
+		await waage('zurueck');
+		expect((await waage('verwerfen', { nur_leer: true })).status).toBe(200);
+		expect(await dokument_lesen(id)).toBeNull();
 	});
 
 	it('zählt beim Durchsehen die Schritte, auch wenn danach noch etwas nachkommt', async () => {

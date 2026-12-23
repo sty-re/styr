@@ -17,6 +17,8 @@ Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
     liegt es unter Fassungen.
   - Zweimal Rückgängig hintereinander nannte der Waage das falsche
     Gewicht.
+  - Beenden einer leeren Aufnahme an der Waage verwirft nichts, was
+    gerade am Telefon dazukam (`nur_leer`).
 
   Migration `0036_aufnahme` ist neu erzeugt, geprüft auf leerer Datenbank
   und ab Stand 0033 mit alten Rezepten samt Umzug

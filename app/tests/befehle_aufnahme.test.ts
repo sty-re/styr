@@ -65,6 +65,7 @@ it('kocht ein Rezept nach und übernimmt nur Gewähltes', async () => {
 
 	await geht(t, 'aufnahme.beginnen', { rezept: 'Pfannkuchen' });
 	await geht(t, 'aufnahme.entfernen', { schritt: '2' });
+	expect((await befehl(t, 'aufnahme.verwerfen', { aufnahme: 'Pfannkuchen', nur_leer: true })).status).toBe(409);
 	await geht(t, 'aufnahme.verwerfen', { aufnahme: 'Pfannkuchen' });
 	expect((await geht(t, 'rezepte.liste')).rezepte).toHaveLength(1);
 });
