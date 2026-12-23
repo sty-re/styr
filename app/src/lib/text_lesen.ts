@@ -83,8 +83,12 @@ export function text_abschreiben(text: string): Abschrift {
 
 export const text_lesen = (text: string): Gelesen => abschrift_auswerten(text_abschreiben(text));
 
+/** Ein Buch ist kein Rezept. So viel nimmt auch der Server an (lib/server/ki_rezept.ts). */
+const HOECHSTENS_ZEICHEN = 40_000;
+
 /** Sieht Eingefügtes nach mehr als einem Satz aus? Zwei Zeilen können eine umbrochene sein. */
 export function ist_langer_text(text: string): boolean {
+	if (text.length > HOECHSTENS_ZEICHEN) return false;
 	const zeilen = zusammenfuegen(text).split('\n').filter((z) => z.trim());
 	return zeilen.length >= 3 || (zeilen.length === 2 && text.trim().length > 160);
 }

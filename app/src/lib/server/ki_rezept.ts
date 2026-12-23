@@ -16,6 +16,7 @@ import { KiFehler, fragen, type Foto, type KiAntwort } from './ki';
 export const FOTOS_HOECHSTENS = 5;
 /** Je Foto, wie bei den Schrittfotos. Der Browser verkleinert vorher. */
 export const FOTO_HOECHSTGROESSE = 3 * 1024 * 1024;
+/** So viel Text geht hinein, und mehr kommt auch nicht heraus. */
 export const TEXT_HOECHSTENS = 40_000;
 
 const obj = (properties: Record<string, unknown>) => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
@@ -81,9 +82,11 @@ function fremde_zahl(zeile: string, vorlage: ReadonlySet<string> | null): boolea
 export function abschrift_lesen(json: unknown, vorlage: string | null = null): Abschrift {
 	const r = (json && typeof json === 'object' ? json : {}) as Roh;
 	const da = vorlage === null ? null : new Set(vorlage.match(ZAHL) ?? []);
+	// Kein Rezept ist länger. Ein absichtlicher Riese beschäftigte sonst den Server minutenlang mit Zuordnen.
+	let uebrig = TEXT_HOECHSTENS;
 	const schritte = liste(r.schritte, HOECHSTENS.schritte)
 		.map((s) => ({ text: text(s.text).replace(/^\d{1,2}[.)](?!\d)\s+/, ''), abschnitt: text(s.abschnitt).replace(/:$/, '') || null, fraglich: s.fraglich === true }))
-		.filter((s) => s.text)
+		.filter((s) => s.text && (uebrig -= s.text.length) >= 0)
 		.map((s) => ({ ...s, fraglich: s.fraglich || lueckenhaft(s.text) || fremde_zahl(s.text, da) || s.text.length > HOECHSTENS.text }));
 	const zutaten = liste(r.zutaten, HOECHSTENS.zutaten)
 		.map((z) => ({ zeile: text(z.zeile).slice(0, 300), schritt: zahl(z.schritt), fraglich: z.fraglich === true }))

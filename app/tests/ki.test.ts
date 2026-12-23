@@ -186,8 +186,11 @@ describe('Was das Modell schreibt, sind nur Daten', () => {
 	it('ein Riese wird gestutzt und geht trotzdem durch die Prüfung', async () => {
 		ki_setzen(a.konfig('claude'));
 		antwortet('claude', { ...PFANNKUCHEN, titel: 'x'.repeat(5000), portionen: 1e9, schritte: Array(500).fill({ text: 'Rühren '.repeat(400) }), zutaten: Array(900).fill({ zeile: `1 g ${'y'.repeat(500)}` }) });
+		const beginn = performance.now();
 		const { rezept: r } = await rezept_von_fotos([FOTO]);
-		expect([r.titel.length, r.schritte.length, r.zutaten.length, r.portionen]).toEqual([120, 200, 300, null]);
+		expect([r.titel.length, r.schritte.length, r.zutaten.length, r.portionen]).toEqual([120, 14, 300, null]);
+		// Solange Styr rechnet, antwortet es niemandem. Ohne Grenze waren es über fünf Sekunden.
+		expect(performance.now() - beginn).toBeLessThan(3000);
 		expect(r.fraglich).toContain('portionen');
 	});
 
