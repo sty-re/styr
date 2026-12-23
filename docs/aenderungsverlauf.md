@@ -2,6 +2,14 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2026-12-23: **Gleichzeitig dasselbe neue Lebensmittel.** Trugen zwei
+  Geräte oder zwei Befehle im selben Moment dasselbe neue Lebensmittel ein,
+  scheiterte einer der beiden. Jetzt gilt für beide dasselbe
+  (`lebensmittel_finden()`). Handgriffe am selben Rezept versuchen es bis zu
+  zwölfmal mit kurzer Pause, weil Assistenten oft mehrere Befehle zugleich
+  schicken. Das Update alter Rezepte ist mit zwei zugleich startenden Servern
+  gegen eine echte Postgres durchgespielt.
+
 - 2026-12-23: **Rezepte erzählen, Schritte ändern, lesbare Antworten im
   Terminal.** Die Rezeptbefehle arbeiten auf dem Rezeptdokument:
   `rezepte.anlegen` macht aus erzählten Sätzen ein ganzes Rezept, kleine
