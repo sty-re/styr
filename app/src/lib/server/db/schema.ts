@@ -9,6 +9,7 @@
  */
 import { sql } from 'drizzle-orm';
 import {
+	bigint,
 	boolean,
 	check,
 	customType,
@@ -24,6 +25,7 @@ import {
 	uuid
 } from 'drizzle-orm/pg-core';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
+import type { Aufnahme, Aufnahmelage } from '#lib/aufnahme';
 import type { Fassungsinhalt } from '#lib/rezept_dokument';
 
 /**
@@ -776,6 +778,10 @@ export const aufnahme = pgTable(
 		art: text('art').notNull(),
 		schrittId: uuid('schritt_id').references(() => rezeptSchritt.id, { onDelete: 'set null' }),
 		schrittBeginn: timestamp('schritt_beginn', { withTimezone: true }),
+		/** Alles Übrige aus `Aufnahmelage` (lib/aufnahme.ts): Phase, was nebenbei läuft, eigene Sätze, Herkunft. */
+		lage: jsonb('lage').$type<Omit<Aufnahmelage, 'art' | 'jetzt'>>().notNull(),
+		/** Letzte Handlung. Eine vergessene Aufnahme soll die Waage nicht für immer belegen. */
+		zuletztAm: timestamp('zuletzt_am', { withTimezone: true }).notNull().defaultNow(),
 		begonnenVon: uuid('begonnen_von').references(() => benutzer.id, { onDelete: 'set null' }),
 		begonnenAm: timestamp('begonnen_am', { withTimezone: true }).notNull().defaultNow()
 	},
@@ -783,6 +789,29 @@ export const aufnahme = pgTable(
 		uniqueIndex('aufnahme_rezept_idx').on(t.rezeptId),
 		check('aufnahme_art_check', sql`${t.art} in ('neu', 'nachkochen')`)
 	]
+);
+
+/**
+ * Was in einer Aufnahme geschah, in dieser Reihenfolge. `handlung` ist die
+ * Id vom Gerät: Kommt dieselbe zweimal an, zählt sie einmal, auch nach
+ * einem Neustart. `vorher` ist der Stand davor, für Rückgängig; leer, wenn
+ * die Handlung zurückgenommen oder zu lange her ist.
+ */
+export const aufnahmeHandlung = pgTable(
+	'aufnahme_handlung',
+	{
+		nr: bigint('nr', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+		aufnahmeId: uuid('aufnahme_id')
+			.notNull()
+			.references(() => aufnahme.id, { onDelete: 'cascade' }),
+		handlung: text('handlung').notNull(),
+		/** Was es war, für „Zurückgenommen: 500 g Mehl“. */
+		was: text('was').notNull(),
+		vorher: jsonb('vorher').$type<Aufnahme>(),
+		/** Fassung des Rezepts nach der Handlung. Hat es seither jemand im Editor geändert, gibt es kein Rückgängig. */
+		version: integer('version').notNull()
+	},
+	(t) => [uniqueIndex('aufnahme_handlung_idx').on(t.aufnahmeId, t.handlung)]
 );
 
 /* ------------------------------------------------------------------ */

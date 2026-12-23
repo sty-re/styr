@@ -246,6 +246,13 @@
       "when": 1797988015066,
       "tag": "0034_rezeptschritte",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1797991169497,
+      "tag": "0035_aufnahme",
+      "breakpoints": true
     }
   ]
 }

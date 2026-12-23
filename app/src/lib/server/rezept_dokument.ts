@@ -350,7 +350,16 @@ export async function dokument_sichern(
 	version: number,
 	wer: string | null,
 	anlass: Anlass,
-	{ fertig = false, jetzt = Date.now() }: { fertig?: boolean; jetzt?: number } = {}
+	{
+		fertig = false,
+		jetzt = Date.now(),
+		dazu
+	}: {
+		fertig?: boolean;
+		jetzt?: number;
+		/** Läuft in derselben Transaktion nach dem Schreiben, auch wenn sich am Rezept nichts geändert hat. `version` gilt danach. */
+		dazu?: (tx: Abfrage, version: number) => Promise<void>;
+	} = {}
 ): Promise<Gesichert> {
 	const geprueft = dokument_pruefen(dokument);
 	const vorab = await dokument_lesen(id);
@@ -369,7 +378,10 @@ export async function dokument_sichern(
 
 		await fremde_ids_ablehnen(tx, id, zugeordnet);
 		const neu = await fotos_pruefen(tx, id, zugeordnet);
-		if (entwurf === bisher.entwurf && gleicher_inhalt(neu, bisher.dokument)) return { art: 'gesichert', stand: bisher };
+		if (entwurf === bisher.entwurf && gleicher_inhalt(neu, bisher.dokument)) {
+			await dazu?.(tx, version);
+			return { art: 'gesichert', stand: bisher };
+		}
 		await unterrezepte_pruefen(tx, id, neu);
 
 		await fassung_festhalten(tx, bisher, wer, anlass, jetzt);
@@ -378,6 +390,7 @@ export async function dokument_sichern(
 			.update(rezept)
 			.set({ ...kopf(neu), version: version + 1, entwurf, geaendertAm: new Date(jetzt), geaendertVon: wer, geaendertAnlass: anlass })
 			.where(eq(rezept.id, id));
+		await dazu?.(tx, version + 1);
 		await fotos_aufraeumen(id, tx, jetzt);
 		geaendert = true;
 		return { art: 'gesichert', stand: (await dokument_lesen(id, tx))! };
@@ -523,11 +536,20 @@ export async function fassung_zurueckholen(
 	return dokument_sichern(rezeptId, { ...inhalt, schritte }, version, wer, 'zurueckgeholt', { jetzt });
 }
 
-/** Eine Kopie zum Abwandeln, mit eigenen Ids und eigenen Fotos. null, wenn es das Rezept nicht gibt. */
+/** Eine Kopie zum Abwandeln. null, wenn es das Rezept nicht gibt. */
 export async function variante_anlegen(rezeptId: string, wer: string | null, titel?: string): Promise<string | null> {
 	const stand = await dokument_lesen(rezeptId);
 	if (!stand) return null;
 	const d = stand.dokument;
+	return (await kopie_anlegen(rezeptId, { ...d, titel: (titel ?? `${d.titel.slice(0, 109)} (Variante)`).trim() }, { wer })).id;
+}
+
+/** Dokument `d` von Rezept `rezeptId` als neues Rezept, mit eigenen Ids und eigenen Fotos. `ids`: alte Id → neue. */
+export async function kopie_anlegen(
+	rezeptId: string,
+	d: Rezeptdokument,
+	o: { wer: string | null; entwurf?: boolean }
+): Promise<{ id: string; ids: Map<string, string> }> {
 	const neu = new Map<string, string>();
 	const andere = (id: string) => {
 		if (!neu.has(id)) neu.set(id, crypto.randomUUID());
@@ -535,10 +557,9 @@ export async function variante_anlegen(rezeptId: string, wer: string | null, tit
 	};
 	const zutat = (z: Zutatzeile) => ({ ...z, id: andere(z.id) });
 	const fotos = [...new Set(d.schritte.flatMap((s) => s.bildId ?? []))];
-	return rezept_anlegen(
+	const id = await rezept_anlegen(
 		{
 			...d,
-			titel: (titel ?? `${d.titel.slice(0, 109)} (Variante)`).trim(),
 			schritte: d.schritte.map((s) => ({
 				...s,
 				id: andere(s.id),
@@ -549,7 +570,7 @@ export async function variante_anlegen(rezeptId: string, wer: string | null, tit
 			zutaten: d.zutaten.map(zutat)
 		},
 		{
-			wer,
+			...o,
 			varianteVon: rezeptId,
 			dazu: async (tx, id) => {
 				for (const b of fotos)
@@ -560,6 +581,7 @@ export async function variante_anlegen(rezeptId: string, wer: string | null, tit
 			}
 		}
 	);
+	return { id, ids: neu };
 }
 
 /**

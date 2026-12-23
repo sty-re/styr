@@ -1,0 +1,110 @@
+/**
+ * Was vom Telefon kommt, prüfen und ausführen: die Handlungen aus
+ * lib/aufnahme.ts und dazu Rückgängig und das Ende. Benutzt vom Endpunkt
+ * `/rezepte/[id]/aufnehmen/stand`.
+ */
+import { einheit_grundform } from '#lib/menge';
+import type { Handlung } from '#lib/aufnahme';
+import { HOECHSTENS } from '#lib/rezept_dokument';
+import { ist_uuid } from '#lib/uuid';
+import {
+	aufnahme_fertig,
+	aufnahme_handeln,
+	aufnahme_sicht,
+	aufnahme_uebernehmen,
+	aufnahme_verwerfen,
+	aufnahme_zurueck,
+	handlungs_id,
+	ziel_nach,
+	type Aufnahmesicht
+} from './aufnahme';
+import { Fachfehler } from './fehler';
+
+/** So lange darf eine Handlung im Gerät gewartet haben. */
+const HOECHSTENS_HER_MS = 48 * 3_600_000;
+
+type Roh = Record<string, unknown>;
+const falsch = (): never => {
+	throw new Fachfehler('Unverständlich.');
+};
+const id = (x: unknown): string => (typeof x === 'string' && ist_uuid(x) ? x.toLowerCase() : falsch());
+const text = (x: unknown, hoechstens: number): string => (typeof x === 'string' && x.length <= hoechstens ? x : falsch());
+const zahl = (x: unknown, von: number, bis: number): number => (typeof x === 'number' && Number.isFinite(x) && x >= von && x <= bis ? x : falsch());
+const oder = <T>(x: unknown, wie: (x: unknown) => T): T | undefined => (x === undefined || x === null ? undefined : wie(x));
+const leer_oder = <T>(x: unknown, wie: (x: unknown) => T): T | null => oder(x, wie) ?? null;
+
+const name = (x: unknown) => text(x, HOECHSTENS.name);
+const menge = (x: unknown) => zahl(x, 0.001, 1_000_000);
+const einheit = (x: unknown) => einheit_grundform(text(x, HOECHSTENS.kurz).trim()) || null;
+
+/** Eine Handlung aus fremder Hand, oder ein Fehler. */
+export function handlung_lesen(n: Roh): Handlung {
+	const wo = { schritt: oder(n.schritt, id), dazu: n.dazu === true };
+	switch (n.art) {
+		case 'wiegen':
+			return { art: n.art, g: Math.round(zahl(n.g, 1, 100_000)), name: oder(n.name, name), ...wo };
+		case 'zutat_dazu':
+			return { art: n.art, name: oder(n.name, name), menge: leer_oder(n.menge, menge), einheit: leer_oder(n.einheit, einheit), ...wo };
+		case 'benennen':
+		case 'umbenennen':
+			return { art: n.art, zutat: id(n.zutat), name: name(n.name) };
+		case 'menge_aendern':
+			return { art: n.art, zutat: id(n.zutat), menge: leer_oder(n.menge, menge), einheit: leer_oder(n.einheit, einheit) };
+		case 'zutat_weg':
+			return { art: n.art, zutat: id(n.zutat) };
+		case 'verb':
+			return { art: n.art, verb: text(n.verb, HOECHSTENS.kurz), schritt: wo.schritt };
+		case 'text':
+			return { art: n.art, schritt: id(n.schritt), text: text(n.text, HOECHSTENS.text) };
+		case 'zeit':
+			return { art: n.art, schritt: id(n.schritt), sekunden: leer_oder(n.sekunden, (x) => zahl(x, 1, 30 * 86_400)) };
+		case 'schritt_beginnen':
+		case 'schritt_weg':
+			return { art: n.art, schritt: id(n.schritt) };
+		case 'schritt_fertig':
+			return { art: n.art, schritt: wo.schritt };
+		case 'foto':
+			return { art: n.art, bild: leer_oder(n.bild, id), schritt: wo.schritt };
+		case 'beenden':
+			return { art: n.art };
+		case 'runden':
+			return { art: n.art, runden: n.runden === true, eintrag: oder(n.eintrag, id) };
+	}
+	return falsch();
+}
+
+/** `ende`: Die Aufnahme ist vorbei. Weiter geht es beim Rezept mit dieser Id, oder es gibt keins mehr (null). */
+export type Aufnahmeantwort = { sicht: Aufnahmesicht; was?: string | null } | { ende: string | null };
+
+/** Was die Seite zeigt, oder dass es vorbei ist. null: Diese Aufnahme gab es nie, oder das ist lange her. */
+export async function aufnahme_holen(rezeptId: string): Promise<Aufnahmeantwort | null> {
+	const sicht = await aufnahme_sicht(rezeptId);
+	if (sicht) return { sicht };
+	const ziel = ziel_nach(rezeptId);
+	return ziel === undefined ? null : { ende: ziel };
+}
+
+/** Eine Nachricht vom Telefon: `{ id, her_ms, art, … }`. `her_ms`: So lange ist sie her, wenn sie ohne Netz gewartet hat. */
+export async function aufnahme_nachricht(rezeptId: string, n: unknown, wer: string | null, jetzt = Date.now()): Promise<Aufnahmeantwort | null> {
+	if (!n || typeof n !== 'object' || Array.isArray(n)) return falsch();
+	const r = n as Roh;
+	if (!handlungs_id(r.id)) return falsch();
+	const wann = jetzt - (oder(r.her_ms, (x) => zahl(x, 0, HOECHSTENS_HER_MS)) ?? 0);
+	switch (r.art) {
+		case 'zurueck': {
+			const { was } = await aufnahme_zurueck(rezeptId, r.id, wann);
+			const a = await aufnahme_holen(rezeptId);
+			return a && 'sicht' in a ? { ...a, was } : a;
+		}
+		case 'fertig':
+			return {
+				ende: await aufnahme_fertig(rezeptId, { titel: oder(r.titel, (x) => text(x, HOECHSTENS.titel)), portionen: oder(r.portionen, (x) => Math.round(zahl(x, 1, 99))) }, wann)
+			};
+		case 'uebernehmen':
+			return { ende: await aufnahme_uebernehmen(rezeptId, Array.isArray(r.ohne) ? r.ohne.filter((x) => typeof x === 'string').slice(0, 1000) : [], wer, wann) };
+		case 'verwerfen':
+			return { ende: await aufnahme_verwerfen(rezeptId, wann) };
+	}
+	await aufnahme_handeln(rezeptId, handlung_lesen(r), r.id, wann);
+	return aufnahme_holen(rezeptId);
+}

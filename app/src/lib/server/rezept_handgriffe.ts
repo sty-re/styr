@@ -149,7 +149,7 @@ export type Schrittangabe = {
 };
 
 /** Was am Ende des Satzes getan wird: „dazugeben, 20 Minuten köcheln“ läuft allein. */
-function letztes_verb(text: string) {
+export function letztes_verb(text: string) {
 	const stelle = (wort: string) => text.search(new RegExp(`(?<!\\p{L})${wort}(?!\\p{L})`, 'iu'));
 	return VERBEN.map((v) => ({ v, wo: Math.max(stelle(v.name), stelle(v.satz)) }))
 		.filter((x) => x.wo >= 0)

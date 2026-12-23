@@ -11,15 +11,26 @@ export const SCHRITTBILD_HOECHSTGROESSE = 3 * 1024 * 1024;
 /** So lange darf ein Foto ohne Schritt liegen: noch nicht gesichert, oder gerade entfernt und gleich zurückgeholt. */
 const FRIST_MS = 24 * 3_600_000;
 
-/** Legt ein Foto für dieses Rezept ab. null, wenn es das Rezept nicht (mehr) gibt. */
-export async function schrittbild_speichern(rezeptId: string, daten: Uint8Array, typ: string): Promise<string | null> {
+/**
+ * Legt ein Foto für dieses Rezept ab. null, wenn es das Rezept nicht
+ * (mehr) gibt. Der Editor vergibt die Id selbst: Kommt dasselbe Foto nach
+ * einer Lücke im Netz noch einmal, ist es schon da. Eine Id, die zu einem
+ * anderen Rezept gehört, gibt ebenfalls null.
+ */
+export async function schrittbild_speichern(
+	rezeptId: string,
+	daten: Uint8Array,
+	typ: string,
+	id: string = crypto.randomUUID()
+): Promise<string | null> {
 	const [r] = await db.select({ id: rezept.id }).from(rezept).where(eq(rezept.id, rezeptId));
 	if (!r) return null;
-	const [neu] = await db
-		.insert(rezeptSchrittBild)
-		.values({ rezeptId, daten, typ, groesse: daten.byteLength })
-		.returning({ id: rezeptSchrittBild.id });
-	return neu.id;
+	await db.insert(rezeptSchrittBild).values({ id, rezeptId, daten, typ, groesse: daten.byteLength }).onConflictDoNothing();
+	const [da] = await db
+		.select({ id: rezeptSchrittBild.id })
+		.from(rezeptSchrittBild)
+		.where(and(eq(rezeptSchrittBild.id, id), eq(rezeptSchrittBild.rezeptId, rezeptId)));
+	return da?.id ?? null;
 }
 
 /**
