@@ -123,6 +123,10 @@ export const sortierbar: Action<HTMLElement, Angaben> = (liste, angaben) => {
 	const beruehrt = (e: TouchEvent) => {
 		if (zug?.bereit) e.preventDefault();
 	};
+	/* Ohne das schickt der Browser nach dem Loslassen noch einen Klick, und der träfe das Menü, das eben aufging. */
+	const losgelassen = (e: TouchEvent) => {
+		if (schlucken || zug?.bereit) e.preventDefault();
+	};
 	const klick = (e: MouseEvent) => {
 		if (!schlucken) return;
 		schlucken = false;
@@ -141,6 +145,7 @@ export const sortierbar: Action<HTMLElement, Angaben> = (liste, angaben) => {
 
 	liste.addEventListener('pointerdown', runter);
 	liste.addEventListener('touchmove', beruehrt, { passive: false });
+	liste.addEventListener('touchend', losgelassen, { passive: false });
 	liste.addEventListener('click', klick, true);
 	liste.addEventListener('contextmenu', rechts);
 	return {
@@ -151,6 +156,7 @@ export const sortierbar: Action<HTMLElement, Angaben> = (liste, angaben) => {
 			fertig();
 			liste.removeEventListener('pointerdown', runter);
 			liste.removeEventListener('touchmove', beruehrt);
+			liste.removeEventListener('touchend', losgelassen);
 			liste.removeEventListener('click', klick, true);
 			liste.removeEventListener('contextmenu', rechts);
 		}
