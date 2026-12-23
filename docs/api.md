@@ -88,7 +88,7 @@ Verbunden liest Pleje den Vorrat an Batterien und setzt fehlende auf die Einkauf
 
 ### Befehle und MCP
 
-- **`GET /api/v1/befehle`**: Verzeichnis der Befehle, die dieser Schlüssel darf, je mit JSON Schema der Eingabe, `lesend`, `zerstoerend` und `idempotent`.
+- **`GET /api/v1/befehle`**: Verzeichnis der Befehle, die dieser Schlüssel darf, im Bereich `liste` in einer knapperen Fassung, je mit JSON Schema der Eingabe, `lesend`, `zerstoerend` und `idempotent`.
 - **`POST /api/v1/befehle/{name}`**: führt einen Befehl aus. Antwort `{ "befehl", "ergebnis" }`.
 - **`POST /api/mcp`** (optional `?bereiche=liste,rezepte`): dieselben Befehle als MCP-Werkzeuge.
 

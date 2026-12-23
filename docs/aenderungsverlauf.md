@@ -7,12 +7,14 @@ Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
   (`lib/server/befehle/`): im Terminal mit `styr` (Ordner `cli/`), für
   Assistenten über MCP unter `/api/mcp`, sonst über `/api/v1/befehle`.
   Neuer Bereich `alles` für Schlüssel, der als die Person handelt. Ein
-  Schlüssel, der über einen anderen entsteht, endet mit ihm. `styr
+  Schlüssel, der über einen anderen entsteht, endet mit ihm, ebenso
+  Einladungen und Passwort-Links (Migration `0033_herkunft_links`). `styr
   anmelden` lässt sich im Browser unter `/verbinden` bestätigen. Logik,
   die nur in Formularaktionen oder in `/api/v1/` stand, liegt jetzt in
   Modulen (`plan.ts`, `bestand.ts`, `rezepte.ts`, `scannen.ts`,
   `mitteilungen.ts`, `tagesueberblick.ts`). Ein Test schlägt fehl, wenn
-  eine neue Aktion keinen Befehl hat. Keine Migration. Geprüft gegen den
+  eine neue Aktion keinen Befehl hat oder dem ein Formularfeld fehlt.
+  „Einräumen“ nimmt sich nur noch über das Journal zurück. Geprüft gegen den
   Dev-Server und den gebauten Server, MCP mit den offiziellen Clients in
   beiden Protokollfassungen. Doku: [mcp-cli.md](mcp-cli.md).
 

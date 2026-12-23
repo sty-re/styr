@@ -19,7 +19,7 @@ npm install -g ./styr/cli
 styr anmelden https://styr.example.org
 ```
 
-`styr anmelden` zeigt einen Code und öffnet Styr im Browser. Steht dort derselbe Code, auf **Als … verbinden** tippen. Das Terminal bekommt einen eigenen Schlüssel. Er steht danach unter Einstellungen › **Kurzbefehle** und lässt sich dort widerrufen. `styr abmelden` erledigt das vom Terminal aus.
+`styr anmelden` zeigt einen Code und öffnet Styr im Browser. Steht dort derselbe Code, auf **Als … verbinden** tippen. Das Terminal bekommt einen eigenen Schlüssel. Läuft dein Styr ohne Verschlüsselung, muss `http://` ausgeschrieben dastehen. Er steht danach unter Einstellungen › **Kurzbefehle** und lässt sich dort widerrufen. `styr abmelden` erledigt das vom Terminal aus.
 
 ## Im Terminal
 
@@ -39,6 +39,8 @@ styr rezepte bearbeiten Lasagne --anleitung-datei lasagne.txt
 styr rezepte bild-setzen Lasagne foto.jpg
 ```
 
+Passwörter nimmt `styr` nicht als Argument, sondern fragt verdeckt danach: `styr profil passwort-aendern`.
+
 Für Skripte gibt es `--json` und Exit-Codes: 0 geklappt, 1 abgelehnt, 2 falsch aufgerufen, 3 nicht angemeldet oder nicht erlaubt, 4 gibt es nicht, 5 keine Verbindung.
 
 ## Mit einem Assistenten
@@ -49,20 +51,22 @@ Nach `styr anmelden` genügt für Claude Code eine Zeile:
 claude mcp add styr -- styr mcp
 ```
 
+An Dateien auf deinem Rechner kommt ein Assistent so nicht. Soll er Fotos zu Rezepten hinzufügen, gib einen Ordner frei: `styr mcp --dateien ~/Bilder/Rezepte`. Mehr als Bilder aus diesem Ordner schickt `styr` nicht.
+
 Andere Programme starten `styr` mit dem Argument `mcp`:
 
 ```json
 { "mcpServers": { "styr": { "command": "styr", "args": ["mcp"] } } }
 ```
 
-Clients, die MCP über HTTP sprechen, nehmen `https://<styr>/api/mcp` und einen Schlüssel mit dem Bereich **Alles, was ich darf** im Kopf `Authorization: Bearer styr_…`.
+Clients, die nur MCP über HTTP sprechen, nehmen `https://<styr>/api/mcp` und im Kopf `Authorization` einen Schlüssel mit dem Bereich **Alles, was ich darf**. Er steht dann in deren Konfiguration, über `styr mcp` nicht.
 
 Ein Assistent liest die Beschreibung jedes Werkzeugs mit. Braucht er nur einen Teil, `styr mcp --bereiche liste,rezepte` angeben, über HTTP `/api/mcp?bereiche=liste,rezepte`.
 
 ## Was ein Schlüssel darf
 
-- **Nur Einkaufsliste**: die Liste zeigen und eintragen.
+- **Nur Einkaufsliste**: sehen, was noch einzukaufen ist, und eintragen.
 - **Haushalt (API v1)**: dazu Vorrat, Essensplan und Rezepte wie die [Schnittstelle](/kurzbefehle-und-api/) für Home Assistant.
 - **Alles, was ich darf**: alles, was du in Styr darfst, auch Personen einladen und entfernen. Diesen Schlüssel nur Programmen geben, denen du dein Konto anvertrauen würdest.
 
-Wird eine Person aus dem Haushalt entfernt, enden ihre Schlüssel sofort.
+Wird ein Schlüssel widerrufen, enden auch die Schlüssel, Einladungen und Passwort-Links, die über ihn entstanden sind. Wird eine Person aus dem Haushalt entfernt, enden ihre Schlüssel sofort.

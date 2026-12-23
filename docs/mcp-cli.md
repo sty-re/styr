@@ -42,11 +42,17 @@ befehl({
   solange er eindeutig ist. Sonst nennt der Fehler (409) die IDs.
 - **`an`** blendet Befehle aus, deren Dienst ausgeschaltet ist
   (Scanstationen, Küchenwaagen).
+- **`schmal`** ist die Fassung für den Bereich `liste`, wenn der weniger
+  Felder und eine knappere Antwort bekommt. `nur_person` nimmt einen
+  Befehl Systemschlüsseln weg.
 - **`deckt`** nennt die Formularaktionen und schreibenden Endpunkte, die
   der Befehl abdeckt. `tests/befehle.test.ts` sammelt alle aus
   `src/routes` und schlägt fehl, wenn einer weder dort noch mit
-  Begründung in der Ausnahmeliste des Tests steht. Wer der Oberfläche
-  etwas Neues gibt, gibt ihm also auch einen Befehl.
+  Begründung in der Ausnahmeliste des Tests steht. Er liest auch die
+  Formularfelder jeder Aktion aus dem Quelltext und verlangt sie im
+  Schema. Wer der Oberfläche etwas Neues gibt, gibt ihm also auch einen
+  Befehl. Was `liste` und `haushalt` dürfen, steht dort noch einmal von
+  Hand, damit ein falscher `geltungsbereich` auffällt.
 
 ## Rechte
 
@@ -54,7 +60,7 @@ Es gilt der Bereich des Schlüssels, jeder schließt den vorigen ein:
 
 | Bereich | Befehle |
 |---|---|
-| `liste` | Einkaufsliste zeigen und eintragen |
+| `liste` | Einkaufsliste zeigen und eintragen, genau so weit wie `/api/liste`: Name, Menge und Laden der offenen Posten, sonst nichts |
 | `haushalt` | dazu, was die Endpunkte unter `/api/v1/` können |
 | `alles` | alles, was die Person hinter dem Schlüssel in der Oberfläche darf |
 
@@ -63,10 +69,11 @@ Es gilt der Bereich des Schlüssels, jeder schließt den vorigen ein:
   einladen, andere entfernen und Links zum neuen Passwort erzeugen.
 - Systemschlüssel haben keine Person und bekommen `alles` nie, auch nicht,
   wenn es in der Datenbank steht.
-- Ein Schlüssel legt nur Schlüssel mit höchstens seinem Bereich an, und
-  die enden mit ihm (`api_schluessel.ueber_id`). Dasselbe gilt für den
-  Schlüssel, den Pleje über `verbindungen.verbinden` bekommt. Wird die
-  Person entfernt, enden alle.
+- Ein Schlüssel legt nur Schlüssel mit höchstens seinem Bereich an. Was
+  über einen Schlüssel entsteht, endet mit ihm (`ueber_id`), auch über
+  mehrere Stufen: weitere Schlüssel, offene Einladungen, Links zum neuen
+  Passwort und der Schlüssel, den Pleje über `verbindungen.verbinden`
+  bekommt. Wird die Person entfernt, enden alle.
 - Kein Befehl gibt Passwörter, Hashes oder Sitzungen aus. Ein neuer
   Schlüssel, eine Einladung oder ein Koppelcode steht genau einmal in der
   Antwort, wie in der Oberfläche.
@@ -76,11 +83,15 @@ Es gilt der Bereich des Schlüssels, jeder schließt den vorigen ein:
 
 ## HTTP
 
+Der Schlüssel steht hier in einer Datei `kopf.txt` mit der Zeile
+`Authorization: Bearer …`, die nur das eigene Konto lesen darf. Als
+Argument sähe ihn jeder andere Prozess auf dem Rechner.
+
 ```sh
-curl https://styr.example.org/api/v1/befehle -H 'Authorization: Bearer styr_…'
+curl https://styr.example.org/api/v1/befehle -H @kopf.txt
 
 curl -X POST https://styr.example.org/api/v1/befehle/liste.eintragen \
-  -H 'Authorization: Bearer styr_…' -H 'Content-Type: application/json' \
+  -H @kopf.txt -H 'Content-Type: application/json' \
   -d '{"eingabe": "2 l Milch"}'
 ```
 
@@ -106,14 +117,12 @@ Streamable HTTP unter `/api/mcp`, zustandslos, mit dem Schlüssel im Kopf
 - **Kein SDK.** Gebraucht werden vier Methoden, die Pakete brächten zod
   und OpenTelemetry mit.
 - **Herkunft:** Schickt ein Browser `Origin` mit, muss es die eigene
-  Adresse sein, sonst 403.
+  Adresse sein, sonst 403, noch bevor es um den Schlüssel geht.
 
-Claude Code direkt oder über die CLI:
+Am einfachsten über die CLI, nach `styr anmelden`. So steht der Schlüssel
+in keiner Konfiguration eines Assistenten:
 
 ```sh
-claude mcp add --transport http styr https://styr.example.org/api/mcp \
-  --header "Authorization: Bearer styr_…"
-
 claude mcp add styr -- styr mcp
 ```
 
@@ -123,9 +132,18 @@ Für Programme mit einer Konfigurationsdatei:
 { "mcpServers": { "styr": { "command": "styr", "args": ["mcp", "--bereiche", "liste,vorrat"] } } }
 ```
 
-`styr mcp` reicht jede Nachricht an `/api/mcp` weiter. Der Schlüssel bleibt
-in der Datei der CLI, und Bilder dürfen eine Adresse `file:///…` sein:
-Die CLI prüft, dass es wirklich ein Bild ist, und schickt es dann.
+`styr mcp` reicht jede Nachricht an `/api/mcp` weiter. An Dateien auf dem
+eigenen Rechner kommt ein Assistent damit nicht. Wer ihm Fotos geben will,
+gibt einen Ordner frei:
+
+```sh
+claude mcp add styr -- styr mcp --dateien ~/Bilder/Rezepte
+```
+
+Bilder und Firmware dürfen dann eine Adresse `file:///…` in diesem Ordner
+sein (`cli/lib/dateien.mjs`). Verweise, die hinausführen, zählen nicht.
+Bevor die CLI etwas liest, prüft sie Werkzeug, Feld und Größe, danach, ob
+es wirklich ein Bild oder eine Firmware ist.
 
 ## CLI
 
@@ -157,8 +175,15 @@ styr hilfe vorrat buchen
   leert einen Wert, `--kein-feld` schaltet aus.
 - `--json` gibt die Antwort als JSON aus. Vor dem Löschen fragt `styr`
   nach, wenn jemand davorsitzt; `--ja` lässt die Frage weg.
-- Passwörter nimmt sie nicht als Argument, sondern fragt danach oder liest
-  sie aus einer Datei.
+- Passwörter und Schlüssel nimmt sie nie als Argument. Im Terminal fragt
+  sie verdeckt danach, Skripte geben sie über die Standardeingabe:
+
+  ```sh
+  styr profil passwort-aendern
+  styr verbindungen verbinden https://pleje.example.org --schluessel-datei - < schluessel.txt
+  ```
+- Was vom Server kommt, steht ohne Steuerzeichen im Terminal, mit `--json`
+  als `\u…`.
 
 | Exit-Code | Bedeutung |
 |---|---|
@@ -179,7 +204,9 @@ und bestätigt, dann holt sich die CLI einen eigenen Schlüssel ab
 - Der Code gilt zehn Minuten und einmal, die offene Anfrage liegt nur im
   Speicher. Der Schlüssel entsteht erst beim Abholen.
 - Zehn Anfragen je Adresse und zehn falsche Codes je Person in zehn
-  Minuten, danach ist Pause.
+  Minuten, danach ist Pause, auch für einen richtigen Code.
+- Ohne Angabe heißt die Adresse https. `http://` gilt nur ausgeschrieben,
+  und `styr` warnt, wenn der Schlüssel dabei offen durchs Netz geht.
 - `--bereich liste|haushalt|alles` schlägt einen Zugriff vor, `--name`
   einen Namen, `--ohne-browser` öffnet nichts.
 - `styr anmelden <adresse> --schluessel-stdin` nimmt einen vorhandenen
@@ -194,7 +221,9 @@ und bestätigt, dann holt sich die CLI einen eigenen Schlüssel ab
 
 - `npm test` in `app/`: `befehle.test.ts` (Vollständigkeit, jeder Bereich
   gegen jeden Befehl, Herkunft), `cli_anmeldung.test.ts`, `mcp.test.ts`.
-- `npm test` in `cli/`: Argumente, Ausgabe, Adressen.
+- `npm test` in `cli/`: Argumente, Ausgabe, Adressen, und das ganze
+  Programm gegen einen nachgestellten Server: wohin der Schlüssel geht und
+  welche Dateien `styr mcp` hergibt.
 - Ein echter Durchlauf braucht den Dev-Server und `styr anmelden`. Für MCP
   sind die offiziellen Clients `@modelcontextprotocol/client` (neue
   Fassung) und `@modelcontextprotocol/sdk` (Handschlag) der Maßstab, je
