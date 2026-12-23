@@ -8,6 +8,7 @@
 	 * Pfeiltasten oder über das Menü.
 	 */
 	import { tick } from 'svelte';
+	import { fragliche_seiten } from '#lib/fraglich';
 	import { schritt_verschieben } from '#lib/rezept_bearbeiten';
 	import type { RezeptEditor } from '#lib/rezept_editor.svelte';
 	import { pfad } from '#lib/pfad';
@@ -39,6 +40,7 @@
 
 	let wurzel: HTMLElement | undefined = $state();
 	const schritte = $derived(editor.dok.schritte);
+	const fraglich = $derived(new Set(fragliche_seiten(editor.dok)));
 	const senkrecht = () => !!wurzel && getComputedStyle(wurzel).getPropertyValue('--senkrecht').trim() === '1';
 
 	function sortieren(von: number, nach: number) {
@@ -68,9 +70,10 @@
 </script>
 
 <nav bind:this={wurzel} class="leiste" aria-label="Schritte" data-rollt>
-	<button type="button" class="teil titel" aria-current={aktiv === 'titel' ? 'step' : undefined} aria-label="{editor.dok.titel || 'Ohne Namen'}, Name und Titelbild" onclick={() => onwahl('titel')}>
+	<button type="button" class="teil titel" aria-current={aktiv === 'titel' ? 'step' : undefined} aria-label="{editor.dok.titel || 'Ohne Namen'}, Name und Titelbild{fraglich.has('titel') ? ', bitte nachsehen' : ''}" onclick={() => onwahl('titel')}>
 		<span class="bild">
 			{#if titelbild}<img src={titelbild} alt="" draggable="false" />{:else}<Symbol name="blatt" groesse="1.25em" />{/if}
+			{#if fraglich.has('titel')}<span class="nachsehen"></span>{/if}
 		</span>
 		<span class="text name">{editor.dok.titel || 'Ohne Namen'}</span>
 	</button>
@@ -90,7 +93,7 @@
 					type="button"
 					class="teil"
 					aria-current={aktiv === s.id ? 'step' : undefined}
-					aria-label="Schritt {i + 1}: {text}"
+					aria-label="Schritt {i + 1}: {text}{fraglich.has(s.id) ? ', bitte nachsehen' : ''}"
 					onclick={() => onwahl(s.id)}
 					onkeydown={(e) => taste(e, i)}
 				>
@@ -100,6 +103,7 @@
 							{#if lokal?.zustand === 'fehler'}<span class="fehlt"></span>{/if}
 						{:else if s.unterrezept}<Symbol name="rezepte" groesse="1.25em" />
 						{:else}{i + 1}{/if}
+						{#if fraglich.has(s.id)}<span class="nachsehen"></span>{/if}
 					</span>
 					<span class="text">{text}</span>
 				</button>
@@ -212,7 +216,8 @@
 		color: var(--akzent);
 	}
 
-	.fehlt {
+	.fehlt,
+	.nachsehen {
 		position: absolute;
 		top: -3px;
 		right: -3px;
@@ -221,6 +226,10 @@
 		border-radius: 50%;
 		background: var(--signal-leer-flaeche);
 		box-shadow: 0 0 0 2px var(--grund);
+	}
+
+	.nachsehen {
+		background: var(--signal-knapp-flaeche);
 	}
 
 	/* Am Telefon steht der Text auf der Seite darunter. */

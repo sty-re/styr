@@ -1,7 +1,7 @@
 /** Freier Text wird ein Rezept, ohne Modell (lib/text_lesen.ts, lib/gelesen.ts), und was Vermerke dabei tun (lib/fraglich.ts). */
 import { describe, expect, it } from 'vitest';
 import { bestaetigen, fragliche_seiten, geaendertes_bestaetigen } from '#lib/fraglich';
-import { abschrift_auswerten, gelesenes_einsetzen } from '#lib/gelesen';
+import { abschrift_auswerten, gelesenes_einsetzen, gesprochenes_anhaengen } from '#lib/gelesen';
 import { zusammenfuehren } from '#lib/rezept_abgleich';
 import { schritt_aendern, zutat_setzen } from '#lib/rezept_bearbeiten';
 import { dokument_pruefen, neuer_schritt, neues_dokument, type Zutatzeile } from '#lib/rezept_dokument';
@@ -66,6 +66,9 @@ Zubereitung:
 
 	it('eine umbrochene Zeile ist noch kein Rezept', () => {
 		expect(ist_langer_text('Zwiebeln\nschneiden')).toBe(false);
+		const satz = 'Die Zwiebeln in feine Würfel schneiden und im Öl bei mittlerer\nhitze glasig dünsten, danach die Toma-\nten dazugeben.';
+		expect(ist_langer_text(satz)).toBe(false);
+		expect(text_lesen(satz).schritte).toHaveLength(1);
 		expect(ist_langer_text('a\nb\nc')).toBe(true);
 	});
 });
@@ -103,6 +106,21 @@ describe('In ein Rezept einsetzen', () => {
 		expect(d.schritte[0]).toBe(eigener);
 		expect(d.schritte).toHaveLength(3);
 		expect(d.fraglich).toEqual(g.fraglich.slice(2));
+	});
+});
+
+describe('Gesprochenes', () => {
+	it('hängt sich an den Satz, und nur das Neue wird ausgewertet', () => {
+		const s = neuer_schritt({ text: '100 g vom Mehl einrühren' });
+		const d = gesprochenes_anhaengen({ ...neues_dokument(), schritte: [s] }, s.id, 0, '800 Gramm Tomaten dazugeben, 45 Minuten köcheln.');
+		expect(d.schritte[0]).toMatchObject({ text: '100 g vom Mehl einrühren. Tomaten dazugeben, 45 Minuten köcheln.', dauer_s: 2700, platz: 'herd' });
+		expect(d.schritte[0].zutaten.map(zutat)).toEqual([['Tomaten', 800, 'g']]);
+	});
+
+	it('legt den Schritt an, wenn es ihn noch nicht gibt', () => {
+		const id = crypto.randomUUID();
+		const d = gesprochenes_anhaengen(neues_dokument(), id, 3, '2 Zwiebeln schneiden');
+		expect(d.schritte.map((s) => [s.id, s.text, s.zutaten.map(zutat)])).toEqual([[id, 'Zwiebeln schneiden', [['Zwiebeln', 2, null]]]]);
 	});
 });
 

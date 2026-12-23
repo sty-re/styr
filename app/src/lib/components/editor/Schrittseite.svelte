@@ -10,6 +10,7 @@
 	 */
 	import type { Snippet } from 'svelte';
 	import { feld_beginnt } from '#lib/feld_verlauf';
+	import { ist_fraglich } from '#lib/fraglich';
 	import { menge_zeigen } from '#lib/menge';
 	import { pfad } from '#lib/pfad';
 	import {
@@ -30,6 +31,7 @@
 	import Foto from './Foto.svelte';
 	import Fotowahl from './Fotowahl.svelte';
 	import Satzfeld from './Satzfeld.svelte';
+	import Stimmt from './Stimmt.svelte';
 	import type { Zutatwahl } from './ZutatBlatt.svelte';
 
 	let {
@@ -49,7 +51,8 @@
 		onmenue,
 		onweiter,
 		onsprung,
-		onverbinden
+		onverbinden,
+		oneinfuegen
 	}: {
 		editor: RezeptEditor;
 		rezeptId: string;
@@ -75,6 +78,8 @@
 		onsprung: (id: string, cursor: number) => void;
 		/** An den Schritt davor hängen. false: Das geht hier nicht. */
 		onverbinden: (id: string) => boolean;
+		/** Mehr als ein Satz wurde eingefügt. */
+		oneinfuegen: (text: string) => void;
 	} = $props();
 
 	const leer = $derived(neuer_schritt({ id }));
@@ -214,7 +219,9 @@
 					onverlassen={uebernehmen}
 					onenter={enter}
 					onanfang={anfang}
+					{oneinfuegen}
 				/>
+				<Stimmt {editor} was={id} name="Schritt {nr}" satz />
 			</div>
 			{#if ohne_satz}
 				<ul class="verben" aria-label="Was passiert">
@@ -227,11 +234,12 @@
 		{#if da && (!ohne_satz || schritt.zutaten.length > 0) && !schritt.unterrezept}
 			<ul class="ed-zeilen" aria-label="Zu diesem Schritt">
 				{#each schritt.zutaten as z (z.id)}
-					<li>
+					<li class:ed-fraglich={ist_fraglich(editor.dok, z.id)}>
 						<button type="button" class="ed-zeile" onclick={() => onzutat({ schritt: id, id: z.id })}>
 							<span>{z.name}{#if z.ersatz}<span class="ed-klein">oder {z.ersatz}</span>{/if}</span>
 							<span class="ed-wert">{z.einheit === 'Stück' ? menge_zeigen(z.menge, null) : menge_zeigen(z.menge, z.einheit)}</span>
 						</button>
+						<Stimmt {editor} was={z.id} name={z.name} />
 					</li>
 				{/each}
 				{#if hitze_text}

@@ -27,10 +27,16 @@ const satzende = (z: string) => /[.!?]$/.test(z) && !/(?:Msp|Pck|Pkg|Stk|Bd|EL|T
 /** Beginnt wie eine Zutat und ist kein Satz. */
 const wie_zutat = (z: string) => !NUMMER.test(z) && MENGE_VORN.test(z.replace(AUFZAEHLUNG, '')) && z.length <= ZUTAT_HOECHSTENS && !satzende(z) && !TAETIGKEIT.test(z);
 
-export function text_abschreiben(text: string): Abschrift {
-	const zeilen = text
+/** Aus einem PDF oder einer Mail kommt ein Satz oft in mehreren Zeilen. Beginnt die nächste klein, gehört sie dazu. */
+const zusammenfuegen = (text: string) =>
+	text
 		.replace(/\r\n?/g, '\n')
-		.replace(/[\u200b\ufeff]/g, '')
+		.replace(/[\u200b\u00ad\ufeff]/g, '')
+		.replace(/(\p{Ll})-\n(?=\p{Ll})/gu, '$1')
+		.replace(/([^\n.!?:]{30,})\n[ \t]*(?=\p{Ll})/gu, '$1 ');
+
+export function text_abschreiben(text: string): Abschrift {
+	const zeilen = zusammenfuegen(text)
 		.split('\n')
 		.map((z) => z.replace(/[\t\u00a0 ]+/g, ' ').trim());
 	const zutaten: string[] = [];
@@ -79,6 +85,6 @@ export const text_lesen = (text: string): Gelesen => abschrift_auswerten(text_ab
 
 /** Sieht Eingefügtes nach mehr als einem Satz aus? Zwei Zeilen können eine umbrochene sein. */
 export function ist_langer_text(text: string): boolean {
-	const zeilen = text.split(/\r?\n/).filter((z) => z.trim());
+	const zeilen = zusammenfuegen(text).split('\n').filter((z) => z.trim());
 	return zeilen.length >= 3 || (zeilen.length === 2 && text.trim().length > 160);
 }

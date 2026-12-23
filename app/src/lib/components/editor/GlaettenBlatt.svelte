@@ -1,0 +1,139 @@
+<script lang="ts">
+	/**
+	 * „Sätze glätten“: Vorher und Nachher je Schritt, wie im Vergleich der
+	 * Fassungen. Angenommen wird einzeln oder alles auf einmal. Dass sich
+	 * nur der Klang ändert, hat der Server geprüft (lib/glaetten.ts).
+	 */
+	import { vorschlaege_annehmen, type Vorschlag } from '#lib/glaetten';
+	import { stelle_von } from '#lib/rezept_bearbeiten';
+	import type { RezeptEditor, Scheitern } from '#lib/rezept_editor.svelte';
+	import type { Editorleitung } from '#lib/rezept_leitung';
+	import { worte_vergleichen } from '#lib/rezept_unterschied';
+	import Blatt from '../Blatt.svelte';
+
+	let {
+		editor,
+		leitung,
+		offen,
+		hinweis,
+		warum,
+		ongesehen,
+		onschliessen
+	}: {
+		editor: RezeptEditor;
+		leitung: Editorleitung;
+		offen: boolean;
+		/** Wohin die Sätze gehen, nur beim ersten Mal. Dann fragt das Blatt erst. */
+		hinweis: string | null;
+		warum: (a: Scheitern) => string;
+		/** Der Hinweis ist gelesen, es ging los. */
+		ongesehen: () => void;
+		onschliessen: () => void;
+	} = $props();
+
+	let vorschlaege = $state.raw<Vorschlag[] | null>(null);
+	let fehler = $state<string | null>(null);
+	let laeuft = $state.raw<AbortController | null>(null);
+
+	$effect(() => {
+		if (!offen) return;
+		vorschlaege = null;
+		fehler = null;
+		if (hinweis === null) void fragen();
+		return () => laeuft?.abort();
+	});
+
+	async function fragen() {
+		const weg = (laeuft = new AbortController());
+		fehler = null;
+		const a = await leitung.glaetten(editor.dok, weg.signal);
+		if (weg.signal.aborted) return;
+		laeuft = null;
+		if (a.art === 'da') vorschlaege = a.vorschlaege;
+		else fehler = warum(a);
+	}
+	/** Nur, was zum Satz passt, wie er jetzt dasteht: Vielleicht hat ihn inzwischen jemand geändert. */
+	const gezeigt = $derived((vorschlaege ?? []).filter((v) => editor.dok.schritte.some((s) => s.id === v.id && s.text === v.alt)));
+
+	function nehmen(welche: Vorschlag[]) {
+		editor.gruppe_beenden();
+		editor.aendern((d) => vorschlaege_annehmen(d, welche));
+		const ids = new Set(welche.map((v) => v.id));
+		vorschlaege = (vorschlaege ?? []).filter((v) => !ids.has(v.id));
+		if (gezeigt.length === 0) onschliessen();
+	}
+</script>
+
+<Blatt {offen} titel="Sätze glätten" {onschliessen}>
+	{#snippet links()}<button type="button" class="kopfknopf" onclick={onschliessen}>Schließen</button>{/snippet}
+	{#snippet rechts()}
+		{#if gezeigt.length > 1}<button type="button" class="kopfknopf fett" onclick={() => nehmen(gezeigt)}>Alle übernehmen</button>{/if}
+	{/snippet}
+	{#if laeuft}
+		<p class="lage" role="status">Sätze werden gelesen …</p>
+	{:else if fehler}
+		<p class="lage" role="status">{fehler}</p>
+		<button type="button" class="ed-aktion" onclick={fragen}>Noch einmal</button>
+	{:else if vorschlaege === null && hinweis}
+		<p class="lage">{hinweis}</p>
+		<button
+			type="button"
+			class="ed-voll"
+			onclick={() => {
+				void fragen();
+				ongesehen();
+			}}>Vorschläge holen</button
+		>
+	{:else if vorschlaege && gezeigt.length === 0}
+		<p class="lage" role="status">Die Sätze sind schon gut so.</p>
+	{:else}
+		<ol>
+			{#each gezeigt as v (v.id)}
+				<li>
+					<p class="satz">
+						{#each worte_vergleichen(v.alt, v.neu) as t, i (i)}{#if i > 0}{' '}{/if}{#if t.art === 'weg'}<del>{t.text}</del>{:else if t.art === 'dazu'}<ins>{t.text}</ins>{:else}{t.text}{/if}{/each}
+					</p>
+					<button type="button" class="ed-aktion" aria-label="Schritt {stelle_von(editor.dok, v.id) + 1} übernehmen" onclick={() => nehmen([v])}>Übernehmen</button>
+				</li>
+			{/each}
+		</ol>
+	{/if}
+</Blatt>
+
+<style>
+	.lage {
+		padding: var(--raum-5) 0;
+		font-size: 1.2rem;
+		line-height: 1.4;
+	}
+
+	ol {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	li {
+		padding: var(--raum-4) 0 var(--raum-1);
+	}
+
+	li + li {
+		border-top: 0.5px solid var(--linie-stark);
+	}
+
+	.satz {
+		font-size: 1.35rem;
+		line-height: 1.4;
+	}
+
+	del {
+		color: var(--text-zweit);
+		text-decoration-thickness: 1.5px;
+	}
+
+	ins {
+		color: var(--akzent);
+		font-weight: 650;
+		text-decoration: none;
+	}
+</style>

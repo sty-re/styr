@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { tick } from 'svelte';
+	import { ist_langer_text } from '#lib/text_lesen';
 
 	/**
 	 * Großer Text, den man direkt ändert: der Satz eines Schritts und der
@@ -16,7 +17,8 @@
 		onbeginn,
 		onverlassen,
 		onenter,
-		onanfang
+		onanfang,
+		oneinfuegen
 	}: {
 		wert: string;
 		beschriftung: string;
@@ -31,6 +33,8 @@
 		onenter?: (stelle: number) => void;
 		/** Löschen ganz am Anfang. true: ist erledigt. */
 		onanfang?: () => boolean;
+		/** Eingefügt wurde mehr als ein Satz, etwa ein ganzes Rezept. Es kommt dann nicht ins Feld. */
+		oneinfuegen?: (text: string) => void;
 	} = $props();
 
 	let feld: HTMLTextAreaElement | undefined = $state();
@@ -71,6 +75,12 @@
 			oninput(t);
 			// Hat der Empfänger gekürzt, zeigt das Feld, was gilt.
 			void tick().then(() => feld && feld.value !== wert && (feld.value = wert));
+		}}
+		onpaste={(e) => {
+			const t = e.clipboardData?.getData('text/plain') ?? '';
+			if (!oneinfuegen || !ist_langer_text(t)) return;
+			e.preventDefault();
+			oneinfuegen(t);
 		}}
 		onfocus={() => onbeginn?.()}
 		onblur={() => onverlassen?.()}

@@ -6,8 +6,8 @@
  * denselben Regeln wie beim Import einer Webseite.
  */
 import { falten } from './eingabe';
-import { rezept_leer } from './rezept_bearbeiten';
-import { HOECHSTENS, type Rezeptdokument, type Rezeptschritt, type Zutatzeile } from './rezept_dokument';
+import { rezept_leer, satz_uebernehmen, schritt_aendern, schritt_einfuegen, stelle_von } from './rezept_bearbeiten';
+import { HOECHSTENS, neuer_schritt, type Rezeptdokument, type Rezeptschritt, type Zutatzeile } from './rezept_dokument';
 import { zutaten_lesen } from './rezept_lesen';
 import { schritt_aus_satz } from './schritt_aus_satz';
 
@@ -97,4 +97,12 @@ export function gelesenes_einsetzen(d: Rezeptdokument, g: Gelesen, o: { stelle?:
 		zutaten: [...d.zutaten, ...g.zutaten],
 		fraglich: [...new Set([...(d.fraglich ?? []), ...fraglich])]
 	};
+}
+
+/** Ein gesprochener Satz kommt an diesen Schritt, hinter das, was schon dasteht. Gelesen wird nur das Neue. Gibt es den Schritt noch nicht, entsteht er an der Stelle. */
+export function gesprochenes_anhaengen(d: Rezeptdokument, id: string, stelle: number, gesprochen: string): Rezeptdokument {
+	if (stelle_von(d, id) < 0) d = schritt_einfuegen(d, neuer_schritt({ id }), stelle);
+	const alt = d.schritte[stelle_von(d, id)].text.trim();
+	const text = `${alt}${alt && !/[.!?:,;]$/.test(alt) ? '.' : ''} ${gesprochen.trim()}`.trim().slice(0, HOECHSTENS.text);
+	return satz_uebernehmen(schritt_aendern(d, id, { text }), id, alt);
 }
