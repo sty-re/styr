@@ -61,6 +61,8 @@ export const befehle = [
 					r.funktionen.ha_spiegelung && 'Home Assistant',
 					r.funktionen.metriken && 'Metriken',
 					r.funktionen.open_food_facts && 'Open Food Facts',
+					r.funktionen.rezepte_lesen && 'Rezepte von Fotos lesen',
+					r.funktionen.sprache && 'Gesprochenes aufschreiben',
 					r.funktionen.oidc && 'Anmeldung über einen Anbieter'
 				]
 					.filter(Boolean)

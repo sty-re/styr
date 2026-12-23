@@ -111,7 +111,8 @@ export async function dokumente_lesen(ids: string[] | null, q: Abfrage = db): Pr
 					quelle: r.quelle,
 					bildId: r.bildId,
 					schritte: [],
-					zutaten: []
+					zutaten: [],
+					fraglich: r.fraglich
 				},
 				sicherungen: r.sicherungen,
 				bildtypen: {}
@@ -345,7 +346,8 @@ const kopf = (d: Rezeptdokument) => ({
 	portionen: d.portionen,
 	dauerMinuten: d.dauer_minuten,
 	quelle: d.quelle,
-	bildId: d.bildId
+	bildId: d.bildId,
+	fraglich: d.fraglich
 });
 
 /** Derselbe Inhalt? Namen zählen nur, wo kein Lebensmittel dahintersteht. */
@@ -391,8 +393,8 @@ export async function dokument_sichern(
 		dazu?: (tx: Abfrage) => Promise<void>;
 		sicherung?: string;
 		neue_version?: boolean;
-		/** Der Stand davor wird eine Fassung, auch wenn dieselbe Person eben erst gesichert hat. */
-		immer_fassung?: boolean;
+		/** Der Stand davor wird eine Fassung, auch wenn dieselbe Person eben erst gesichert hat. Mit einem Namen heißt sie so und bleibt auch nach einer Aufnahme. */
+		immer_fassung?: boolean | string;
 		/** Ein früherer Stand dieses Rezepts: So groß darf es wieder werden. */
 		wie?: Rezeptdokument;
 	} = {}
@@ -400,7 +402,7 @@ export async function dokument_sichern(
 	const vorab = await dokument_lesen(id);
 	if (!vorab) return { art: 'fehlt' };
 	if (vorab.version !== version) return { art: 'veraltet', stand: vorab };
-	const geprueft = dokument_pruefen(dokument, grenzen_fuer(vorab.dokument, wie ?? null), vorab.dokument.bildId);
+	const geprueft = dokument_pruefen(dokument, grenzen_fuer(vorab.dokument, wie ?? null), vorab.dokument.bildId, vorab.dokument.fraglich);
 	const entwurf = vorab.entwurf && !fertig;
 	if (!entwurf && !geprueft.titel) throw new DokumentFehler('Ohne Namen geht es nicht.');
 	const zugeordnet = await lebensmittel_zuordnen(geprueft, vorab.dokument);
@@ -570,26 +572,31 @@ export async function leeren_entwurf_loeschen(id: string, auch_aufnahme = false)
 
 /* --- Fassungen und Varianten ------------------------------------------ */
 
-async function fassung_festhalten(tx: Abfrage, bisher: Dokumentstand, wer: string | null, anlass: Anlass, jetzt: number, immer: boolean) {
+async function fassung_festhalten(tx: Abfrage, bisher: Dokumentstand, wer: string | null, anlass: Anlass, jetzt: number, immer: boolean | string) {
 	const d = bisher.dokument;
 	// Nur ein Name ist noch kein Stand, den jemand zurückwill.
 	if (rezept_leer({ ...d, titel: '' })) return;
 	const dieselbe_bearbeitung =
 		!immer && bisher.geaendertAnlass === anlass && bisher.geaendertVon === wer && jetzt - bisher.geaendertAm.getTime() <= FASSUNG_NACH_MS;
 	if (dieselbe_bearbeitung) return;
+	const name = typeof immer === 'string' ? immer : null;
 	const [letzte] = await tx
-		.select({ nr: rezeptFassung.nr, inhalt: rezeptFassung.inhalt })
+		.select({ id: rezeptFassung.id, nr: rezeptFassung.nr, name: rezeptFassung.name, inhalt: rezeptFassung.inhalt })
 		.from(rezeptFassung)
 		.where(eq(rezeptFassung.rezeptId, bisher.id))
 		.orderBy(desc(rezeptFassung.nr))
 		.limit(1);
 	if (letzte) {
 		const { vor_dem_umzug: _, ...inhalt } = letzte.inhalt;
-		if (gleicher_inhalt(inhalt, d)) return;
+		if (gleicher_inhalt(inhalt, d)) {
+			if (name && !letzte.name) await tx.update(rezeptFassung).set({ name }).where(eq(rezeptFassung.id, letzte.id));
+			return;
+		}
 	}
 	await tx.insert(rezeptFassung).values({
 		rezeptId: bisher.id,
 		nr: (letzte?.nr ?? 0) + 1,
+		name,
 		anlass: (bisher.geaendertAnlass as Anlass | null) ?? 'bearbeitet',
 		inhalt: d,
 		angelegtVon: bisher.geaendertVon,
@@ -645,6 +652,9 @@ export async function fassung_behalten(rezeptId: string, id: string, dokument: u
 		return true;
 	});
 }
+
+/** So heißt der Stand, bevor „Sätze glätten“ etwas ändert. Den hält Styr immer fest, auch in derselben Bearbeitung. */
+export const VOR_DEM_GLAETTEN = 'Vor dem Glätten';
 
 /** Gibt einer Fassung einen Namen, leer nimmt ihn weg. false, wenn es sie nicht gibt. */
 export async function fassung_benennen(rezeptId: string, fassungId: string, name: string | null): Promise<boolean> {
@@ -703,7 +713,7 @@ export async function fassung_zurueckholen(
 	const schritte = inhalt.schritte.map((s) =>
 		s.unterrezept && !da.includes(s.unterrezept.id) ? { ...s, unterrezept: null, text: s.text || 'Gelöschtes Rezept' } : s
 	);
-	return dokument_sichern(rezeptId, { ...inhalt, schritte }, version, wer, 'zurueckgeholt', { jetzt, wie: inhalt });
+	return dokument_sichern(rezeptId, { ...inhalt, schritte, fraglich: inhalt.fraglich ?? [] }, version, wer, 'zurueckgeholt', { jetzt, wie: inhalt });
 }
 
 /** Eine Kopie zum Abwandeln. null, wenn es das Rezept nicht gibt. */
@@ -738,7 +748,8 @@ export async function kopie_anlegen(
 				bildId: s.bildId && andere(s.bildId),
 				zutaten: s.zutaten.map(zutat)
 			})),
-			zutaten: d.zutaten.map(zutat)
+			zutaten: d.zutaten.map(zutat),
+			fraglich: d.fraglich.map((x) => neu.get(x) ?? x)
 		},
 		{
 			...o,

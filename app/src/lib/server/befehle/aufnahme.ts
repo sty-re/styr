@@ -8,7 +8,7 @@ import { befehl, person, type Zugriff } from './befehl';
 import { bild, bild_auspacken, frei, ganzzahl, ja_nein, leerbar, mehrere, text, zahl } from './felder';
 import { kennung, rezept_id } from './kennung';
 import { MINUTEN, PORTIONEN } from './rezept_felder';
-import { hineingekommen, pruefliste, type Handlung } from '#lib/aufnahme';
+import { hineingekommen, pruefliste, SCHON_EINGETRAGEN, type Handlung } from '#lib/aufnahme';
 import { eingabe_zerlegen, falten } from '#lib/eingabe';
 import { alle_zutaten, HOECHSTENS } from '#lib/rezept_dokument';
 import {
@@ -28,6 +28,8 @@ import {
 	type Stand
 } from '../aufnahme';
 import { Fachfehler } from '../fehler';
+import { GESAGTES_HOECHSTENS, gesagtes_deuten } from '../gesprochen';
+import { bekannte_lebensmittel } from '../lebensmittel';
 import { dokument_lesen } from '../rezept_dokument';
 import { SCHRITTBILD_HOECHSTGROESSE, schrittbild_speichern } from '../schrittbilder';
 import { waage_sicht } from '../waage';
@@ -226,6 +228,35 @@ export const befehle = [
 			return e.name === undefined ? lage(a) : tun(a, { art: 'umbenennen', zutat: id, name: e.name });
 		},
 		anzeige: (r) => lage_text(r)
+	}),
+	befehl({
+		name: 'aufnahme.sagen',
+		beschreibung:
+			'Nimmt auf, was jemand beim Kochen sagt: „zwei Esslöffel Olivenöl“, „jetzt anbraten“, „fertig“, „das waren 300 Gramm Linsen“ oder ein freier Satz. Liegt etwas auf der Waage, genügt der Name. Löschen, Zurücknehmen und Beenden geht damit nicht, dafür gibt es eigene Befehle. Was Styr nicht selbst versteht, geht an den Dienst, den die Instanz zum Lesen eingerichtet hat, sonst nirgendwohin.',
+		art: 'schreibend',
+		hinaus: 'lesen',
+		felder: { aufnahme: AUFNAHME, gesagt: text('Was gesagt wurde', { hoechstens: GESAGTES_HOECHSTENS }) },
+		deckt: ['POST /rezepte/sprache/zerlegen'],
+		tun: async (e, z) => {
+			let a = await finden(e.aufnahme);
+			if (a.lage.phase !== 'laeuft') throw new Fachfehler('Diese Aufnahme ist schon beendet.', 409);
+			const w = waage_sicht();
+			const liegt = w.aufnahme?.rezeptId === a.rezeptId && w.gewicht?.stabil && !w.gewicht.ueberlast && w.gewicht.g >= 2 ? { g: w.gewicht.g, tara_nr: w.aufnahme.tara_nr } : null;
+			const { handlungen, sagen } = await gesagtes_deuten(e.gesagt, a, { liegt, bekannte: (await bekannte_lebensmittel()).map((l) => l.name) }, z.freigabe ?? null, benutzer_id(z), z.signal);
+			if (handlungen.length === 0) throw new Fachfehler(sagen ?? 'Das hat Styr nicht verstanden.', 422);
+			let hinweis = sagen;
+			for (const { id, handlung } of handlungen) {
+				try {
+					a = await aufnahme_handeln(a.rezeptId, handlung, id);
+				} catch (f) {
+					// Das Gewicht hat gerade die Waage eingetragen. Was danach gesagt ist, gehört dorthin.
+					if (!(f instanceof Fachfehler) || f.message !== SCHON_EINGETRAGEN) throw f;
+					hinweis ??= f.message;
+				}
+			}
+			return { ...(await lage(await finden(a.rezeptId))), hinweis };
+		},
+		anzeige: (r) => [r.hinweis, ...[lage_text(r)].flat()]
 	}),
 	befehl({
 		name: 'aufnahme.verb',

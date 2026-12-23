@@ -23,6 +23,11 @@ export type GelesenerSatz = {
 /** Hauptwörter nach einer Zahl, die keine Zutat sind. */
 const KEINE_ZUTAT =
 	/^(?:Sekunden?|Sek|Minuten?|Min|Stunden?|Std|Tagen?|Tage?|Wochen?|Grad|Uhr|Portion(?:en)?|Personen?|Schritt(?:e|en)?|Hälften?|Teilen?|Teile?|Stücken?|Stücke|Scheiben|Schichten|Kugeln?|Fladen|Mal|Zentimeter|Millimeter|Runden?|Blechen?|Bleche?|Formen?|Drittel|Viertel|Achtel)$/u;
+/** „In 3 Stränge“, „in 2 Formen“: So viele Teile oder Gefäße, keine Zutat. „In 4 Paprikaschoten“ sind welche. */
+const FORM_ODER_TEIL =
+	/(?:str[äa]nge?|str[äa]ngen|teilst(?:ück|uck)\p{L}*|st[üu]cke?n?|streifen|w[üu]rfeln?|ringen?|spalten|stiften?|r[öo]schen|b[äa]llchen|rollen|bahnen|lagen|etagen|etappen|portionen|gruppen|dreiecken?|quadraten?|rechtecken?|rauten|p[äa]ckchen|formen?|f[öo]rmchen|mulden|gl[äa]sern?|sch[üu]sseln?|sch[äa]lchen|schalen|t[öo]pfen?|pfannen|tellern?|tassen|bechern?|backblechen?|durchg[äa]ngen?|minis?|laiben?|broten?|br[öo]tchen|platten|kreisen?|viertel|achtel)$/iu;
+/** Danach wird geteilt, also zählt die Zahl Teile. */
+const TEILT = /^[^.;]{0,25}?(?<!\p{L})(?:(?:auf|zer|ab)?teilen|(?:zer|auf|klein)?schneiden|zerlegen|trennen|portionieren|brechen|zupfen|formen)(?!\p{L})/iu;
 const WORT = String.raw`\p{L}[\p{L}-]*`;
 const STELLE = new RegExp(
 	String.raw`(?<![\p{L}\d.,/–-])(?<!(?<!\p{L})(?:je|jeweils|pro|à|bis|auf)\s)(${ZAHL_IM_TEXT})\s*(${WORT}\.?(?:\s+${WORT}){0,2})(?![\p{L}])`,
@@ -41,7 +46,7 @@ export function satz_lesen(eingabe: string, vorher = ''): GelesenerSatz {
 	const schon = new Set(vorher ? satz_lesen(vorher).zutaten.map((z) => falten(z.name)) : []);
 	const roh = eingabe.trim().replace(/\s+/g, ' ');
 	const zutaten: GeleseneZutat[] = [];
-	const text = roh.replace(STELLE, (ganz, zahl: string, folgt: string) => {
+	const text = roh.replace(STELLE, (ganz, zahl: string, folgt: string, wo: number) => {
 		const menge = zahl_lesen(zahl);
 		const worte = folgt.split(/(\s+)/);
 		const einheit = einheit_lesen(worte[0]);
@@ -52,6 +57,7 @@ export function satz_lesen(eingabe: string, vorher = ''): GelesenerSatz {
 		const haupt = teile[laenge - 1] ?? '';
 		if (menge === null || !(menge > 0) || !HAUPTWORT.test(haupt) || KEINE_ZUTAT.test(haupt)) return ganz;
 		if (laenge === 3 && KEINE_EIGENSCHAFT.test(teile[0])) return ganz;
+		if (!einheit && /(?<!\p{L})in\s$/iu.test(roh.slice(0, wo)) && (FORM_ODER_TEIL.test(haupt) || TEILT.test(`${worte.slice(laenge).join('')}${roh.slice(wo + ganz.length)}`))) return ganz;
 		const name = teile.join('');
 		if (schon.has(falten(name))) return ganz;
 		zutaten.push({ name, menge, einheit });

@@ -55,6 +55,12 @@ export type Rezeptdokument = {
 	bildId: string | null;
 	schritte: Rezeptschritt[];
 	zutaten: Zutatzeile[];
+	/**
+	 * Was jemand noch nachsehen soll, weil es auf dem Foto oder im Text nicht
+	 * sicher zu lesen war (lib/fraglich.ts): Ids von Schritten und Zutaten,
+	 * dazu `titel` und `portionen`.
+	 */
+	fraglich: string[];
 };
 
 /** Wobei sich ein Rezept ändert, für die Fassungen. */
@@ -111,7 +117,8 @@ export const neues_dokument = (titel = ''): Rezeptdokument => ({
 	quelle: null,
 	bildId: null,
 	schritte: [],
-	zutaten: []
+	zutaten: [],
+	fraglich: []
 });
 
 /** Worauf jeder Schritt wartet, als Stellen in der Liste. Unbekannte Ids fallen weg. */
@@ -232,10 +239,10 @@ function schritt_pruefen(x: unknown, nr: number, g: Grenzen): Rezeptschritt {
 /**
  * Prüft ein Dokument von außen und gibt es bereinigt zurück. Wirft
  * `DokumentFehler`. Der Titel darf leer sein: Ein Entwurf hat oft noch
- * keinen. `g`: siehe `grenzen_fuer()`. `bild` gilt, wenn das Dokument
- * nichts zum Titelbild sagt: Wer das Feld nicht kennt, nimmt es nicht weg.
+ * keinen. `g`: siehe `grenzen_fuer()`. `bild` und `fraglich` gelten, wenn
+ * das Dokument nichts dazu sagt: Wer das Feld nicht kennt, nimmt es nicht weg.
  */
-export function dokument_pruefen(x: unknown, g: Grenzen = HOECHSTENS, bild: string | null = null): Rezeptdokument {
+export function dokument_pruefen(x: unknown, g: Grenzen = HOECHSTENS, bild: string | null = null, fraglich: readonly string[] = []): Rezeptdokument {
 	const d = objekt(x, 'Das Rezept');
 	const dokument: Rezeptdokument = {
 		titel: text(d.titel, 'Der Name', HOECHSTENS.titel) ?? '',
@@ -245,7 +252,8 @@ export function dokument_pruefen(x: unknown, g: Grenzen = HOECHSTENS, bild: stri
 		quelle: text(d.quelle, 'Die Quelle', HOECHSTENS.text),
 		bildId: d.bildId === undefined ? bild : id_oder_null(d.bildId, 'Das Titelbild'),
 		schritte: liste(d.schritte, 'Schritte', g.schritte).map((s, nr) => schritt_pruefen(s, nr, g)),
-		zutaten: liste(d.zutaten, 'Zutaten', g.zutaten).map(zutat_pruefen)
+		zutaten: liste(d.zutaten, 'Zutaten', g.zutaten).map(zutat_pruefen),
+		fraglich: []
 	};
 	const zutaten = alle_zutaten(dokument);
 	if (zutaten.length > g.zutaten) falsch(`Zutaten: höchstens ${g.zutaten}.`);
@@ -256,7 +264,16 @@ export function dokument_pruefen(x: unknown, g: Grenzen = HOECHSTENS, bild: stri
 	// Ein gelöschter Schritt hinterlässt Verweise. Auf ihn wartet niemand mehr.
 	for (const s of dokument.schritte) if (s.nach) s.nach = [...new Set(s.nach)].filter((n) => bekannt.has(n) && n !== s.id);
 	if (hat_kreis(vorgaenger(dokument.schritte))) falsch('Zwei Schritte warten aufeinander.');
+	const genannt = d.fraglich === undefined || d.fraglich === null ? fraglich : liste(d.fraglich, 'Fragliches', 2 + g.schritte + g.zutaten);
+	dokument.fraglich = nur_vorhandenes(dokument, genannt);
 	return dokument;
+}
+
+/** Vermerke zu etwas, das es nicht (mehr) gibt, fallen weg. */
+export function nur_vorhandenes(d: Pick<Rezeptdokument, 'schritte' | 'zutaten'>, fraglich: readonly unknown[]): string[] {
+	if (fraglich.length === 0) return [];
+	const da = new Set(['titel', 'portionen', ...d.schritte.map((s) => s.id), ...alle_zutaten(d).map((z) => z.id)]);
+	return [...new Set(fraglich.map((x) => (typeof x === 'string' ? x.toLowerCase() : '')))].filter((x) => da.has(x));
 }
 
 export const alle_zutaten = (d: Pick<Rezeptdokument, 'schritte' | 'zutaten'>): Zutatzeile[] => [

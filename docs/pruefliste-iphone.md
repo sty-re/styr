@@ -175,6 +175,12 @@ Einstellungen. Bis dahin stand es fest auf 17 pt.
 - [ ] VoiceOver: Der Streifen liest „Schritt 3: …“, nach dem Umsortieren
       sagt es die neue Stelle.
 - [ ] Größte Textgröße: Nichts liegt übereinander, die Seite rollt.
+- [ ] **Rezept abfotografieren** (nur eingerichtet, [ki.md](ki.md)): drei
+      Seiten nacheinander aufnehmen, alle stehen richtig herum im Blatt.
+      Während des Lesens den Namen tippen, er bleibt.
+- [ ] **Mikrofon** antippen und „Fertig“; gedrückt halten und loslassen:
+      Beides schreibt den Satz auf, der Pegel schlägt aus, und nach dem
+      Aufhören ist der orange Punkt von iOS weg.
 - [ ] **Kochmodus** mit der Lasagne: „Essen um“ öffnet das Zeitrad. Unter
       dem Schritt steht, was läuft und was kommt, der Ring ist ganz zu
       sehen.
@@ -191,6 +197,14 @@ Einstellungen. Bis dahin stand es fest auf 17 pt.
 - [ ] Flugmodus, zwei Zutaten und ein Foto, App schließen, Flugmodus aus,
       Styr öffnen: Alles ist da, die Zeiten stimmen.
 - [ ] Zweites Gerät: Es erscheint ohne Ziehen dasselbe.
+- [ ] „+“ gedrückt halten, „zwei Esslöffel Olivenöl“ sagen, loslassen
+      (nur eingerichtet, [ki.md](ki.md)): Kein Menü von iOS, keine Lupe, das
+      Blatt bleibt zu, die Zutat steht da. Dasselbe über das Mikrofon im
+      Blatt mit „Fertig“.
+- [ ] Beim Sprechen das iPhone sperren, dann entsperren: Der orange Punkt ist
+      weg, nichts wurde abgeschickt, und Styr sagt, dass die Aufnahme endete.
+- [ ] Beim allerersten Halten fragt iOS nach dem Mikrofon: Danach nimmt nichts
+      auf, bis man noch einmal hält.
 
 ## Notizen
 

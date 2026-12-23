@@ -15,12 +15,13 @@
  */
 import { gramm, menge_im_satz, schritt_leer, type Aufnahme, type Aufnahmelage } from './aufnahme';
 import { falten } from './eingabe';
+import { geaendertes_bestaetigen } from './fraglich';
 import { menge_glaetten, zeit_glaetten } from './glaetten';
 import { gleiche_einheit, menge_zeigen } from './menge';
 import { gleich } from './rezept_abgleich';
 import { schritt_entfernen, warten_auf, warten_setzen } from './rezept_bearbeiten';
 import { menge_umrechnen, text_umrechnen, zutat_umrechnen } from './portionen';
-import { alle_zutaten, hat_kreis, vorgaenger, type Rezeptdokument, type Rezeptschritt, type Zutatzeile } from './rezept_dokument';
+import { alle_zutaten, hat_kreis, nur_vorhandenes, vorgaenger, type Rezeptdokument, type Rezeptschritt, type Zutatzeile } from './rezept_dokument';
 import { dauer_text } from './schritt_details';
 import { neue_id } from './uuid';
 import { ablauf_ableiten, verb_des_satzes } from './verben';
@@ -149,7 +150,14 @@ function ohne_umwege(w: readonly string[], alle: ReadonlyMap<string, readonly st
 	return w.filter((x) => !w.some((y) => y !== x && davor(y).has(x)));
 }
 
-function stellen(original: Rezeptdokument, { dokument: d, lage }: Aufnahme, { faktor, dokument: von }: Vorlage, fotos: ReadonlyMap<string, string>): Stelle[] {
+/** `neue_eintraege` füllt sich: Id in der Aufnahme → die, unter der derselbe Eintrag neu ins Rezept kommt. */
+function stellen(
+	original: Rezeptdokument,
+	{ dokument: d, lage }: Aufnahme,
+	{ faktor, dokument: von }: Vorlage,
+	fotos: ReadonlyMap<string, string>,
+	neue_eintraege = new Map<string, string>()
+): Stelle[] {
 	const aus: Stelle[] = [];
 	const { herkunft, von_hand = [] } = lage;
 	/** Der Eintrag im Rezept, von dem dieser hier die Kopie ist. */
@@ -167,7 +175,11 @@ function stellen(original: Rezeptdokument, { dokument: d, lage }: Aufnahme, { fa
 	});
 	const zurueck = (z: Zutatzeile): Zutatzeile => zutat_umrechnen(z, 1 / faktor);
 	/** Eine Zutat aus der Aufnahme, wie sie ins Rezept kommt: geglättet und auf seine Portionen. */
-	const fuers_rezept = (z: Zutatzeile): Zutatzeile => ({ ...zurueck(zutat_gekocht(z, zutat_im(von, z.id))), id: neue_id(), gemessen: null });
+	const fuers_rezept = (z: Zutatzeile): Zutatzeile => {
+		const id = neue_id();
+		neue_eintraege.set(z.id, id);
+		return { ...zurueck(zutat_gekocht(z, zutat_im(von, z.id))), id, gemessen: null };
+	};
 	const foto_fuers_rezept = (id: string | null, sonst: string | null = null) => id && (fotos.get(id) ?? herkunft[id] ?? sonst);
 	const foto_text = (id: string | null, wort: string) => (id ? wort : '');
 
@@ -273,7 +285,9 @@ function stellen(original: Rezeptdokument, { dokument: d, lage }: Aufnahme, { fa
 				const vz = zutat_im(von, z.id);
 				return !vz || verschoben(z) || (!alte_zutat(z.id) && zutat_zeilen(z, vz, null, '').length > 0);
 			});
-		if (anders) neue_ids.set(s.id, neue_id());
+		if (!anders) continue;
+		neue_ids.set(s.id, neue_id());
+		neue_eintraege.set(s.id, neue_ids.get(s.id)!);
 	}
 
 	function neuer_schritt(s: Rezeptschritt, id: string, davor: readonly string[]): Stelle {
@@ -404,6 +418,24 @@ const ohne_kreis = (schritte: Rezeptschritt[]) => (hat_kreis(vorgaenger(schritte
 
 export const vergleichen = (original: Rezeptdokument, a: Aufnahme, vorlage: Vorlage): Abweichung[] => stellen(original, a, vorlage, new Map()).map((x) => x.a);
 
+/** Zeilen, die ändern, was an einer fraglichen Stelle steht (lib/fraglich.ts). */
+const AN_DER_STELLE = /^(?:titel|portionen|(?:name|menge|text|hitze|zeit):.*)$/;
+
+/**
+ * Was „bitte nachsehen“ heißt (lib/fraglich.ts): Ein Vermerk am Rezept geht,
+ * wenn seine Stelle mit einer gewählten Zeile neu ist oder ihn jemand in der
+ * Aufnahme bestätigt hat. Ist die Änderung daran abgewählt, steht im Rezept
+ * weiter das Fragliche. Neue Einträge bringen ihren Vermerk mit.
+ */
+function vermerke(original: Rezeptdokument, r: Rezeptdokument, { dokument: d, lage }: Aufnahme, von: Rezeptdokument, abgewaehlt: readonly string[], neue_eintraege: ReadonlyMap<string, string>): string[] {
+	const offen = new Set(d.fraglich ?? []);
+	const da = new Set(nur_vorhandenes(d, von.fraglich ?? []));
+	const nicht_genommen = new Set(abgewaehlt.filter((x) => AN_DER_STELLE.test(x)).map((x) => x.slice(x.indexOf(':') + 1)));
+	const bestaetigt = new Set([...da].filter((x) => !offen.has(x) && !nicht_genommen.has(x)).map((x) => lage.herkunft[x] ?? x));
+	const bleibt = geaendertes_bestaetigen(original, { ...r, fraglich: (original.fraglich ?? []).filter((x) => !bestaetigt.has(x)) }).fraglich;
+	return nur_vorhandenes(r, [...bleibt, ...[...offen].flatMap((x) => neue_eintraege.get(x) ?? [])]);
+}
+
 /** Das Rezept mit den Abweichungen in `mit`. `fotos`: Foto der Aufnahme → seine Kopie am Rezept. */
 export function abweichungen_uebernehmen(
 	original: Rezeptdokument,
@@ -413,11 +445,14 @@ export function abweichungen_uebernehmen(
 	fotos: ReadonlyMap<string, string> = new Map()
 ): Rezeptdokument {
 	const r = structuredClone(original);
-	for (const x of stellen(original, a, vorlage, fotos).sort((x, y) => x.rang - y.rang)) if (mit.has(x.a.id)) x.tun(r);
+	const neue_eintraege = new Map<string, string>();
+	const alle = stellen(original, a, vorlage, fotos, neue_eintraege).sort((x, y) => x.rang - y.rang);
+	for (const x of alle) if (mit.has(x.a.id)) x.tun(r);
 	r.schritte = ohne_kreis(r.schritte);
 	// Wer jetzt auf andere wartet als zuvor, nennt nur die letzten davon.
 	const plan = (x: Rezeptdokument) => new Map(warten_auf(x.schritte).map((w, i) => [x.schritte[i].id, w]));
 	const [vorher, jetzt] = [plan(original), plan(r)];
 	r.schritte = warten_setzen(r.schritte, r.schritte.map((s) => (gleich(vorher.get(s.id), jetzt.get(s.id)) ? jetzt.get(s.id)! : ohne_umwege(jetzt.get(s.id)!, jetzt))));
+	r.fraglich = vermerke(original, r, a, vorlage.dokument, alle.flatMap((x) => (mit.has(x.a.id) ? [] : [x.a.id])), neue_eintraege);
 	return r;
 }

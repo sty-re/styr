@@ -15,7 +15,11 @@
 	import type { Aufnahmewege } from '#lib/aufnahme_schlange';
 	import type { Waagenblick } from '#lib/waage.svelte';
 	import Symbol from '../Symbol.svelte';
+	import type { Lesewege } from '#lib/rezept_leitung';
 	import DazuBlatt from './DazuBlatt.svelte';
+	import { halten } from '#lib/halten';
+	import type { Hinweise } from '#lib/ki_hinweise.svelte';
+	import Sprechen from './Sprechen.svelte';
 
 	let {
 		leitung,
@@ -24,6 +28,10 @@
 		waage,
 		bekannte,
 		suchen,
+		wege,
+		hinweise,
+		sprache,
+		lesen,
 		onzutat,
 		onschritt
 	}: {
@@ -33,6 +41,11 @@
 		waage: boolean;
 		bekannte: readonly Bekanntes[];
 		suchen: Aufnahmewege['namen'];
+		wege: Lesewege;
+		hinweise: Hinweise;
+		/** Eingerichtet? Ohne Sprache gibt es kein Mikrofon (docs/ki.md). */
+		sprache: boolean;
+		lesen: boolean;
 		onzutat: (id: string) => void;
 		onschritt: (id: string) => void;
 	} = $props();
@@ -63,8 +76,31 @@
 	function wiegen(name?: string) {
 		if (!liegt?.stabil) return;
 		// Mit der Nummer der Null, zu der das Gewicht gehört: Hat es gerade jemand an der Waage bestätigt, zählt es nicht noch einmal.
-		if (leitung.tun({ art: 'wiegen', g: liegt.g, name, tara_nr: blick.sicht?.aufnahme?.tara_nr }) && blick.sicht) blick.sicht = { ...blick.sicht, gewicht: null };
+		if (leitung.tun({ art: 'wiegen', g: liegt.g, name, tara_nr: blick.sicht?.aufnahme?.tara_nr })) gewogen();
 	}
+	const gewogen = () => void (blick.sicht && (blick.sicht = { ...blick.sicht, gewicht: null }));
+
+	/* --- Sprechen ------------------------------------------------------ */
+	let sprechen: Sprechen | undefined = $state();
+	let spricht = $state(false);
+	/** Der Finger liegt auf „+“. Der Knopf bleibt dann da (lib/halten.ts). */
+	let haelt = $state(false);
+	/** „+“ gedrückt halten spricht gleich, ohne das Blatt. Loslassen heißt dann „Fertig“. */
+	const am_plus = halten({
+		gilt: () => sprache,
+		beginnen: () => {
+			haelt = true;
+			void sprechen?.beginnen();
+		},
+		loslassen: () => {
+			haelt = false;
+			sprechen?.loslassen();
+		},
+		abbrechen: () => {
+			haelt = false;
+			sprechen?.weggenommen();
+		}
+	});
 
 	/* --- Kamera -------------------------------------------------------- */
 	let kamera: HTMLInputElement | undefined = $state();
@@ -158,16 +194,31 @@
 		{/each}
 	</div>
 
-	<div class="knoepfe">
+	<div class="knoepfe" class:spricht>
+		{#if sprache}
+			<Sprechen bind:this={sprechen} bind:aktiv={spricht} {leitung} {wege} {hinweise} {lesen} bekannte={bekannte.map((b) => b.name)} liegt={liegt?.stabil ? { g: liegt.g, tara_nr: blick.sicht?.aufnahme?.tara_nr } : null} ongewogen={gewogen} />
+		{/if}
+		{#if !spricht}
 		<button type="button" class="rund" aria-label="Schritt fertig" title="Schritt fertig" disabled={!dran} onclick={() => leitung.tun({ art: 'schritt_fertig', schritt: dran })}>
 			<Symbol name="haken" groesse="1.7em" />
 		</button>
 		<button type="button" class="rund kamera" aria-label="Foto machen" title="Foto machen" disabled={verarbeitet} onclick={() => kamera?.click()}>
 			<Symbol name="foto" groesse="2.3em" />
 		</button>
-		<button type="button" class="rund" aria-label="Zutat oder Schritt dazu" title="Zutat oder Schritt dazu" onclick={() => (dazu = true)}>
+		{/if}
+		{#if !spricht || haelt}
+		<button
+			type="button"
+			class="rund plus"
+			class:unterm-finger={spricht}
+			aria-label="Zutat oder Schritt dazu"
+			title="Zutat oder Schritt dazu"
+			use:am_plus
+			onclick={() => (dazu = true)}
+		>
 			<Symbol name="plus" groesse="1.7em" />
 		</button>
+		{/if}
 		<input bind:this={kamera} type="file" accept="image/*" capture="environment" hidden onchange={aufgenommen} />
 	</div>
 </div>
@@ -183,6 +234,12 @@
 	ontun={(h) => {
 		if (leitung.tun(h)) dazu = false;
 	}}
+	onsprechen={sprache
+		? () => {
+				dazu = false;
+				void sprechen?.beginnen();
+			}
+		: undefined}
 	onschliessen={() => (dazu = false)}
 />
 
@@ -338,6 +395,25 @@
 		justify-content: center;
 		gap: clamp(1.75rem, 12vw, 3.5rem);
 		padding: var(--raum-3) 0 calc(var(--raum-5) + env(safe-area-inset-bottom));
+	}
+
+	/* So hoch wie mit den Knöpfen: Beim Sprechen springt nichts. */
+	.knoepfe.spricht {
+		display: block;
+		padding-block: calc(var(--raum-3) + 24px) calc(var(--raum-5) + 24px + env(safe-area-inset-bottom));
+	}
+
+	/* Solange der Finger darauf liegt, bleibt der Knopf, nur nicht zu sehen. */
+	.unterm-finger {
+		position: absolute;
+		opacity: 0;
+	}
+
+	.plus {
+		touch-action: manipulation;
+		user-select: none;
+		-webkit-user-select: none;
+		-webkit-touch-callout: none;
 	}
 
 	.rund {

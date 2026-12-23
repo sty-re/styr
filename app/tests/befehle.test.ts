@@ -9,6 +9,7 @@ import { db } from '#lib/server/db';
 import { apiSchluessel, benutzer, einkaufsposten, rezept, sitzung, verbindung, vorratBuchung, type Benutzer } from '#lib/server/db/schema';
 import { schluessel_anlegen, schluessel_ausstellen, schluessel_widerrufen, system_schluessel_anlegen } from '#lib/server/api_schluessel';
 import { konfig_setzen } from '#lib/server/anmeldung_konfig';
+import { ki_bilden, ki_setzen } from '#lib/server/ki_konfig';
 import { einladung_anlegen, einladung_lesen } from '#lib/server/einladung';
 import { alles_vergessen } from '#lib/server/kochen';
 import { BEFEHLE, bremse_leeren } from '#lib/server/befehle';
@@ -25,6 +26,8 @@ beforeEach(async () => {
 	alles_vergessen();
 	waage_vergessen();
 	waagen_setzen(true);
+	// Eingerichtet, aber nie gefragt: Unter .invalid antwortet niemand.
+	ki_setzen(ki_bilden({ KI_ANBIETER: 'kompatibel', KI_ADRESSE: 'http://ki.invalid', KI_SPRACHE_ADRESSE: 'http://ki.invalid' }));
 	bremse_leeren();
 	await leeren();
 });

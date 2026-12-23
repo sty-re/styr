@@ -5,13 +5,13 @@
  * `taskkill /T`, also entlang der Elternkette. Das `exec` in
  * werkzeuge/e2e-server.sh reißt diese Kette in Git-Bash ab: pglite-server
  * und Vite laufen weiter, halten die Ports 5177 und 54339 und die Ausgabe
- * offen, und Playwright wartet ewig auf das Ende. Deshalb hier beenden,
- * was auf den beiden Ports lauscht. Unter Linux und macOS beendet
+ * offen, und Playwright wartet ewig auf das Ende, ebenso der nachgebaute
+ * Anbieter auf 11577. Deshalb hier beenden, was auf den Ports lauscht. Unter Linux und macOS beendet
  * Playwright die ganze Prozessgruppe, dort ist nichts zu tun.
  */
 import { execFileSync } from 'node:child_process';
 
-const PORTS = [process.env.E2E_PORT ?? '5177', process.env.E2E_DB_PORT ?? '54339'];
+const PORTS = [process.env.E2E_PORT ?? '5177', process.env.E2E_DB_PORT ?? '54339', process.env.E2E_KI_PORT ?? '11577'];
 
 export default function aufraeumen() {
 	if (process.platform !== 'win32') return;

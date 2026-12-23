@@ -14,6 +14,11 @@ offen. Die Schritte zum Abhaken stehen in
 - **Rezepteditor:** Bleiben Satz und Knöpfe über der Tastatur, geht das
   Ziehen im Streifen nach langem Druck, öffnet „Foto aufnehmen“ gleich die
   Kamera, und stimmt das Wiegen mit einer echten Waage?
+- **Rezepte lesen lassen:** Gemessen ist `claude-opus-5-6` mit den eigenen
+  Beispielen ([ki.md](ki.md) › Stand). Offen sind echte Buchseiten und
+  echte Handschrift vom Telefon, OpenAI, ein Modell auf eigener Hardware
+  und verteilte Mengen (`ki-pruefen.mjs --nur geteilt`). Am iPhone:
+  Kamera für mehrere Seiten, Mikrofon mit Halten und Antippen, Pegel.
 - **Ohne Netz:** Der Flugmodus-Test der Liste, und ob der Start bei
   zähem Netz nach vier Sekunden zur gemerkten Liste springt
   (`start_laden` im Service Worker).
@@ -34,7 +39,8 @@ offen. Die Schritte zum Abhaken stehen in
   Home-Bildschirm erst seit iOS 18.4 zuverlässig)?
 - **Aufnehmen beim Kochen:** Öffnet der große Knopf gleich die Kamera?
   Bleibt das Display an? Flugmodus mitten im Kochen, zwei Zutaten und ein
-  Foto, App schließen, Netz an: Ist alles da?
+  Foto, App schließen, Netz an: Ist alles da? **Sprechen:** Schreibt es
+  neben Dunstabzug und Radio brauchbar mit, und klappt „+“ halten?
 - **Langes Drücken und Ziehen zum Aktualisieren:** Passen 500 ms, und
   kollidiert das Ziehen mit dem Gummiband von Safari?
 - **Einstellungsblatt:** Fühlt sich das Hochschieben richtig an, und
@@ -89,8 +95,6 @@ offen. Die Schritte zum Abhaken stehen in
 - **Aufnehmen an der Waage.** Der Server ist fertig und mit
   `waage-spielen.mjs` durchgespielt, das Protokoll steht in
   `docs/schnittstelle.md` im Repo `styr-waage`. Es fehlt die Firmware.
-- **Aufnehmen mit Sprache.** Das Mikrofon neben der Kamera kommt mit der
-  KI ([aufnehmen.md](aufnehmen.md)).
 - **Alte Spalten entfernen:** `rezept.anleitung`, dazu `nr` und
   `schritt_text` an `rezept_schritt_bild`, sobald keine Instanz mehr
   umziehen muss. Fotos, zu denen der Umzug keinen Schritt fand, stehen

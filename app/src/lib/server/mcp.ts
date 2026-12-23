@@ -14,7 +14,7 @@
  *
  * https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http
  */
-import { ausfuehren, befehle_fuer, gruppe_von, GRUPPEN, type Befehl, type Ergebnis, type Zugriff } from './befehle';
+import { ausfuehren, befehle_fuer, gruppe_von, GRUPPEN, verzeichnis, type Befehl, type Ergebnis, type Zugriff } from './befehle';
 import { Bild } from './befehle/befehl';
 import { Fachfehler } from './fehler';
 import { STYR_VERSION } from './haushalt';
@@ -85,6 +85,26 @@ function kopf_lesen(roh: string | null): string | null {
 	return m ? Buffer.from(m[1], 'base64').toString('utf8') : roh;
 }
 
+/** Was gerade läuft, je Schlüssel und Id der Anfrage. */
+const laufend = new Map<string, Set<AbortController>>();
+const lauf_name = (z: Zugriff, id: unknown) => JSON.stringify([z.schluesselId, id]);
+/** Bricht ab, wenn der Client auflegt oder `notifications/cancelled` schickt. */
+function laufen_lassen(z: Zugriff, id: string | number) {
+	const [name, abbruch] = [lauf_name(z, id), new AbortController()];
+	laufend.set(name, (laufend.get(name) ?? new Set()).add(abbruch));
+	const fertig = () => {
+		const alle = laufend.get(name);
+		alle?.delete(abbruch);
+		if (alle?.size === 0) laufend.delete(name);
+	};
+	return { signal: z.signal ? AbortSignal.any([z.signal, abbruch.signal]) : abbruch.signal, fertig };
+}
+function abbrechen(z: Zugriff, id: unknown) {
+	// Zwei Clients mit demselben Schlüssel zählen beide ab 1: Dann weiß niemand, welcher gemeint ist.
+	const alle = laufend.get(lauf_name(z, id));
+	if (alle?.size === 1) for (const a of alle) a.abort();
+}
+
 /** Beantwortet eine Nachricht. `koerper: undefined` heißt: ohne Körper. */
 export async function mcp_beantworten(roh: string, kopf: Headers, z: Zugriff, bereiche: Set<string> | null): Promise<McpAntwort> {
 	let n: Nachricht;
@@ -96,7 +116,8 @@ export async function mcp_beantworten(roh: string, kopf: Headers, z: Zugriff, be
 	if (!ist_objekt(n) || n.jsonrpc !== '2.0' || typeof n.method !== 'string') {
 		return fehler(400, undefined, -32600, 'Erwartet wird eine einzelne JSON-RPC-Anfrage.');
 	}
-	// Mitteilungen (notifications/initialized, notifications/cancelled): annehmen, sonst nichts.
+	if (n.method === 'notifications/cancelled' && ist_objekt(n.params)) abbrechen(z, n.params.requestId);
+	// Mitteilungen (notifications/initialized, …): annehmen, sonst nichts.
 	if (n.id === undefined) return { status: 202, koerper: undefined };
 	if (typeof n.id !== 'string' && !Number.isInteger(n.id)) return fehler(400, undefined, -32600, 'Ungültige „id“.');
 	const id = n.id as string | number;
@@ -148,12 +169,13 @@ export async function mcp_beantworten(roh: string, kopf: Headers, z: Zugriff, be
 				: ergebnis
 		);
 
-	const erlaubt = befehle_fuer(z).filter((b) => !bereiche || bereiche.has(gruppe_von(b)));
+	const gewaehlt = (b: Befehl) => !bereiche || bereiche.has(gruppe_von(b));
+	const erlaubt = befehle_fuer(z).filter(gewaehlt);
 	if (modern && n.method === 'server/discover') {
 		return fertig({ supportedVersions: MCP_FASSUNGEN, capabilities: { tools: {} }, instructions: ANLEITUNG }, true);
 	}
 	if (!modern && n.method === 'ping') return fertig({});
-	if (n.method === 'tools/list') return fertig({ tools: erlaubt.map(werkzeug) }, true);
+	if (n.method === 'tools/list') return fertig({ tools: (await verzeichnis(z)).filter(gewaehlt).map(werkzeug) }, true);
 	if (n.method === 'tools/call') {
 		// Ein fehlendes Feld heißt „ohne Angaben“, ein falsches ist ein Fehler und führt nichts aus.
 		if (params.arguments !== undefined && !ist_objekt(params.arguments)) {
@@ -161,12 +183,15 @@ export async function mcp_beantworten(roh: string, kopf: Headers, z: Zugriff, be
 		}
 		const b = erlaubt.find((x) => werkzeugname(x) === params.name);
 		if (!b) return fehler(200, id, -32602, `Das Werkzeug „${String(params.name)}“ gibt es nicht.`);
+		const { signal, fertig: vorbei } = laufen_lassen(z, id);
 		try {
-			return fertig({ content: inhalt(await ausfuehren(b.name, params.arguments ?? {}, z)) });
+			return fertig({ content: inhalt(await ausfuehren(b.name, params.arguments ?? {}, { ...z, signal })) });
 		} catch (f) {
 			if (!(f instanceof Fachfehler)) throw f;
 			// Fachliche Fehler gehören ins Ergebnis: Damit kann das Modell es noch einmal richtig versuchen.
 			return fertig({ content: [{ type: 'text', text: f.message }], isError: true });
+		} finally {
+			vorbei();
 		}
 	}
 	return fehler(modern ? 404 : 200, id, -32601, `Die Methode „${n.method}“ gibt es nicht.`);

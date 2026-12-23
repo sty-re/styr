@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { db } from '#lib/server/db';
-import { benutzer, lebensmittel, rezept, rezeptSchritt, rezeptSchrittBild, rezeptZutat } from '#lib/server/db/schema';
+import { benutzer, lebensmittel, rezept, rezeptFassung, rezeptSchritt, rezeptSchrittBild, rezeptZutat } from '#lib/server/db/schema';
 import { DokumentFehler, neue_zutat, neuer_schritt, type Rezeptdokument } from '#lib/rezept_dokument';
 import {
 	dokument_lesen,
@@ -69,6 +69,7 @@ describe('Sichern', () => {
 		expect(mehl.lebensmittelId).not.toBeNull();
 		expect(s.dokument).toEqual({
 			...d,
+			fraglich: [],
 			schritte: d.schritte.map((x, i) => (i === 0 ? { ...x, zutaten: [{ ...x.zutaten[0], lebensmittelId: mehl.lebensmittelId }] } : x)),
 			// „Salz, Pfeffer“ ist kein Lebensmittel, „Packungen“ steht in der Einzahl.
 			zutaten: [d.zutaten[0], { ...d.zutaten[1], einheit: 'Packung', lebensmittelId: s.dokument.zutaten[1].lebensmittelId }]
@@ -161,6 +162,17 @@ describe('Fassungen', () => {
 		expect(await fassungen_lesen(id)).toHaveLength(2);
 		expect(await fassung_zurueckholen(id, f.id, 2, anna)).toMatchObject({ art: 'veraltet' });
 		expect(await fassung_zurueckholen(await anlegen(), f.id, 1, anna)).toEqual({ art: 'fehlt' });
+	});
+
+	it('eine Fassung von früher ohne Vermerke bekommt nicht die von heute', async () => {
+		const id = await anlegen();
+		const { dokument, version } = (await dokument_lesen(id))!;
+		const { fraglich: _, ...frueher } = dokument;
+		await db.insert(rezeptFassung).values({ rezeptId: id, nr: 99, anlass: 'bearbeitet', inhalt: frueher as never });
+		await dokument_sichern(id, { ...dokument, titel: 'Neuer Name', fraglich: [dokument.schritte[0].id] }, version, anna);
+		const [f] = (await fassungen_lesen(id)).filter((x) => x.nr === 99);
+		const e = await fassung_zurueckholen(id, f.id, version + 1, anna);
+		expect(e).toMatchObject({ art: 'gesichert', stand: { dokument: { fraglich: [] } } });
 	});
 
 	it('eine Variante hat eigene Ids und Fotos', async () => {

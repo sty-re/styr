@@ -352,7 +352,8 @@ async function umgebungsvariablen() {
 		[/^LOKALE_KONTEN$/, 'Lokale Konten'],
 		[/^VAPID_/, 'Mitteilungen (Web Push)'],
 		[/^HA_/, 'Home Assistant'],
-		[/^(OFF_|OPEN_FOOD)/, 'Open Food Facts']
+		[/^(OFF_|OPEN_FOOD)/, 'Open Food Facts'],
+		[/^KI_/, 'Rezepte lesen lassen']
 	];
 	for (const v of liste) {
 		if (!v.beschreibung) abbrechen(`app/src/env.ts: ${v.name} hat keine description.`);

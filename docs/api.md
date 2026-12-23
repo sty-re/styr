@@ -38,7 +38,7 @@ Alle Fehlerantworten liefern JSON mit dem Feld `fehler`:
 
 ### Instanz & Heute
 
-- **`GET /api/v1/info`** – Kennung der App (`app`, immer `styr`), Styr-Version (`version`), stabile Instanz-ID (`instanz_id`, einmalig als UUID in `haushalt` gespeichert), optionaler Haushaltsname (`haushalt_name` aus Datenbank oder `HAUSHALT_NAME`), Adresse für Browser (`link` aus `ORIGIN`), Seite in Home Assistant (`ha_pfad`, nur als Home-Assistant-App) sowie aktive Dienste (`funktionen`: `web_push`, `ha_spiegelung`, `metriken`, `open_food_facts`, `oidc`).
+- **`GET /api/v1/info`** – Kennung der App (`app`, immer `styr`), Styr-Version (`version`), stabile Instanz-ID (`instanz_id`, einmalig als UUID in `haushalt` gespeichert), optionaler Haushaltsname (`haushalt_name` aus Datenbank oder `HAUSHALT_NAME`), Adresse für Browser (`link` aus `ORIGIN`), Seite in Home Assistant (`ha_pfad`, nur als Home-Assistant-App) sowie aktive Dienste (`funktionen`: `web_push`, `ha_spiegelung`, `metriken`, `open_food_facts`, `rezepte_lesen`, `sprache`, `oidc`).
 - **`GET /api/v1/heute`** (optional `?tage=0..365`) – Tagesüberblick wie auf der Seite **Heute**: heutiges Essen (`essen_heute`), fehlende Zutaten dafür (`fehlt_fuer_heute`), Anzahl und Namen offener Listenposten, Nachschubbedarf im Vorrat, bald ablaufende Lebensmittel (`ablaufend`, Standard 7 Tage Vorschau und `ablaufend_anzahl` ≤ 2 Tage; mit `?tage=N` gelten `N` Tage für Liste und Anzahl), 3-Tage-Vorschau (`woche`), „Bald wieder dran“ und laufendes Kochen (`kochen[*].rezept_id`).
 
 ### Einkaufsliste

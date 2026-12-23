@@ -9,7 +9,7 @@
  * Stand gewinnt darin Feld für Feld. Damit zieht der Editor nach dem
  * Sichern nach, was der Server ergänzt hat.
  */
-import { hat_kreis, vorgaenger, type Rezeptdokument, type Rezeptschritt, type Zutatzeile } from './rezept_dokument';
+import { hat_kreis, nur_vorhandenes, vorgaenger, type Rezeptdokument, type Rezeptschritt, type Zutatzeile } from './rezept_dokument';
 
 /** Inhaltlich gleich. Bei Zutaten mit Lebensmittel zählt der Name nicht: Den gibt das Lebensmittel vor. */
 export function gleich(a: unknown, b: unknown): boolean {
@@ -141,8 +141,12 @@ export function zusammenfuehren(basis: Rezeptdokument, meins: Rezeptdokument, fr
 		quelle: kopf('quelle'),
 		bildId: kopf('bildId'),
 		schritte: listen(basis.schritte, meins.schritte, fremd.schritte, streit, (x, y, z) => felder<Rezeptschritt>(x, y, z, streit, { zutaten })),
-		zutaten: zutaten(basis.zutaten, meins.zutaten, fremd.zutaten)
+		zutaten: zutaten(basis.zutaten, meins.zutaten, fremd.zutaten),
+		fraglich: []
 	};
+	// Bestätigt ist, was einer von beiden bestätigt hat. Fassungen und Datensätze von früher kennen das Feld nicht.
+	const [fb, fm, ff] = [basis, meins, fremd].map((d) => new Set(d.fraglich));
+	dokument.fraglich = nur_vorhandenes(dokument, [...new Set([...ff, ...fm])].filter((x) => (fm.has(x) && ff.has(x)) || !fb.has(x)));
 	return { dokument: in_ordnung(dokument, streit), streit: streit.ja };
 }
 

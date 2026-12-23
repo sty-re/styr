@@ -333,11 +333,41 @@ describe('Verlässlich', () => {
 		expect(await aufnahme_holen(uuid())).toBeNull();
 	});
 
+	it('nimmt Gesprochenes und geglättete Sätze an und in einem Zug zurück', async () => {
+		const id = await neu();
+		const satz = { art: 'satz', text: 'Tomaten dazugeben, köcheln.', zutaten: [{ name: 'Tomaten', menge: 800, einheit: 'g' }, { name: 'Salz' }], sekunden: 2700 };
+		const s = (await telefon(id, satz))!.dokument.schritte[0];
+		expect(s).toMatchObject({ dauer_s: 2700, platz: 'herd', zutaten: [{ name: 'Tomaten', menge: 800 }, { name: 'Salz', menge: null }] });
+		expect(new Set(s.zutaten.map((z) => z.id)).size).toBe(2);
+		await telefon(id, { art: 'verb', verb: 'Pürieren' });
+		const [eins, zwei] = (await aufnahme_lesen(id))!.dokument.schritte;
+		// Den zweiten Satz hat inzwischen jemand anders geschrieben: Er bleibt.
+		const saetze = [{ schritt: eins.id, alt: eins.text, neu: 'Tomaten dazugeben und köcheln.' }, { schritt: zwei.id, alt: 'Etwas anderes.', neu: 'Weg.' }];
+		expect((await telefon(id, { art: 'saetze', saetze }))!.dokument.schritte.map((x) => x.text)).toEqual(['Tomaten dazugeben und köcheln.', zwei.text]);
+		expect((await telefon(id, { art: 'zurueck' }))!.dokument.schritte[0].text).toBe(eins.text);
+		await telefon(id, { art: 'zurueck' });
+		expect((await telefon(id, { art: 'zurueck' }))!.dokument.schritte.flatMap((x) => x.zutaten)).toEqual([]);
+	});
+
+	it('hält vor dem Glätten genau eine Fassung fest, und sie bleibt nach „Fertig“', async () => {
+		const id = await neu();
+		await telefon(id, { art: 'satz', text: 'Die Tomaten dann dazu tun.' });
+		await telefon(id, { art: 'satz', text: 'So dann noch umrühren und mehr.' });
+		const texte = async () => (await aufnahme_lesen(id))!.dokument.schritte.map((s) => s.text);
+		const alt = await texte();
+		const [eins, zwei] = (await aufnahme_lesen(id))!.dokument.schritte;
+		await telefon(id, { art: 'saetze', saetze: [{ schritt: eins.id, alt: eins.text, neu: 'Tomaten dazugeben.' }] });
+		await telefon(id, { art: 'saetze', saetze: [{ schritt: zwei.id, alt: zwei.text, neu: 'Umrühren und mehr.' }] });
+		await aufnahme_nachricht(id, { id: uuid(), art: 'fertig', titel: 'Soße' }, anna.id);
+		const fassungen = await db.select().from(rezeptFassung).where(eq(rezeptFassung.rezeptId, id));
+		expect(fassungen.map((f) => [f.name, f.inhalt.schritte.map((s) => s.text)])).toEqual([['Vor dem Glätten', alt]]);
+	});
+
 	it('lehnt Unverständliches ab', async () => {
 		const id = await neu();
 		const senden = (body: unknown) =>
 			stand_post({ params: { id }, locals: { benutzer: anna }, request: new Request('http://styr.test/', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }) } as any);
-		for (const n of [{}, { id: uuid(), art: 'tanzen' }, { id: uuid(), art: 'wiegen', g: 'viel' }, { id: 'x', art: 'beenden' }, { id: uuid(), art: 'benennen', zutat: 'y', name: 'Mehl' }])
+		for (const n of [{}, { id: uuid(), art: 'tanzen' }, { id: uuid(), art: 'wiegen', g: 'viel' }, { id: 'x', art: 'beenden' }, { id: uuid(), art: 'benennen', zutat: 'y', name: 'Mehl' }, { id: uuid(), art: 'satz', text: 'Rühren', zutaten: 'Mehl' }, { id: uuid(), art: 'saetze', saetze: [null] }])
 			expect((await senden(n)).status).toBe(400);
 		expect((await senden({ id: uuid(), art: 'benennen', zutat: uuid(), name: 'Mehl' })).status).toBe(409);
 	});
@@ -487,6 +517,20 @@ describe('Nachkochen', () => {
 		expect(nachher.dokument).toMatchObject({ titel: 'Pizzateig', schritte: [{ dauer_s: null, zutaten: [{ menge: 620, gemessen: null }, { menge: 10 }] }, { dauer_s: 1200 }] });
 		expect(await fassungen_lesen(original)).toHaveLength(1);
 		expect(await db.select().from(rezept)).toHaveLength(1);
+	});
+
+	it('bestätigt jemand nur eine Markierung, gilt das auch am Rezept', async () => {
+		const [eins, zwei] = [neuer_schritt({ text: 'Mehl sieben.' }), neuer_schritt({ text: 'Backen.' })];
+		const original = await rezept_anlegen({ ...neues_dokument('Teig'), schritte: [eins, zwei], fraglich: [eins.id, zwei.id] }, { wer: anna.id });
+		const antwort = await beginnen_post({ locals: { benutzer: anna }, request: new Request('http://styr.test/x', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: uuid(), rezept: original }) }) } as any);
+		const { rezept: id } = (await antwort.json()) as { rezept: string };
+		const kopie = (await dokument_lesen(id))!;
+		expect(kopie.dokument.fraglich).toHaveLength(2);
+		await dokument_sichern(id, { ...kopie.dokument, fraglich: [kopie.dokument.schritte[1].id] }, kopie.version, anna.id, 'bearbeitet');
+		await telefon(id, { art: 'beenden' });
+		expect(await aufnahme_nachricht(id, { id: uuid(), art: 'verwerfen', nur_gleich: true }, anna.id)).toEqual({ ende: original });
+		expect((await dokument_lesen(original))!.dokument).toMatchObject({ titel: 'Teig', fraglich: [zwei.id] });
+		expect(await dokument_lesen(id)).toBeNull();
 	});
 
 	it('neue Fotos wandern mit ins Rezept', async () => {

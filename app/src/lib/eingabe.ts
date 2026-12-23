@@ -103,6 +103,7 @@ const einheiten: Record<string, string> = {
 	teeloeffel: 'TL',
 	teelöffel: 'TL',
 	prise: 'Prise',
+	'pr.': 'Prise',
 	prisen: 'Prise',
 	zehe: 'Zehe',
 	zehen: 'Zehe',

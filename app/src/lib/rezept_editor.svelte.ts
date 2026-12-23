@@ -51,6 +51,7 @@
  */
 import { createSubscriber } from 'svelte/reactivity';
 import { geputzt, gleich, zusammenfuehren } from './rezept_abgleich';
+import { geaendertes_bestaetigen } from './fraglich';
 import { rezept_leer, saetze_nachziehen, schritt_aendern } from './rezept_bearbeiten';
 import { alle_fotos, neuer_schritt, neues_dokument, type Rezeptdokument } from './rezept_dokument';
 import { neue_id } from './uuid';
@@ -316,7 +317,8 @@ export class RezeptEditor {
 	/* --- Ändern -------------------------------------------------------- */
 
 	aendern(wie: Rezeptdokument | ((d: Rezeptdokument) => Rezeptdokument), gruppe?: string) {
-		const neu = typeof wie === 'function' ? wie(this.#dok) : wie;
+		// Was jemand ändert, hat er angesehen: Es ist nicht mehr fraglich.
+		const neu = geaendertes_bestaetigen(this.#dok, typeof wie === 'function' ? wie(this.#dok) : wie);
 		if (neu === this.#dok || gleich(neu, this.#dok)) return;
 		const jetzt = Date.now();
 		const dieselbe = gruppe !== undefined && this.#gruppe?.name === gruppe && jetzt < this.#gruppe.bis && this.#zurueck.length > 0;

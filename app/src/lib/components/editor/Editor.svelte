@@ -17,7 +17,14 @@
 	import { bild_verkleinern } from '#lib/bild';
 	import type { Bekanntes } from '#lib/eingabe';
 	import { feld_beginnt, feld_geaendert, feld_kann } from '#lib/feld_verlauf';
+	import { fragliche_seiten } from '#lib/fraglich';
+	import { gesprochenes_anhaengen } from '#lib/gelesen';
+	import { glaettbar, vorschlaege_annehmen } from '#lib/saetze_glaetten';
 	import { hinweis_zeigen } from '#lib/hinweis.svelte';
+	import { teilschritte } from '#lib/kochschritte';
+	import { halten } from '#lib/halten';
+	import { Hinweise, type Angebote, type Art } from '#lib/ki_hinweise.svelte';
+	import { Mikrofon } from '#lib/mikrofon.svelte';
 	import { keine_verbindung, offline } from '#lib/netz';
 	import { host, ist_link } from '#lib/neues_rezept.svelte';
 	import { pfad } from '#lib/pfad';
@@ -38,6 +45,7 @@
 	import { HOECHSTENS, neuer_schritt } from '#lib/rezept_dokument';
 	import { RezeptEditor, type Scheitern, type Stand } from '#lib/rezept_editor.svelte';
 	import { ablage_fuer, bei_abmeldung, festhalten, leitung_fuer, nachholen, uebernehmen, verbindung_meldung, type Angebot } from '#lib/rezept_leitung';
+	import { Vorleser, type Eingesetzt } from '#lib/vorleser.svelte';
 	import { Waagenblick } from '#lib/waage.svelte';
 	import type { Ablaufschritt } from '#lib/zeitplan';
 	import Aktionsblatt from '../Aktionsblatt.svelte';
@@ -48,12 +56,15 @@
 	import Symbol from '../Symbol.svelte';
 	import AnteilBlatt from './AnteilBlatt.svelte';
 	import FassungenBlatt from './FassungenBlatt.svelte';
+	import GlaettenBlatt from './GlaettenBlatt.svelte';
 	import HitzeBlatt from './HitzeBlatt.svelte';
 	import Leiste from './Leiste.svelte';
 	import QuelleBlatt from './QuelleBlatt.svelte';
 	import RezeptWahl, { type Rezeptkurz } from './RezeptWahl.svelte';
 	import Satzfeld from './Satzfeld.svelte';
 	import Schrittseite from './Schrittseite.svelte';
+	import Seitenblatt from './Seitenblatt.svelte';
+	import Sprechleiste from './Sprechleiste.svelte';
 	import Titelseite from './Titelseite.svelte';
 	import ZeitBlatt from './ZeitBlatt.svelte';
 	import Zeitplan from './Zeitplan.svelte';
@@ -70,7 +81,8 @@
 		nicht_einfuegen,
 		bekannte,
 		verben,
-		waage
+		waage,
+		ki
 	}: {
 		id: string;
 		stand: Stand;
@@ -84,13 +96,18 @@
 		bekannte: Bekanntes[];
 		verben: string[];
 		waage: boolean;
+		/** Rezepte lesen lassen und Sprechen (docs/ki.md). null: nicht eingerichtet, dann ist nichts davon zu sehen. */
+		ki: Angebote;
 	} = $props();
+	const lesen = $derived(ki.lesen !== null);
+	const sprache = $derived(ki.sprache !== null);
 
 	/* Der Editor wird einmal je Rezept gebaut; die Seite setzt bei einem anderen neu an ({#key}). */
 	const sagen = (text: string) => hinweis_zeigen({ text }, 7000);
 	const bearbeitung = untrack(() => ({ wer, rezept: id, id: neue_id() }));
 	/** Alles, was dieser Editor den Server fragt, geht hier entlang. */
-	const leitung = untrack(() => leitung_fuer(id, wer));
+	const hinweise = untrack(() => new Hinweise(ki));
+	const leitung = untrack(() => leitung_fuer(id, wer, hinweise));
 	const editor = untrack(() => new RezeptEditor(stand, { leitung, ablage: ablage_fuer(bearbeitung), sagen, verkleinern: (b) => bild_verkleinern(b as File) }));
 	const warum = (a: Scheitern) =>
 		a.art === 'netz' ? 'Keine Verbindung. Später noch einmal versuchen.' : a.art === 'abgemeldet' ? 'Du bist nicht mehr angemeldet.' : a.art === 'fehlt' ? 'Dieses Rezept gibt es nicht mehr.' : a.fehler;
@@ -168,6 +185,11 @@
 				const i = Math.min(seite.stelle, nachher.schritte.length - 1);
 				if (i >= 0) seite = { art: 'schritt', id: nachher.schritte[i].id, stelle: i };
 			}
+		}
+		// Ganz zurück am Anfang: Das leere Rezept beginnt wieder mit dem Namen.
+		if (editor.entwurf && !plan && rezept_leer(nachher)) {
+			seite = neue_seite(0);
+			anfang = true;
 		}
 		await tick();
 		schrittseite?.getauscht();
@@ -287,6 +309,7 @@
 				...(dok.schritte.length > 0 ? [{ text: plan ? 'Schritte' : 'Zeitplan', tun: zu(plan ? plan_zu : plan_auf) }] : []),
 				...(!aufnahme && !unberuehrt && (editor.entwurf || dok.schritte.length > 0) ? [{ text: 'Beim Kochen aufnehmen', tun: zu(() => void aufnehmen()) }] : []),
 				{ text: 'Fassungen', tun: zu(() => (fassungen = true)) },
+				...(lesen && glaettbar(dok).length > 0 ? [{ text: 'Sätze glätten', tun: zu(() => (glaetten = true)) }] : []),
 				{ text: 'Als Variante sichern', tun: zu(() => void variante()) },
 				{ text: 'Quelle und Beschreibung', tun: zu(() => (quelle = true)) },
 				{ text: editor.entwurf ? 'Entwurf löschen' : 'Rezept löschen', zerstoerend: true, tun: zu(() => (loeschen = true)) }
@@ -329,6 +352,7 @@
 				})
 			},
 			{ text: 'Überschrift', wert: dok.schritte[i].abschnitt ?? undefined, tun: zu(() => (ueberschrift = sid)) },
+			...(sprache && !dok.schritte[i].unterrezept ? [{ text: 'Weitersprechen', tun: zu(() => void sprechen({ id: sid, stelle: i })) }] : []),
 			{ text: 'Anderes Rezept einfügen', tun: zu(() => (rezeptwahl = { stelle: i + 1, statt: null })) },
 			...(i > 0 ? [{ text: 'Nach vorn', tun: zu(() => editor.aendern((d) => schritt_verschieben(d, i, i - 1))) }] : []),
 			...(i < dok.schritte.length - 1 ? [{ text: 'Nach hinten', tun: zu(() => editor.aendern((d) => schritt_verschieben(d, i, i + 1))) }] : []),
@@ -363,6 +387,158 @@
 		if (!datei || (plan && !schrittseite)) return;
 		e.preventDefault();
 		bild_nehmen(datei);
+	}
+
+	/* --- Lesen lassen und Sprechen (docs/ki.md) ------------------------- */
+	const vorleser = untrack(() => new Vorleser(editor, leitung, { warum, sagen }));
+	let seitenblatt: Seitenblatt | undefined = $state();
+	let fotografiert = $state(false);
+	let kamerawahl = $state<DOMRect | null>(null);
+	let fotoknopf: HTMLButtonElement | undefined = $state();
+	let glaetten = $state(false);
+	/** Wohin etwas geht, sagt der Editor jeder Person, bevor es zum ersten Mal geht (lib/ki_hinweise.svelte.ts). */
+	let vorher_sagen = $state.raw<{ nachricht: string; ja: string; nein?: string; antworten: (a: 'ja' | 'nein' | 'weg') => void } | null>(null);
+	/** Sagt, wohin es geht, und wartet auf die Antwort. Bestätigt ist danach nur, was dastand. */
+	async function erst_sagen(art: Art, ja: string, nein?: string): Promise<'ja' | 'nein' | 'weg'> {
+		const frage = hinweise.frage(art);
+		const antwort = await new Promise<'ja' | 'nein' | 'weg'>((antworten) => {
+			vorher_sagen?.antworten('weg');
+			vorher_sagen = { nachricht: frage.nachricht, ja, nein, antworten };
+		});
+		if (antwort === 'ja') frage.ja();
+		return abgebaut ? 'weg' : antwort;
+	}
+	const antworten = (a: 'ja' | 'nein' | 'weg') => () => {
+		const f = vorher_sagen;
+		vorher_sagen = null;
+		f?.antworten(a);
+	};
+
+	function foto_knopf(knopf: Element) {
+		if (lesen && rezept_leer(editor.dok)) kamerawahl = knopf.getBoundingClientRect();
+		else schrittseite?.foto_waehlen(knopf);
+	}
+	async function fotos_lesen(fotos: Blob[]) {
+		fotografiert = false;
+		hinweise.gesagt('lesen');
+		const e = await vorleser.der_reihe_nach(() => vorleser.fotos(fotos));
+		// Die Fotos sind noch da, und das Blatt sagt jetzt, an wen sie gehen.
+		if (e === 'hinweis') return void (fotografiert = !abgebaut);
+		if (!e) return;
+		seitenblatt?.leeren();
+		eingesetzt(e);
+	}
+	/** Ein ganzes Rezept als Text, eingefügt oder gesprochen. Es kommt hinter den Schritt, an dem man gerade ist. */
+	const text_einlesen = (text: string) => void vorleser.der_reihe_nach(() => text_aufteilen(text, 'lesen'));
+	/** Nur, wenn es dran ist (`der_reihe_nach()`). */
+	async function text_aufteilen(text: string, art: Art) {
+		const davor = seite.art === 'titel' ? (editor.dok.schritte.at(-1)?.id ?? null) : (offener?.id ?? editor.dok.schritte[seite.stelle - 1]?.id ?? null);
+		let selbst = !lesen;
+		while (!abgebaut) {
+			if (!selbst && hinweise.muss(art)) {
+				const a = await erst_sagen(art, 'Lesen lassen', 'Hier aufteilen');
+				if (a === 'weg') return;
+				selbst = a === 'nein';
+			}
+			const e = await vorleser.text(text, davor, { selbst, gesprochen: art === 'sprache' });
+			if (e !== 'hinweis') return eingesetzt(e);
+		}
+	}
+	/** Zeigt, was eben dazukam. Wer inzwischen selbst schreibt, bleibt, wo er ist. */
+	function eingesetzt(e: Eingesetzt) {
+		if (abgebaut) return;
+		if (e.unberuehrt) {
+			seite = e.erster ? { art: 'schritt', id: e.erster, stelle: stelle_von(editor.dok, e.erster) } : { art: 'titel' };
+			anfang = false;
+			plan = false;
+			void tick().then(() => rolle?.scrollTo(0, 0));
+		}
+		const stellen = e.fraglich === 1 ? 'Eine Stelle war schlecht zu lesen. Sie ist markiert.' : `${e.fraglich} Stellen waren schlecht zu lesen. Sie sind markiert.`;
+		if (e.fraglich > 0) hinweis_zeigen({ text: stellen }, 6000);
+		else if (!e.unberuehrt) hinweis_zeigen({ text: 'Das Rezept ist gelesen und steht dabei.' }, 5000);
+	}
+
+	const mikrofon = new Mikrofon(sagen);
+	/** An welchen Schritt das Gesprochene kommt: der, an dem es begann. */
+	let ziel_schritt: { id: string; stelle: number } | null = null;
+	let schreibt = $state.raw<AbortController | null>(null);
+	const spricht = $derived(mikrofon.zustand !== 'aus' || schreibt !== null);
+	/** Der Finger liegt auf dem Mikrofon. Der Knopf bleibt dann da (lib/halten.ts). */
+	let haelt = $state(false);
+
+	async function sprechen(an: { id: string; stelle: number }) {
+		// Eine nach der anderen, sonst stünde das Spätere zuerst da.
+		if (spricht) return sagen('Das Letzte wird noch aufgeschrieben.');
+		schrittseite?.uebernehmen();
+		if (hinweise.muss('sprache') && (await erst_sagen('sprache', 'Sprechen')) !== 'ja') return;
+		ziel_schritt = an;
+		const f = await mikrofon.beginnen();
+		if (f) sagen(f);
+	}
+	const hier = () => (seite.art === 'schritt' ? { id: seite.id, stelle: seite.stelle } : null);
+	/** Antippen beginnt, „Fertig“ hört auf. Wer gedrückt hält, hört mit dem Loslassen auf. */
+	const am_mikrofon = halten({
+		beginnen: () => {
+			const an = hier();
+			haelt = true;
+			if (an) void sprechen(an);
+		},
+		loslassen: () => {
+			haelt = false;
+			const e = mikrofon.loslassen();
+			if (e === 'da') void gesprochen();
+			else if (e === 'zu_kurz') sagen('Zum Sprechen gedrückt halten, bis du fertig bist.');
+		},
+		abbrechen: () => {
+			haelt = false;
+			// Die Frage nach der Erlaubnis nimmt am Telefon den Finger weg. `loslassen` sagt danach, wie es weitergeht.
+			if (mikrofon.zustand === 'fragt') mikrofon.loslassen();
+			else mikrofon.abbrechen();
+		}
+	});
+	async function gesprochen() {
+		const an = ziel_schritt;
+		const ton = await mikrofon.fertig();
+		if (ton === 'weg' || !an) return;
+		if (ton === 'stumm') return sagen('Darauf war nichts zu hören.');
+		await aufschreiben(ton, an);
+	}
+	async function aufschreiben(ton: Blob, an: { id: string; stelle: number }) {
+		const weg = (schreibt = new AbortController());
+		const vorbei = () => weg.signal.aborted || abgebaut;
+		const geschrieben = () => void (schreibt === weg && (schreibt = null));
+		const war_leer = rezept_leer(editor.dok);
+		// Liest gerade noch jemand das Vorige, wartet dieses hier. So steht es in der Reihenfolge, in der es gesagt ist.
+		await vorleser
+			.der_reihe_nach(async () => {
+				while (!vorbei()) {
+					const a = await leitung.verstehen(ton, weg.signal);
+					if (vorbei()) return;
+					if (a.art === 'hinweis') {
+						// Das Gesprochene ist noch hier und geht erst, wenn die Person alle Empfänger kennt.
+						if ((await erst_sagen('sprache', 'Aufschreiben')) !== 'ja') return;
+						continue;
+					}
+					geschrieben();
+					if (a.art !== 'da') return sagen(warum(a));
+					// Mehr als ein Satz in ein leeres Rezept ist ein ganzes Rezept.
+					if (rezept_leer(editor.dok) && teilschritte(a.text).length > 1) return text_aufteilen(a.text, 'sprache');
+					editor.gruppe_beenden();
+					// Wurde aus dem Vorigen ein ganzes Rezept, gibt es den leeren Schritt nicht mehr. Dann kommt es dahinter.
+					const dahinter = war_leer && stelle_von(editor.dok, an.id) < 0;
+					editor.aendern((d) => gesprochenes_anhaengen(d, an.id, dahinter ? d.schritte.length : an.stelle, a.text));
+					editor.gruppe_beenden();
+					await tick();
+					schrittseite?.getauscht();
+					return;
+				}
+			})
+			.finally(geschrieben);
+	}
+	function sprechen_abbrechen() {
+		mikrofon.abbrechen();
+		schreibt?.abort();
+		schreibt = null;
 	}
 
 	/* --- Kommen und Gehen ---------------------------------------------- */
@@ -425,6 +601,8 @@
 		geht = false;
 	}
 
+	/** Auf Fragliches weist „Fertig“ einmal hin, dann gilt es. */
+	let nachgesehen = false;
 	async function fertig() {
 		schrittseite?.uebernehmen();
 		// Der Link im Namensfeld wird gerade geholt, oder jetzt.
@@ -435,6 +613,13 @@
 		}
 		if (editor.entwurf && rezept_leer(editor.dok) && !titelbild) return verlassen('/rezepte');
 		if (offener && ist_leer(offener)) editor.aendern((d) => schritt_entfernen(d, offener.id));
+		const [nachsehen] = editor.entwurf && !nachgesehen ? fragliche_seiten(editor.dok) : [];
+		if (nachsehen) {
+			nachgesehen = true;
+			plan = false;
+			await waehlen(nachsehen);
+			return hinweis_zeigen({ text: 'Hier war etwas schlecht zu lesen. Stimmt alles, tippe noch einmal auf „Fertig“.' }, 7000);
+		}
 		if (!editor.dok.titel.trim()) {
 			hinweis_zeigen({ text: 'Wie heißt das Rezept?' });
 			plan = false;
@@ -530,6 +715,9 @@
 			window.removeEventListener('online', wieder_da);
 			window.removeEventListener('pagehide', weg);
 			abgebaut = true;
+			vorleser.abbrechen();
+			sprechen_abbrechen();
+			antworten('weg')();
 			if (geloescht) {
 				void editor.verwerfen().finally(los);
 				return;
@@ -674,6 +862,12 @@
 		{#if editor.zustand === 'fehlt' && editor.eigenes}
 			<div class="behalten"><button type="button" class="ed-aktion" onclick={() => editor.wiederherstellen()}>Behalten</button></div>
 		{/if}
+		{#if vorleser.laeuft}
+			<div class="liest">
+				<p role="status">Das Rezept wird gelesen …</p>
+				<button type="button" class="ed-aktion" onclick={() => vorleser.abbrechen()}>Abbrechen</button>
+			</div>
+		{/if}
 		<Liegengeblieben bind:this={liegengeblieben} {wer} rezept={id} {nehmen} />
 		<div class="inhalt">
 			{#snippet schritt()}
@@ -696,6 +890,7 @@
 						onmenue={(s, anker) => (menue = { schritt: s, anker })}
 						onweiter={weiter_tippen}
 						onverbinden={(s) => verbinden(s, true)}
+						oneinfuegen={text_einlesen}
 						onsprung={(s, cursor) => gehen({ art: 'schritt', id: s, stelle: stelle_von(editor.dok, s) }, { cursor })}
 					/>
 				{/if}
@@ -712,6 +907,7 @@
 						oninput={name_tippen}
 						onverlassen={name_verlassen}
 						onenter={() => schrittseite?.fokus()}
+						oneinfuegen={text_einlesen}
 					/>
 				</div>
 			{/snippet}
@@ -734,7 +930,12 @@
 		</div>
 	</div>
 
-	{#if plan}
+	{#if spricht}
+		<Sprechleiste {mikrofon} onfertig={gesprochen} onabbrechen={sprechen_abbrechen} />
+	{/if}
+	{#if spricht && !haelt}
+		<!-- Dort steht die Sprechleiste. -->
+	{:else if plan}
 		<footer class="nur-telefon">
 			<button
 				type="button"
@@ -746,8 +947,20 @@
 			>
 		</footer>
 	{:else if unbeschrieben}
-		<footer class="schreiben">
-			<button type="button" class="rund" aria-label="Foto" onclick={(e) => schrittseite?.foto_waehlen(e.currentTarget)}><Symbol name="foto" groesse="1.6rem" /></button>
+		<footer class="schreiben" class:unterm-finger={spricht}>
+			<button bind:this={fotoknopf} type="button" class="rund" aria-label="Foto" onclick={(e) => foto_knopf(e.currentTarget)}><Symbol name="foto" groesse="1.6rem" /></button>
+			{#if sprache}
+				<button
+					type="button"
+					class="rund mikrofon"
+					aria-label="Sprechen"
+					use:am_mikrofon
+					onclick={() => {
+						const an = hier();
+						if (an) void sprechen(an);
+					}}><Symbol name="mikrofon" groesse="1.6rem" /></button
+				>
+			{/if}
 			<button type="button" class="tippen" onclick={() => schrittseite?.fokus()}>oder schreiben</button>
 		</footer>
 	{:else}
@@ -784,6 +997,45 @@
 />
 <QuelleBlatt {editor} offen={quelle} onschliessen={() => (quelle = false)} />
 <FassungenBlatt {editor} {leitung} offen={fassungen} {titel_von} onschliessen={() => (fassungen = false)} />
+{#if lesen}
+	<Kontextmenue
+		offen={kamerawahl !== null}
+		anker={kamerawahl}
+		eintraege={[
+			{ text: 'Rezept abfotografieren', tun: () => ((kamerawahl = null), (fotografiert = true)) },
+			{
+				text: 'Foto fürs Rezept',
+				tun: () => {
+					kamerawahl = null;
+					void tick().then(() => fotoknopf && schrittseite?.foto_waehlen(fotoknopf));
+				}
+			}
+		]}
+		onschliessen={() => (kamerawahl = null)}
+	/>
+	<Seitenblatt bind:this={seitenblatt} offen={fotografiert} hinweis={hinweise.muss('lesen') ? hinweise.lesen_satz('Die Fotos') : null} onlesen={fotos_lesen} onschliessen={() => (fotografiert = false)} />
+	<GlaettenBlatt
+		dokument={dok}
+		wege={leitung}
+		festhalten={leitung.festhalten}
+		onnehmen={(v) => {
+			editor.gruppe_beenden();
+			editor.aendern((d) => vorschlaege_annehmen(d, v));
+			editor.gruppe_beenden();
+		}}
+		offen={glaetten}
+		hinweis={hinweise.muss('lesen') ? hinweise.lesen_satz('Die Sätze') : null}
+		{warum}
+		ongesehen={() => hinweise.gesagt('lesen')}
+		onschliessen={() => (glaetten = false)}
+	/>
+{/if}
+<Aktionsblatt
+	offen={vorher_sagen !== null}
+	nachricht={vorher_sagen?.nachricht}
+	aktionen={vorher_sagen ? [{ text: vorher_sagen.ja, tun: antworten('ja') }, ...(vorher_sagen.nein ? [{ text: vorher_sagen.nein, tun: antworten('nein') }] : [])] : []}
+	onabbrechen={antworten('weg')}
+/>
 <RezeptWahl offen={rezeptwahl !== null} rezepte={einfuegbar} onwahl={rezept_einfuegen} onschliessen={() => (rezeptwahl = null)} />
 <Eingabedialog
 	offen={ueberschrift !== null}
@@ -882,6 +1134,12 @@
 		font-weight: 700;
 	}
 
+	/* Solange der Finger darauf liegt, bleibt der Knopf, nur nicht zu sehen. */
+	.unterm-finger {
+		position: absolute;
+		opacity: 0;
+	}
+
 	.aufnehmen {
 		gap: var(--raum-2);
 		padding: 0 var(--raum-2);
@@ -941,6 +1199,24 @@
 	.behalten {
 		margin-bottom: var(--raum-4);
 		border-bottom: 0.5px solid var(--linie-stark);
+	}
+
+	.liest {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--raum-4);
+		max-width: 40rem;
+		margin-bottom: var(--raum-4);
+		border-bottom: 0.5px solid var(--linie-stark);
+		font-size: 1.12rem;
+	}
+
+	.mikrofon {
+		touch-action: none;
+		user-select: none;
+		-webkit-user-select: none;
+		-webkit-touch-callout: none;
 	}
 
 	.meldung a {

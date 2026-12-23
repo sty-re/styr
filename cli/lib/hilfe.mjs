@@ -39,7 +39,7 @@ export function gruppe_hilfe(befehle, gruppe) {
 function art(s) {
 	// Ein Geheimnis steht nie hinter dem Namen, also auch nicht in der Hilfe.
 	if (s.writeOnly) return '';
-	if (s.contentEncoding) return s.contentMediaType === 'application/octet-stream' ? 'datei' : 'bilddatei';
+	if (s.contentEncoding) return { 'application/octet-stream': 'datei', 'audio/*': 'tondatei' }[s.contentMediaType] ?? 'bilddatei';
 	if (s.enum) return s.enum.filter((x) => x !== null).join('|');
 	const t = [s.type].flat()[0];
 	if (s.format === 'date') return 'JJJJ-MM-TT';
@@ -49,7 +49,8 @@ function art(s) {
 
 export function befehl_hilfe(b) {
 	const felder = Object.entries(b.eingabe.properties ?? {});
-	const pflicht = new Set(b.eingabe.required ?? []);
+	// Danach fragt styr selbst.
+	const pflicht = new Set((b.eingabe.required ?? []).filter((n) => n !== 'empfaenger'));
 	const [gruppe, name] = b.name.split('.');
 	const aufruf = ['styr', gruppe, strich(name), ...felder.filter(([n, s]) => pflicht.has(n) && !s.writeOnly).map(([n]) => `<${strich(n)}>`)].join(' ');
 	const geheim = felder.filter(([, s]) => s.writeOnly);

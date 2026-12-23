@@ -22,6 +22,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { neue_lage, OHNE_INHALT, ohne_namen, schritt_id, type Handlung } from '#lib/aufnahme';
 import { Aufnahmeleitung } from '#lib/aufnahme.svelte';
+import { gesprochenes_deuten } from '#lib/gesprochen_deuten';
 import { mit_wartendem, type Handlungen } from '#lib/aufnahme_schlange';
 import { abweichungen_uebernehmen, vergleichen } from '#lib/aufnahme_vergleich';
 import { menge_glaetten } from '#lib/glaetten';
@@ -256,6 +257,17 @@ async function lauf(saat: number) {
 		k.getan.set(w.id, s);
 		if (w.handlung.art === 'text' || w.handlung.art === 'zeit') am_schritt.set(w.id, w.handlung.schritt);
 	};
+	/** Gesprochen statt getippt, wie `Sprechen.svelte`. */
+	const sprechen = (k: Kueche, gesagt: string, spur: string) => {
+		for (const { id, handlung } of gesprochenes_deuten(gesagt, k.l.gezeigt, { liegt: null, bekannte: [] }).handlungen) {
+			// Der Schritt, an den es kommt: ein genannter, oder der auf sein Verb wartet.
+			const ziel = ('schritt' in handlung && handlung.schritt) || ('zu' in handlung && handlung.zu) || '';
+			if (!k.l.tun(handlung, id)) return;
+			verfasst.add(spur);
+			k.getan.set(id, [spur]);
+			am_schritt.set(id, ziel);
+		}
+	};
 	const fotografieren = (k: Kueche, dauert: number) => {
 		void k.l.foto(new Blob([`foto ${++nr}`]), async (x) => (await new Promise((r) => setTimeout(r, dauert)), x));
 		const w = k.l.wartet.at(-1);
@@ -326,8 +338,9 @@ async function lauf(saat: number) {
 		if (zufall() < 0.4) waage_schickt({ art: 'verb', verb: eins_von(['Schneiden', 'Mischen']) });
 		for (let i = 1 + bis(4); i > 0 && mein; i--) {
 			const n = ++nr;
-			const was = bis(4);
-			if (was === 0) tun(k, { art: 'verb', verb: eins_von(['Schneiden', 'Köcheln', 'Mischen']) });
+			const was = bis(5);
+			if (was === 4) sprechen(k, eins_von(['In der Pfanne w# schneiden.', 'Vorsichtig w# mischen.', 'Mit Deckel w# drauf.']).replace('#', String(n)), `w${n}`);
+			else if (was === 0) tun(k, { art: 'verb', verb: eins_von(['Schneiden', 'Köcheln', 'Mischen']) });
 			else if (was === 1) tun(k, { art: 'text', schritt: mein.id, text: `${b.name} w${n}` }, `w${n}`);
 			else if (was === 2) {
 				zeiten.add(7200 + n);

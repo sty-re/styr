@@ -4,7 +4,7 @@
  * dem gespeicherten Schlüssel. So steht der in keiner Konfiguration eines
  * Assistenten.
  *
- * Eins kommt dazu: Bilder und Firmware dürfen eine Adresse file:///… sein,
+ * Eins kommt dazu: Bilder, Aufnahmen und Firmware dürfen eine Adresse file:///… sein,
  * wenn `--dateien <ordner>` den Ordner freigibt (dateien.mjs). base64 von
  * einem Foto kann kein Modell schreiben, und Styr sieht den Rechner nicht.
  */
@@ -12,7 +12,7 @@ import { createInterface } from 'node:readline';
 import { melden } from './ausgabe.mjs';
 import { dateien_einsetzen, ordner_freigeben } from './dateien.mjs';
 import { Abbruch, AUFRUF } from './fehler.mjs';
-import { aufrufen, schicken } from './netz.mjs';
+import { aufrufen, BEFEHL_GEDULD_MS, schicken } from './netz.mjs';
 import { zugang_lesen } from './zugang.mjs';
 
 const FASSUNG = 'io.modelcontextprotocol/protocolVersion';
@@ -55,6 +55,7 @@ export async function mcp(argv) {
 			const { status, daten } = await schicken(zugang.adresse, pfad, {
 				schluessel: zugang.schluessel,
 				koerper: n,
+				geduld: n.method === 'tools/call' ? BEFEHL_GEDULD_MS : undefined,
 				signal: abbruch.signal,
 				kopf: {
 					accept: 'application/json, text/event-stream',

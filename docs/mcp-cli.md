@@ -93,12 +93,29 @@ um, ohne etwas zu speichern. Ein Entwurf steht in `rezepte.liste` mit
 `entwurf: true`; planen, einkaufen und kochen lässt er sich erst nach
 `rezepte.fertig`.
 
+**Lesen lassen** ([ki.md](ki.md)) gibt es nur, wo es eingerichtet ist:
+`rezepte.aus_fotos` und `rezepte.aus_text` legen einen Entwurf an und nennen
+unter `fraglich`, was jemand nachsehen soll; im Dokument steht dasselbe Feld
+mit Ids. `rezepte.glaetten` zeigt klarere Sätze und sichert sie erst mit
+`uebernehmen`. `sprache.verstehen` schreibt eine Aufnahme auf. Ein Assistent,
+der das Rezept selbst schon verstanden hat, nimmt besser `rezepte.anlegen`:
+Das kostet nichts. Sie schicken etwas an den Anbieter der Instanz und
+verlangen deshalb `empfaenger`: die Kennung derer, die jemand gesehen hat. Das
+Verzeichnis nennt sie zusammen mit dem Anbieter, bei einer falschen kommt 409
+mit den heutigen, und nichts geht hinaus. `styr` fragt im Terminal einmal nach
+und merkt es sich je Server in `empfaenger.json`, neben dem Schlüssel; ohne
+Terminal geht `--empfaenger <kennung>`. Diese Befehle dauern bis zu fünf Minuten, so lange wartet
+die CLI. Ein Proxy davor braucht dann dieselbe Frist.
+
 `aufnahme.…` nimmt ein Rezept beim Kochen auf, wie Waage und Telefon
 ([aufnehmen.md](aufnehmen.md)). Ohne `aufnahme` ist die gemeint, die gerade
 läuft. Beim Nachkochen nennt `aufnahme.zeigen` nach dem Beenden die
 Abweichungen mit ihren Ids und einen `stand`. `aufnahme.uebernehmen`
 braucht ihn und nimmt alle oder die in `mit`. Hat sich Rezept oder
 Aufnahme seither geändert, kommt 409: noch einmal ansehen.
+`aufnahme.sagen` nimmt einen Satz, wie ihn jemand beim Kochen sagen würde
+(„zwei Esslöffel Olivenöl, jetzt anbraten“), und geht auch ohne Modell.
+Löschen und Beenden kann es nicht.
 
 ## Rechte
 

@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { Abbruch, AUFRUF } from './fehler.mjs';
 import { melden } from './ausgabe.mjs';
-import { bild_als_base64 } from './bild.mjs';
+import { bild_als_base64, ton_als_base64 } from './bild.mjs';
 
 const falsch = (satz) => new Abbruch(satz, AUFRUF);
 
@@ -81,6 +81,7 @@ function wert_lesen(name, schema, roh) {
 	const feld = `--${strich(name)}`;
 	if (schema.contentEncoding === 'base64') {
 		const bytes = bytes_lesen(roh);
+		if (schema.contentMediaType === 'audio/*') return ton_als_base64(bytes, roh);
 		return schema.contentMediaType === 'application/octet-stream' ? bytes.toString('base64') : bild_als_base64(bytes, roh);
 	}
 	if (roh === '' && ist(schema, 'null')) return null;
@@ -139,7 +140,8 @@ function geheim_fragen(name, beschreibung) {
 /** Baut die Eingabe. Pflichtfelder gehen auch ohne Namen, in ihrer Reihenfolge. */
 export async function eingabe_lesen(befehl, worte) {
 	const felder = befehl.eingabe.properties ?? {};
-	const pflicht = befehl.eingabe.required ?? [];
+	// Wohin etwas geht, klärt empfaenger.mjs. Kein loses Wort landet dort.
+	const pflicht = (befehl.eingabe.required ?? []).filter((n) => n !== 'empfaenger');
 	const eingabe = {};
 	const geheim = new Set();
 	const frei = [];
@@ -207,7 +209,7 @@ export async function eingabe_lesen(befehl, worte) {
 	const wort = (w) => (Object.values(felder).some((s) => s.writeOnly) ? 'Ein Wort' : `„${w}“`);
 	const offen = pflicht.filter((n) => eingabe[n] === undefined && !felder[n].writeOnly);
 	// Ohne Pflichtfeld gilt ein loses Wort dem ersten freien: `styr rezepte liste nudel`
-	const ziele = offen.length > 0 ? offen : pflicht.length === 0 ? Object.keys(felder).filter((n) => eingabe[n] === undefined).slice(0, 1) : [];
+	const ziele = offen.length > 0 ? offen : pflicht.length === 0 ? Object.keys(felder).filter((n) => n !== 'empfaenger' && eingabe[n] === undefined).slice(0, 1) : [];
 	if (frei.length > 0 && ziele.length === 0) throw falsch(`${wort(frei[0])} passt hier nicht mehr hin. Hilfe: styr hilfe ${strich(befehl.name.replace('.', ' '))}`);
 	for (const [i, name] of ziele.entries()) {
 		if (frei.length === 0) break;

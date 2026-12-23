@@ -12,6 +12,7 @@ import { als_json, anzeige_zeigen, melden, sauber, zeile } from './lib/ausgabe.m
 import { Abbruch, AUFRUF } from './lib/fehler.mjs';
 import { befehl_hilfe, gruppe_hilfe, hilfe } from './lib/hilfe.mjs';
 import { mcp } from './lib/mcp.mjs';
+import { empfaenger_klaeren } from './lib/empfaenger.mjs';
 import { aufrufen } from './lib/netz.mjs';
 import { zugang_lesen } from './lib/zugang.mjs';
 
@@ -61,6 +62,7 @@ async function hauptprogramm(argv) {
 	}
 	const eingabe = await eingabe_lesen(befehl, uebrig);
 	if (!(await bestaetigt(befehl, optionen))) throw new Abbruch('Abgebrochen.', 1);
+	await empfaenger_klaeren(zugang, befehl, eingabe);
 	const { ergebnis, anzeige } = await aufrufen(zugang, `/api/v1/befehle/${befehl.name}?anzeige=1`, eingabe);
 
 	if (optionen.ausgabe !== undefined) {

@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { readFileSync, readdirSync } from 'node:fs';
 import type { Handlung } from '#lib/aufnahme';
+import { gesprochenes_deuten } from '#lib/gesprochen_deuten';
 import { Aufnahmeleitung } from '#lib/aufnahme.svelte';
 import { ZU_SPAET, type Handlungen } from '#lib/aufnahme_schlange';
 import type { Datensatz } from '#lib/rezept_ablage';
@@ -668,6 +669,45 @@ describe('Ohne Netz gewogen, und die Waage war schneller', () => {
 		anders.a.l.tun({ art: 'verb', verb: 'Kneten' });
 		anders.a.l.tun({ art: 'text', schritt: anders.mein.id, text: 'Zu einem Teig kneten.' });
 		expect(await anders.wieder_da()).toEqual([['Mehl mischen.', ['503 Mehl'], null, false], ['Zu einem Teig kneten.', [], null, false]]);
+	});
+
+	describe('gesprochen', () => {
+		/** Wie `Sprechen.svelte`: Beim Sprechen lagen 503 g zu Null 0, das Telefon weiß von der Waage noch nichts. */
+		const sagen_ = async (gesagtes: string[], an_der_waage: { name?: string; verb?: string }) => {
+			const id = await neu();
+			const a = await seite(id);
+			a.tab.netz = false;
+			let liegt: { g: number; tara_nr: number } | null = { g: 503, tara_nr: 0 };
+			for (const t of gesagtes) {
+				for (const x of gesprochenes_deuten(t, a.l.gezeigt, { liegt, bekannte: ['Mehl'] }).handlungen) expect(a.l.tun(x.handlung, x.id)).toBe(true);
+				liegt = null;
+			}
+			const waage = (h: Handlung) => aufnahme_handeln(id, h, crypto.randomUUID().replaceAll('-', '').slice(0, 16));
+			await waage({ art: 'wiegen', g: 503, name: an_der_waage.name, tara_nr: 0 });
+			if (an_der_waage.verb) await waage({ art: 'verb', verb: an_der_waage.verb });
+			a.tab.netz = true;
+			await a.ruhe();
+			expect([a.l.verbindung, a.l.wartet, im_geraet()]).toEqual(['gesichert', [], []]);
+			const d = (await dokument_lesen(id))!.dokument;
+			expect(a.l.dokument).toEqual(d);
+			return d.schritte.map((s) => [s.text, s.zutaten.map((z) => `${z.menge} ${z.name}`).join(), s.dauer_s]);
+		};
+		it.each([
+			// Die Waage weiß nur das Gewicht: Name, Verb und Zeit kommen vom Telefon.
+			[['Mehl. Jetzt anbraten.'], {}, [['Mehl anbraten.', '503 Mehl', null]]],
+			[['Mehl', 'Fünf Minuten anbraten.'], {}, [['Mehl anbraten.', '503 Mehl', 300]]],
+			[['Mehl. In der Pfanne vorsichtig anbraten.'], {}, [['In der Pfanne vorsichtig anbraten.', '503 Mehl', null]]],
+			// Dort steht schon dasselbe Verb: ein Schritt, und das Genauere gilt.
+			[['Mehl. Jetzt anbraten.'], { name: 'Mehl', verb: 'Anbraten' }, [['Mehl anbraten.', '503 Mehl', null]]],
+			[['Mehl', 'Fünf Minuten anbraten.'], { name: 'Mehl', verb: 'Anbraten' }, [['Mehl anbraten.', '503 Mehl', 300]]],
+			[['Mehl. In der Pfanne vorsichtig anbraten.'], { verb: 'Anbraten' }, [['In der Pfanne vorsichtig anbraten.', '503 Mehl', null]]],
+			// Etwas anderes: ein eigener Schritt ohne die Zutat.
+			[['Mehl. In der Pfanne vorsichtig anbraten.'], { name: 'Mehl', verb: 'Mischen' }, [['Mehl mischen.', '503 Mehl', null], ['In der Pfanne vorsichtig anbraten.', '', null]]],
+			// Danach noch etwas zum selben Schritt, mit einem anderen Satz am Server.
+			[['Mehl. Jetzt anbraten.', 'Mit Deckel drauf.'], { name: 'Dinkelmehl' }, [['Dinkelmehl anbraten. Mit Deckel drauf.', '503 Dinkelmehl', null]]]
+		] as const)('%s, an der Waage %o', async (gesagtes, an_der_waage, soll) => {
+			expect(await sagen_([...gesagtes], an_der_waage)).toEqual(soll);
+		});
 	});
 
 	it('hat es jemand zurückgenommen, bleibt der Schritt vom Telefon ohne die Zutat', async () => {

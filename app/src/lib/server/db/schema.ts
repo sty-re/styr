@@ -106,6 +106,12 @@ export const benutzer = pgTable(
 		 * Angebot, nicht für alle.
 		 */
 		schritteAbhaken: boolean('schritte_abhaken').notNull().default(false),
+		/**
+		 * Wohin diese Person weiß, dass ihre Fotos, Texte und Aufnahmen gehen,
+		 * wenn Styr sie lesen lässt (lib/server/ki_hinweis.ts), etwa
+		 * `lesen:api.anthropic.com`. Was hier steht, sagt der Editor nicht noch einmal.
+		 */
+		kiHinweise: jsonb('ki_hinweise').$type<string[]>().notNull().default([]),
 		/** Kachel „Pflege“ auf Heute, wenn Pleje verbunden ist. Nicht jede Person im Haushalt kümmert sich darum. */
 		pflegeZeigen: boolean('pflege_zeigen').notNull().default(true),
 		/**
@@ -596,6 +602,8 @@ export const rezept = pgTable(
 		 * hier, ob sie ankam.
 		 */
 		sicherungen: jsonb('sicherungen').$type<{ id: string; version: number }[]>().notNull().default([]),
+		/** Was noch jemand nachsehen soll, siehe `Rezeptdokument.fraglich`. */
+		fraglich: jsonb('fraglich').$type<string[]>().notNull().default([]),
 		/** Noch nicht „Fertig“: steht nur in der Übersicht unter „Entwürfe“. */
 		entwurf: boolean('entwurf').notNull().default(false),
 		varianteVon: uuid('variante_von').references((): AnyPgColumn => rezept.id, { onDelete: 'set null' }),

@@ -65,6 +65,8 @@ const ABLAUF = new Map<string, Ablauf>([
 	...gleiche('kaltstellen durchkühlen gefrieren einfrieren', KUEHL),
 	...gleiche('rühren umrühren unterrühren einrühren unterheben würfeln hacken schälen reiben formen ausrollen belegen bestreuen würzen salzen verteilen servieren abgießen', NICHTS)
 ]);
+/** Kommt dieses Wort in Rezepten als Tätigkeit vor? */
+export const kennt_verb = (wort: string): boolean => ABLAUF.has(wort.toLocaleLowerCase('de'));
 /** Herd-Verben, die mit einer Gradzahl in den Ofen gehören („bei 180 °C schmoren“). */
 const AUCH_IM_OFEN = /^(?:braten|schmoren|garen|rösten|dämpfen)$/;
 

@@ -69,6 +69,7 @@ import {
 	kopie_anlegen,
 	leeren_entwurf_loeschen,
 	rezept_anlegen,
+	VOR_DEM_GLAETTEN,
 	zeilen_loeschen
 } from './rezept_dokument';
 import { lebensmittel_finden } from './lebensmittel';
@@ -229,7 +230,7 @@ const lage_zeile = (a: Aufnahme, jetzt: number) => {
 async function aendern(
 	rezeptId: string,
 	jetzt: number,
-	wie: (a: Stand) => Promise<{ neu: Aufnahme; dazu: (tx: Abfrage) => Promise<void> } | null>
+	wie: (a: Stand) => Promise<{ neu: Aufnahme; dazu: (tx: Abfrage) => Promise<void>; immer_fassung?: string } | null>
 ): Promise<Stand> {
 	return nacheinander(rezeptId, async () => {
 		for (let i = 0; i < VERSUCHE; i++) {
@@ -239,6 +240,7 @@ async function aendern(
 			if (!e) return a;
 			const g = await dokument_sichern(rezeptId, e.neu.dokument, a.version, a.begonnenVon, 'aufnahme', {
 				jetzt,
+				immer_fassung: e.immer_fassung,
 				dazu: async (tx) => {
 					await e.dazu(tx);
 					await tx.update(aufnahme).set(lage_zeile(e.neu, jetzt)).where(eq(aufnahme.id, a.id));
@@ -380,12 +382,20 @@ export const handlungs_id = (x: unknown): x is string => typeof x === 'string' &
 
 /** Der Name, unter dem Styr das Lebensmittel führt („Zwiebel“ → „Zwiebeln“). So steht er gleich richtig im Satz, und der wächst weiter mit. */
 async function mit_bekanntem_namen(h: Handlung): Promise<Handlung> {
+	const bekannt = async (roh: string, einheit: string | null) => {
+		const name = name_aufraeumen(roh.replace(/\s+/g, ' '));
+		if (!name || ist_freitext(name)) return roh;
+		const { id } = await lebensmittel_finden(name, einheit);
+		const [l] = await db.select({ name: lebensmittel.name }).from(lebensmittel).where(eq(lebensmittel.id, id));
+		return l?.name ?? roh;
+	};
+	if (h.art === 'satz') {
+		const zutaten = [];
+		for (const z of h.zutaten ?? []) zutaten.push({ ...z, name: await bekannt(z.name, z.einheit) });
+		return { ...h, zutaten };
+	}
 	if (!('name' in h) || !h.name) return h;
-	const name = name_aufraeumen(h.name.replace(/\s+/g, ' '));
-	if (!name || ist_freitext(name)) return h;
-	const { id } = await lebensmittel_finden(name, h.art === 'wiegen' ? 'g' : 'einheit' in h ? (h.einheit ?? null) : null);
-	const [l] = await db.select({ name: lebensmittel.name }).from(lebensmittel).where(eq(lebensmittel.id, id));
-	return l ? { ...h, name: l.name } : h;
+	return { ...h, name: await bekannt(h.name, h.art === 'wiegen' ? 'g' : 'einheit' in h ? (h.einheit ?? null) : null) };
 }
 
 /** Eine Handlung vom Gerät. `jetzt` ist, wann sie geschah, bei nachgeholten also früher. */
@@ -421,13 +431,16 @@ export async function aufnahme_handeln(rezeptId: string, roh: Handlung, id: stri
 			throw f;
 		}
 		const { was, ...neu } = e;
-		if (['benennen', 'umbenennen', 'wiegen', 'zutat_dazu'].includes(h.art)) {
+		if (['benennen', 'umbenennen', 'wiegen', 'zutat_dazu', 'satz'].includes(h.art)) {
 			// Ein Name, den Styr noch nicht kannte, soll gleich vorgeschlagen werden.
 			const kennt = new Set((await wissen()).kandidaten.map((k) => falten(k.name)));
 			if (alle_zutaten(neu.dokument).some((z) => !kennt.has(falten(z.name)))) wissen_vergessen();
 		}
+		// Wer einen Satz nach dem anderen übernimmt, braucht nur den Stand vor dem ersten.
+		const glaettet = h.art === 'saetze' && (await letzte_handlung(a))?.was !== was;
 		return {
 			neu,
+			immer_fassung: glaettet ? VOR_DEM_GLAETTEN : undefined,
 			dazu: async (tx) => {
 				const { dokument: nachher } = (await dokument_lesen(rezeptId, tx))!;
 				await tx.insert(aufnahmeHandlung).values({
@@ -621,7 +634,8 @@ export const NICHT_LEER = () => new Fachfehler('Inzwischen ist etwas eingetragen
  * war. Mit `nur_leer` nur, wenn wirklich nichts darin steht, mit
  * `nur_gleich` nur, wenn beim Nachkochen nichts anders war: Vielleicht hat
  * gerade jemand etwas eingetragen. Dann kommt undefined, und sie läuft
- * weiter. Mit `nur_eigene` bleibt ein Entwurf, den es schon davor gab.
+ * weiter. Hat dabei jemand nur ein „bitte nachsehen“ bestätigt, gilt das
+ * auch am Rezept. Mit `nur_eigene` bleibt ein Entwurf, den es schon davor gab.
  */
 export function aufnahme_verwerfen(
 	rezeptId: string,
@@ -639,6 +653,22 @@ export function aufnahme_verwerfen(
 				const v = nur_gleich ? await vergleich(a) : null;
 				if (nur_gleich && (!v || v.abweichungen.length > 0 || a.lage.phase === 'laeuft')) return undefined;
 				try {
+					const fraglich = v ? abweichungen_uebernehmen(v.original.dokument, a, v.vorlage, new Set()).fraglich : [];
+					if (v && fraglich.length < v.original.dokument.fraglich.length) {
+						const g = await dokument_sichern(v.original.id, { ...v.original.dokument, fraglich }, v.original.version, a.begonnenVon, 'aufnahme', {
+							jetzt,
+							dazu: async (tx) => {
+								await entwurf_sperren(tx, a);
+								await zeilen_loeschen(tx, rezeptId);
+							}
+						});
+						if (g.art === 'veraltet') continue;
+						if (g.art === 'fehlt') throw WEG();
+						beendet_merken(rezeptId, a.original, jetzt, ids);
+						melden('rezepte');
+						melden('aufnahme');
+						return a.original;
+					}
 					// Hat sie inzwischen jemand fertiggestellt, ist es ein Rezept und bleibt.
 					const weg = await db.transaction(async (tx) => {
 						if (v) {

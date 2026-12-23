@@ -57,6 +57,7 @@ const SYMBOLE: Record<string, [strich: string, gefuellt?: string]> = {
 	mehr: ['ellipsis'],
 	blatt: ['doc_text'],
 	waage: ['gauge'],
+	mikrofon: ['mic', 'mic_fill'],
 	// Seitenleiste ein- und ausklappen (iPad, 2026-12-10)
 	seitenleiste: ['sidebar_left'],
 

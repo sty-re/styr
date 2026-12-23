@@ -945,6 +945,29 @@ Zwei Läden stehen fest im Code: EDEKA und ALDI.
   lädt dasselbe und behält den Zustand (auch der Live-Abgleich nutzt
   es).
 
+## Rezepte lesen lassen (2026-12-23)
+
+Ein Modell schreibt Rezepte von Fotos, aus Text und Gesprochenem ab und
+schlägt klarere Sätze vor ([ki.md](ki.md)).
+
+- **Freiwillig, mit eigenem Schlüssel, ohne Konfiguration aus.** Styr geht
+  vollständig ohne. Wer es einrichtet, wählt auch, wohin die Daten gehen,
+  bis hin zu einem Server im eigenen Netz.
+- **Ein weiterer Dritter, aber nur auf Zuruf.** Hinaus gehen die Fotos oder
+  der Text, die jemand gerade lesen lässt, dazu nichts über Haushalt oder
+  Person. Jede Person sieht beim ersten Mal, wohin.
+- **`KI_ADRESSE` darf ins eigene Netz zeigen**, anders als der geprüfte
+  Abruf in `abruf.ts`: Sie trägt der Betreiber ein, keine Person und keine
+  Webseite. Umleitungen folgt Styr nicht, sonst wanderte der Schlüssel mit.
+- **Das Modell hat keine Werkzeuge.** Fotos und Texte kommen von Fremden,
+  Anweisungen darin können deshalb nichts auslösen.
+- **`fraglich` am Rezept statt im Browser.** So sieht auch das andere Gerät
+  und ein Assistent, was noch niemand geprüft hat. Eine Spalte mit Ids statt
+  eines Felds an jeder Zutat: Zwei Leute, die Verschiedenes bestätigen,
+  geraten so nicht in Streit um denselben Schritt.
+- **Kein SDK**, wie bei MCP: drei kleine Beschreibungen in `ki.ts` statt
+  zweier Pakete.
+
 ## Was absichtlich (noch) nicht entschieden ist
 
 - **Sicherung.** Ein täglicher `pg_dump` ist der empfohlene Weg

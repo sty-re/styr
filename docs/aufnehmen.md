@@ -22,8 +22,9 @@ vor. Es geht mit der Küchenwaage und genauso ohne, auch bei `WAAGEN=aus`.
 | Eine Aufnahme am Telefon | `app/src/lib/aufnahme.svelte.ts` |
 | Was noch nicht oben ist | `app/src/lib/aufnahme_schlange.ts` |
 | Ablage, Leitung, Nachholen, Abmelden | wie der Editor: `app/src/lib/rezept_ablage.ts`, `rezept_leitung.ts` |
+| Sprechen: Baustein, Deuten, Zerlegen | `app/src/lib/components/aufnahme/Sprechen.svelte`, `lib/gesprochen_deuten.ts`, `lib/server/gesprochen.ts` |
 | Befehle | `app/src/lib/server/befehle/aufnahme.ts` |
-| Tests | `tests/aufnahme_kern`, `tests/aufnahme`, `tests/aufnahme_gleichzeitig`, `tests/aufnahme_leitung`, `tests/aufnahme_vergleich`, `tests/befehle_aufnahme`, `tests/aufnahme_zwei` (Zufallsfolgen mit zwei Telefonen und Waage, auch nachgekocht), `tests/rezept_editor_zwei` (mit dem Editor), `tests-e2e/aufnehmen` |
+| Tests | `tests/aufnahme_kern`, `tests/aufnahme`, `tests/aufnahme_gleichzeitig`, `tests/aufnahme_leitung`, `tests/aufnahme_vergleich`, `tests/befehle_aufnahme`, `tests/gesprochen_deuten`, `tests/aufnahme_zwei` (Zufallsfolgen mit zwei Telefonen und Waage, auch nachgekocht), `tests/rezept_editor_zwei` (mit dem Editor), `tests-e2e/aufnehmen` |
 
 Die Seiten und das Protokoll der Waage stehen in `docs/schnittstelle.md`
 › Aufnehmen im Repo `styr-waage`. Wer dort etwas ändert, ändert zuerst
@@ -89,6 +90,11 @@ diese Vorlage.
 - **Jede Abweichung ist eine Zeile**, auch was jemand an der Kopie im
   Editor ändert: Name, Hitze, Foto, Reihenfolge, Zeitplan, eine Zutat in
   einem anderen Schritt. Sobald es eine gibt, geht auch „Als Variante“.
+- **Vermerke „bitte nachsehen“** gehen am Rezept nur, wo eine gewählte Zeile
+  die Stelle ändert oder jemand sie in der Kopie bestätigt hat. Ist die
+  Änderung abgewählt, bleibt der Vermerk. Neue Einträge bringen ihren mit. Hat
+  jemand sonst nichts getan als bestätigt, gilt das mit „Fertig“ auch am
+  Rezept.
 - **Übernommen wird nur, was jemand gesehen hat.** Zum Vergleich gehört ein
   Stand (`abweichungen_stand`), und `uebernehmen` schickt ihn mit den
   gewählten Zeilen (`{ mit, stand }`). Haben sich Rezept oder Kopie seither
@@ -182,6 +188,54 @@ diese Vorlage.
   noch einmal schickt oder entfernt. „Fertig“ wartet darauf.
 - **Zusammengeführte Lebensmittel** werden auch in dem ersetzt, was
   Rückgängig zurückholen könnte, und fallen aus den Vorschlägen.
+
+## Sprechen
+
+Nur, wo `KI_SPRACHE_ADRESSE` steht ([ki.md](ki.md)). Das Mikrofon ist im
+Blatt hinter „+“, neben dem Feld „500 g Mehl“. **„+“ gedrückt halten** spricht
+gleich, Loslassen heißt fertig. Die Seite selbst bekommt keinen Knopf dazu:
+Haken, Kamera und „+“ braucht man mit nassen Händen groß, und ein viertes
+Zeichen hätte sie kleiner gemacht. Solange jemand spricht, stehen dort Uhr,
+Pegel, „Abbrechen“ und „Fertig“. Wann das Mikrofon zuhört und wann es aus
+ist, steht in [ki.md](ki.md) › Entscheidungen.
+
+| Gesagt | Wird |
+|---|---|
+| „Zwei Esslöffel Olivenöl und eine Zwiebel“ | zwei Zutaten |
+| „Mehl“, und 503 g liegen auf der Waage | 503 g Mehl |
+| „Jetzt anbraten“, „fünf Minuten anbraten“ | ein Schritt, die Uhr läuft |
+| „Fertig“, „Die Zwiebeln sind fertig“ | der Schritt ist fertig |
+| „Das waren 300 Gramm Linsen“, „nein, 400“ | berichtigt die Zutat von eben |
+| „800 Gramm Tomaten dazugeben, 45 Minuten köcheln“ | ein Schritt mit Zutat und Zeit |
+| „Ganz vorsichtig, mit Deckel“ | kommt zum Satz des laufenden Schritts, wenn Styr den gebaut hat, sonst ein neuer Schritt |
+
+- **Gedeutet wird am Telefon**, auf dem Stand, der dort steht, und jedes Stück
+  auf dem Stand nach dem vorigen. Heraus kommen gewöhnliche Handlungen: Sie
+  warten ohne Netz, zählen einmal und lassen sich zurücknehmen. Dazu gibt es
+  zwei neue: `satz` (Schritt mit Zutaten und Zeit in einem Zug) und `saetze`.
+- **Nichts Zerstörendes.** Löschen, Zurücknehmen, Verwerfen und Beenden
+  gehen nur mit dem Finger, Styr sagt dann, wo. Nach so einem Wort zählt auch
+  der Rest nicht mehr.
+- **Eigener Text wird nie ersetzt** (`beschreibbar()` in `lib/aufnahme.ts`).
+  Verben und Gesprochenes schreiben nur in einen leeren Schritt oder über
+  einen Satz, den Styr selbst gebaut hat („2 Zwiebeln anbraten“ wird „Die
+  Zwiebeln langsam anbraten“), gleich ob die Uhr läuft. Sonst beginnt ein
+  neuer Schritt, auch wenn jemand anderes den Satz gerade erst schrieb. Die
+  Sätze eines nachgekochten Rezepts sind eigene.
+- **Das Gewicht** ist das vom Ende des Sprechens, nicht das von danach. Hat
+  es beim Sprechen oder Aufschreiben schon jemand an der Waage bestätigt,
+  zählt es nicht noch einmal: Name, Verb, Satz und Zeit gehen an die Zutat und
+  den Schritt, wo es steht, wie bei getippten Handlungen.
+- **Unsicheres** geht an ein Modell, wenn eines eingerichtet ist, sonst gilt,
+  was Styr verstanden hat ([ki.md](ki.md) › Entscheidungen).
+- **Aufschreiben braucht Netz.** Ohne sagt es das, und Tippen geht weiter.
+
+**Sätze glätten** steht beim Durchsehen unter Name und Portionen, wenn
+`KI_ANBIETER` gesetzt ist. Es ist dasselbe Blatt wie im Editor. Übernommenes
+wird eine Handlung `saetze`; hat inzwischen jemand den Satz geändert, bleibt
+seiner. Den Stand davor hält der Server als Fassung „Vor dem Glätten“ fest,
+auch über „Fertig“ hinaus. War beim Lesen etwas unsicher, weist „Fertig“ einmal darauf hin, wie
+im Editor.
 
 ## Die Seite
 

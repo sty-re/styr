@@ -2,6 +2,72 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2026-12-23: **Lesen und Sprechen: sechs Regeln an je einer Stelle.** Aus der
+  Nachprüfung:
+  - Hinaus geht nur, was jemand mit genau diesen Empfängern gesehen hat, jetzt
+    auch bei Befehlen über CLI und MCP: Sie verlangen `empfaenger`
+    (`lib/server/ki_freigabe.ts`, [mcp-cli.md](mcp-cli.md)).
+  - Im Hintergrund beginnt keine Anfrage, und nach einem Abbruch geht nichts
+    noch einmal hinaus.
+  - Das Mikrofon ist auch dann frei, wenn der Recorder scheitert oder die
+    Seite vor Ablauf der Haltezeit verschwindet.
+  - Gesprochenes schreibt nie über eigenen Text, auch nicht, bevor die Uhr
+    läuft (`beschreibbar()`).
+  - „Sätze glätten“ bindet jede Menge und Zeit an ihren Teilsatz.
+  - Diktate kommen in der Reihenfolge ins Rezept, in der sie gesagt sind.
+  - „4 Stück Zwiebeln“ und „4 Zwiebeln“ zählen gleich. Wer beim Nachkochen nur
+    etwas bestätigt, bestätigt es auch am Rezept. HEIC und AVIF gelten nicht
+    mehr als Ton. IPv4 in IPv6-Schreibweise zählt als eigenes Netz, auch beim
+    Schutz des Rezeptimports.
+
+- 2026-12-23: **Lesen, Sprechen und Glätten nach der Gegenprüfung.**
+  - Gesprochenes ersetzt keinen selbst geschriebenen Satz mehr, nur weil das
+    Verb dasselbe ist.
+  - „Sätze glätten“ vergleicht Wort für Wort und lässt keine
+    ausgeschriebenen Mengen, Zutaten aus dem Satz oder vertauschten Zeiten
+    mehr durch. Den Stand davor gibt es immer als Fassung „Vor dem Glätten“.
+  - 500 g Mehl, verteilt auf 100 g und 400 g, bleiben 500 g. „Zutaten: 500 g
+    Kartoffeln, 2 Zwiebeln“ in einer Zeile geht nicht mehr verloren.
+  - Das Mikrofon ist nach dem Loslassen, Sperren und Verlassen der Seite
+    immer aus, und von selbst geht nie etwas ab (`lib/mikrofon.svelte.ts`,
+    `lib/halten.ts`).
+  - Der Hinweis nennt alle Empfänger. Der Server schickt nichts hinaus, wenn
+    die Seite einen anderen gezeigt hat (`x-styr-ziel`, [ki.md](ki.md)).
+  - Ins Log kommt keine Fehlermeldung des Anbieters mehr, darin stand
+    manchmal Rezepttext. `KI_ADRESSE` ohne `KI_ANBIETER` bricht den Start ab.
+  - „In 4 Paprikaschoten geben“ nennt wieder eine Zutat, „400 g
+    Abtropfgewicht“ keine.
+  - Vermerke „bitte nachsehen“ kommen beim Nachkochen mit, eine alte Fassung
+    bekommt nicht die von heute, und „Fertig“ in der Aufnahme weist darauf hin.
+
+- 2026-12-23: **Beim Aufnehmen sprechen.** Mit `KI_SPRACHE_ADRESSE` steht im
+  Blatt hinter „+“ ein Mikrofon, und „+“ gedrückt halten spricht gleich.
+  „Zwei Esslöffel Olivenöl“, „jetzt anbraten“, „fertig“ und „das waren 300
+  Gramm Linsen“ versteht Styr ohne Modell (`lib/gesprochen_deuten.ts`), nur
+  Erzähltes zerlegt eins vorher, wenn es eingerichtet ist
+  (`lib/server/gesprochen.ts`). Löschen und Beenden gehen nur mit dem Finger.
+  Dazu der Befehl `aufnahme.sagen` ([aufnehmen.md](aufnehmen.md) › Sprechen).
+  - „Sätze glätten“ gibt es auch nach dem Durchsehen einer Aufnahme.
+  - Was in der Aufnahme ein Gerät ändert, bestätigt fragliche Stellen
+    wie im Editor.
+  - Kosten und Dauer fürs Lesen sind jetzt gemessen ([ki.md](ki.md) › Stand).
+
+- 2026-12-23: **Rezepte lesen lassen.** Freiwillig und ohne Konfiguration
+  aus ([ki.md](ki.md)): Mit `KI_ANBIETER` (Claude, OpenAI oder ein eigener
+  Server) liest der Editor ein Rezept von bis zu fünf Fotos oder aus
+  eingefügtem Text, mit `KI_SPRACHE_ADRESSE` schreibt er auf, was man
+  spricht. „Sätze glätten“ schlägt klarere Sätze vor und lässt nur durch,
+  was dasselbe sagt. Dazu die Befehle `rezepte.aus_fotos`,
+  `rezepte.aus_text`, `rezepte.glaetten` und `sprache.verstehen`. Außerdem:
+  - Was schlecht zu lesen war, ist markiert, bis es jemand bestätigt oder
+    ändert (`rezept.fraglich`, Migration `0038_fragliches_und_hinweise`).
+  - Ein langer eingefügter Text wird auch ohne Modell ein Rezept
+    (`lib/text_lesen.ts`). Vorher wurde er ein einziger Satz.
+  - „Salz, Pfeffer“ in einer Zeile sind zwei Zutaten, auch beim Import von
+    Webseiten. Vorher ging der Pfeffer verloren.
+  - „In 3 Stränge teilen“ legt keine Zutat „Stränge“ mehr an.
+  - Rückgängig bis zum leeren Rezept zeigt wieder das Namensfeld.
+
 - 2026-12-23: **Aufnehmen: Ein doppeltes Gewicht kostet keinen Text mehr.**
   Hatte ein Telefon ohne Netz mit einem Gewicht, das die Waage schon
   eingetragen hatte, einen Schritt begonnen, gingen Text, Zeit und Foto

@@ -7,6 +7,7 @@
 	import { eingabe_zerlegen, einheit_lesen, treffer_finden, type Bekanntes } from '#lib/eingabe';
 	import type { Handlung } from '#lib/aufnahme';
 	import Blatt from '../Blatt.svelte';
+	import Symbol from '../Symbol.svelte';
 
 	let {
 		offen,
@@ -17,6 +18,7 @@
 		naechster,
 		topf,
 		ontun,
+		onsprechen,
 		onschliessen
 	}: {
 		offen: boolean;
@@ -32,6 +34,8 @@
 		/** Was allein köchelt: Dorthin kann eine Zutat auch noch. */
 		topf: { id: string; verb: string } | null;
 		ontun: (h: Handlung) => void;
+		/** Sagen statt tippen. Fehlt, wo Sprechen nicht eingerichtet ist. */
+		onsprechen?: () => void;
 		onschliessen: () => void;
 	} = $props();
 
@@ -97,7 +101,12 @@
 			zutat();
 		}}
 	>
-		<input class="auf-gross" bind:value={wert} placeholder="500 g Mehl" aria-label="Zutat mit Menge" autocomplete="off" autocapitalize="off" enterkeyhint="done" />
+		<div class="eingabe">
+			<input class="auf-gross" bind:value={wert} placeholder="500 g Mehl" aria-label="Zutat mit Menge" autocomplete="off" autocapitalize="off" enterkeyhint="done" />
+			{#if onsprechen && !wert.trim()}
+				<button type="button" class="sprechen" aria-label="Sprechen" title="Sprechen" onclick={onsprechen}><Symbol name="mikrofon" groesse="1.6rem" /></button>
+			{/if}
+		</div>
 		{#if wert.trim()}
 			<div class="auf-worte">
 				{#each namen as n (n)}<button type="button" class="auf-text" onclick={() => zutat(n)}>{n}</button>{/each}
@@ -127,6 +136,31 @@
 		flex-direction: column;
 		gap: var(--raum-3);
 		padding: var(--raum-2) 0 var(--raum-3);
+	}
+
+	.eingabe {
+		display: flex;
+		align-items: center;
+		gap: var(--raum-4);
+	}
+
+	.sprechen {
+		flex: none;
+		display: grid;
+		place-items: center;
+		width: 60px;
+		height: 60px;
+		padding: 0;
+		border: none;
+		border-radius: 50%;
+		background: var(--ruhend);
+		color: var(--akzent);
+		cursor: pointer;
+		-webkit-tap-highlight-color: transparent;
+	}
+
+	.sprechen:active {
+		opacity: 0.7;
 	}
 
 	.weiter {

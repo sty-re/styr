@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { neue_lage, type Aufnahme } from '#lib/aufnahme';
+import { geaendertes_bestaetigen } from '#lib/fraglich';
 import { abweichungen_uebernehmen, gemessenes_einsetzen, vergleich_stand, vergleichen, type Vorlage } from '#lib/aufnahme_vergleich';
 import { schritt_einfuegen, schritt_entfernen, schritt_verschieben, gleichzeitig_setzen, warten_auf } from '#lib/rezept_bearbeiten';
 import { alle_zutaten, hat_kreis, neue_zutat, neuer_schritt, neues_dokument, vorgaenger, type Rezeptdokument } from '#lib/rezept_dokument';
@@ -97,6 +98,40 @@ describe('Jede Änderung an der Kopie', () => {
 		expect(inhalt(neu)).toEqual(inhalt(a.dokument));
 		// Steht es im Rezept inzwischen auch so, gibt es nichts mehr zu wählen.
 		if (!['Schritt', 'Pfeffer'].includes(name)) expect(vergleichen(neu, a, vorlage)).toEqual([]);
+	});
+
+	it.each(AENDERUNGEN)('%s: Ohne die Zeile bleiben alle Vermerke „bitte nachsehen“, mit ihr nur die an anderen Stellen', (_, wie) => {
+		const r = rezept();
+		const alles = (d: Rezeptdokument) => ['titel', 'portionen', ...d.schritte.flatMap((s) => [s.id, ...s.zutaten.map((z) => z.id)]), ...d.zutaten.map((z) => z.id)];
+		r.fraglich = alles(r);
+		const { a, vorlage } = nachkochen(r, (d) => {
+			d.fraglich = alles(d);
+			const davor = structuredClone(d);
+			const neu = wie(d) ?? d;
+			// Wie es Editor und Aufnahme tun. Was neu ist, war auch schlecht zu lesen.
+			return geaendertes_bestaetigen(davor, { ...neu, fraglich: alles(neu) });
+		});
+		vorlage.dokument.fraglich = alles(vorlage.dokument);
+		expect(abweichungen_uebernehmen(r, a, vorlage, new Set())).toEqual(r);
+		const neu = abweichungen_uebernehmen(r, a, vorlage, alle(r, a, vorlage));
+		// Dieselben Stellen wie in der Kopie, unter den Ids des Rezepts.
+		const stellen = (d: Rezeptdokument) => alles(d).map((id) => d.fraglich.includes(id));
+		expect(stellen(neu)).toEqual(stellen(a.dokument));
+		expect(neu.fraglich).toHaveLength(a.dokument.fraglich.length);
+	});
+
+	it('ein in der Kopie bestätigter Vermerk geht auch am Rezept, ein dort schon bestätigter kommt nicht zurück', () => {
+		const r = rezept();
+		const [eins, zwei] = r.schritte;
+		r.fraglich = [eins.id];
+		const { a, vorlage } = nachkochen(r, () => {});
+		const [k1, k2] = vorlage.dokument.schritte.map((s) => s.id);
+		vorlage.dokument.fraglich = [k1, k2];
+		a.dokument.fraglich = [k2];
+		expect(abweichungen_uebernehmen(r, a, vorlage, new Set()).fraglich).toEqual([]);
+		a.dokument.fraglich = [k1, k2];
+		expect(abweichungen_uebernehmen(r, a, vorlage, new Set()).fraglich).toEqual([eins.id]);
+		expect(zwei.id).not.toBe(eins.id);
 	});
 
 	it('mehrere zugleich, in jeder Auswahl brauchbar, alle zusammen wie die Kopie', () => {

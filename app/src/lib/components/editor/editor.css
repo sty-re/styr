@@ -31,6 +31,24 @@
 	text-decoration: none;
 }
 
+/* Eine Zeile, die noch jemand ansehen soll. „Stimmt“ steht daneben (Stimmt.svelte). */
+.ed-fraglich {
+	display: flex;
+	align-items: center;
+	border-top: 0.5px solid var(--linie-stark);
+}
+
+.ed-fraglich .ed-zeile {
+	flex: 1;
+	min-width: 0;
+	border-top: none;
+}
+
+.ed-fraglich .ed-wert,
+.ed-fraglich .ed-zeile > :first-child {
+	color: var(--signal-knapp);
+}
+
 button.ed-zeile {
 	cursor: pointer;
 	-webkit-tap-highlight-color: transparent;

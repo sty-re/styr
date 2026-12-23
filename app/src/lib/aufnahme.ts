@@ -22,6 +22,7 @@
  *   gehört trotzdem dazu.
  */
 import { falten, name_aufraeumen } from './eingabe';
+import { geaendertes_bestaetigen } from './fraglich';
 import { gleiche_einheit, menge_zeigen } from './menge';
 import { menge_glaetten, OHNE_ZEIT_S, zeit_glaetten } from './glaetten';
 import {
@@ -34,9 +35,9 @@ import {
 	type Rezeptschritt,
 	type Zutatzeile
 } from './rezept_dokument';
-import { dauer_text, schritt_details } from './schritt_details';
+import { angaben_aus_text, dauer_text, schritt_details } from './schritt_details';
 import { schritt_entfernen } from './rezept_bearbeiten';
-import { eigenes_verb, satz_bauen, verb_des_satzes, verb_finden, type Verb } from './verben';
+import { ablauf_ableiten, eigenes_verb, kurz_text, kurz_verb, satz_bauen, verb_des_satzes, verb_finden, type Verb } from './verben';
 
 export type Art = 'neu' | 'nachkochen';
 export type Lauf = { schritt: string; beginn: number };
@@ -76,7 +77,17 @@ export type Handlung =
 	/** Mit `schritt`: das Verb dieses Schritts ist ein anderes, die Uhr läuft weiter. */
 	/** `zu`: der Schritt, der auf diesem Gerät auf sein Verb wartete. */
 	| { art: 'verb'; verb: string; schritt?: string; zu?: string }
+	/**
+	 * Gesagt statt angetippt: ein Satz oder ein Verb, mit den Zutaten und der
+	 * Zeit, die darin vorkamen. Beginnt einen Schritt wie `verb`, auch mit
+	 * `zu`. Mit `schritt` ist es der neue Satz dieses Schritts, der bis dahin
+	 * `alt` hieß. Steht dort inzwischen etwas Eigenes, wird es ein neuer
+	 * Schritt (`beschreibbar()`).
+	 */
+	| { art: 'satz'; text: string; schritt?: string; zu?: string; alt?: string; zutaten?: { name: string; menge: number | null; einheit: string | null }[]; sekunden?: number }
 	| { art: 'text'; schritt: string; text: string }
+	/** Mehrere Sätze auf einmal, nach „Sätze glätten“. Wer inzwischen einen anderen schrieb, behält ihn. */
+	| { art: 'saetze'; saetze: { schritt: string; alt: string; neu: string }[] }
 	| { art: 'zeit'; schritt: string; sekunden: number | null }
 	/** Einen Schritt beginnen, der schon dasteht (Nachkochen). */
 	| { art: 'schritt_beginnen'; schritt: string }
@@ -123,6 +134,12 @@ export function zutat_id(handlung: string): string {
 export function schritt_id(handlung: string): string {
 	const z = zutat_id(handlung);
 	return z.slice(0, -1) + (parseInt(z.at(-1)!, 16) ^ 1).toString(16);
+}
+
+/** Und wieder anders: die Zutaten aus einem gesprochenen Satz. */
+function weitere_id(handlung: string, nr: number): string {
+	const z = zutat_id(handlung);
+	return z.slice(0, -4) + (parseInt(z.slice(-4), 16) ^ (nr << 4)).toString(16).padStart(4, '0');
 }
 
 /* --- Lesen ------------------------------------------------------------ */
@@ -380,6 +397,39 @@ function zutat_eintragen(a: Aufnahme, id: string, neu: Zutatzeile, h: Wohin, t: 
 	if (l.phase === 'durchsehen' && l.art === 'neu' && neu.gemessen !== null) neu.menge = menge_glaetten(neu.gemessen);
 }
 
+/**
+ * Der Schritt für ein Verb oder einen gesagten Satz: der, der darauf wartet,
+ * wenn dort nichts Eigenes steht, sonst ein neuer. `zu` siehe `Handlung`. `beginnt`: Danach läuft seine Uhr.
+ * `schon`: Das Gewicht, zu dem es gehört, stand schon da, und sein Schritt
+ * tut bereits `dasselbe`.
+ */
+function neuer_griff(a: Aufnahme, zu: string | undefined, id: string, t: number, dasselbe: (s: Rezeptschritt) => boolean): { s: Rezeptschritt; beginnt: boolean; schon: boolean } {
+	const { dokument: d, lage: l } = a;
+	const doppelt = zu && l.statt?.[zu] ? zu : undefined;
+	const eigener = schritt_von(d, doppelt);
+	if (eigener && beschreibbar(a, eigener)) return { s: eigener, beginnt: false, schon: false };
+	/** Unter welcher Id ein neuer entsteht: Das Gerät kennt ihn schon unter dieser. */
+	const neu = eigener || !doppelt ? schritt_id(id) : doppelt;
+	const seiner = doppelt && schritt_von(d, l.statt![doppelt].id);
+	if (seiner && dasselbe(seiner)) return { s: seiner, beginnt: false, schon: true };
+	if (l.phase === 'durchsehen') return { s: fertiger_schritt(a, neu), beginnt: false, schon: false };
+	const dran = l.jetzt?.beginn === null ? schritt_von(d, l.jetzt.schritt) : undefined;
+	const wartet = dran && beschreibbar(a, dran) ? dran : undefined;
+	// Hier wartet etwas anderes auf sein Verb.
+	if (wartet && doppelt && wartet !== seiner) return { s: daneben(a, neu), beginnt: false, schon: false };
+	if (wartet) return { s: wartet, beginnt: true, schon: false };
+	beiseite(a, t);
+	return { s: anlegen(a, neu), beginnt: true, schon: false };
+}
+
+/** **Eigener Text wird nie ersetzt:** Verben und Gesprochenes schreiben nur, wo noch nichts steht oder ein Satz, den Styr selbst gebaut hat, gleich ob die Uhr läuft. Die Sätze eines nachgekochten Rezepts sind eigene. */
+export const beschreibbar = ({ lage }: Pick<Aufnahme, 'lage'>, s: Rezeptschritt): boolean =>
+	!s.text.trim() || (!lage.herkunft[s.id] && verb_des_satzes(s.text, namen(s)) !== null);
+
+/** Was ein ergänzter Satz gegenüber dem alten dazutut: „Zwiebeln anbraten. Mit Deckel drauf.“ → „Mit Deckel drauf.“ Ein ganz neuer kommt ganz. */
+const nur_das_neue = (alt: string, neu: string): string =>
+	alt && neu.toLocaleLowerCase('de').startsWith(alt.toLocaleLowerCase('de')) ? neu.slice(alt.length).replace(/^[\s.]+/, '') || neu : neu;
+
 /** Handlungen, die nur die laufende Aufnahme betreffen und am Rezept nichts hinzufügen. */
 export const OHNE_INHALT: readonly Handlung['art'][] = ['beenden', 'runden', 'schritt_fertig', 'schritt_beginnen'];
 
@@ -539,30 +589,54 @@ export function anwenden(vorher: Aufnahme, h: Handlung, id: string, t: number): 
 				verb_setzen(schritt(h.schritt), h.verb);
 				break;
 			}
-			// Das Gewicht, zu dem es gehört, stand schon da: Wartet dessen Schritt nicht mehr auf ein Verb, hat er eins.
-			const doppelt = h.zu && l.statt?.[h.zu] ? h.zu : undefined;
-			if (doppelt && schritt_von(d, doppelt)) {
-				verb_setzen(schritt(doppelt), h.verb);
-				break;
-			}
-			const seiner = doppelt && schritt_von(d, l.statt![doppelt].id);
-			if (seiner && verb_des_satzes(seiner.text, namen(seiner))?.name === was) break;
-			if (l.phase === 'durchsehen') {
-				verb_setzen(fertiger_schritt(a, doppelt ?? schritt_id(id)), h.verb);
-				break;
-			}
-			let s = l.jetzt?.beginn === null ? schritt_von(d, l.jetzt.schritt) : undefined;
-			if (s && doppelt && s !== seiner) {
-				// Hier wartet etwas anderes auf sein Verb.
-				verb_setzen(daneben(a, doppelt), h.verb);
-				break;
-			}
-			if (!s) {
-				beiseite(a, t);
-				s = anlegen(a, doppelt ?? schritt_id(id));
-			}
+			const { s, beginnt, schon } = neuer_griff(a, h.zu, id, t, (x) => verb_des_satzes(x.text, namen(x))?.name === was);
+			if (schon) break;
 			verb_setzen(s, h.verb);
-			beginnen(a, s, t);
+			if (beginnt) beginnen(a, s, t);
+			break;
+		}
+		case 'satz': {
+			const ganz = h.text.replace(/\s+/g, ' ').trim().slice(0, HOECHSTENS.text);
+			if (!ganz) geht_nicht('Was wird getan?');
+			const ziel = h.schritt ? schritt(h.schritt) : undefined;
+			const hier = ziel && beschreibbar(a, ziel) ? ziel : undefined;
+			// Sagte jemand inzwischen dort etwas Eigenes, kommt nur mit, was neu gesagt ist. Hat dort Styr anders gebaut, steht es dahinter.
+			const mehr = nur_das_neue(h.alt ?? '', ganz);
+			const text = !ziel || !hier ? mehr : hier.text && h.alt !== undefined && hier.text !== h.alt && mehr !== ganz ? `${hier.text} ${mehr}`.slice(0, HOECHSTENS.text) : ganz;
+			const nur_verb = /^\p{L}+(?: lassen| stellen)?$/u.test(text);
+			const gebaut = (x: Rezeptschritt) => verb_des_satzes(x.text, namen(x));
+			const dasselbe = (x: Rezeptschritt) => !!gebaut(x) && (nur_verb ? gebaut(x)!.name === verb_lesen(text).name : falten(kurz_verb(x.text)) === falten(kurz_verb(text)));
+			const { s, beginnt, schon } = hier ? { s: hier, beginnt: false, schon: false } : neuer_griff(a, h.zu, id, t, dasselbe);
+			(h.zutaten ?? []).forEach((z, i) => {
+				const da = im_rezept(a, z.name, z.menge, z.einheit);
+				if (da) return void (l.zuletzt = da);
+				if (alle_zutaten(d).length >= HOECHSTENS.zutaten) geht_nicht(`Höchstens ${HOECHSTENS.zutaten} Zutaten.`);
+				const neu = neue_zutat({ id: weitere_id(id, i), name: name_lesen(d, z.name), menge: z.menge, einheit: z.einheit });
+				s.zutaten.push(neu);
+				l.zuletzt = neu.id;
+			});
+			if (nur_verb) {
+				if (!schon) verb_setzen(s, text);
+			} else {
+				const { dauer_s: _, ...hitze } = angaben_aus_text(text);
+				s.text = text;
+				if (hitze.grad !== null || hitze.hitze !== null) Object.assign(s, hitze);
+				Object.assign(s, ablauf_ableiten(text, s));
+			}
+			if (h.sekunden) {
+				s.dauer_s = Math.max(1, Math.round(h.sekunden));
+				if (l.art === 'nachkochen') l.von_hand = [...new Set([...(l.von_hand ?? []), s.id])];
+			}
+			if (beginnt) beginnen(a, s, t);
+			was = kurz_text(s.text);
+			break;
+		}
+		case 'saetze': {
+			for (const x of h.saetze) {
+				const s = schritt_von(d, x.schritt);
+				if (s && s.text === x.alt && x.neu.trim()) s.text = x.neu.trim().slice(0, HOECHSTENS.text);
+			}
+			was = 'Sätze geglättet';
 			break;
 		}
 		case 'text': {
@@ -632,6 +706,8 @@ export function anwenden(vorher: Aufnahme, h: Handlung, id: string, t: number): 
 			break;
 		}
 	}
+	// Wie im Editor: Was jemand ändert, hat er angesehen.
+	a.dokument = geaendertes_bestaetigen(vorher.dokument, a.dokument);
 	return { ...a, was };
 }
 

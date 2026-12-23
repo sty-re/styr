@@ -27,6 +27,16 @@ const kopfwert = (name: string) => (wert: string | undefined) => {
 	return w;
 };
 
+/** Eine http(s)-Adresse. Zugangsdaten darin landeten sonst im Log. */
+const adresse = (name: string) => (wert: string | undefined) => {
+	const w = freiwillig(wert);
+	if (!w) return undefined;
+	const url = URL.canParse(w) ? new URL(w) : null;
+	if (!url || !/^https?:$/.test(url.protocol)) throw new Error(`${name} ist keine http(s)-Adresse. Beispiel: http://ollama:11434/v1`);
+	if (url.username || url.password || url.search || url.hash) throw new Error(`${name} darf keine Zugangsdaten und keine Parameter enthalten. Der Schlüssel hat eine eigene Variable.`);
+	return w;
+};
+
 /** Kommaliste, leer = keine Einträge. */
 const liste = (wert: string | undefined) =>
 	(wert ?? '')
@@ -175,6 +185,38 @@ export const variables = defineEnvVars({
 		description:
 			'Kontakt in der Kennung bei Open Food Facts, wie es deren Regeln verlangen. Leer = allgemeine Kennung. Wirkt nur mit OPEN_FOOD_FACTS=an.',
 		schema: freiwillig
+	},
+
+	/* --- Rezepte von Fotos und aus Sprache lesen lassen (freiwillig, docs/ki.md) */
+	KI_ANBIETER: {
+		description:
+			'Wer Rezepte von Fotos und aus Text liest und Sätze glättet: "claude", "openai" oder "kompatibel" (ein Server mit der Schnittstelle von OpenAI, etwa Ollama im eigenen Netz). Hinaus gehen dabei die Fotos oder der Text, die jemand lesen lässt. Standard: aus; dann ist davon nirgends etwas zu sehen.',
+		schema: auswahl('KI_ANBIETER', ['aus', 'claude', 'openai', 'kompatibel'] as const)
+	},
+	KI_SCHLUESSEL: {
+		description: 'Eigener Schlüssel beim Anbieter. Pflicht bei "claude" und "openai", bei "kompatibel" nur, wenn der Server einen verlangt.',
+		schema: kopfwert('KI_SCHLUESSEL')
+	},
+	KI_MODELL: {
+		description: 'Welches Modell liest. Standard: claude-opus-5-6, gpt-6.1-terra oder qwen3-vl:8b, je nach Anbieter. Es muss Bilder verstehen.',
+		schema: freiwillig
+	},
+	KI_ADRESSE: {
+		description: 'Nur mit KI_ANBIETER=kompatibel: Adresse des Servers, z. B. http://ollama:11434/v1',
+		schema: adresse('KI_ADRESSE')
+	},
+	KI_SPRACHE_ADRESSE: {
+		description:
+			'Server, der Gesprochenes aufschreibt, mit der Schnittstelle von OpenAI: https://api.openai.com/v1 oder ein eigener Whisper-Server, z. B. http://whisper:8000/v1. Leer = kein Mikrofon im Rezepteditor.',
+		schema: adresse('KI_SPRACHE_ADRESSE')
+	},
+	KI_SPRACHE_MODELL: {
+		description: 'Modell dort. Standard: gpt-transcribe bei OpenAI, sonst whisper-1.',
+		schema: freiwillig
+	},
+	KI_SPRACHE_SCHLUESSEL: {
+		description: 'Schlüssel dort. Leer = keiner; bei OpenAI gilt dann der aus KI_SCHLUESSEL, wenn KI_ANBIETER=openai ist.',
+		schema: kopfwert('KI_SPRACHE_SCHLUESSEL')
 	},
 	HAUSHALT_NAME: {
 		description:

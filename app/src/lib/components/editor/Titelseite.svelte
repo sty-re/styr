@@ -1,5 +1,6 @@
 <script lang="ts">
 	/** Das Rezept selbst: Name, Titelbild, Portionen und die Zutaten, die zu keinem Schritt gehören. */
+	import { ist_fraglich } from '#lib/fraglich';
 	import { menge_zeigen } from '#lib/menge';
 	import { HOECHSTENS } from '#lib/rezept_dokument';
 	import type { RezeptEditor } from '#lib/rezept_editor.svelte';
@@ -8,6 +9,7 @@
 	import Fotowahl from './Fotowahl.svelte';
 	import Portionenzahl from './Portionenzahl.svelte';
 	import Satzfeld from './Satzfeld.svelte';
+	import Stimmt from './Stimmt.svelte';
 	import type { Zutatwahl } from './ZutatBlatt.svelte';
 
 	let {
@@ -51,18 +53,23 @@
 				onverlassen={() => editor.gruppe_beenden()}
 				onenter={onweiter}
 			/>
+			<Stimmt {editor} was="titel" name="Name" satz />
 		</div>
-		<div class="ed-zeile">
-			<span>Portionen</span>
-			<Portionenzahl wert={editor.dok.portionen} onwert={(portionen) => editor.aendern((d) => ({ ...d, portionen }), 'portionen')} />
+		<div class:ed-fraglich={ist_fraglich(editor.dok, 'portionen')}>
+			<div class="ed-zeile">
+				<span>Portionen</span>
+				<Portionenzahl wert={editor.dok.portionen} onwert={(portionen) => editor.aendern((d) => ({ ...d, portionen }), 'portionen')} />
+			</div>
+			<Stimmt {editor} was="portionen" name="Portionen" />
 		</div>
 		<ul class="ed-zeilen" aria-label="Zutaten ohne Schritt">
 			{#each editor.dok.zutaten as z (z.id)}
-				<li>
+				<li class:ed-fraglich={ist_fraglich(editor.dok, z.id)}>
 					<button type="button" class="ed-zeile" onclick={() => onzutat({ schritt: null, id: z.id })}>
 						<span>{z.name}{#if z.ersatz}<span class="ed-klein">oder {z.ersatz}</span>{/if}</span>
 						<span class="ed-wert">{z.einheit === 'Stück' ? menge_zeigen(z.menge, null) : menge_zeigen(z.menge, z.einheit)}</span>
 					</button>
+					<Stimmt {editor} was={z.id} name={z.name} />
 				</li>
 			{/each}
 		</ul>

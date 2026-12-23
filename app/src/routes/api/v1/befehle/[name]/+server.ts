@@ -12,7 +12,7 @@ import { als_antwort } from '#lib/server/fehler';
 
 export const POST: RequestHandler = async ({ params, request, locals, url }) => {
 	try {
-		const z = zugriff_lesen(locals, url);
+		const z = zugriff_lesen(locals, url, request.signal);
 		const koerper = await json_objekt(request, { optional: true });
 		if (!koerper.ok) return koerper.antwort;
 		const ergebnis = await ausfuehren(params.name, koerper.daten, z);

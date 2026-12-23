@@ -25,12 +25,16 @@
  * (`bei_abmeldung()`).
  */
 import { als_aufnahme, als_gemerkt, Schlange, ZU_SPAET, type Aufnahmewege, type Ergebnis, type Handlungen } from './aufnahme_schlange';
+import type { Gelesen } from './gelesen';
+import type { Art, Hinweise } from './ki_hinweise.svelte';
+import type { Vorschlag } from './saetze_glaetten';
 import { am_netz, offline } from './netz';
 import { pfad } from './pfad';
 import { Ablagen, ist_aufnahme, type Datensatz, type EineAblage, type Irgendeiner, type Uebernommen } from './rezept_ablage';
 import type { Anlass, Fassungsinhalt, Rezeptdokument } from './rezept_dokument';
 import { RezeptEditor, type Antwort, type Foto, type Gemerkt, type Leitung, type Scheitern, type Sicherung, type Stand } from './rezept_editor.svelte';
 import type { Aufnahmeantwort } from './server/aufnahme_weg';
+import { bis_sichtbar } from './sichtbar';
 import { neue_id } from './uuid';
 import type { Ablaufschritt } from './zeitplan';
 
@@ -38,12 +42,14 @@ const GEDULD_MS = 15_000;
 const FOTO_GEDULD_MS = 60_000;
 /** Eine fremde Webseite samt Fotos zu holen dauert. */
 const IMPORT_GEDULD_MS = 60_000;
+/** Ein Modell auf eigener Hardware braucht Minuten. Solange der Server noch daran ist, wartet der Editor. */
+const LESEN_GEDULD_MS = 310_000;
 const NOCHMAL_MS = 30_000;
 
 export type Fassungszeile = { id: string; nr: number; name: string | null; anlass: Anlass; angelegtAm: string; von: string | null };
 type Mit<T> = ({ art: 'da' } & T) | Scheitern;
 /** Was der Editor sonst noch fragt, über das laufende Sichern hinaus. */
-export interface Editorleitung extends Leitung {
+export interface Editorleitung extends Leitung, Lesewege {
 	/** `nur_leer`: bloß einen Entwurf, in dem noch nichts steht. */
 	loeschen(nur_leer?: boolean): Promise<Mit<object>>;
 	variante(): Promise<Mit<{ id: string }>>;
@@ -56,6 +62,21 @@ export interface Editorleitung extends Leitung {
 	ablauf(rezept: string): Promise<Mit<{ schritte: Ablaufschritt[] }>>;
 	/** Holt ein Rezept von einer Webseite. `neu`: Es kam eben dazu. */
 	importieren(link: string): Promise<Mit<{ id: string; neu: boolean }>>;
+}
+/** `hinweis`: Es ging nichts hinaus. Eingerichtet sind andere Empfänger, als die Person kennt (lib/ki_hinweise.svelte.ts). */
+export type Gelesenes<T> = Mit<T> | { art: 'hinweis' };
+/** Lesen lassen und Sprechen (docs/ki.md), für Editor und Aufnahme. */
+export interface Lesewege {
+	/** Lässt Fotos oder Text lesen. `signal` bricht ab, auch beim Anbieter. `gesprochen`: Der Text kommt vom Mikrofon. */
+	vorlesen(was: { fotos: Blob[] } | { text: string; gesprochen?: boolean }, signal: AbortSignal): Promise<Gelesenes<{ rezept: Gelesen }>>;
+	/** Vorschläge für klarere Sätze. */
+	glaetten(dokument: Rezeptdokument, signal: AbortSignal): Promise<Gelesenes<{ vorschlaege: Vorschlag[] }>>;
+	/** Hält den Stand vor dem Glätten als Fassung fest. */
+	festhalten(dokument: Rezeptdokument): Promise<Mit<object>>;
+	/** Schreibt eine Aufnahme auf. */
+	verstehen(aufnahme: Blob, signal: AbortSignal): Promise<Gelesenes<{ text: string }>>;
+	/** Zerlegt beim Aufnehmen Gesagtes in kurze Stücke, wo der eigene Leser unsicher ist. */
+	zerlegen(text: string, signal: AbortSignal): Promise<Gelesenes<{ teile: string[] }>>;
 }
 
 export type Bearbeitung = { wer: string; rezept: string; id: string };
@@ -74,6 +95,8 @@ export type Browser = {
 	kanal: () => Pick<BroadcastChannel, 'postMessage' | 'onmessage'> | undefined;
 	fetch: typeof fetch;
 	jetzt: () => number;
+	/** Wartet, bis die Seite zu sehen ist. */
+	sichtbar?: (signal: AbortSignal) => Promise<void>;
 };
 
 const ist_stand = (x: unknown): x is Stand => {
@@ -100,11 +123,12 @@ export function seite_im(browser: Browser) {
 		/** Eine Anfrage und ihre Antwort. `offen`: Ein 404 ist hier kein Nein, sondern irgendetwas auf dem Weg. */
 		const fragen = async (weg: string, init: RequestInit = {}, { geduld = GEDULD_MS, offen = false } = {}): Promise<{ status: number; inhalt: any } | Scheitern> => {
 			if (offline()) return { art: 'netz' };
+			const zeit = AbortSignal.timeout(geduld);
 			try {
 				const a = await browser.fetch(pfad(weg), {
-					signal: AbortSignal.timeout(geduld),
 					cache: 'no-store',
 					...init,
+					signal: init.signal ? AbortSignal.any([init.signal, zeit]) : zeit,
 					headers: { accept: 'application/json', 'x-styr-person': wer, ...init.headers }
 				});
 				const von_styr = a.headers.get('x-styr') === '1';
@@ -127,16 +151,67 @@ export function seite_im(browser: Browser) {
 		return fragen;
 	}
 
-	function leitung_fuer(id: string, wer: string): Editorleitung {
+	/** Antwortet Styr etwas anderes als erwartet, ist es offen. */
+	const nur_wenn = <T extends object>(a: { status: number; inhalt: any } | Scheitern, wie: (x: any) => T | null): ({ art: 'da' } & T) | Scheitern => {
+		if ('art' in a) return a;
+		const gut = wie(a.inhalt);
+		return gut ? { art: 'da', ...gut } : { art: 'netz' };
+	};
+
+	/** Lesen lassen und Sprechen, für den Editor und die Aufnahme. */
+	function lesewege_fuer(id: string, wer: string, hinweise?: Hinweise): Lesewege {
+		const fragen = fragen_fuer(wer, id);
+		/** Was lange dauert, antwortet immer mit 200 und sagt im Körper, wenn es nicht ging (lib/server/langsam.ts). */
+		const langsam = async <T extends object>(art: Art, weg: string, init: RequestInit, wie: (x: any) => T | null): Promise<Gelesenes<T>> => {
+			const abgebrochen = () => init.signal?.aborted === true;
+			for (let noch = 1; ; noch--) {
+				// Im Hintergrund beginnt nichts, auch kein zweiter Versuch und keine Folge.
+				if (init.signal) await browser.sichtbar?.(init.signal);
+				if (abgebrochen()) return { art: 'netz' };
+				// Was die Person noch nicht kennt, geht nicht hinaus, gleich wer hier vergaß zu fragen.
+				if (hinweise?.muss(art)) return { art: 'hinweis' };
+				const headers = { ...(init.headers as Record<string, string>), 'x-styr-ziel': hinweise?.ziel(art) ?? '' };
+				const a = await fragen(weg, { method: 'POST', ...init, headers }, { geduld: LESEN_GEDULD_MS });
+				if ('art' in a) return a;
+				if (a.status === 409 && a.inhalt?.hinweis) {
+					hinweise?.neue(a.inhalt.hinweis);
+					// Kennt die Person die neuen Empfänger schon, muss sie niemand noch einmal fragen.
+					if (hinweise && noch > 0 && hinweise.ziel(art) && !hinweise.muss(art)) continue;
+					return { art: 'hinweis' };
+				}
+				return typeof a.inhalt?.fehler === 'string' ? { art: 'abgelehnt', fehler: a.inhalt.fehler } : nur_wenn(a, wie);
+			}
+		};
+		return {
+			async vorlesen(was, signal) {
+				let init: RequestInit;
+				if ('text' in was) init = mit('POST', { text: was.text });
+				else {
+					const formular = new FormData();
+					was.fotos.forEach((f, i) => formular.append('foto', f, `seite-${i + 1}.jpg`));
+					init = { body: formular };
+				}
+				return langsam('text' in was && was.gesprochen ? 'sprache' : 'lesen', '/rezepte/lesen', { ...init, signal }, (x) =>
+					Array.isArray(x?.rezept?.schritte) && Array.isArray(x.rezept.zutaten) ? { rezept: x.rezept } : null
+				);
+			},
+			glaetten: (dokument, signal) =>
+				langsam('lesen', '/rezepte/glaetten', { ...mit('POST', { dokument }), signal }, (x) => (Array.isArray(x?.vorschlaege) ? { vorschlaege: x.vorschlaege } : null)),
+			festhalten: async (dokument) =>
+				nur_wenn(await fragen(`/rezepte/${id}/fassungen`, mit('POST', { id: neue_id(), dokument, grund: 'glaetten' }), { offen: true }), (x) => (x?.erfolg === true ? {} : null)),
+			verstehen: (aufnahme, signal) =>
+				langsam('sprache', '/rezepte/sprache', { headers: { 'content-type': aufnahme.type || 'audio/webm' }, body: aufnahme, signal }, (x) => (typeof x?.text === 'string' ? { text: x.text } : null)),
+			zerlegen: (text, signal) =>
+				langsam('sprache', '/rezepte/sprache/zerlegen', { ...mit('POST', { text }), signal }, (x) =>
+					Array.isArray(x?.teile) && x.teile.every((t: unknown) => typeof t === 'string') ? { teile: x.teile } : null
+				)
+		};
+	}
+
+	function leitung_fuer(id: string, wer: string, hinweise?: Hinweise): Editorleitung {
 		const fragen = fragen_fuer(wer, id);
 		const hier = (weg: string) => `/rezepte/${id}${weg}`;
 		const kern = { offen: true };
-		/** Antwortet Styr etwas anderes als erwartet, ist es offen. */
-		const nur_wenn = <T extends object>(a: { status: number; inhalt: any } | Scheitern, wie: (x: any) => T | null): ({ art: 'da' } & T) | Scheitern => {
-			if ('art' in a) return a;
-			const gut = wie(a.inhalt);
-			return gut ? { art: 'da', ...gut } : { art: 'netz' };
-		};
 		const erfolg = (a: { status: number; inhalt: any } | Scheitern): { art: 'gesichert' } | Scheitern =>
 			'art' in a ? a : a.inhalt?.erfolg === true ? { art: 'gesichert' } : { art: 'netz' };
 		const getan = (a: { status: number; inhalt: any } | Scheitern) => nur_wenn(a, (x) => (x?.erfolg === true ? {} : null));
@@ -165,7 +240,8 @@ export function seite_im(browser: Browser) {
 			zurueckholen: async (f, version) => stand(await fragen(hier(`/fassungen/${f}`), mit('POST', { version }))),
 			ablauf: async (rezept) => nur_wenn(await fragen(`/rezepte/${rezept}/ablauf`), (x) => (Array.isArray(x) ? { schritte: x } : null)),
 			importieren: async (link) =>
-				nur_wenn(await fragen('/rezepte/neu', mit('POST', { link }), { geduld: IMPORT_GEDULD_MS }), (x) => (typeof x?.id === 'string' ? { id: x.id, neu: x.neu === true } : null))
+				nur_wenn(await fragen('/rezepte/neu', mit('POST', { link }), { geduld: IMPORT_GEDULD_MS }), (x) => (typeof x?.id === 'string' ? { id: x.id, neu: x.neu === true } : null)),
+			...lesewege_fuer(id, wer, hinweise)
 		};
 	}
 
@@ -482,6 +558,7 @@ export function seite_im(browser: Browser) {
 
 	return {
 		leitung_fuer,
+		lesewege_fuer,
 		aufnahmewege_fuer,
 		aufnahme_beginnen,
 		aufnahme_behalten,
@@ -501,10 +578,11 @@ export function seite_im(browser: Browser) {
 	};
 }
 
-export const { leitung_fuer, aufnahmewege_fuer, aufnahme_beginnen, aufnahme_behalten, ablage_fuer, neues_rezept, festhalten, nachholen, angebote, verwaiste, uebernehmen, verwerfen, behalten, ungesichert, vergessen, bei_abmeldung } = seite_im({
+export const { leitung_fuer, lesewege_fuer, aufnahmewege_fuer, aufnahme_beginnen, aufnahme_behalten, ablage_fuer, neues_rezept, festhalten, nachholen, angebote, verwaiste, uebernehmen, verwerfen, behalten, ungesichert, vergessen, bei_abmeldung } = seite_im({
 	indexedDB: () => (typeof indexedDB === 'undefined' ? undefined : indexedDB),
 	kanal: () => (typeof window === 'undefined' || typeof BroadcastChannel === 'undefined' ? undefined : new BroadcastChannel('styr-editor')),
 	locks: () => (typeof navigator === 'undefined' ? undefined : navigator.locks),
 	fetch: (adresse, init) => fetch(adresse, init),
-	jetzt: () => Date.now()
+	jetzt: () => Date.now(),
+	sichtbar: (signal) => bis_sichtbar(signal)
 });

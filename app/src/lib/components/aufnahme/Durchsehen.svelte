@@ -11,17 +11,30 @@
 	import { HOECHSTENS } from '#lib/rezept_dokument';
 	import { dauer_text } from '#lib/schritt_details';
 	import { uhr } from '#lib/uhr';
+	import { fragliches_in_worten } from '#lib/fraglich';
+	import { hinweis_zeigen } from '#lib/hinweis.svelte';
+	import type { Hinweise } from '#lib/ki_hinweise.svelte';
+	import type { Lesewege } from '#lib/rezept_leitung';
+	import { glaettbar } from '#lib/saetze_glaetten';
+	import GlaettenBlatt from '../editor/GlaettenBlatt.svelte';
 	import Symbol from '../Symbol.svelte';
 
 	let {
 		leitung,
 		titel,
+		wege,
+		hinweise,
+		lesen,
 		benennen = $bindable(),
 		onzutat,
 		onschritt
 	}: {
 		leitung: Aufnahmeleitung;
 		titel: string;
+		wege: Lesewege;
+		hinweise: Hinweise;
+		/** Eingerichtet? Sonst gibt es kein „Sätze glätten“ (docs/ki.md). */
+		lesen: boolean;
 		/** Zweite Seite: Name und Portionen. */
 		benennen: boolean;
 		onzutat: (id: string) => void;
@@ -53,6 +66,28 @@
 		// Vielleicht hat der Entwurf inzwischen im Editor einen Namen bekommen.
 		name ||= d.titel;
 		benennen = true;
+	}
+
+	/** Auf Fragliches weist „Fertig“ einmal hin, wie im Editor, dann gilt es. */
+	let nachgesehen = false;
+	function fertig() {
+		const offen = nachgesehen ? [] : fragliches_in_worten(d);
+		nachgesehen = true;
+		if (offen.length === 0) return void schluss({ art: 'fertig', titel: name.trim() || vorschlag, portionen });
+		const was = offen.length > 3 ? `${offen.slice(0, 2).join(', ')} und ${offen.length - 2} mehr` : offen.join(', ');
+		hinweis_zeigen({ text: `Schlecht zu lesen war: ${was}. Stimmt alles, tippe noch einmal auf „Fertig“.` }, 7000);
+	}
+
+	/* --- Sätze glätten --------------------------------------------------- */
+	let glaetten = $state(false);
+	/** Was in diesem Blatt übernommen wurde. Rückgängig gibt es dafür einmal, wenn es zu ist: Davor läge der Hinweis darunter. */
+	let geglaettet: { schritt: string; alt: string; neu: string }[] = [];
+	function glaetten_zu() {
+		glaetten = false;
+		const saetze = geglaettet.map((x) => ({ schritt: x.schritt, alt: x.neu, neu: x.alt }));
+		geglaettet = [];
+		if (saetze.length > 0)
+			hinweis_zeigen({ text: saetze.length === 1 ? 'Satz geglättet' : `${saetze.length} Sätze geglättet`, rueckgaengig: () => void leitung.tun({ art: 'saetze', saetze }) });
 	}
 
 	/* --- Nachgekocht ---------------------------------------------------- */
@@ -105,7 +140,7 @@
 			class="name"
 			onsubmit={(e) => {
 				e.preventDefault();
-				void schluss({ art: 'fertig', titel: name.trim() || vorschlag, portionen });
+				fertig();
 			}}
 		>
 			<div class="liste">
@@ -117,6 +152,7 @@
 					<output class="auf-wert">{portionen}</output>
 					<button type="button" class="auf-text" aria-label="Mehr Portionen" disabled={portionen >= 99} onclick={() => portionen++}><Symbol name="plus" groesse="1.4em" /></button>
 				</div>
+				{#if lesen && glaettbar(d).length > 0}<button type="button" class="auf-text" onclick={() => (glaetten = true)}>Sätze glätten</button>{/if}
 			</div>
 			<div class="fuss"><button type="submit" class="auf-voll" disabled={sendet}>Fertig</button></div>
 		</form>
@@ -144,6 +180,21 @@
 		</div>
 	{/if}
 </div>
+{#if lesen}
+	<GlaettenBlatt
+		dokument={d}
+		{wege}
+		offen={glaetten}
+		hinweis={hinweise.muss('lesen') ? hinweise.lesen_satz('Die Sätze') : null}
+		warum={(a) => (a.art === 'netz' ? 'Keine Verbindung. Später noch einmal versuchen.' : a.art === 'abgemeldet' ? 'Du bist nicht mehr angemeldet.' : a.art === 'fehlt' ? 'Dieses Rezept gibt es nicht mehr.' : a.fehler)}
+		ongesehen={() => hinweise.gesagt('lesen')}
+		onnehmen={(v) => {
+			const saetze = v.map((x) => ({ schritt: x.id, alt: x.alt, neu: x.neu }));
+			if (leitung.tun({ art: 'saetze', saetze })) geglaettet.push(...saetze);
+		}}
+		onschliessen={glaetten_zu}
+	/>
+{/if}
 
 <style>
 	.durchsehen,

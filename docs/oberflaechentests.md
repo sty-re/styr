@@ -28,7 +28,8 @@ nötig) und einen eigenen Dev-Server auf **Port 5177**, angemeldet als
 `ben`. `npm run dev` auf 5176 und dessen Daten in `.lokal/` bleiben
 unberührt, beides kann gleichzeitig laufen. Läuft auf 5177 schon etwas,
 bricht der Lauf ab, statt fremde Daten zu benutzen. Andere Ports setzen
-`E2E_PORT` und `E2E_DB_PORT`, so laufen auch zwei Geräte zugleich (dann
+`E2E_PORT`, `E2E_DB_PORT` und `E2E_KI_PORT` (der nachgebaute Anbieter fürs
+Lesen, `werkzeuge/ki-spielen.mjs`), so laufen auch zwei Geräte zugleich (dann
 mit eigenem `--output`).
 
 **In der CI** laufen sie im Abbild `mcr.microsoft.com/playwright`, das

@@ -2,6 +2,8 @@
 import { Abbruch, code_von, NETZ } from './fehler.mjs';
 
 const GEDULD_MS = 60_000;
+/** Ein Befehl kann dauern: Ein Rezept von Fotos zu lesen braucht auf eigener Hardware Minuten. */
+export const BEFEHL_GEDULD_MS = 310_000;
 
 /** Schickt JSON und gibt Status und Antwort zurück. Umleitungen folgt sie nicht: Der Schlüssel bleibt beim Ziel. */
 export async function schicken(adresse, pfad, { schluessel, koerper, kopf = {}, signal, geduld = GEDULD_MS } = {}) {
@@ -42,7 +44,7 @@ export async function schicken(adresse, pfad, { schluessel, koerper, kopf = {}, 
 
 /** Mit Schlüssel; alles außer 2xx wird zum `Abbruch`. */
 export async function aufrufen({ adresse, schluessel }, pfad, koerper) {
-	const { status, daten } = await schicken(adresse, pfad, { schluessel, koerper });
+	const { status, daten } = await schicken(adresse, pfad, { schluessel, koerper, geduld: koerper === undefined ? undefined : BEFEHL_GEDULD_MS });
 	if (status >= 200 && status < 300) return daten;
 	const { fehler, ...rest } = daten ?? {};
 	const satz = fehler ?? daten?.message ?? `Styr antwortet mit HTTP ${status}.`;

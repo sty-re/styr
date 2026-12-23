@@ -10,6 +10,7 @@ import { haushalt } from './db/schema';
 import { HAUSHALT_NAME, HA_BASIS, HA_TOKEN, METRIK_URL } from '$app/env/private';
 import { push_bereit } from './push';
 import { off_an } from './open_food_facts';
+import { ki_konfig } from './ki_konfig';
 import { anmeldung_konfig } from './anmeldung_konfig';
 import { direkte_origin_lesen, ha_seitenpfad } from './ingress';
 import paket from '../../../package.json' with { type: 'json' };
@@ -56,6 +57,10 @@ export async function instanz_info() {
 			ha_spiegelung: Boolean(HA_BASIS && HA_TOKEN),
 			metriken: Boolean(METRIK_URL),
 			open_food_facts: off_an(),
+			/** Rezepte von Fotos und aus Text lesen, Sätze glätten (docs/ki.md). */
+			rezepte_lesen: ki_konfig().lesen !== null,
+			/** Gesprochenes aufschreiben. */
+			sprache: ki_konfig().sprache !== null,
 			oidc
 		}
 	};

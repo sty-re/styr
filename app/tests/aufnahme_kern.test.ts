@@ -263,6 +263,39 @@ describe('Nachkochen', () => {
 		expect(abweichungen_uebernehmen(r, a, vorlage, new Set())).toEqual(r);
 	});
 
+	it('Vermerke „bitte nachsehen“ bleiben, bis jemand die Stelle ändert oder am Entwurf bestätigt', () => {
+		const { r, start, vorlage } = beginnen();
+		const [mehl, hefe] = r.schritte[0].zutaten;
+		for (const d of [r, start.dokument, vorlage.dokument]) d.fraglich = [mehl.id, hefe.id, r.schritte[1].id];
+		const { a } = spielen(
+			[
+				[0, { art: 'schritt_beginnen', schritt: r.schritte[0].id }],
+				[1, { art: 'wiegen', g: 607, name: 'Mehl' }],
+				[2, { art: 'text', schritt: r.schritte[1].id, text: 'Teig lange ruhen lassen.' }]
+			],
+			start
+		);
+		expect(a.dokument.fraglich).toEqual([mehl.id, hefe.id]);
+		const am_entwurf_bestaetigt = { ...a, dokument: { ...a.dokument, fraglich: [mehl.id] } };
+		// Die andere Menge kommt ins Rezept, die Hefe hat jemand bestätigt: beides angesehen. Der neue Satz bleibt draußen, im Rezept steht weiter der fragliche.
+		const [menge, text] = [`menge:${mehl.id}`, `text:${r.schritte[1].id}`];
+		const danach = (x: Aufnahme, ...mit: string[]) => abweichungen_uebernehmen(r, x, vorlage, new Set(mit)).fraglich;
+		expect(danach(am_entwurf_bestaetigt, menge)).toEqual([r.schritte[1].id]);
+		expect(danach(am_entwurf_bestaetigt, menge, text)).toEqual([]);
+		expect(danach(a)).toEqual([mehl.id, hefe.id, r.schritte[1].id]);
+	});
+
+	it('Vermerke an neuen Schritten und Zutaten kommen mit, unter der neuen Id', () => {
+		const { r, start, vorlage } = beginnen();
+		const neu = neuer_schritt({ text: 'Mit Kümmel bestreuen.', zutaten: [neue_zutat({ name: 'Kümmel', menge: 1, einheit: 'TL' })] });
+		const lose = neue_zutat({ name: 'Mohn' });
+		const a = { ...start, dokument: { ...start.dokument, schritte: [...start.dokument.schritte, neu], zutaten: [...start.dokument.zutaten, lose], fraglich: [neu.id, neu.zutaten[0].id, lose.id] } };
+		const d = abweichungen_uebernehmen(r, a, vorlage, new Set([`schritt_neu:${neu.id}`, `zutat_neu:${lose.id}`]));
+		const schritt = d.schritte.find((s) => s.text === neu.text)!;
+		expect(d.fraglich.toSorted()).toEqual([schritt.id, schritt.zutaten[0].id, d.zutaten.find((z) => z.name === 'Mohn')!.id].toSorted());
+		expect(abweichungen_uebernehmen(r, a, vorlage, new Set()).fraglich).toEqual([]);
+	});
+
 	it('rechnet auf die Portionen des Rezepts zurück und fügt neue Schritte an ihrer Stelle ein', () => {
 		const { r, start } = beginnen();
 		// Aufgenommen für acht, das Rezept ist für vier.
