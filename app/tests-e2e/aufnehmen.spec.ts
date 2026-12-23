@@ -302,6 +302,8 @@ test.describe('Unter schlechten Umständen', () => {
 		await knopf(page, 'Noch einmal').click();
 		await expect(page.getByText('Ein Foto ließ sich nicht hochladen.')).toBeHidden();
 		await expect.poll(async () => (await lesen(page, id)).dokument.schritte[0].bildId).toEqual(expect.any(String));
+		// Die offene Aufnahme fragt sonst nach dem gelöschten Rezept.
+		await oeffnen(page, '/rezepte');
 		await loeschen(page, id);
 	});
 
