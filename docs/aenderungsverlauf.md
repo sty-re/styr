@@ -2,6 +2,22 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2026-12-23: **Rezepteditor: dritte Prüfung.** Styr läuft im Browser auch
+  über http, dort gibt es `crypto.randomUUID` nicht (`neue_id()` in
+  `lib/uuid.ts`). Dazu:
+  - Wird ein Rezept gelöscht, während noch jemand daran schreibt, geht
+    nichts verloren: Ein aufgeräumter leerer Entwurf entsteht von selbst
+    wieder, sonst fragen Editor und Übersicht, ob die Änderungen ein neues
+    Rezept werden sollen.
+  - Fotos hängen sofort am gewählten Schritt, „Fertig“ wartet auf
+    Verkleinern und Hochladen. Ein abgelehntes Foto übersteht auch einen
+    Streit um seinen Schritt.
+  - Eine blockierte Ablage hält das Sichern nicht mehr auf. Ein altes
+    Angebot verwirft nichts, was seither dazukam. Abmelden beendet Editoren
+    in anderen Tabs.
+  - `/rezepte/<id>/bild` ist nur noch zum Lesen da.
+  - „45 Minuten backen, danach 10 Minuten ruhen lassen“ belegt den Ofen.
+
 - 2026-12-23: **Rezepteditor: eine Ablage, eine Leitung.** Nach der zweiten
   Prüfung vereinfacht, damit ganze Arten von Fehlern wegfallen. Was noch
   nicht gesichert ist, liegt zusammen mit seinen Fotos in einer Transaktion

@@ -83,8 +83,10 @@ und Pfeil. Danach wartet kein Schritt auf einen, der hinter ihm steht.
 - **Im Gerät** liegt sie an einem Ort, in IndexedDB. Dokument und Fotos
   werden zusammen geschrieben, gleich nach jeder Änderung, und gelten erst
   mit dem Abschluss der Transaktion. Nur die Anfrage an den Server wartet
-  auf eine Pause. Geht die Ablage nicht (gesperrt, voll), sagt der Editor
-  es und fragt vor dem Verlassen.
+  auf eine Pause. Geht die Ablage nicht (gesperrt, voll, von einem Tab mit
+  einer älteren Fassung blockiert), sichert der Server trotzdem, und der
+  Editor sagt es. Vor dem Verlassen fragt er, solange weder Gerät noch
+  Server die letzte Eingabe bestätigt hat.
 - **Bestätigt** ist etwas nur durch eine Antwort von Styr. Jede Anfrage
   nennt im Kopf `x-styr-person` ihre Person, jede Antwort darauf trägt
   `x-styr`. Ein 404 von einem Proxy, eine Anmeldeseite oder ein Fehler 500
@@ -111,10 +113,21 @@ und Pfeil. Danach wartet kein Schritt auf einen, der hinter ihm steht.
   fällt. Über http gibt es keine Web Locks. Dann könnte es jemandem
   gehören, der noch tippt, und der Editor bietet es nur an: „Nicht
   gesicherte Änderungen von 14:32“, Übernehmen oder Verwerfen. Genau ein
-  Tab bekommt es, das entscheidet ein Los am Datensatz.
+  Tab bekommt es. Das Angebot gilt für den Stand, den es zeigt: Schreibt
+  der andere Tab inzwischen weiter, geschieht nichts, und das neue steht
+  da. Wird einem offenen Tab sein Datensatz genommen, legt er ihn neu ab.
+- **Gelöscht:** Einen leeren Entwurf räumt jeder Tab beim Verlassen weg.
+  Hat ein anderer inzwischen etwas hineingeschrieben, entsteht der Entwurf
+  von selbst wieder. Hat jemand das Rezept absichtlich gelöscht, fragt der
+  Editor, und in der Übersicht, wer seine Seite schon geschlossen hat:
+  „Deine Änderungen als neues Rezept behalten?“ Es bekommt dieselbe Id und
+  eine Version, die kein Editor von früher kennt
+  (`rezept_wieder_anlegen()`).
 - **Ein abgelehntes Foto** betrifft nur sich selbst. Ein Satz nennt es
   („Das Titelbild ließ sich nicht hochladen“), alles andere geht hoch, und
   es bleibt im Gerät, bis jemand es noch einmal versucht oder wegnimmt.
+  Auch nach einem Streit: Die Fassung kann es nicht nennen, also bleibt es
+  an seinem Schritt, oder an einem eigenen, wenn dort ein anderes steht.
 - **Sitzung abgelaufen:** Der Editor sagt es, behält alles und führt zur
   Anmeldung und zurück. Ist inzwischen jemand anderes angemeldet, nimmt der
   Server nichts an.
@@ -122,16 +135,24 @@ und Pfeil. Danach wartet kein Schritt auf einen, der hinter ihm steht.
   eine Marke in derselben Datenbank. Jeder Schreibvorgang liest sie in
   seiner Transaktion, auch einer, der gerade noch lief. Liegt noch
   Ungesichertes da, versucht Styr es vorher hochzubringen und fragt sonst.
-- **Fotos** bekommen ihre Id im Editor und stehen sofort da, das Titelbild
-  ebenso: Es ist ein Feld im Dokument (`bildId`). Bis eins oben ist, bleibt
+  Offene Editoren in anderen Tabs hören sofort auf und gehen zur Anmeldung.
+- **Fotos** hängen mit der Auswahl an ihrem Schritt und stehen sofort da,
+  auch wenn man gleich weitergeht. Verkleinern und Hochladen folgen, und
+  „Fertig“ wartet auf beides. Das Titelbild ist ebenso ein Foto, ein Feld
+  im Dokument (`bildId`). Bis eins oben ist, bleibt
   beim Server das bisherige. Dasselbe Foto zweimal zu schicken schadet
   nicht. Haben beide Schritte beim Verbinden eins, fragt der Editor, welches
   bleibt.
 
+- **Über http** im Heimnetz fehlen dem Browser `crypto.randomUUID`, Web
+  Locks, Zwischenablage, Service Worker und Kamera-Zugriff. Der Editor
+  kommt ohne aus. Kennungen macht im Browser nur `neue_id()` in
+  `lib/uuid.ts`, ein Test sucht nach allem anderen.
+
 `tests/rezept_editor_zwei.test.ts` spielt zufällige Folgen mit dem echten
 Editor in einem nachgebauten Browser (`tests/browser_pappe.ts`): zwei Tabs
 mit gemeinsamer Ablage, ein zweites Gerät, Abstürze, verlorene Antworten,
-volle Ablage, Personenwechsel, mit und ohne Web Locks. Im Kopf der Datei
+volle und blockierte Ablage, gelöschte Rezepte, Personenwechsel, mit und ohne Web Locks. Im Kopf der Datei
 steht, was am Ende gelten muss. `LAUF=123` spielt eine Folge nach,
 `AB=1000 LAEUFE=1000` sucht weiter.
 

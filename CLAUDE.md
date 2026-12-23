@@ -114,6 +114,8 @@ mit einem neuen Dokument, die Handgriffe dafür stehen in
 Sichern ([docs/oberflaeche-rezepteditor.md](docs/oberflaeche-rezepteditor.md)).
 Was der Editor den Server fragt, geht durch `lib/rezept_leitung.ts`, nie
 mit einem eigenen `fetch`: Dort hängen Person, Kennzeichen und 401 daran.
+Ids im Browser macht `neue_id()` aus `lib/uuid.ts`, `crypto.randomUUID`
+gibt es über http nicht.
 Wo ein Schritt läuft und ob von allein, sagt überall `ablauf_ableiten()`
 in `lib/verben.ts`.
 
