@@ -5,7 +5,7 @@
  * die Stelle bestätigt oder ändert.
  */
 import { gleich } from './rezept_abgleich';
-import { alle_zutaten, nur_vorhandenes, type Rezeptdokument } from './rezept_dokument';
+import { alle_zutaten, nur_vorhandenes, type Rezeptdokument, type Zutatzeile } from './rezept_dokument';
 
 /** Fassungen und Datensätze im Gerät von früher kennen das Feld nicht. */
 const vermerke = (d: Rezeptdokument): readonly string[] => d.fraglich ?? [];
@@ -32,6 +32,18 @@ export function geaendertes_bestaetigen(vorher: Rezeptdokument, nachher: Rezeptd
 	const schon = new Set(vermerke(vorher));
 	const neu = nur_vorhandenes(nachher, alt).filter((x) => !schon.has(x) || gleich(stelle(vorher, x), stelle(nachher, x)));
 	return neu.length === alt.length ? nachher : { ...nachher, fraglich: neu };
+}
+
+/** Was schlecht zu lesen war, in Worten, das Erste im Rezept zuerst. */
+export function fragliches_in_worten(d: Rezeptdokument): string[] {
+	const f = new Set(vermerke(d));
+	const zutat = (z: Zutatzeile) => (f.has(z.id) ? [z.name] : []);
+	return [
+		...(f.has('titel') ? ['Name'] : []),
+		...(f.has('portionen') ? ['Portionen'] : []),
+		...d.zutaten.flatMap(zutat),
+		...d.schritte.flatMap((s, i) => [...(f.has(s.id) ? [`Schritt ${i + 1}`] : []), ...s.zutaten.flatMap(zutat)])
+	];
 }
 
 /** Wo man nachsehen muss, in der Reihenfolge des Rezepts: `titel` ist die Seite mit Name, Portionen und losen Zutaten. */

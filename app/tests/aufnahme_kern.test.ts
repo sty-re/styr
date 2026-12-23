@@ -275,10 +275,22 @@ describe('Nachkochen', () => {
 		);
 		expect(a.dokument.fraglich).toEqual([mehl.id, hefe.id]);
 		const am_entwurf_bestaetigt = { ...a, dokument: { ...a.dokument, fraglich: [mehl.id] } };
-		// Die andere Menge kommt ins Rezept und ist damit angesehen. Der Satz bleibt draußen, bestätigt hat ihn trotzdem jemand.
+		// Die andere Menge kommt ins Rezept, die Hefe hat jemand bestätigt: beides angesehen. Der neue Satz bleibt draußen, im Rezept steht weiter der fragliche.
 		const ohne = new Set([`text:${r.schritte[1].id}`]);
-		expect(abweichungen_uebernehmen(r, am_entwurf_bestaetigt, vorlage, ohne).fraglich).toEqual([]);
-		expect(abweichungen_uebernehmen(r, a, vorlage, new Set([...ohne, `menge:${mehl.id}`])).fraglich).toEqual([mehl.id, hefe.id]);
+		expect(abweichungen_uebernehmen(r, am_entwurf_bestaetigt, vorlage, ohne).fraglich).toEqual([r.schritte[1].id]);
+		expect(abweichungen_uebernehmen(r, am_entwurf_bestaetigt, vorlage, new Set()).fraglich).toEqual([]);
+		expect(abweichungen_uebernehmen(r, a, vorlage, new Set([...ohne, `menge:${mehl.id}`])).fraglich).toEqual([mehl.id, hefe.id, r.schritte[1].id]);
+	});
+
+	it('Vermerke an neuen Schritten und Zutaten kommen mit, unter der neuen Id', () => {
+		const { r, start, vorlage } = beginnen();
+		const neu = neuer_schritt({ text: 'Mit Kümmel bestreuen.', zutaten: [neue_zutat({ name: 'Kümmel', menge: 1, einheit: 'TL' })] });
+		const lose = neue_zutat({ name: 'Mohn' });
+		const a = { ...start, dokument: { ...start.dokument, schritte: [...start.dokument.schritte, neu], zutaten: [...start.dokument.zutaten, lose], fraglich: [neu.id, neu.zutaten[0].id, lose.id] } };
+		const d = abweichungen_uebernehmen(r, a, vorlage, new Set());
+		const schritt = d.schritte.find((s) => s.text === neu.text)!;
+		expect(d.fraglich.toSorted()).toEqual([schritt.id, schritt.zutaten[0].id, d.zutaten.find((z) => z.name === 'Mohn')!.id].toSorted());
+		expect(abweichungen_uebernehmen(r, a, vorlage, new Set([`schritt_neu:${neu.id}`, `zutat_neu:${lose.id}`])).fraglich).toEqual([]);
 	});
 
 	it('rechnet auf die Portionen des Rezepts zurück und fügt neue Schritte an ihrer Stelle ein', () => {

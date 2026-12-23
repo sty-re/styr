@@ -81,7 +81,8 @@ export function gemessenes_einsetzen(d: Rezeptdokument, vorlage: Rezeptdokument)
 	};
 }
 
-type Stelle = { a: Abweichung; tun: (d: Rezeptdokument) => void };
+/** `neu`: Id in der Aufnahme und die, unter der die neue Zeile ins Rezept kommt. */
+type Stelle = { a: Abweichung; tun: (d: Rezeptdokument) => void; neu?: [string, string][] };
 
 function stellen(original: Rezeptdokument, { dokument: d, lage }: Aufnahme, vorlage: Vorlage, fotos: ReadonlyMap<string, string>): Stelle[] {
 	const aus: Stelle[] = [];
@@ -100,7 +101,8 @@ function stellen(original: Rezeptdokument, { dokument: d, lage }: Aufnahme, vorl
 				const neu = fuers_rezept(z);
 				aus.push({
 					a: { id: `zutat_neu:${z.id}`, art: 'zutat_neu', schritt: satz(s), name: z.name, alt: '', neu: menge_im_satz(zutat_umrechnen(neu, faktor)) },
-					tun: (r) => void ((ziel ? schritt_im(r, ziel)?.zutaten : undefined) ?? r.zutaten).push(neu)
+					tun: (r) => void ((ziel ? schritt_im(r, ziel)?.zutaten : undefined) ?? r.zutaten).push(neu),
+					neu: [[z.id, neu.id]]
 				});
 				continue;
 			}
@@ -142,7 +144,8 @@ function stellen(original: Rezeptdokument, { dokument: d, lage }: Aufnahme, vorl
 			const hinter = [...davor];
 			aus.push({
 				a: { id: `schritt_neu:${s.id}`, art: 'schritt_neu', schritt: satz(s), name: 'Schritt', alt: '', neu: 'neu' },
-				tun: (r) => void r.schritte.splice(r.schritte.findLastIndex((x) => hinter.includes(x.id)) + 1, 0, neu)
+				tun: (r) => void r.schritte.splice(r.schritte.findLastIndex((x) => hinter.includes(x.id)) + 1, 0, neu),
+				neu: [[s.id, neu.id], ...s.zutaten.map((z, i): [string, string] => [z.id, neu.zutaten[i].id])]
 			});
 			davor.push(neu.id);
 			continue;
@@ -244,9 +247,12 @@ export function abweichungen_uebernehmen(
 	fotos: ReadonlyMap<string, string> = new Map()
 ): Rezeptdokument {
 	const d = uebriges(original, a.dokument, vorlage, a.lage.herkunft, fotos);
-	for (const x of stellen(original, a, vorlage, fotos)) if (!ohne.has(x.a.id)) x.tun(d);
-	// Was am Entwurf jemand bestätigt oder eben geändert hat, ist auch am Rezept angesehen.
+	const gewaehlt = stellen(original, a, vorlage, fotos).filter((x) => !ohne.has(x.a.id));
+	for (const x of gewaehlt) x.tun(d);
+	// Was am Entwurf jemand bestätigt oder geändert hat, ist auch am Rezept angesehen. Nicht, wenn die Änderung hier abgewählt ist.
 	const offen = new Set(a.dokument.fraglich);
-	const bestaetigt = new Set((vorlage.dokument.fraglich ?? []).filter((x) => !offen.has(x)).map((x) => a.lage.herkunft[x] ?? x));
-	return geaendertes_bestaetigen(original, { ...d, fraglich: original.fraglich.filter((x) => !bestaetigt.has(x)) });
+	const abgewaehlt = new Set([...ohne].map((x) => x.slice(x.indexOf(':') + 1)));
+	const bestaetigt = new Set((vorlage.dokument.fraglich ?? []).filter((x) => !offen.has(x) && !abgewaehlt.has(x)).map((x) => a.lage.herkunft[x] ?? x));
+	const dazu = gewaehlt.flatMap((x) => x.neu ?? []).flatMap(([von, zu]) => (offen.has(von) ? [zu] : []));
+	return geaendertes_bestaetigen(original, { ...d, fraglich: [...original.fraglich.filter((x) => !bestaetigt.has(x)), ...dazu] });
 }
