@@ -96,8 +96,9 @@ um, ohne etwas zu speichern. Ein Entwurf steht in `rezepte.liste` mit
 `aufnahme.…` nimmt ein Rezept beim Kochen auf, wie Waage und Telefon
 ([aufnehmen.md](aufnehmen.md)). Ohne `aufnahme` ist die gemeint, die gerade
 läuft. Beim Nachkochen nennt `aufnahme.zeigen` nach dem Beenden die
-Abweichungen mit ihren Ids, `aufnahme.uebernehmen` lässt mit `ohne` welche
-weg.
+Abweichungen mit ihren Ids und einen `stand`. `aufnahme.uebernehmen`
+braucht ihn und nimmt alle oder die in `mit`. Hat sich Rezept oder
+Aufnahme seither geändert, kommt 409: noch einmal ansehen.
 
 ## Rechte
 

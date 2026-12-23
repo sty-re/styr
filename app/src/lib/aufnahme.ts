@@ -15,8 +15,9 @@
  *   wie im Editor (`verb_des_satzes()`).
  * - Neue Einträge bekommen ihre Id aus der Id der Handlung, auf dem
  *   Telefon also dieselbe wie auf dem Server.
- * - Beim Nachkochen steht das Rezept schon da: Gewogenes und Zeiten stehen
- *   nur in `gemessen` und `dauer_gemessen_s`, die Werte des Rezepts bleiben.
+ * - Beim Nachkochen steht das Rezept schon da: Gewogenes und gestoppte
+ *   Zeiten stehen nur in `gemessen` und `dauer_gemessen_s`, die Werte des
+ *   Rezepts bleiben. Eine Zeit, die jemand einträgt, geht der Uhr vor.
  * - Was erst nach dem Beenden ankommt, weil ein Gerät kein Netz hatte,
  *   gehört trotzdem dazu.
  */
@@ -52,13 +53,18 @@ export type Aufnahmelage = {
 	tara: { nr: number; g: number };
 	/** Nachkochen: Id in der Aufnahme → Id im Rezept. */
 	herkunft: Record<string, string>;
+	/** Nachkochen: Schritte, deren Zeit jemand eingetragen hat. Dort zählt die Uhr nicht. */
+	von_hand?: string[];
+	/** Begonnen in einem Entwurf, in dem schon etwas stand. Der gehört nicht der Aufnahme. */
+	aus_entwurf?: boolean;
 };
 export type Aufnahme = { dokument: Rezeptdokument; lage: Aufnahmelage };
 
 /** Wohin eine Zutat kommt. Ohne beides: in den Schritt, an dem gearbeitet wird. */
 type Wohin = { schritt?: string; dazu?: boolean };
 export type Handlung =
-	| ({ art: 'wiegen'; g: number; name?: string } & Wohin)
+	/** `tara_nr`: die Nummer aus dem Stand, auf den sich das Gewicht bezieht. Passt sie nicht mehr, hat es schon jemand eingetragen. */
+	| ({ art: 'wiegen'; g: number; name?: string; tara_nr?: number } & Wohin)
 	| ({ art: 'zutat_dazu'; name?: string; menge?: number | null; einheit?: string | null } & Wohin)
 	| { art: 'benennen' | 'umbenennen'; zutat: string; name: string }
 	| { art: 'menge_aendern'; zutat: string; menge: number | null; einheit: string | null }
@@ -77,6 +83,7 @@ export type Handlung =
 	| { art: 'runden'; runden: boolean; eintrag?: string };
 export type Handlungsart = Handlung['art'];
 
+export const SCHON_EINGETRAGEN = 'Das ist schon eingetragen.';
 /** Ein Satz für den Menschen: Das geht gerade nicht (mehr). */
 export class AufnahmeFehler extends Error {}
 const geht_nicht = (satz: string): never => {
@@ -391,9 +398,11 @@ export function anwenden(vorher: Aufnahme, h: Handlung, id: string, t: number): 
 
 	switch (h.art) {
 		case 'wiegen': {
+			// Weiter als dieser Stand kann nur sein, wer mehr weiß. Der Server nimmt nur genau seine (lib/server/aufnahme.ts).
+			if (h.tara_nr !== undefined && h.tara_nr < l.tara.nr) geht_nicht(SCHON_EINGETRAGEN);
 			if (!(h.g > 0)) geht_nicht('Auf der Waage liegt nichts.');
 			const z = neue_zutat({ id: zutat_id(id), name: name_lesen(d, h.name), menge: h.g, einheit: 'g', gemessen: h.g });
-			l.tara = { nr: l.tara.nr + 1, g: h.g };
+			l.tara = { nr: Math.max(l.tara.nr, h.tara_nr ?? 0) + 1, g: h.g };
 			zutat_eintragen(a, id, z, h, t);
 			was = zutat_text(z);
 			break;
@@ -475,12 +484,10 @@ export function anwenden(vorher: Aufnahme, h: Handlung, id: string, t: number): 
 		case 'zeit': {
 			const s = schritt(h.schritt);
 			const sekunden = h.sekunden === null ? null : Math.max(1, Math.round(h.sekunden));
-			if (l.art === 'nachkochen' && l.phase === 'laeuft') s.dauer_gemessen_s = sekunden ?? 0;
-			else {
-				s.dauer_s = sekunden;
-				// Eingetragen ist nicht gemessen: Beim Durchsehen gibt es nichts zu glätten.
-				if (fertig(s)) s.dauer_gemessen_s = 0;
-			}
+			s.dauer_s = sekunden;
+			// Eingetragen ist nicht gemessen. Beim Nachkochen läuft die Uhr trotzdem weiter, sie sagt, welcher Schritt dran ist.
+			if (l.art === 'nachkochen') l.von_hand = [...new Set([...(l.von_hand ?? []), s.id])];
+			else if (fertig(s)) s.dauer_gemessen_s = 0;
 			was = 'Zeit';
 			break;
 		}

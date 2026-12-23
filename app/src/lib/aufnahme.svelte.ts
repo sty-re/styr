@@ -12,23 +12,13 @@
  * sich alles ohne Browser prüfen lässt.
  */
 import { anwenden, AufnahmeFehler, foto_schritt, type Aufnahme, type Handlung } from './aufnahme';
-import { geltende, hat_inhalt, mit_wartendem, Schlange, ZU_SPAET, type Abgelehnt, type Aufnahmewege, type Ergebnis, type Handlungen, type Wartend } from './aufnahme_schlange';
+import { als_aufnahme, geltende, hat_inhalt, mit_wartendem, Schlange, ZU_SPAET, type Abgelehnt, type Aufnahmewege, type Ergebnis, type Handlungen, type Wartend } from './aufnahme_schlange';
 import type { Ablage, Foto } from './rezept_editor.svelte';
 import type { Aufnahmesicht } from './server/aufnahme';
 import type { Aufnahmeantwort } from './server/aufnahme_weg';
 import { neue_id } from './uuid';
 
 const NOCHMAL_MS = 4000;
-
-/** Laufzeiten werden zu Zeitpunkten nach der Uhr dieses Geräts. */
-const als_aufnahme = (s: Aufnahmesicht, jetzt: number): Aufnahme => ({
-	dokument: s.dokument,
-	lage: {
-		...s.lage,
-		jetzt: s.jetzt && { schritt: s.jetzt.schritt, beginn: s.jetzt.gelaufen_ms === null ? null : jetzt - s.jetzt.gelaufen_ms },
-		nebenbei: s.nebenbei.map((x) => ({ schritt: x.schritt, beginn: jetzt - x.gelaufen_ms }))
-	}
-});
 
 /**
  * `beendet`: Diese Person hat sich hier abgemeldet, vielleicht in einem
@@ -95,6 +85,11 @@ export class Aufnahmeleitung {
 	readonly zurueck = $derived(this.#noch.length > 0 || this.#sicht.zurueck !== null);
 	get sicht() {
 		return this.#sicht;
+	}
+	/** Beim Nachkochen nach dem Beenden: was anders war. null: Der Server hat noch nicht alles, was hier geschah. */
+	get vergleich(): { abweichungen: Aufnahmesicht['abweichungen']; stand: string } | null {
+		const { lage, abweichungen, abweichungen_stand: stand } = this.#sicht;
+		return lage.phase === 'durchsehen' && stand !== null && this.#wartet.length === 0 ? { abweichungen, stand } : null;
 	}
 	/** Was noch nicht oben ist. */
 	get wartet() {
@@ -176,22 +171,28 @@ export class Aufnahmeleitung {
 		// Ein Foto vom Telefon braucht manchmal ein paar Sekunden, bis es verkleinert und oben ist.
 		const dauert = this.#wartet.length > 0 ? setTimeout(() => this.#sagen('Wird noch gesichert …'), 1000) : undefined;
 		void this.schicken().then(() => clearTimeout(dauert));
+		/** Auch das Verwerfen, wenn es an eine Bedingung geknüpft ist, sieht erst nach, was noch wartet. */
+		const bedingt = was.art !== 'verwerfen' || was.nur_leer === true || was.nur_gleich === true;
 		let gut = false;
 		await this.#einreihen(async () => {
 			if (this.#ende) return;
-			if (this.#abgelehnt.length > 0 && was.art !== 'verwerfen') return this.#sagen('Ein Foto ließ sich nicht hochladen. Versuch es noch einmal oder nimm es weg.');
-			const alles_oben = this.#wartet.length === 0 || (was.art === 'verwerfen' && !was.nur_leer);
+			if (this.#abgelehnt.length > 0 && bedingt) return this.#sagen('Ein Foto ließ sich nicht hochladen. Versuch es noch einmal oder nimm es weg.');
+			const alles_oben = this.#wartet.length === 0 || !bedingt;
 			const e: Ergebnis = alles_oben ? await this.#wege.abschliessen(was) : { art: this.verbindung === 'abgemeldet' ? 'abgemeldet' : 'netz' };
-			if (e.art === 'abgelehnt') return this.#sagen(e.fehler);
+			if (e.art === 'abgelehnt') {
+				this.#sagen(e.fehler);
+				return this.holen();
+			}
 			if (e.art === 'netz' || e.art === 'abgemeldet') {
 				this.#gescheitert(e.art);
 				if (e.art === 'netz') this.#sagen('Keine Verbindung. Die Aufnahme ist unverändert.');
 				return;
 			}
 			gut = e.art === 'fehlt' || 'ende' in e.antwort;
-			if (e.art === 'fehlt' || (gut && was.art === 'verwerfen')) await this.#leeren();
-			if (e.art === 'fehlt') this.#ende = { ziel: null };
-			else this.#antwort(e.antwort);
+			if (gut && !bedingt) await this.#leeren();
+			if (e.art === 'fehlt') return this.#geloescht();
+			this.#antwort(e.antwort);
+			if (!gut && was.nur_gleich) this.#sagen('Inzwischen hat sich etwas geändert.');
 			// Was dazukam, während die Anfrage lief, geht erst noch hinaus.
 			if (this.#ende && this.#wartet.length > 0) void this.schicken();
 			else this.#weggehen();

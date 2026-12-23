@@ -30,7 +30,5 @@ export const OHNE_ZEIT_S = 20;
 /** Sekunden. null heißt: zu kurz, um eine Zeit hinzuschreiben. */
 export function zeit_glaetten(s: number): number | null {
 	if (s < OHNE_ZEIT_S) return null;
-	if (s < 100) return Math.round(s / 10) * 10;
-	const n = rund(s, [3600, 1800, 900, 600, 300, 60], s * 0.06);
-	return n === s ? Math.max(60, Math.round(s / 60) * 60) : n;
+	return rund(s, [3600, 1800, 900, 600, 300, 60, 30, 10, 5], s * 0.06);
 }

@@ -3,7 +3,8 @@
 	 * Nach dem Kochen: was gemessen wurde und was Styr daraus gemacht hat.
 	 * Ein Tipp auf eine Zeile wechselt zwischen beidem. Danach Name und
 	 * Portionen. Beim Nachkochen stattdessen, was anders war als im
-	 * Rezept, und ein Tipp nimmt eine Abweichung heraus.
+	 * Rezept, und ein Tipp nimmt eine Abweichung heraus. Das steht erst da,
+	 * wenn der Server alles hat, was beim Kochen geschah.
 	 */
 	import type { Aufnahmeleitung } from '#lib/aufnahme.svelte';
 	import { pruefliste, titel_vorschlag, type Messzeile } from '#lib/aufnahme';
@@ -42,17 +43,27 @@
 	const genau = (z: Messzeile) => (z.art === 'zeit' ? uhr(z.genau) : `${z.genau.toLocaleString('de-DE')} g`);
 	const rund = (z: Messzeile) => (z.art === 'zeit' ? dauer_text(z.rund) : `${z.rund.toLocaleString('de-DE')} g`);
 
-	let name = $state('');
+	// svelte-ignore state_referenced_locally
+	let name = $state(leitung.dokument.titel);
 	// svelte-ignore state_referenced_locally
 	let portionen = $state(leitung.dokument.portionen);
 	const vorschlag = $derived(titel_vorschlag(d));
 	function weiter(runden: boolean | null) {
 		if (runden !== null) leitung.tun({ art: 'runden', runden });
+		// Vielleicht hat der Entwurf inzwischen im Editor einen Namen bekommen.
+		name ||= d.titel;
 		benennen = true;
 	}
 
 	/* --- Nachgekocht ---------------------------------------------------- */
-	const anders = $derived(leitung.sicht.abweichungen);
+	const vergleich = $derived(leitung.vergleich);
+	// Während noch etwas unterwegs ist, bleibt der letzte stehen. Wählen lässt sich dann nichts.
+	let zuletzt = $state.raw<typeof vergleich>(null);
+	$effect(() => {
+		if (vergleich) zuletzt = vergleich;
+	});
+	const zu_sehen = $derived(vergleich ?? zuletzt);
+	const anders = $derived(zu_sehen?.abweichungen ?? []);
 	let ohne = $state<string[]>([]);
 	const gewaehlt = $derived(anders.filter((x) => !ohne.includes(x.id)));
 	const nach_schritt = $derived([...Map.groupBy(anders, (x) => x.schritt)]);
@@ -67,22 +78,26 @@
 				<h2>{schritt}</h2>
 				{#each xe as x (x.id)}
 					{@const an = !ohne.includes(x.id)}
-					<button type="button" class="auf-zeile" aria-pressed={an} onclick={() => (ohne = an ? [...ohne, x.id] : ohne.filter((o) => o !== x.id))}>
+					<button type="button" class="auf-zeile" class:lang={(x.alt + x.neu).length > 18} aria-pressed={an} onclick={() => (ohne = an ? [...ohne, x.id] : ohne.filter((o) => o !== x.id))}>
 						<span>{x.name}</span>
 						{#if x.alt || !an}<span class={an ? 'auf-alt durch' : 'auf-wert'}>{x.alt || WEG}</span>{/if}
 						<span class={an ? 'auf-wert' : 'auf-alt durch'}>{x.neu || WEG}</span>
 					</button>
 				{/each}
 			{:else}
-				<p class="nichts">Genau wie im Rezept.</p>
+				{#if zu_sehen}
+					<p class="nichts">Genau wie im Rezept.</p>
+				{:else}
+					<p class="nichts wartet" role="status">{leitung.verbindung === 'ohne_netz' ? 'Was anders war, steht hier, sobald die Verbindung wieder da ist.' : 'Wird verglichen …'}</p>
+				{/if}
 			{/each}
 		</div>
 		<div class="fuss">
 			{#if anders.length === 0}
-				<button type="button" class="auf-voll" disabled={sendet} onclick={() => schluss({ art: 'verwerfen' })}>Fertig</button>
+				<button type="button" class="auf-voll" disabled={sendet || !vergleich} onclick={() => schluss({ art: 'verwerfen', nur_gleich: true })}>Fertig</button>
 			{:else}
-				<button type="button" class="auf-text" disabled={sendet} onclick={() => schluss({ art: 'fertig' })}>Als Variante</button>
-				<button type="button" class="auf-voll" disabled={sendet || gewaehlt.length === 0} onclick={() => schluss({ art: 'uebernehmen', ohne })}>Übernehmen</button>
+				<button type="button" class="auf-text" disabled={sendet || !vergleich} onclick={() => schluss({ art: 'fertig' })}>Als Variante</button>
+				<button type="button" class="auf-voll" disabled={sendet || !vergleich || gewaehlt.length === 0} onclick={() => schluss({ art: 'uebernehmen', mit: gewaehlt.map((x) => x.id), stand: vergleich?.stand })}>Übernehmen</button>
 			{/if}
 		</div>
 	{:else if benennen}
@@ -178,6 +193,25 @@
 
 	.nichts {
 		font-size: 1.35rem;
+	}
+
+	/* Ein Satz oder ein langer Name passt nicht daneben. */
+	.lang {
+		flex-direction: column;
+		align-items: flex-start;
+		gap: var(--raum-1);
+		overflow-wrap: anywhere;
+	}
+
+	/* Meist ist der Vergleich sofort da. */
+	.wartet {
+		animation: zeigen 0s 0.6s both;
+	}
+
+	@keyframes zeigen {
+		from {
+			visibility: hidden;
+		}
 	}
 
 	.fuss {

@@ -14,7 +14,9 @@ describe('Glätten', () => {
 		[503, 500], [788, 800], [152, 150], [7, 7], [23, 23], [48, 50], [128, 125], [333, 330], [1480, 1500], [1254, 1250], [3, 3], [96, 100]
 	])('%d g wird %d g', (g, glatt) => expect(menge_glaetten(g)).toBe(glatt));
 	it.each([
-		[47 * 60 + 30, 45 * 60], [8 * 60 + 12, 8 * 60], [14 * 60 + 10, 15 * 60], [13 * 60, 13 * 60], [62 * 60, 3600], [45, 50], [12, null]
+		[47 * 60 + 30, 45 * 60], [8 * 60 + 12, 8 * 60], [14 * 60 + 10, 15 * 60], [13 * 60, 13 * 60], [62 * 60, 3600], [12, null],
+		// Nie mehr als sechs Prozent daneben. Passt kein Vielfaches, bleibt es genau.
+		[100, 100], [149, 150], [150, 150], [45, 45], [47, 45], [23, 23]
 	])('%d Sekunden werden %s', (s, glatt) => expect(zeit_glaetten(s)).toBe(glatt));
 });
 
@@ -255,10 +257,10 @@ describe('Nachkochen', () => {
 			['menge', 'Tomate', '3', '4'],
 			['zeit', 'Zeit', '', '5 Min.']
 		]);
-		const neu = abweichungen_uebernehmen(r, a, vorlage, new Set([v[4].id, v[3].id]));
+		const neu = abweichungen_uebernehmen(r, a, vorlage, new Set(v.slice(0, 3).map((x) => x.id)));
 		expect(neu.schritte[0]).toMatchObject({ dauer_s: 900, zutaten: [{ menge: 0.6 }, { menge: 7 }, { name: 'Salz', menge: 12, gemessen: null }] });
 		expect(neu.schritte[2]).toMatchObject({ dauer_s: null, zutaten: [{ menge: 3 }] });
-		expect(abweichungen_uebernehmen(r, a, vorlage, new Set(v.map((x) => x.id)))).toEqual(r);
+		expect(abweichungen_uebernehmen(r, a, vorlage, new Set())).toEqual(r);
 	});
 
 	it('rechnet auf die Portionen des Rezepts zurück und fügt neue Schritte an ihrer Stelle ein', () => {
@@ -277,7 +279,7 @@ describe('Nachkochen', () => {
 			],
 			start
 		);
-		const neu = abweichungen_uebernehmen(r, a, vorlage, new Set());
+		const neu = abweichungen_uebernehmen(r, a, vorlage, new Set(vergleichen(r, a, vorlage).map((x) => x.id)));
 		expect(neu.schritte.map((s) => s.text)).toEqual(['Mehl und Hefe kneten.', 'Zucker mischen.', 'Teig ruhen lassen.', 'Tomaten schneiden.']);
 		expect(neu.schritte[0].zutaten[0].menge).toBe(0.6);
 		expect(neu.schritte[1].zutaten[0].menge).toBe(20);

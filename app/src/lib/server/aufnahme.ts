@@ -34,19 +34,21 @@ import {
 	lage_richten,
 	neue_lage,
 	noch_offen,
-	OHNE_INHALT,
+	SCHON_EINGETRAGEN,
 	schritt_id,
 	titel_vorschlag,
 	zutat_id,
 	type Aufnahme,
 	type Handlung
 } from '#lib/aufnahme';
-import { abweichungen_uebernehmen, gemessenes_einsetzen, vergleichen, type Abweichung, type Vorlage } from '#lib/aufnahme_vergleich';
+import { abweichungen_uebernehmen, anteil, gemessenes_einsetzen, vergleich_stand, vergleichen, type Abweichung, type Vorlage } from '#lib/aufnahme_vergleich';
+import { nachtrag_einfuegen } from '#lib/aufnahme_schlange';
 import { falten, name_aufraeumen } from '#lib/eingabe';
 import { namen_vorschlagen, verben_vorschlagen } from '#lib/namensvorschlag';
 import { text_umrechnen, zutat_umrechnen } from '#lib/portionen';
-import { gleich, zusammenfuehren } from '#lib/rezept_abgleich';
-import { alle_fotos, alle_zutaten, neues_dokument, type Rezeptdokument } from '#lib/rezept_dokument';
+import { zusammenfuehren } from '#lib/rezept_abgleich';
+import { rezept_leer } from '#lib/rezept_bearbeiten';
+import { alle_fotos, alle_zutaten, dokument_pruefen, HOECHSTENS, neues_dokument, type Rezeptdokument } from '#lib/rezept_dokument';
 import { ist_freitext } from '#lib/rezept_lesen';
 import { kurz_verb } from '#lib/verben';
 import { ist_uuid } from '#lib/uuid';
@@ -60,7 +62,7 @@ import {
 	dokument_lesen,
 	dokument_sichern,
 	fassung_behalten,
-	fassung_lesen,
+	FASSUNG_GRENZEN,
 	kopie_anlegen,
 	leeren_entwurf_loeschen,
 	rezept_anlegen,
@@ -256,11 +258,12 @@ async function aendern(
  * `rezept` das Nachkochen auf einer Kopie. Ist `rezept` selbst ein Entwurf,
  * geht die Aufnahme in ihm weiter; was schon darin steht, gilt als getan.
  * `id` vergibt das Gerät: Kommt dieselbe noch einmal, geht die Aufnahme
- * weiter. Wird das Rezept schon aufgenommen, steigt man dort ein. Gibt die
- * Id des Entwurfs zurück.
+ * weiter. Wird das Rezept schon aufgenommen, steigt man dort ein. Mit
+ * `nur_fertige` geht kein Entwurf, in dem noch keine Aufnahme läuft. Gibt
+ * die Id des Entwurfs zurück.
  */
 export async function aufnahme_beginnen(
-	o: { id: string; rezept?: string; portionen?: number | null },
+	o: { id: string; rezept?: string; portionen?: number | null; nur_fertige?: boolean },
 	wer: string | null,
 	jetzt = Date.now()
 ): Promise<string> {
@@ -281,7 +284,10 @@ export async function aufnahme_beginnen(
 		if (o.rezept) {
 			const original = await dokument_lesen(o.rezept);
 			if (!original) throw new Fachfehler('Dieses Rezept gibt es nicht (mehr).', 404);
-			if (original.entwurf) return im_entwurf(original.id, wer, jetzt, zeile);
+			if (original.entwurf) {
+				if (o.nur_fertige && !(await aufnahme_lesen(original.id))) throw new Fachfehler('Das ist noch ein Entwurf. Weiter geht es damit am Telefon.', 409);
+				return im_entwurf(original.id, wer, jetzt, zeile);
+			}
 			const [laeuft] = await db
 				.select({ rezeptId: aufnahme.rezeptId })
 				.from(aufnahme)
@@ -300,7 +306,13 @@ export async function aufnahme_beginnen(
 				...d,
 				portionen,
 				zutaten: d.zutaten.map(umrechnen),
-				schritte: d.schritte.map((s) => ({ ...s, text: text_umrechnen(s.text, faktor), dauer_gemessen_s: null, zutaten: s.zutaten.map(umrechnen) }))
+				schritte: d.schritte.map((s) => ({
+					...s,
+					text: text_umrechnen(s.text, faktor),
+					dauer_gemessen_s: null,
+					unterrezept: s.unterrezept && { ...s.unterrezept, faktor: anteil(s.unterrezept.faktor * faktor) },
+					zutaten: s.zutaten.map(umrechnen)
+				}))
 			};
 			const k = await kopie_anlegen(original.id, kopie, {
 				wer,
@@ -345,9 +357,10 @@ async function im_entwurf(rezeptId: string, wer: string | null, jetzt: number, z
 			const s = await dokument_lesen(rezeptId);
 			if (!s?.entwurf) throw new Fachfehler('Dieses Rezept gibt es nicht (mehr).', 404);
 			const dokument = { ...s.dokument, schritte: s.dokument.schritte.map((x) => ({ ...x, dauer_gemessen_s: 0 })) };
+			const lage = { ...neue_lage('neu'), ...(rezept_leer(s.dokument) ? {} : { aus_entwurf: true }) };
 			const g = await dokument_sichern(rezeptId, dokument, s.version, wer, 'aufnahme', {
 				jetzt,
-				dazu: async (tx) => void (await tx.insert(aufnahme).values(zeile(rezeptId, { dokument, lage: neue_lage('neu') })))
+				dazu: async (tx) => void (await tx.insert(aufnahme).values(zeile(rezeptId, { dokument, lage })))
 			});
 			if (g.art !== 'gesichert') continue;
 			melden('aufnahme');
@@ -381,6 +394,8 @@ export async function aufnahme_handeln(rezeptId: string, roh: Handlung, id: stri
 			.from(aufnahmeHandlung)
 			.where(and(eq(aufnahmeHandlung.rezeptId, a.rezeptId), eq(aufnahmeHandlung.handlung, id)));
 		if (schon) return null;
+		// Dasselbe Gewicht, vom Telefon und an der Waage bestätigt: Eins davon zählt.
+		if (h.art === 'wiegen' && h.tara_nr !== undefined && h.tara_nr !== a.lage.tara.nr) throw new Fachfehler(SCHON_EINGETRAGEN, 409);
 		let e: ReturnType<typeof anwenden>;
 		try {
 			e = anwenden(a, h, id, jetzt);
@@ -478,9 +493,11 @@ export function aufnahme_fertig(
 			const stand = a as Stand;
 			if (a.lage.phase === 'laeuft') a = anwenden(a, { art: 'beenden' }, crypto.randomUUID(), jetzt);
 			if (o.runden !== undefined && a.lage.art === 'neu') a = anwenden(a, { art: 'runden', runden: o.runden }, crypto.randomUUID(), jetzt);
-			const d = abschluss(stand.vorlage ? gemessenes_einsetzen(a.dokument, stand.vorlage.dokument) : a.dokument);
+			const d = abschluss(stand.vorlage ? gemessenes_einsetzen(a.dokument, stand.vorlage.dokument, a.lage) : a.dokument);
 			if (d.schritte.length === 0 && alle_zutaten(d).length === 0) throw new Fachfehler('In dieser Aufnahme steht noch nichts.', 409);
-			d.titel = o.titel?.trim() || (stand.original ? `${d.titel.slice(0, 109)} (Variante)` : d.titel) || titel_vorschlag(d);
+			// Wer der Kopie im Editor einen eigenen Namen gab, bekommt den.
+			const wie_das_rezept = stand.original !== null && d.titel === stand.vorlage?.dokument.titel;
+			d.titel = o.titel?.trim() || (wie_das_rezept ? `${d.titel.slice(0, 109)} (Variante)` : d.titel) || titel_vorschlag(d);
 			if (o.portionen) d.portionen = o.portionen;
 			const g = await dokument_sichern(rezeptId, d, stand.version, stand.begonnenVon, 'aufnahme', {
 				fertig: true,
@@ -503,41 +520,59 @@ export function aufnahme_fertig(
 	});
 }
 
-/** Was beim Nachkochen anders war. Leer auch, wenn es das Rezept nicht mehr gibt. */
-export async function abweichungen(a: Stand): Promise<Abweichung[]> {
+/** Was beim Nachkochen anders war, und wozu es gehört. null: Es wird nichts nachgekocht, oder das Rezept gibt es nicht mehr. */
+export async function vergleich(a: Stand) {
 	const original = a.original ? await dokument_lesen(a.original) : null;
-	return original && a.vorlage ? vergleichen(original.dokument, a, a.vorlage) : [];
+	if (!original || !a.vorlage) return null;
+	const zeilen = vergleichen(original.dokument, a, a.vorlage);
+	return { original, vorlage: a.vorlage, abweichungen: zeilen, stand: vergleich_stand(original.version, a.version, zeilen) };
 }
+export const abweichungen = async (a: Stand): Promise<Abweichung[]> => (await vergleich(a))?.abweichungen ?? [];
 
 class Ueberholt extends Error {}
-/** Hält den Entwurf fest. Wirft `Ueberholt`, wenn er nicht mehr der ist, mit dem gerechnet wurde. */
+/** Hält ein Rezept fest. Wirft `Ueberholt`, wenn es nicht mehr das ist, mit dem gerechnet wurde. */
+async function version_sperren(tx: Abfrage, id: string, version: number) {
+	const [r] = await tx.select({ version: rezept.version }).from(rezept).where(eq(rezept.id, id)).for('update');
+	if (r?.version !== version) throw new Ueberholt();
+}
 async function entwurf_sperren(tx: Abfrage, a: Pick<Stand, 'id' | 'rezeptId' | 'version'>) {
-	const [r] = await tx.select({ version: rezept.version }).from(rezept).where(eq(rezept.id, a.rezeptId)).for('update');
+	await version_sperren(tx, a.rezeptId, a.version);
 	const [z] = await tx.select({ id: aufnahme.id }).from(aufnahme).where(eq(aufnahme.id, a.id));
-	if (!z || r?.version !== a.version) throw new Ueberholt();
+	if (!z) throw new Ueberholt();
 }
 
-/** Die Abweichungen kommen ins nachgekochte Rezept, ohne die in `ohne`. Der Stand davor bleibt als Fassung. Gibt die Id des Rezepts zurück. */
-export function aufnahme_uebernehmen(rezeptId: string, ohne: readonly string[], wer: string | null, jetzt = Date.now()): Promise<string | null> {
+/**
+ * Die gewählten Abweichungen kommen ins nachgekochte Rezept, ohne `mit`
+ * alle. `stand` ist der des Vergleichs, den jemand dafür gesehen hat: Hat
+ * sich am Rezept oder an der Kopie seither etwas geändert, geschieht
+ * nichts. Der Stand davor bleibt immer als Fassung. Gibt die Id des Rezepts
+ * zurück.
+ */
+export function aufnahme_uebernehmen(rezeptId: string, o: { mit?: readonly string[]; stand: string }, wer: string | null, jetzt = Date.now()): Promise<string | null> {
 	return nacheinander(rezeptId, async () => {
 		for (let i = 0; i < VERSUCHE; i++) {
 			const a = await aufnahme_lesen(rezeptId);
 			if (!a) return schon_beendet(rezeptId);
-			const original = a.original ? await dokument_lesen(a.original) : null;
-			if (!original || !a.vorlage) throw new Fachfehler('Das nachgekochte Rezept gibt es nicht mehr. Die Aufnahme lässt sich als eigenes Rezept sichern.', 409);
-			const beendet = a.lage.phase === 'laeuft' ? anwenden(a, { art: 'beenden' }, crypto.randomUUID(), jetzt) : a;
+			const v = await vergleich(a);
+			if (!v) throw new Fachfehler('Das nachgekochte Rezept gibt es nicht mehr. Die Aufnahme lässt sich als eigenes Rezept sichern.', 409);
+			const { original, vorlage } = v;
+			if (a.lage.phase === 'laeuft') throw new Fachfehler('Die Aufnahme läuft noch. Erst beenden, dann steht da, was anders war.', 409);
+			const mit = new Set(o.mit ?? v.abweichungen.map((x) => x.id));
+			if (o.stand !== v.stand || ![...mit].every((id) => v.abweichungen.some((x) => x.id === id)))
+				throw new Fachfehler('Inzwischen hat sich etwas geändert. Bitte noch einmal ansehen.', 409);
 			// Neue Fotos gehören noch der Aufnahme. Das Rezept bekommt eigene; bricht es hier ab, räumt Styr sie nach einem Tag weg.
-			const alle = alle_fotos(beendet.dokument);
+			const alle = alle_fotos(a.dokument);
 			const fotos = new Map<string, string>(alle.flatMap((b) => (a.lage.herkunft[b] ? [] : [[b, crypto.randomUUID()] as const])));
 			for (const [alt, neu] of fotos)
 				await db.execute(sql`insert into rezept_schritt_bild (id, rezept_id, daten, typ, groesse)
 					select ${neu}::uuid, ${original.id}::uuid, daten, typ, groesse from rezept_schritt_bild where id = ${alt}::uuid`);
 			for (const b of alle) if (a.lage.herkunft[b]) fotos.set(b, a.lage.herkunft[b]);
-			const d = abweichungen_uebernehmen(original.dokument, beendet, a.vorlage, new Set(ohne), fotos);
+			const d = abweichungen_uebernehmen(original.dokument, a, vorlage, mit, fotos);
 			const ids = await gezaehlte(rezeptId);
 			try {
 				const g = await dokument_sichern(original.id, d, original.version, wer, 'aufnahme', {
 					jetzt,
+					immer_fassung: true,
 					// Rezept und Entwurf zusammen: Sonst käme beim zweiten Versuch alles noch einmal dazu.
 					dazu: async (tx) => {
 						await entwurf_sperren(tx, a);
@@ -547,7 +582,7 @@ export function aufnahme_uebernehmen(rezeptId: string, ohne: readonly string[], 
 				if (g.art === 'veraltet') continue;
 				if (g.art === 'fehlt') throw WEG();
 			} catch (f) {
-				// Am Entwurf hat gerade noch jemand etwas geändert. Das soll mit.
+				// Am Entwurf hat gerade noch jemand etwas geändert.
 				if (f instanceof Ueberholt) continue;
 				throw f;
 			}
@@ -563,30 +598,50 @@ export function aufnahme_uebernehmen(rezeptId: string, ohne: readonly string[], 
 export const NICHT_LEER = () => new Fachfehler('Inzwischen ist etwas eingetragen.', 409);
 /**
  * Aufnahme und Entwurf sind weg. Ein nachgekochtes Rezept bleibt, wie es
- * war. Mit `nur_leer` nur, wenn wirklich nichts darin steht: Vielleicht hat
- * gerade jemand etwas eingetragen. Dann kommt undefined, und sie läuft weiter.
+ * war. Mit `nur_leer` nur, wenn wirklich nichts darin steht, mit
+ * `nur_gleich` nur, wenn beim Nachkochen nichts anders war: Vielleicht hat
+ * gerade jemand etwas eingetragen. Dann kommt undefined, und sie läuft
+ * weiter. Mit `nur_eigene` bleibt ein Entwurf, den es schon davor gab.
  */
-export function aufnahme_verwerfen(rezeptId: string, { jetzt = Date.now(), nur_leer = false } = {}): Promise<string | null | undefined> {
+export function aufnahme_verwerfen(
+	rezeptId: string,
+	{ jetzt = Date.now(), nur_leer = false, nur_gleich = false, nur_eigene = false } = {}
+): Promise<string | null | undefined> {
 	return nacheinander(rezeptId, async () => {
-		const a = await aufnahme_lesen(rezeptId);
-		if (!a) return schon_beendet(rezeptId);
-		const ids = await gezaehlte(rezeptId);
-		if (nur_leer) {
-			if (!(await leeren_entwurf_loeschen(rezeptId, true))) return undefined;
-		} else {
-			// Hat sie inzwischen jemand fertiggestellt, ist es ein Rezept und bleibt.
-			const weg = await db.transaction(async (tx) => {
-				await tx.select({ id: rezept.id }).from(rezept).where(eq(rezept.id, rezeptId)).for('update');
-				const [z] = await tx.select({ id: aufnahme.id }).from(aufnahme).where(eq(aufnahme.id, a.id));
-				if (z) await zeilen_loeschen(tx, rezeptId);
-				return !!z;
-			});
-			if (!weg) return schon_beendet(rezeptId);
-			melden('rezepte');
+		for (let i = 0; i < VERSUCHE; i++) {
+			const a = await aufnahme_lesen(rezeptId);
+			if (!a) return schon_beendet(rezeptId);
+			const ids = await gezaehlte(rezeptId);
+			if (nur_leer) {
+				if (!(await leeren_entwurf_loeschen(rezeptId, true))) return undefined;
+			} else {
+				if (nur_eigene && a.lage.aus_entwurf) throw new Fachfehler('Diesen Entwurf gab es schon vor der Aufnahme. Löschen geht am Telefon.', 409);
+				const v = nur_gleich ? await vergleich(a) : null;
+				if (nur_gleich && (!v || v.abweichungen.length > 0 || a.lage.phase === 'laeuft')) return undefined;
+				try {
+					// Hat sie inzwischen jemand fertiggestellt, ist es ein Rezept und bleibt.
+					const weg = await db.transaction(async (tx) => {
+						if (v) {
+							// In der Reihenfolge, in der auch das Übernehmen sperrt.
+							await version_sperren(tx, v.original.id, v.original.version);
+							await entwurf_sperren(tx, a);
+						} else await tx.select({ id: rezept.id }).from(rezept).where(eq(rezept.id, rezeptId)).for('update');
+						const [z] = await tx.select({ id: aufnahme.id }).from(aufnahme).where(eq(aufnahme.id, a.id));
+						if (z) await zeilen_loeschen(tx, rezeptId);
+						return !!z;
+					});
+					if (!weg) return schon_beendet(rezeptId);
+				} catch (f) {
+					if (f instanceof Ueberholt) continue;
+					throw f;
+				}
+				melden('rezepte');
+			}
+			beendet_merken(rezeptId, a.original, jetzt, ids);
+			melden('aufnahme');
+			return a.original;
 		}
-		beendet_merken(rezeptId, a.original, jetzt, ids);
-		melden('aufnahme');
-		return a.original;
+		throw new Fachfehler('Das Rezept ändert gerade jemand anderes. Bitte gleich noch einmal versuchen.', 409);
 	});
 }
 
@@ -596,47 +651,68 @@ const NICHT_UEBERNOMMEN = 'Nicht übernommen';
 
 /**
  * Eine Handlung kam erst nach dem Ende an, weil ihr Gerät kein Netz hatte.
- * Das fertige Rezept ändert sich davon nicht mehr. Sie liegt als Fassung
- * daran, wie ein nicht übernommener Stand aus dem Editor, eine je
- * Bearbeitung (`von`). Hat jemand aus einer gelöschten Aufnahme wieder
- * einen Entwurf gemacht, kommt sie dort hinein. Gibt zurück, wo das Rezept
- * steht, und ob sie nur als Fassung daliegt. null: Das Rezept ist weg, das
- * Gerät behält sie.
+ * Eingetragen wird davon nichts. Gibt zurück, wo das Rezept steht: Was das
+ * Gerät noch hat, schickt es danach zusammen (`aufnahme_nachtragen()`).
+ * null: Das Rezept ist weg, das Gerät behält sie.
  */
-export function aufnahme_nachtragen(rezeptId: string, h: Handlung, id: string, von: string, wer: string, jetzt: number): Promise<{ ziel: string | null; spaet: boolean } | null> {
+export async function aufnahme_vorbei(rezeptId: string, id: string, ohne_inhalt: boolean): Promise<{ ziel: string | null } | null> {
+	if (await dokument_lesen(rezeptId)) return { ziel: rezeptId };
+	// Verworfen, oder die Werte sind in ein anderes Rezept übernommen: Dort passt sie nicht mehr hin.
+	const vorbei = beendete.get(rezeptId);
+	return vorbei && (ohne_inhalt || vorbei.ids.has(id)) ? { ziel: vorbei.ziel } : null;
+}
+
+/**
+ * Alles, was ein Gerät vor dem Ende nicht mehr losgeworden ist, zusammen:
+ * `dokument` ist das Rezept, wie es damit wäre, auf dem Stand `basis`, den
+ * das Gerät kannte, `ids` sind die Handlungen darin. Das fertige Rezept
+ * ändert sich davon nicht mehr. Es liegt als Fassung daran, wie ein nicht
+ * übernommener Stand aus dem Editor (`spaet`). Hat jemand aus einer
+ * gelöschten Aufnahme wieder einen Entwurf gemacht, kommt es dort hinein,
+ * und als Fassung nur, wenn sich beides widerspricht. Zählten alle
+ * Handlungen schon, geschieht nichts. Kommt es noch einmal, vielleicht mit
+ * mehr darin, bleibt es eine Fassung: Ihre Id `fassung` ist dieselbe.
+ * null: Das Rezept ist weg.
+ */
+export function aufnahme_nachtragen(
+	rezeptId: string,
+	n: { dokument: unknown; basis: unknown; ids: readonly string[]; fassung: string },
+	wer: string,
+	jetzt: number
+): Promise<{ ziel: string | null; spaet: boolean } | null> {
 	return nacheinander(rezeptId, async () => {
-		const stand = await dokument_lesen(rezeptId);
-		const vorbei = beendete.get(rezeptId);
-		if (vorbei?.ids.has(id)) return { ziel: vorbei.ziel, spaet: false };
-		// Verworfen, oder die Werte sind in ein anderes Rezept übernommen: Dort passt sie nicht mehr hin.
-		if (!stand) return OHNE_INHALT.includes(h.art) && vorbei ? { ziel: vorbei.ziel, spaet: false } : null;
-		const ziel = rezeptId;
-		if (OHNE_INHALT.includes(h.art)) return { ziel, spaet: false };
-		const [schon] = await db
-			.select({ was: aufnahmeHandlung.was })
-			.from(aufnahmeHandlung)
-			.where(and(eq(aufnahmeHandlung.rezeptId, rezeptId), eq(aufnahmeHandlung.handlung, id)));
-		if (schon) return { ziel, spaet: schon.was === NICHT_UEBERNOMMEN };
-		const basis = (!stand.entwurf && (await fassung_lesen(rezeptId, von))) || stand.dokument;
-		let neu: Rezeptdokument;
-		try {
-			neu = anwenden({ dokument: basis, lage: { ...neue_lage('neu'), phase: 'durchsehen' } }, h, id, jetzt).dokument;
-		} catch (f) {
-			if (f instanceof AufnahmeFehler) throw new Fachfehler(f.message, 409);
-			throw f;
+		for (let i = 0; i < VERSUCHE; i++) {
+			const stand = await dokument_lesen(rezeptId);
+			const vorbei = beendete.get(rezeptId);
+			if (!stand) return vorbei && n.ids.every((id) => vorbei.ids.has(id)) ? { ziel: vorbei.ziel, spaet: false } : null;
+			const schon = new Map(
+				(
+					await db
+						.select({ id: aufnahmeHandlung.handlung, was: aufnahmeHandlung.was })
+						.from(aufnahmeHandlung)
+						.where(and(eq(aufnahmeHandlung.rezeptId, rezeptId), inArray(aufnahmeHandlung.handlung, [...n.ids])))
+				).map((h) => [h.id, h.was])
+			);
+			const offen = [...new Set(n.ids)].filter((id) => !schon.has(id));
+			if (offen.length === 0) return { ziel: rezeptId, spaet: [...schon.values()].includes(NICHT_UEBERNOMMEN) };
+			const zaehlen = (q: Abfrage, was: string) => q.insert(aufnahmeHandlung).values(offen.map((handlung) => ({ rezeptId, handlung, was })));
+			if (stand.entwurf) {
+				const [basis, dokument] = [n.basis, n.dokument].map((d) => dokument_pruefen(d, FASSUNG_GRENZEN));
+				// Widerspricht sich beides, liegt der Nachtrag noch einmal ganz daneben.
+				const e = nachtrag_einfuegen({ basis, dokument }, stand.dokument);
+				if (e.dokument.schritte.length <= HOECHSTENS.schritte && alle_zutaten(e.dokument).length <= HOECHSTENS.zutaten) {
+					// Zuerst die Fassung: Geht danach etwas schief, kommt alles noch einmal, und sie ist dieselbe.
+					if (e.streit) await fassung_behalten(rezeptId, n.fassung, n.dokument, wer, NICHT_UEBERNOMMEN);
+					const g = await dokument_sichern(rezeptId, e.dokument, stand.version, wer, 'aufnahme', { jetzt, dazu: async (tx) => void (await zaehlen(tx, 'Nachgetragen')) });
+					if (g.art !== 'gesichert') continue;
+					return { ziel: rezeptId, spaet: e.streit };
+				}
+			}
+			if (!(await fassung_behalten(rezeptId, n.fassung, n.dokument, wer, NICHT_UEBERNOMMEN))) continue;
+			await zaehlen(db, NICHT_UEBERNOMMEN);
+			return { ziel: rezeptId, spaet: true };
 		}
-		if (gleich(neu, basis)) return { ziel, spaet: false };
-		if (stand.entwurf) {
-			const g = await dokument_sichern(rezeptId, abschluss(neu), stand.version, wer, 'aufnahme', {
-				jetzt,
-				dazu: async (tx) => void (await tx.insert(aufnahmeHandlung).values({ rezeptId, handlung: id, was: h.art }))
-			});
-			if (g.art !== 'gesichert') throw new Fachfehler('Das Rezept ändert gerade jemand anderes. Bitte gleich noch einmal versuchen.', 503);
-			return { ziel, spaet: false };
-		}
-		await fassung_behalten(rezeptId, von, abschluss(neu), wer, NICHT_UEBERNOMMEN);
-		await db.insert(aufnahmeHandlung).values({ rezeptId, handlung: id, was: NICHT_UEBERNOMMEN });
-		return { ziel, spaet: true };
+		throw new Fachfehler('Das Rezept ändert gerade jemand anderes. Bitte gleich noch einmal versuchen.', 503);
 	});
 }
 
@@ -673,6 +749,7 @@ export async function aufnahme_sicht(rezeptId: string, jetzt = Date.now()) {
 	if (!a) return null;
 	const { jetzt: j, nebenbei, ...lage } = a.lage;
 	const zurueck = await letzte_handlung(a);
+	const v = a.lage.phase === 'durchsehen' ? await vergleich(a) : null;
 	return {
 		rezeptId,
 		version: a.version,
@@ -686,7 +763,9 @@ export async function aufnahme_sicht(rezeptId: string, jetzt = Date.now()) {
 		vorschlaege: await vorschlaege(a, null, jetzt),
 		verben: await verbvorschlaege(a, jetzt),
 		titel_vorschlag: titel_vorschlag(a.dokument),
-		abweichungen: a.lage.phase === 'durchsehen' ? await abweichungen(a) : []
+		/** Beim Nachkochen nach dem Beenden: was anders war, und der Stand, zu dem das gehört. */
+		abweichungen: v?.abweichungen ?? [],
+		abweichungen_stand: v?.stand ?? null
 	};
 }
 export type Aufnahmesicht = NonNullable<Awaited<ReturnType<typeof aufnahme_sicht>>>;

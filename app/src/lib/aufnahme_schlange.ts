@@ -10,6 +10,11 @@
  * den Stand der Aufnahme zurückgibt oder sagt, dass sie zu Ende ist. Kommt
  * sie zweimal an, zählt sie einmal (lib/server/aufnahme.ts).
  *
+ * **Nach dem Ende** nimmt die Aufnahme nichts mehr. Was hier noch wartet,
+ * geht dann zusammen: das Rezept, wie es damit wäre, auf dem Stand, den
+ * dieses Gerät kannte (`als_nachtrag()`). Einzeln fehlte einer Handlung der
+ * Schritt, den die davor begonnen hat. Es liegt danach unter den Fassungen.
+ *
  * **Ein Foto, das der Server nicht nimmt,** bleibt hier, bis es jemand noch
  * einmal schickt oder wegnimmt.
  *
@@ -17,8 +22,14 @@
  * die Handlungen aufbauen, wird daraus wieder ein Rezept (`als_gemerkt()`).
  */
 import { abschluss, anwenden, AufnahmeFehler, OHNE_INHALT, type Aufnahme, type Handlung } from './aufnahme';
-import { alle_fotos, neuer_schritt, neues_dokument } from './rezept_dokument';
+import { falten } from './eingabe';
+import { menge_glaetten } from './glaetten';
+import { gleiche_einheit } from './menge';
+import { gemessenes_einsetzen } from './aufnahme_vergleich';
+import { geputzt, gleich, zusammenfuehren } from './rezept_abgleich';
+import { alle_fotos, alle_zutaten, neuer_schritt, neues_dokument, type Rezeptdokument, type Zutatzeile } from './rezept_dokument';
 import type { Ablage, Foto, Gemerkt, Scheitern } from './rezept_editor.svelte';
+import type { Aufnahmesicht } from './server/aufnahme';
 import type { Aufnahmeantwort } from './server/aufnahme_weg';
 import { neue_id } from './uuid';
 
@@ -36,11 +47,15 @@ export type Abgelehnt = Wartend & { grund: string };
 /** Eine Bearbeitung aus Handlungen, wie sie im Gerät liegt. `basis`: der letzte Stand vom Server, den sie kannte. */
 export type Handlungen = { handlungen: readonly Wartend[]; abgelehnt: readonly Abgelehnt[]; basis: Aufnahme };
 
+/** Alles, was nach dem Ende noch wartet, als ein Stand. `fassung` ist dieselbe, wenn es noch einmal kommt. */
+export type Nachtrag = { dokument: Rezeptdokument; basis: Rezeptdokument; ids: string[]; fassung: string };
+
 export type Ergebnis = { art: 'da'; antwort: Aufnahmeantwort } | Scheitern;
 /** Was eine Aufnahme den Server fragt. */
 export interface Aufnahmewege {
 	lesen(): Promise<Ergebnis>;
 	senden(w: Wartend, foto?: Foto): Promise<Ergebnis>;
+	nachtragen(n: Nachtrag): Promise<Ergebnis>;
 	/** Etwas, das nur mit Netz geht: fertig, übernehmen, verwerfen. */
 	abschliessen(was: Record<string, unknown>): Promise<Ergebnis>;
 	/** Namen zu einem angefangenen Wort oder einem Gewicht. Ohne Netz keine. */
@@ -54,6 +69,16 @@ const VERMERK_MS = 1000;
 /** Nimmt das Gerät nichts an, der nächste Versuch. */
 const ABLAGE_NOCHMAL_MS = 5000;
 
+/** Laufzeiten werden zu Zeitpunkten nach der Uhr dieses Geräts. */
+export const als_aufnahme = (s: Aufnahmesicht, jetzt: number): Aufnahme => ({
+	dokument: s.dokument,
+	lage: {
+		...s.lage,
+		jetzt: s.jetzt && { schritt: s.jetzt.schritt, beginn: s.jetzt.gelaufen_ms === null ? null : jetzt - s.jetzt.gelaufen_ms },
+		nebenbei: s.nebenbei.map((x) => ({ schritt: x.schritt, beginn: jetzt - x.gelaufen_ms }))
+	}
+});
+
 /** Was davon noch gilt: ohne das, was gleich wieder zurückgenommen wurde. */
 export function geltende(wartet: readonly Wartend[]): Wartend[] {
 	const noch: Wartend[] = [];
@@ -64,13 +89,14 @@ export function geltende(wartet: readonly Wartend[]): Wartend[] {
 }
 
 /** Die Aufnahme mit allem, was noch wartet. Was nicht mehr geht, fällt aus. */
-export function mit_wartendem({ handlungen, abgelehnt, basis }: Handlungen): Aufnahme {
+export function mit_wartendem({ handlungen, abgelehnt, basis }: Handlungen, geht_nicht: (satz: string) => void = () => {}): Aufnahme {
 	let a = basis;
 	for (const w of [...abgelehnt, ...geltende(handlungen)]) {
 		try {
 			a = anwenden(a, w.handlung as Handlung, w.id, w.wann);
 		} catch (f) {
 			if (!(f instanceof AufnahmeFehler)) throw f;
+			geht_nicht(f.message);
 		}
 	}
 	return a;
@@ -80,9 +106,44 @@ export function mit_wartendem({ handlungen, abgelehnt, basis }: Handlungen): Auf
 export const hat_inhalt = ({ handlungen, abgelehnt }: Pick<Handlungen, 'handlungen' | 'abgelehnt'>) =>
 	abgelehnt.length > 0 || geltende(handlungen).some((w) => !OHNE_INHALT.includes(w.handlung.art as Handlung['art']));
 
+/** Was nur für die Aufnahme da war, geht. Beim Nachkochen steht das Gemessene daneben und kommt erst hinein. */
+const ohne_aufnahme = ({ dokument, lage }: Aufnahme, vorher: Rezeptdokument) => abschluss(lage.art === 'nachkochen' ? gemessenes_einsetzen(dokument, vorher, lage) : dokument);
+
+/**
+ * Was nach dem Ende noch wartet, zusammen. null: Es ändert nichts.
+ * `geht_nicht` erfährt, was auch einzeln nicht mehr ginge. `davor`: was von
+ * hier schon ankam, aber in `basis` noch fehlt. `noch_einmal`: Es ging schon
+ * einer hinaus. Was darin seither zurückgenommen ist, muss auch dort weg.
+ */
+export function als_nachtrag({ handlungen: neu, ...h_ }: Handlungen, geht_nicht?: (satz: string) => void, { davor = [], noch_einmal = false }: { davor?: readonly Wartend[]; noch_einmal?: boolean } = {}): Nachtrag | null {
+	const h: Handlungen = { ...h_, handlungen: [...davor, ...neu] };
+	const ids = neu.filter((w) => !OHNE_INHALT.includes(w.handlung.art as Handlung['art'])).map((w) => w.id);
+	const wann = Math.max(...h.handlungen.map((w) => w.wann));
+	const beendet = (a: Aufnahme) => ohne_aufnahme(a.lage.phase === 'laeuft' ? anwenden(a, { art: 'beenden' }, neue_id(), wann) : a, h.basis.dokument);
+	const [basis, dokument] = [beendet(h.basis), beendet(mit_wartendem({ ...h, abgelehnt: [] }, geht_nicht))];
+	return ids.length === 0 || (!noch_einmal && gleich(geputzt(basis), geputzt(dokument))) ? null : { dokument, basis, ids, fassung: ids[0] };
+}
+
+/**
+ * Ein Nachtrag in einen Entwurf, der inzwischen wieder da ist. Ändert beides
+ * dasselbe, gilt der Entwurf. Haben zwei Geräte ohne Netz dasselbe Gewicht
+ * bestätigt, steht es schon da und kommt nicht noch einmal hinein.
+ */
+export function nachtrag_einfuegen(n: Pick<Nachtrag, 'dokument' | 'basis'>, entwurf: Rezeptdokument): { dokument: Rezeptdokument; streit: boolean } {
+	const { dokument, streit } = zusammenfuehren(n.basis, entwurf, n.dokument);
+	const vorher = new Set(alle_zutaten(n.basis).map((z) => z.id));
+	const inzwischen = alle_zutaten(entwurf).filter((z) => !vorher.has(z.id));
+	const ist_da = new Set(alle_zutaten(entwurf).map((z) => z.id));
+	const g = (z: Zutatzeile) => (gleiche_einheit(z.einheit, 'g') && z.menge !== null ? menge_glaetten(z.menge) : null);
+	const doppelt = (z: Zutatzeile) => !vorher.has(z.id) && !ist_da.has(z.id) && g(z) !== null && inzwischen.some((x) => falten(x.name) === falten(z.name) && g(x) === g(z));
+	const ohne = (liste: Zutatzeile[]) => liste.filter((z) => !doppelt(z));
+	const neu = { ...dokument, schritte: dokument.schritte.map((s) => ({ ...s, zutaten: ohne(s.zutaten) })), zutaten: ohne(dokument.zutaten) };
+	return { dokument: neu, streit: streit || alle_zutaten(neu).length < alle_zutaten(dokument).length };
+}
+
 /** Dasselbe als Bearbeitung des Editors: Aus einer gelöschten Aufnahme wird so wieder ein Entwurf. Fotos, die nur der Server hatte, sind mit dem Rezept weg. */
 export function als_gemerkt(h: Handlungen, fotos: ReadonlyMap<string, Foto>): Gemerkt {
-	const d = abschluss(mit_wartendem(h).dokument);
+	const d = ohne_aufnahme(mit_wartendem(h), h.basis.dokument);
 	// Zwei Fotos am selben Schritt: Das neuere gilt. Ein abgelehntes soll aber niemand verlieren, der es nicht weggenommen hat.
 	for (const { id } of h.abgelehnt) if (!alle_fotos(d).includes(id)) d.schritte = [...d.schritte, neuer_schritt({ bildId: id })];
 	const da = (id: string | null) => (id && fotos.has(id) ? id : null);
@@ -94,6 +155,8 @@ export class Schlange {
 	#wartet: readonly Wartend[];
 	#abgelehnt: readonly Abgelehnt[] = [];
 	#fotos: Map<string, Foto>;
+	/** Beim Nachholen: der Stand, den die Seite kannte, und was seither ankam. Darauf bauen ihre Handlungen auf. */
+	#anfang: { basis: Aufnahme; angekommen: Wartend[] } | null;
 	/** Fotos, die noch verkleinert werden. */
 	#liest = new Map<string, Promise<unknown>>();
 	/** Die wievielte Änderung das ist, und welche im Gerät liegt. */
@@ -134,6 +197,7 @@ export class Schlange {
 		this.#beendet = o.beendet ?? (() => {});
 		const g = o.gemerkt?.stand;
 		this.#wartet = g ? [...g.handlungen, ...g.abgelehnt.map(({ grund: _, ...w }) => w)] : [];
+		this.#anfang = g ? { basis: g.basis, angekommen: [] } : null;
 		this.#fotos = new Map(o.gemerkt?.fotos);
 	}
 
@@ -282,7 +346,11 @@ export class Schlange {
 			w.versucht = true;
 			const e = await this.#wege.senden(w, this.#fotos.get(w.id));
 			if (this.#zu) return null;
-			if (e.art === 'da') {
+			if (e.art === 'da' && 'ende' in e.antwort && hat_inhalt({ handlungen: this.#wartet, abgelehnt: [] })) {
+				const f = await this.#nachtragen(e.antwort, w);
+				if (f) return f;
+			} else if (e.art === 'da') {
+				this.#anfang?.angekommen.push(w);
 				this.weg(w);
 				this.#angekommen(e.antwort, w);
 			} else if (e.art === 'abgelehnt') {
@@ -290,7 +358,7 @@ export class Schlange {
 				const zurueck = danach?.handlung.art === 'zurueck' && danach.handlung.ziel === w.id;
 				// Dann hat auch das Zurücknehmen danach nichts zu tun.
 				if (zurueck) this.weg(w, danach);
-				else if (w.handlung.art === 'foto' && this.#fotos.has(w.id)) this.#setzen(this.#wartet.slice(1), [...this.#abgelehnt, { ...w, grund: e.fehler }]);
+				else if (w.handlung.art === 'foto' && this.#fotos.has(w.id)) this.#ablehnen(w, e.fehler);
 				else {
 					this.weg(w);
 					this.#sagen(e.fehler);
@@ -299,5 +367,64 @@ export class Schlange {
 		}
 		await this.#vermerkt();
 		return null;
+	}
+
+	/** Die Aufnahme ist zu Ende: Alles, was wartet, geht zusammen. Es bleibt liegen, bis das oben ist. */
+	async #nachtragen(ende: Aufnahmeantwort, erste: Wartend): Promise<Scheitern | null> {
+		/** Fotos, deren Bytes oben sind. War es ein Foto, das eben ankam, sind es seine schon. */
+		const oben = new Set([erste.id]);
+		let geschickt = false;
+		while (true) {
+			await this.fertig_gelesen();
+			await this.#vermerkt();
+			const foto = this.#wartet.find((w) => w.handlung.art === 'foto' && this.#fotos.has(w.id) && !oben.has(w.id));
+			if (foto) {
+				foto.versucht = true;
+				const e = await this.#wege.senden(foto, this.#fotos.get(foto.id));
+				if (this.#zu) return null;
+				if (e.art === 'da' && 'ende' in e.antwort) oben.add(foto.id);
+				else if (e.art === 'da') {
+					// Sie läuft wieder. Weiter geht es einzeln.
+					this.weg(foto);
+					this.#angekommen(e.antwort, foto);
+					return null;
+				} else if (e.art === 'abgelehnt') this.#ablehnen(foto, e.fehler);
+				else return e;
+				continue;
+			}
+			const dabei = this.#wartet;
+			if (dabei.length === 0) {
+				this.#angekommen(ende, erste);
+				return null;
+			}
+			for (const w of dabei) w.versucht = true;
+			const saetze = new Set<string>();
+			const n = als_nachtrag({ handlungen: dabei, abgelehnt: [], basis: this.#anfang?.basis ?? this.#basis() }, (satz) => saetze.add(satz), {
+				davor: this.#anfang?.angekommen,
+				noch_einmal: geschickt
+			});
+			let antwort = ende;
+			if (n) {
+				const e = await this.#wege.nachtragen(n);
+				if (this.#zu) return null;
+				// Nimmt er es nicht, bleibt es im Gerät.
+				if (e.art !== 'da') return e.art === 'abgelehnt' ? { art: 'netz' } : e;
+				antwort = e.antwort;
+				geschickt = true;
+				if ('sicht' in antwort) {
+					this.#angekommen(antwort, dabei[0]);
+					return null;
+				}
+			}
+			// Kam inzwischen etwas dazu, geht alles noch einmal, in dieselbe Fassung.
+			if (geschickt && this.#wartet.some((w) => !dabei.includes(w))) continue;
+			this.weg(...dabei);
+			for (const satz of saetze) this.#sagen(satz);
+			this.#angekommen(antwort, dabei[0]);
+			return null;
+		}
+	}
+	#ablehnen(w: Wartend, grund: string) {
+		this.#setzen(this.#wartet.filter((x) => x !== w), [...this.#abgelehnt, { ...w, grund }]);
 	}
 }

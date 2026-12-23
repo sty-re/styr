@@ -148,10 +148,10 @@ export async function namen_fuer_waage(q: string): Promise<{ namen: string[]; ei
 
 const fehler = (status: number, text: string): Antwort => ({ status, body: { fehler: text } });
 const gut: Antwort = { status: 200, body: {} };
-const text = (x: unknown, hoechstens = 120) => (typeof x === 'string' && x.trim() && x.length <= hoechstens ? x : undefined);
+const text = (x: unknown) => (typeof x === 'string' && x.trim() ? x : undefined);
 const menge = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) && x > 0 && x <= 1_000_000 ? x : undefined);
 
-/** Was die Waage zu einer laufenden Aufnahme meldet, als Handlung. Ein Satz, wenn etwas fehlt. */
+/** Was die Waage zu einer laufenden Aufnahme meldet, als Handlung. Ein Satz, wenn etwas fehlt. Geprüft hat die Felder schon `meldung()` in waage.ts. */
 function handlung(n: Record<string, unknown>): Handlung | string {
 	const zutat = typeof n.zutat === 'string' && ist_uuid(n.zutat) ? n.zutat : undefined;
 	const schritt = typeof n.schritt === 'string' && ist_uuid(n.schritt) ? n.schritt : undefined;
@@ -160,7 +160,7 @@ function handlung(n: Record<string, unknown>): Handlung | string {
 	switch (n.art) {
 		case 'aufnahme_wiegen':
 			return Number.isInteger(n.g) && (n.g as number) > 0 && (n.g as number) <= 100_000
-				? { art: 'wiegen', g: n.g as number, name: text(n.name), ...wo }
+				? { art: 'wiegen', g: n.g as number, name: text(n.name), ...(n.tara_nr === undefined ? {} : { tara_nr: n.tara_nr as number }), ...wo }
 				: 'g muss eine ganze Zahl über 0 sein.';
 		case 'aufnahme_zutat':
 			return { art: 'zutat_dazu', name: text(n.name), menge: menge(n.menge) ?? null, einheit: einheit(n.einheit), ...wo };
@@ -169,7 +169,7 @@ function handlung(n: Record<string, unknown>): Handlung | string {
 		case 'aufnahme_menge':
 			return zutat && (n.menge === null || menge(n.menge)) ? { art: 'menge_aendern', zutat, menge: menge(n.menge) ?? null, einheit: einheit(n.einheit) } : 'zutat und menge fehlen.';
 		case 'aufnahme_verb':
-			return text(n.verb, 60) ? { art: 'verb', verb: text(n.verb, 60)!, ...(schritt ? { schritt } : {}) } : 'verb fehlt.';
+			return text(n.verb) ? { art: 'verb', verb: text(n.verb)!, ...(schritt ? { schritt } : {}) } : 'verb fehlt.';
 		case 'aufnahme_zeit':
 			return schritt && Number.isInteger(n.sekunden) && (n.sekunden as number) >= 0 && (n.sekunden as number) <= 172_800
 				? { art: 'zeit', schritt, sekunden: (n.sekunden as number) || null }
@@ -189,7 +189,7 @@ async function ganzer_name(name: unknown): Promise<unknown> {
 	return (await wissen()).kandidaten.find((k) => kuerzen(k.name, NAME_BYTES) === name)?.name ?? name;
 }
 const einheit = (x: unknown): string | null => {
-	const e = text(x, 40)?.trim();
+	const e = text(x)?.trim();
 	return e ? (einheit_lesen(e) ?? e) : null;
 };
 
@@ -200,17 +200,15 @@ const einheit = (x: unknown): string | null => {
 export async function aufnahme_melden(n: Record<string, unknown>, id: string, jetzt: number): Promise<Antwort | null> {
 	try {
 		if (n.art === 'aufnahme_beginnen') {
-			if (n.rezept !== undefined && (typeof n.rezept !== 'string' || !ist_uuid(n.rezept))) return fehler(400, 'rezept ist keine Id.');
-			await aufnahme_beginnen({ id, rezept: n.rezept as string | undefined }, null, jetzt);
+			await aufnahme_beginnen({ id, rezept: n.rezept as string | undefined, nur_fertige: true }, null, jetzt);
 			return gut;
 		}
 		const a: Stand | null = await laufende_aufnahme(jetzt);
 		if (!a || a.id !== n.aufnahme) return fehler(409, 'Diese Aufnahme läuft nicht mehr.');
 		if (n.art === 'aufnahme_zurueck') await aufnahme_zurueck(a.rezeptId, id, jetzt);
 		else if (n.art === 'aufnahme_verwerfen') {
-			if ((await aufnahme_verwerfen(a.rezeptId, { jetzt, nur_leer: n.nur_leer === true })) === undefined) throw NICHT_LEER();
-		}
-		else if (n.art === 'aufnahme_fertig') {
+			if ((await aufnahme_verwerfen(a.rezeptId, { jetzt, nur_leer: n.nur_leer === true, nur_eigene: true })) === undefined) throw NICHT_LEER();
+		} else if (n.art === 'aufnahme_fertig') {
 			if (a.lage.art === 'nachkochen') return fehler(409, 'Was davon ins Rezept soll, wird am Telefon gewählt.');
 			await aufnahme_fertig(a.rezeptId, { runden: n.runden !== false, titel: text(n.titel) }, jetzt);
 		} else {

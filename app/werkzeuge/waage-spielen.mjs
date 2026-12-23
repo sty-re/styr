@@ -231,7 +231,7 @@ if (befehl === 'koppeln') {
 		// Die Aufnahme geht dem Kochen vor. Der Knopf nimmt, was gefüllt ist.
 		const da = liegt().g;
 		if (a.ansicht === 'durchsehen') await aufnahme_melden(a.art === 'neu' ? 'fertig' : 'zurueck');
-		else if (da >= 2) await aufnahme_melden('wiegen', { g: da, name: a.vorschlaege[0] });
+		else if (da >= 2) await aufnahme_melden('wiegen', { g: da, name: a.vorschlaege[0], tara_nr: a.tara.nr });
 		else if (a.ansicht === 'verb') await aufnahme_melden('verb', { verb: a.verben[0] });
 		else if (a.ansicht === 'uhr') await aufnahme_melden('schritt_fertig');
 		// Noch nichts aufgenommen: Zum Durchsehen gäbe es nichts.

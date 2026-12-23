@@ -16,6 +16,7 @@
 	import { keine_verbindung } from '#lib/netz';
 	import { ablage_fuer, aufnahme_behalten, aufnahmewege_fuer, bei_abmeldung, festhalten, nachholen, uebernehmen, verbindung_meldung } from '#lib/rezept_leitung';
 	import { neue_id } from '#lib/uuid';
+	import { rezept_leer } from '#lib/rezept_bearbeiten';
 	import { alle_zutaten } from '#lib/rezept_dokument';
 	import { schritt_von } from '#lib/aufnahme';
 	import { pfad } from '#lib/pfad';
@@ -105,7 +106,7 @@
 	const d = $derived(leitung.dokument);
 	const durchsehen = $derived(leitung.lage.phase === 'durchsehen');
 	const titel = $derived(d.titel || 'Neues Rezept');
-	const leer = $derived(d.schritte.length === 0);
+	const leer = $derived(rezept_leer(d));
 
 	let zutat_id = $state<string | null>(null);
 	let schritt_id = $state<string | null>(null);
@@ -115,11 +116,13 @@
 	let frage = $state(false);
 	let benennen = $state(false);
 	let beendet = $state(false);
-	async function verwerfen() {
+	async function verwerfen(nur_leer = false) {
 		frage = false;
 		beendet = true;
 		if (leitung.verbindung === 'geloescht') return leitung.wegwerfen();
-		beendet = await leitung.abschliessen({ art: 'verwerfen', ...(leer ? { nur_leer: true } : {}) });
+		beendet = await leitung.abschliessen({ art: 'verwerfen', ...(nur_leer ? { nur_leer } : {}) });
+		// Der Server kennt etwas, das hier nicht zu sehen ist: Dann entscheidet jemand.
+		if (nur_leer && !beendet && leitung.verbindung === 'gesichert') frage = true;
 	}
 	/** Im Editor geht es mit demselben Entwurf weiter, und von dort zurück hierher. */
 	async function bearbeiten() {
@@ -141,7 +144,7 @@
 	}
 	const spaeter = () => goto(pfad('/rezepte'));
 	/** Wo noch nichts steht, gibt es nichts zu fragen. */
-	const abbrechen = () => (leer && leitung.lage.art === 'neu' && leitung.verbindung === 'gesichert' ? void verwerfen() : (frage = true));
+	const abbrechen = () => (leer && leitung.lage.art === 'neu' && leitung.verbindung === 'gesichert' ? void verwerfen(true) : (frage = true));
 </script>
 
 <svelte:head><title>{titel} aufnehmen – Styr</title></svelte:head>
@@ -162,7 +165,7 @@
 			{#if durchsehen && !benennen}
 				<button type="button" class="kopf" onclick={bearbeiten}>Bearbeiten</button>
 			{:else if !durchsehen}
-				<button type="button" class="kopf fett" disabled={leer} onclick={() => leitung.tun({ art: 'beenden' })}>Beenden</button>
+				<button type="button" class="kopf fett" disabled={d.schritte.length === 0} onclick={() => leitung.tun({ art: 'beenden' })}>Beenden</button>
 			{/if}
 		</span>
 	</header>
@@ -214,7 +217,7 @@
 <Aktionsblatt
 	offen={frage}
 	aktionen={[
-		{ text: 'Aufnahme löschen', zerstoerend: true, tun: verwerfen },
+		{ text: leitung.lage.aus_entwurf ? 'Entwurf löschen' : 'Aufnahme löschen', zerstoerend: true, tun: () => void verwerfen() },
 		...(durchsehen || leitung.verbindung === 'geloescht' ? [] : [{ text: 'Im Editor öffnen', tun: () => void bearbeiten() }]),
 		{ text: 'Später weiter', tun: spaeter }
 	]}

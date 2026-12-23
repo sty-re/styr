@@ -53,7 +53,7 @@ const HOECHSTENS_ENTFALTET = 500;
 /** So viele Sicherungen merkt sich ein Rezept. Mehr macht der Editor nicht, ohne zwischendurch eine Antwort zu bekommen. */
 const SICHERUNGEN_GEMERKT = 20;
 /** Ein nicht übernommener Stand soll nie an seiner Länge scheitern: Er läge sonst nirgends. */
-const FASSUNG_GRENZEN: Grenzen = { schritte: 1000, zutaten: 2000, text: 20_000 };
+export const FASSUNG_GRENZEN: Grenzen = { schritte: 1000, zutaten: 2000, text: 20_000 };
 
 export type Dokumentstand = {
 	id: string;
@@ -382,6 +382,7 @@ export async function dokument_sichern(
 		dazu,
 		sicherung,
 		neue_version = false,
+		immer_fassung = false,
 		wie
 	}: {
 		fertig?: boolean;
@@ -390,6 +391,8 @@ export async function dokument_sichern(
 		dazu?: (tx: Abfrage) => Promise<void>;
 		sicherung?: string;
 		neue_version?: boolean;
+		/** Der Stand davor wird eine Fassung, auch wenn dieselbe Person eben erst gesichert hat. */
+		immer_fassung?: boolean;
 		/** Ein früherer Stand dieses Rezepts: So groß darf es wieder werden. */
 		wie?: Rezeptdokument;
 	} = {}
@@ -427,7 +430,7 @@ export async function dokument_sichern(
 		if (fertig && bisher.entwurf && anlass !== 'aufnahme' && (await wird_aufgenommen(tx, id)))
 			throw new DokumentFehler('Dieses Rezept wird gerade aufgenommen. Fertig wird es dort.');
 
-		await fassung_festhalten(tx, bisher, wer, anlass, jetzt);
+		await fassung_festhalten(tx, bisher, wer, anlass, jetzt, immer_fassung);
 		await zeilen_schreiben(tx, id, neu);
 		await tx
 			.update(rezept)
@@ -567,12 +570,12 @@ export async function leeren_entwurf_loeschen(id: string, auch_aufnahme = false)
 
 /* --- Fassungen und Varianten ------------------------------------------ */
 
-async function fassung_festhalten(tx: Abfrage, bisher: Dokumentstand, wer: string | null, anlass: Anlass, jetzt: number) {
+async function fassung_festhalten(tx: Abfrage, bisher: Dokumentstand, wer: string | null, anlass: Anlass, jetzt: number, immer: boolean) {
 	const d = bisher.dokument;
 	// Nur ein Name ist noch kein Stand, den jemand zurückwill.
 	if (rezept_leer({ ...d, titel: '' })) return;
 	const dieselbe_bearbeitung =
-		bisher.geaendertAnlass === anlass && bisher.geaendertVon === wer && jetzt - bisher.geaendertAm.getTime() <= FASSUNG_NACH_MS;
+		!immer && bisher.geaendertAnlass === anlass && bisher.geaendertVon === wer && jetzt - bisher.geaendertAm.getTime() <= FASSUNG_NACH_MS;
 	if (dieselbe_bearbeitung) return;
 	const [letzte] = await tx
 		.select({ nr: rezeptFassung.nr, inhalt: rezeptFassung.inhalt })

@@ -34,7 +34,7 @@ Nach dem Beenden steht je Schritt, was gemessen wurde und was Styr daraus macht:
 
 ## Ein Rezept nachkochen
 
-Auf der Seite eines Rezepts dasselbe Zeichen antippen. Du kochst wie gewohnt, und Styr merkt sich, was anders war. Danach stehen die Abweichungen nebeneinander, etwa 500 g im Rezept und 620 g beim Kochen. Was du nicht willst, tippst du weg.
+Auf der Seite eines Rezepts dasselbe Zeichen antippen. Du kochst wie gewohnt, und Styr merkt sich, was anders war. Danach stehen die Abweichungen nebeneinander, etwa 500 g im Rezept und 620 g beim Kochen, dazu alles, was du währenddessen im Editor geändert hast. Was du nicht willst, tippst du weg.
 
 - **Übernehmen** ändert das Rezept. Der Stand davor bleibt erhalten.
 - **Als Variante** lässt das Rezept, wie es ist, und legt ein zweites an.
