@@ -4,7 +4,7 @@
  * Zusammenführen und Nachholen ohne Netz prüft Vitest
  * (tests/rezept_editor.test.ts).
  */
-import { bereit, expect, neu_laden, oeffnen, still, test, testname } from './hilfen';
+import { beobachten, bereit, expect, neu_laden, oeffnen, still, test, testname } from './hilfen';
 import type { Page } from '@playwright/test';
 
 /** Ein kleines echtes Bild, damit der Browser es verkleinern kann. */
@@ -17,7 +17,8 @@ const FOTO = {
 async function neues_rezept(page: Page): Promise<string> {
 	await oeffnen(page, '/rezepte');
 	await page.getByRole('button', { name: 'Neues Rezept' }).filter({ visible: true }).click();
-	await page.waitForURL('**/bearbeiten');
+	// Die Adresse wechselt einen Moment vor der Seite. Erst das Namensfeld sagt, dass der Editor da ist.
+	await expect(page.getByRole('textbox', { name: 'Name des Rezepts' })).toBeVisible();
 	await bereit(page);
 	return page.url().split('/').at(-2)!;
 }
@@ -135,7 +136,7 @@ test('Fassung ansehen und zurückholen', async ({ page }) => {
 	await expect.poll(async () => (await (await page.request.get(`/rezepte/${id}/dokument`)).json()).dokument.schritte[0]?.text).toBe('Sanft rühren.');
 	const { dokument } = await (await page.request.get(`/rezepte/${id}/dokument`)).json();
 	// Eine Fassung entsteht sonst erst nach einer halben Stunde.
-	await page.request.post(`/rezepte/${id}/fassungen`, { data: { dokument } });
+	await page.request.post(`/rezepte/${id}/fassungen`, { data: { id: crypto.randomUUID(), dokument } });
 	await satz(page, 1).fill('Kräftig rühren.');
 
 	await aus_menue(page, 'Fassungen');
@@ -146,4 +147,116 @@ test('Fassung ansehen und zurückholen', async ({ page }) => {
 	await blatt.getByRole('button', { name: 'Zurückholen' }).click();
 	await expect(satz(page, 1)).toHaveValue('Sanft rühren.');
 	await loeschen(page, id);
+});
+
+const lesen = async (page: Page, id: string) => (await (await page.request.get(`/rezepte/${id}/dokument`)).json()) as { version: number; dokument: Dokument };
+type Dokument = { schritte: { id: string; text: string; bildId: string | null; zutaten: { name: string; menge: number | null }[] }[] };
+/** Ein Rezept mit diesen Schritten, gleich beim Server. */
+async function rezept(page: Page, titel: string, schritte: object[]): Promise<string> {
+	const id = await neues_rezept(page);
+	const { version, dokument } = await lesen(page, id);
+	const a = await page.request.put(`/rezepte/${id}/dokument`, {
+		data: { version, dokument: { ...dokument, titel, schritte: schritte.map((s) => ({ id: crypto.randomUUID(), ...s })) } }
+	});
+	expect(a.status()).toBe(200);
+	await oeffnen(page, `/rezepte/${id}/bearbeiten`);
+	return id;
+}
+
+test('Wer einen Satz nur ansieht, ändert nichts', async ({ page }) => {
+	const text = '100 g Mehl einrühren. Das restliche Mehl zugeben.';
+	const id = await rezept(page, testname('Teig'), [
+		{ text, zutaten: [{ id: crypto.randomUUID(), name: 'Mehl', menge: 500, einheit: 'g' }] },
+		{ text: 'Ruhen lassen.' }
+	]);
+	await satz(page, 1).focus();
+	await schritte(page).nth(1).click();
+	await expect(satz(page, 2)).toBeVisible();
+	await schritte(page).nth(0).click();
+	await expect(satz(page, 1)).toHaveValue(text);
+	await expect(page.getByRole('button', { name: 'Rückgängig' })).toBeDisabled();
+	expect((await lesen(page, id)).dokument.schritte[0]).toMatchObject({ text, zutaten: [{ menge: 500 }] });
+	await loeschen(page, id);
+});
+
+test('Zwei Schritte mit Foto verbinden fragt, welches bleibt', async ({ page }) => {
+	const id = await rezept(page, testname('Fotos'), [{ text: 'Eins.' }, { text: 'Zwei.' }]);
+	for (const nr of [1, 2]) {
+		await schritte(page).nth(nr - 1).click();
+		await expect(satz(page, nr)).toBeVisible();
+		await page.locator('input[data-mediathek]').first().setInputFiles(FOTO);
+		await expect(page.getByRole('img', { name: `Foto zu Schritt ${nr}` })).toBeVisible();
+	}
+	const fotos = async () => (await lesen(page, id)).dokument.schritte.map((s) => s.bildId);
+	await expect.poll(async () => (await fotos()).filter(Boolean).length).toBe(2);
+	const [, zweites] = await fotos();
+	await page.getByRole('button', { name: 'Schritt 2, mehr' }).click();
+	await page.getByRole('menuitem', { name: 'Mit dem vorigen verbinden' }).click();
+	await page.getByRole('button', { name: 'Das von Schritt 2' }).click();
+	await expect(satz(page, 1)).toHaveValue('Eins. Zwei.');
+	await expect.poll(fotos).toEqual([zweites]);
+	await loeschen(page, id);
+});
+
+test.describe('Mit abgefangenen Anfragen', () => {
+	// In WebKit gehen sie sonst durch den Service Worker, daran kommt `page.route` nicht heran.
+	test.use({ serviceWorkers: 'block' });
+
+	test('Ohne Netz geschrieben, im anderen Tab weitergearbeitet: Beides ist da', async ({ page, context, erwartete_fehler }) => {
+		test.slow(); // Drei Seiten nacheinander.
+		erwartete_fehler.push(/Failed to load resource|access control checks/);
+		const id = await rezept(page, testname('Zwei Tabs'), [{ text: 'Eins.' }, { text: 'Zwei.' }]);
+		const zweiter = await context.newPage();
+		beobachten(zweiter);
+		await oeffnen(zweiter, `/rezepte/${id}/bearbeiten`);
+		await page.route('**/dokument', (r) => r.abort());
+		await satz(page, 1).fill('Aus dem ersten Tab.');
+		await expect(page.getByText('Ohne Verbindung. Dein Stand bleibt auf diesem Gerät.')).toBeVisible();
+
+		await schritte(zweiter).nth(1).click();
+		await satz(zweiter, 2).fill('Aus dem zweiten Tab.');
+		await expect.poll(async () => (await lesen(page, id)).dokument.schritte[1].text).toBe('Aus dem zweiten Tab.');
+		await zweiter.close();
+
+		// Der erste Tab geht zu, bevor er wieder ans Netz kam. Beim nächsten Öffnen von Styr geht sein Stand hoch.
+		await page.close();
+		const spaeter = await context.newPage();
+		beobachten(spaeter);
+		await oeffnen(spaeter, '/rezepte');
+		await expect.poll(async () => (await lesen(spaeter, id)).dokument.schritte.map((s) => s.text)).toEqual(['Aus dem ersten Tab.', 'Aus dem zweiten Tab.']);
+		expect(await spaeter.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('styr-editor/')))).toEqual([]);
+		await loeschen(spaeter, id);
+	});
+
+	test('Abgemeldet mitten im Schreiben: Nichts gilt als gesichert, und es geht zur Anmeldung', async ({ page, erwartete_fehler }) => {
+		erwartete_fehler.push(/401/);
+		const id = await rezept(page, testname('Sitzung'), [{ text: 'Eins.' }]);
+		await page.route('**/dokument', (r) => r.fulfill({ status: 401, json: { fehler: 'Bitte anmelden.' } }));
+		await satz(page, 1).fill('Noch nicht oben.');
+		await expect(page.getByText('Du bist nicht mehr angemeldet. Dein Stand bleibt auf diesem Gerät.')).toBeVisible();
+		await expect(page.getByRole('link', { name: 'Anmelden' })).toHaveAttribute('href', `/anmelden?weiter=${encodeURIComponent(`/rezepte/${id}/bearbeiten`)}`);
+		await page.unroute('**/dokument');
+		// Wieder angemeldet führt die Anmeldung hierher zurück.
+		await oeffnen(page, `/rezepte/${id}/bearbeiten`);
+		await expect(satz(page, 1)).toHaveValue('Noch nicht oben.');
+		await loeschen(page, id);
+	});
+
+	test('Ein langer Link im Namensfeld kommt ganz an', async ({ page }) => {
+		const id = await neues_rezept(page);
+		const link = `https://rezepte.example/suppe?${'spur=0123456789&'.repeat(20)}`;
+		let geschickt = '';
+		await page.route('**/rezepte?/anlegen', async (r) => {
+			geschickt = r.request().postData() ?? '';
+			await r.fulfill({ json: { type: 'failure', status: 400, data: '[{"fehler":1},"Das ging nicht."]' } });
+		});
+		const name = page.getByRole('textbox', { name: 'Name des Rezepts' });
+		await name.fill(link);
+		await name.blur();
+		await expect(page.getByText('Das ging nicht.')).toBeVisible();
+		expect(geschickt).toContain(link);
+		await expect(name).toHaveValue(link);
+		expect((await lesen(page, id)).dokument).toMatchObject({ titel: '' });
+		await loeschen(page, id);
+	});
 });

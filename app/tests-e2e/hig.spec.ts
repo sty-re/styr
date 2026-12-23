@@ -50,7 +50,8 @@ async function jede_seite(page: Page, pruefen: (pfad: string) => Promise<void>) 
 
 	// Der Rezepteditor: ein Schritt mit Foto und Zeilen, dann der Zeitplan.
 	await page.getByRole('link', { name: 'Bearbeiten' }).click();
-	await page.waitForURL('**/bearbeiten');
+	// Die Adresse wechselt einen Moment vor der Seite. Erst der Streifen der Schritte sagt, dass der Editor da ist.
+	await expect(page.getByRole('navigation', { name: 'Schritte' })).toBeVisible();
 	await bereit(page);
 	await pruefen('/rezepte/lasagne/bearbeiten');
 	await page.getByRole('button', { name: 'Mehr', exact: true }).click();
