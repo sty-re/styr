@@ -20,7 +20,7 @@ test('Übersicht: was geht, was fast geht, und alle', async ({ page }) => {
 	await expect(alles).toHaveCount(1);
 	await expect(alles).toHaveAccessibleName(/^Pfannkuchen/);
 	const fast = page.getByRole('region', { name: 'Fast alles da', exact: true });
-	await expect(fast.getByRole('link', { name: /^Linsen-Dal fehlt: Kokosmilch, Zwiebeln$/ })).toBeVisible();
+	await expect(fast.getByRole('link', { name: /^Linsen-Dal fehlt: Zwiebeln, Kokosmilch$/ })).toBeVisible();
 	await expect(fast.getByRole('link', { name: /^Spaghetti Bolognese fehlt/ })).toBeVisible();
 	// Lasagne fehlt zu viel für „fast“ und steht nur unter allen.
 	await expect(fast.getByRole('link', { name: /^Lasagne/ })).toHaveCount(0);

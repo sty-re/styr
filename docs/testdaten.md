@@ -20,7 +20,7 @@ dafür sind nicht mehr hier, die Quellen der Fotos bleiben.
 | Titelbild | [Lasagna bolognese.jpg](https://commons.wikimedia.org/wiki/File:Lasagna_bolognese.jpg) | Sambawamba | CC BY-SA 4.0 |
 | Schritt 1 | [Chopped Onions.JPG](https://commons.wikimedia.org/wiki/File:Chopped_Onions.JPG) | DrCruse | CC BY-SA 3.0 |
 | Schritt 3 | [Cooking oturtma.jpg](https://commons.wikimedia.org/wiki/File:Cooking_oturtma.jpg) | E4024 | CC BY-SA 4.0 |
-| Schritt 6 | [Lasagne in roaster.jpg](https://commons.wikimedia.org/wiki/File:Lasagne_in_roaster.jpg) | User:Løken | CC BY-SA 3.0 |
+| Schritt 9 | [Lasagne in roaster.jpg](https://commons.wikimedia.org/wiki/File:Lasagne_in_roaster.jpg) | User:Løken | CC BY-SA 3.0 |
 
 ## Titelbilder der Test-Rezepte (2026-12-05)
 
