@@ -22,7 +22,8 @@ export type KochTimer = {
 };
 /** Wer einen Schritt übernommen hat, mit allem für die Plakette. */
 export type Koch = { id: string; name: string; farbe: string; bildUrl: string | null };
-type Gemeinsam = { seite: number; haken: string[]; timer: KochTimer[] };
+/** `essen_ms`: so lange noch bis zum Essen, null ohne gewählte Zeit. Als Rest, weil die Uhren der Geräte verschieden gehen. */
+type Gemeinsam = { seite: number; haken: string[]; timer: KochTimer[]; essen_ms: number | null };
 /** `meine`: die Schritte, die ich übernommen habe (Schritt-Ids). Für andere spricht kein Gerät. `portionen` gilt, wenn das Kochen damit beginnt. */
 export type Kochinhalt = Gemeinsam & { meine: string[]; portionen: number };
 export type Kochstand = Gemeinsam & {
@@ -39,6 +40,7 @@ export type Handlung =
 	| { art: 'timer'; timer: KochTimer }
 	| { art: 'timer_weg'; id: string }
 	| { art: 'portionen'; portionen: number }
+	| { art: 'essen'; essen_ms: number | null }
 	| { art: 'nehmen'; schritt: string; an: boolean };
 
 const NOCHMAL_MS = 4000;
@@ -171,7 +173,7 @@ export function mitkochen(o: {
 			if (zu) return;
 			schluss();
 			// Erst, was noch unterwegs ist: Vielleicht entsteht die Sitzung gerade.
-			void kette.then(() => (sitzung ? senden({ art: alle ? 'beenden' : 'gehen' }, true) : null)).catch(() => {});
+			void kette.then(() => (sitzung ? senden({ art: alle ? 'beenden' : 'gehen' }, true) : null)).then((a) => a?.text()).catch(() => {});
 		}
 	};
 }

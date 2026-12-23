@@ -114,10 +114,9 @@ async function gegen_vorrat(zutaten: Zutat[]): Promise<Bedarf[]> {
 		const schluessel = `${z.lebensmittelId}|${einheit_grundform(z.einheit)?.toLowerCase() ?? ''}`;
 		const vorhandener = gesammelt.get(schluessel);
 		if (vorhandener) {
-			// Eine Zutat ohne Menge ("etwas Salz") macht die Summe nicht
-			// kaputt: Sie bleibt unbestimmt.
-			vorhandener.menge =
-				vorhandener.menge === null || z.menge === null ? null : Math.round((vorhandener.menge + z.menge) * 1000) / 1000;
+			// „Etwas Mehl“ neben „500 g Mehl“: Die 500 g braucht es
+			// mindestens. Unbestimmt bleibt nur, was nirgends eine Zahl hat.
+			if (z.menge !== null) vorhandener.menge = Math.round(((vorhandener.menge ?? 0) + z.menge) * 1000) / 1000;
 			if (!vorhandener.rezepte.includes(z.rezept)) vorhandener.rezepte.push(z.rezept);
 			continue;
 		}

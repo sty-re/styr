@@ -10,6 +10,8 @@
 	import { kapsel_gross, kapsel_rollen } from '#lib/kapsel';
 	import { keine_verbindung, offline } from '#lib/netz';
 	import { merken } from '#lib/verlauf.svelte';
+	import { hinweis_zeigen } from '#lib/hinweis.svelte';
+	import { nachholen } from '#lib/rezept_leitung';
 	import Symbol from '#lib/components/Symbol.svelte';
 	import Plakette from '#lib/components/Plakette.svelte';
 	import Aktualisieren from '#lib/components/Aktualisieren.svelte';
@@ -126,6 +128,16 @@
 		};
 	});
 
+	/* Ein Rezept, das ohne Netz im Gerät blieb, geht hoch, auch wenn der Editor längst zu ist. */
+	onMount(() => {
+		const wer = page.data.benutzer?.id;
+		if (!wer) return;
+		const holen = () => void nachholen(wer, (text) => hinweis_zeigen({ text }, 5000));
+		holen();
+		window.addEventListener('online', holen);
+		return () => window.removeEventListener('online', holen);
+	});
+
 	/*
 	 * Die Zahl am App-Symbol zählte bis 2026-12-06 fällige Aufgaben und
 	 * ist mit ihnen gegangen. Eine Zahl, die ein Gerät noch von früher
@@ -213,6 +225,9 @@
 	 */
 	const station = $derived(pfad_ohne.startsWith('/vorrat/station') || /^\/rezepte\/(?:[^/]+\/)?aufnehmen/.test(pfad_ohne));
 
+	/** Der Rezepteditor füllt am Telefon den Bildschirm, ab 768 px bleibt die Seitenleiste daneben. */
+	const editor = $derived(/^\/rezepte\/[^/]+\/bearbeiten/.test(pfad_ohne));
+
 	const zaehler = $derived(
 		page.data.zaehler as { liste: number; vorrat: number } | undefined
 	);
@@ -270,6 +285,7 @@
 <div
 	class="geruest"
 	class:ohne-navigation={!page.data.benutzer || station}
+	class:editor
 	data-seitenleiste={seitenleiste}
 >
 	<!--
@@ -479,6 +495,11 @@
 
 	/* ---------- Kompakt: Tab-Kapsel unten (iPhone) ---------- */
 	@media (max-width: 767px) {
+		.editor .navigation,
+		.editor .rand-unten {
+			display: none;
+		}
+
 		main {
 			/* Platz fuer die Kapsel, damit der letzte Listeneintrag
 			   nicht dauerhaft darunter liegt. */

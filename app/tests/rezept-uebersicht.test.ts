@@ -78,10 +78,10 @@ describe('Eingeklappt je Gerät', () => {
 
 describe('Seite', () => {
 	beforeEach(leeren);
-	it('liest das Cookie und kommt ohne Rezepte und ohne Vorrat aus', async () => {
+	it('liest das Cookie, kommt ohne Rezepte und Vorrat aus und zeigt Neues als Entwurf', async () => {
 		const laden = async () => (await load({ cookies: { get: () => 'fast' } } as any)) as any;
 		expect(await laden()).toMatchObject({ rezepte: [], abschnitte: [], zu: ['fast'] });
 		await aktion(rezept_aktionen, 'anlegen', { titel: 'Reste' }).catch(() => {});
-		expect(await laden()).toMatchObject({ rezepte: [{ titel: 'Reste' }], abschnitte: [] });
+		expect(await laden()).toMatchObject({ rezepte: [], entwuerfe: [{ titel: 'Reste' }], abschnitte: [] });
 	});
 });

@@ -15,10 +15,11 @@
  * danach als eigene Seite.
  */
 import { createHash } from 'node:crypto';
-import { hat_kreis, vorgaenger, type Zutatzeile } from '#lib/rezept_dokument';
+import { alle_zutaten, hat_kreis, vorgaenger, type Zutatzeile } from '#lib/rezept_dokument';
 import { einheit_grundform } from '#lib/menge';
 import { text_umrechnen, zutat_umrechnen } from '#lib/portionen';
 import type { EntfalteterSchritt, EntfaltetesRezept, EntfalteteZutat, Listenzutat } from '#lib/kochseiten';
+import type { Ablaufschritt } from '#lib/zeitplan';
 import { db } from './db';
 import { HOECHSTENS_TIEF, dokumente_lesen, type Dokumentstand } from './rezept_dokument';
 import type { Abfrage } from './vorrat';
@@ -54,6 +55,7 @@ function aufklappen(bestand: Bestand, stand: Dokumentstand, faktor: number, weg:
 		ersatz: z.ersatz
 	});
 
+	const fest = alle_zutaten(stand.dokument).filter((z) => !z.skaliert);
 	const teile = schritte.map((s): Teil => {
 		const anderes = s.unterrezept ? bestand.get(s.unterrezept.id) : undefined;
 		const name = anderes ? anderes.dokument.titel || 'Ohne Titel' : null;
@@ -74,7 +76,7 @@ function aufklappen(bestand: Bestand, stand: Dokumentstand, faktor: number, weg:
 			aus: titel === null ? null : { id: stand.id, titel },
 			stelle: s.id,
 			abschnitt: erster ? null : s.abschnitt,
-			text: text_umrechnen(s.text || (erster ? '' : (name ?? '')), faktor),
+			text: text_umrechnen(s.text || (erster ? '' : (name ?? '')), faktor, fest),
 			dauer_s: s.dauer_s,
 			laeuft_allein: s.laeuft_allein,
 			platz: s.platz,
@@ -180,6 +182,16 @@ export async function rezepte_entfalten(
 		q
 	);
 	return wuensche.map((w) => entfalten(bestand, w.id, w.portionen));
+}
+
+/** Was der Zeitplan im Editor von einem eingesetzten Rezept braucht, je Rezept. */
+export async function ablauf_von(ids: string[]): Promise<Record<string, Ablaufschritt[]>> {
+	const alle = await rezepte_entfalten(ids.map((id) => ({ id })));
+	return Object.fromEntries(
+		alle.flatMap((r, i) =>
+			r ? [[ids[i], r.schritte.map(({ id, dauer_s, laeuft_allein, platz, nach }) => ({ id, dauer_s, laeuft_allein, platz, nach }))]] : []
+		)
+	);
 }
 
 /** Alle fertigen Rezepte, je Id. Entwürfe fehlen. */

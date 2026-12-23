@@ -25,9 +25,10 @@ import {
 	type Rezeptschritt,
 	type Zutatzeile
 } from '#lib/rezept_dokument';
+import { schritt_einfuegen } from '#lib/rezept_bearbeiten';
 import { zutaten_lesen } from '#lib/rezept_lesen';
 import { satz_lesen } from '#lib/satz_lesen';
-import { VERBEN } from '#lib/verben';
+import { ablauf_ableiten } from '#lib/verben';
 import { ist_uuid } from '#lib/uuid';
 import { Fachfehler } from './fehler';
 import {
@@ -148,13 +149,6 @@ export type Schrittangabe = {
 	hitze?: string | null;
 };
 
-/** Was am Ende des Satzes getan wird: „dazugeben, 20 Minuten köcheln“ läuft allein. */
-export function letztes_verb(text: string) {
-	const stelle = (wort: string) => text.search(new RegExp(`(?<!\\p{L})${wort}(?!\\p{L})`, 'iu'));
-	return VERBEN.map((v) => ({ v, wo: Math.max(stelle(v.name), stelle(v.satz)) }))
-		.filter((x) => x.wo >= 0)
-		.sort((a, b) => b.wo - a.wo)[0]?.v;
-}
 const sekunden = (minuten: number | null) => (minuten === null ? null : Math.max(1, Math.round(minuten * 60)));
 
 /** Was der Haushalt schon als Zutat ohne Schritt eingetragen hat, soll nicht doppelt dastehen. */
@@ -189,13 +183,13 @@ export function schritt_aus_satz(a: Schrittangabe, lose: Zutatzeile[]): Rezeptsc
 		lose.splice(lose.indexOf(z), 1);
 	}
 	const dauer_s = a.dauer_minuten === undefined ? g.dauer_s : sekunden(a.dauer_minuten);
-	const verb = letztes_verb(g.text);
+	const ablauf = ablauf_ableiten(g.text, g);
 	return neuer_schritt({
 		text: g.text,
 		abschnitt: a.abschnitt ?? null,
 		dauer_s,
-		laeuft_allein: a.laeuft_allein ?? (dauer_s !== null && (verb?.laeuft_allein ?? false)),
-		platz: a.platz === undefined ? (g.grad === null ? (verb?.platz ?? null) : 'ofen') : a.platz,
+		laeuft_allein: a.laeuft_allein ?? (dauer_s !== null && ablauf.laeuft_allein),
+		platz: a.platz === undefined ? ablauf.platz : a.platz,
 		grad: a.grad === undefined ? g.grad : a.grad,
 		hitze: a.hitze === undefined ? g.hitze : a.hitze,
 		zutaten
@@ -287,7 +281,7 @@ export async function schritt_hinzufuegen(rezeptId: string, a: Schrittangabe, vo
 	const id = crypto.randomUUID();
 	await rezept_aendern(rezeptId, wer, (d) => {
 		const s = { ...schritt_aus_satz(a, d.zutaten), id };
-		d.schritte.splice(ziel === null ? d.schritte.length : stelle_von(d, ziel), 0, s);
+		d.schritte = schritt_einfuegen(d, s, ziel === null ? d.schritte.length : stelle_von(d, ziel)).schritte;
 	});
 	return id;
 }
@@ -305,9 +299,9 @@ export async function schritt_aendern(rezeptId: string, k: string, a: Schrittaen
 	await rezept_aendern(rezeptId, wer, (d) => {
 		const s = d.schritte[stelle_von(d, id)];
 		if (a.text !== undefined) {
-			// Kam die Zeit aus dem alten Satz, kommt sie jetzt aus dem neuen.
+			// Kam die Zeit aus dem alten Satz, kommt sie jetzt aus dem neuen. Eine entfernte bleibt weg, solange der Satz dieselbe nennt.
 			const [alt, neu] = [angaben_aus_text(s.text), angaben_aus_text(a.text)];
-			if (s.dauer_s === null || s.dauer_s === alt.dauer_s) s.dauer_s = neu.dauer_s;
+			if (neu.dauer_s !== alt.dauer_s && (s.dauer_s === null || s.dauer_s === alt.dauer_s)) s.dauer_s = neu.dauer_s;
 			if (s.grad === alt.grad && s.hitze === alt.hitze) [s.grad, s.hitze] = [neu.grad, neu.hitze];
 			s.text = a.text;
 		}
@@ -362,11 +356,12 @@ export async function rezept_einsetzen(
 	if (faktor !== undefined && portionen !== undefined) throw new Fachfehler('Bitte „faktor“ oder „portionen“ angeben, nicht beides.');
 	const [stand, innen] = [await gelesen(rezeptId), await dokument_lesen(anderes)];
 	if (!innen) throw new Fachfehler('Das Rezept zum Einsetzen gibt es nicht.', 404);
+	if (innen.entwurf) throw new Fachfehler('Das Rezept zum Einsetzen ist noch ein Entwurf.');
 	const ziel = vor === undefined ? null : eigener_schritt(stand, vor, true);
 	const mal = portionen === undefined ? (faktor ?? 1) : Number((portionen / innen.dokument.portionen).toFixed(4));
 	const s = neuer_schritt({ abschnitt: abschnitt ?? null, unterrezept: { id: anderes, faktor: mal } });
 	await rezept_aendern(rezeptId, wer, (d) => {
-		d.schritte.splice(ziel === null ? d.schritte.length : stelle_von(d, ziel), 0, s);
+		d.schritte = schritt_einfuegen(d, s, ziel === null ? d.schritte.length : stelle_von(d, ziel)).schritte;
 	});
 	return s.id;
 }

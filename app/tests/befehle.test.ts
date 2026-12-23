@@ -50,6 +50,7 @@ const AUSNAHMEN: Record<string, string> = {
 	'/verbinden?/ablehnen': 'Lehnt „styr anmelden“ ab: soll ein Mensch im Browser tun',
 	'POST /anmelden/cli': 'Anfang von „styr anmelden“: hat noch keinen Schlüssel',
 	'POST /anmelden/cli/abholen': 'Ende von „styr anmelden“: hat noch keinen Schlüssel',
+	'POST /rezepte/[id]/fassungen': 'Editor: hebt einen Stand auf, der beim gleichzeitigen Bearbeiten verlor. Ein Befehl bekommt stattdessen 409 mit dem neuen Stand',
 	'POST /waage/v1/koppeln': 'Die Waage selbst: löst ihren Koppelcode ein',
 	'POST /waage/v1/melden': 'Die Waage selbst: meldet Gewicht und Knopf',
 	'POST /api/v1/befehle/[name]': 'Führt die Befehle selbst aus',

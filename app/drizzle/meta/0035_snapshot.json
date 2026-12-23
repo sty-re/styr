@@ -1,5 +1,5 @@
 {
-  "id": "5351bbbb-eaba-4210-b0a6-517fa39e32cc",
+  "id": "6d6f8a66-f6f0-447e-82ea-122614fda891",
   "prevId": "0ac2f1cd-b605-4483-b15e-07b1a4d58d5c",
   "version": "7",
   "dialect": "postgresql",
@@ -184,19 +184,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "lage": {
-          "name": "lage",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "zuletzt_am": {
-          "name": "zuletzt_am",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
         "begonnen_von": {
           "name": "begonnen_von",
           "type": "uuid",
@@ -278,102 +265,6 @@
           "value": "\"aufnahme\".\"art\" in ('neu', 'nachkochen')"
         }
       },
-      "isRLSEnabled": false
-    },
-    "public.aufnahme_handlung": {
-      "name": "aufnahme_handlung",
-      "schema": "",
-      "columns": {
-        "nr": {
-          "name": "nr",
-          "type": "bigint",
-          "primaryKey": true,
-          "notNull": true,
-          "identity": {
-            "type": "always",
-            "name": "aufnahme_handlung_nr_seq",
-            "schema": "public",
-            "increment": "1",
-            "startWith": "1",
-            "minValue": "1",
-            "maxValue": "9223372036854775807",
-            "cache": "1",
-            "cycle": false
-          }
-        },
-        "aufnahme_id": {
-          "name": "aufnahme_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "handlung": {
-          "name": "handlung",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "was": {
-          "name": "was",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "vorher": {
-          "name": "vorher",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "version": {
-          "name": "version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "aufnahme_handlung_idx": {
-          "name": "aufnahme_handlung_idx",
-          "columns": [
-            {
-              "expression": "aufnahme_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "handlung",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "aufnahme_handlung_aufnahme_id_aufnahme_id_fk": {
-          "name": "aufnahme_handlung_aufnahme_id_aufnahme_id_fk",
-          "tableFrom": "aufnahme_handlung",
-          "tableTo": "aufnahme",
-          "columnsFrom": [
-            "aufnahme_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.benutzer": {
@@ -1036,7 +927,7 @@
         },
         "portionen": {
           "name": "portionen",
-          "type": "integer",
+          "type": "double precision",
           "primaryKey": false,
           "notNull": false
         },

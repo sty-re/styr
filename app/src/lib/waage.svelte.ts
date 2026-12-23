@@ -35,5 +35,16 @@ export class Waagenblick {
 	}
 }
 
+/** Holt den Stand jetzt und nach jedem neuen Gewicht. Gibt das Ende zurück, für `$effect`. */
+export function waage_hoeren(blick: Waagenblick): () => void {
+	void blick.holen();
+	if (typeof EventSource === 'undefined') return () => {};
+	const quelle = new EventSource(pfad('/live'));
+	const holen = () => void blick.holen();
+	quelle.addEventListener('open', holen);
+	quelle.addEventListener('waage', holen);
+	return () => quelle.close();
+}
+
 /** 412 → „412 g“, 1250 → „1.250 g“. */
 export const gramm_zeigen = (g: number) => `${Math.round(g).toLocaleString('de-DE')} g`;

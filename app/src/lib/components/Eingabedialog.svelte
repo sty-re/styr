@@ -9,7 +9,7 @@
 	 *
 	 * Der Dialog sendet selbst nichts ab; er gibt den Wert an `onsichern`.
 	 *
-	 * Seit 2026-12-06 auch für „Neues Rezept“ (lib/neues_rezept.svelte.ts):
+	 * Für Eingaben, die der Server prüft (Hauscodes):
 	 * `beschaeftigt` sperrt Feld und Aktion, solange der Server arbeitet,
 	 * `fehler` steht rot statt des Textes darüber. Mit `pflicht` bleibt
 	 * die Aktion grau, solange das Feld leer ist – wie „Hinzufügen“ in

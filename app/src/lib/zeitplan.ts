@@ -85,3 +85,57 @@ export function zeitplan(schritte: readonly Planschritt[]): Zeitplan {
 		selbst_s: haende.reduce((summe, b) => summe + b.bis - b.von, 0)
 	};
 }
+
+/* --- Rezepte im Rezept ----------------------------------------------- */
+
+/** Der Ablauf eines Rezepts, das an einem Schritt steht, entfaltet. `nach` nennt nur Schritte darin. */
+export type Ablaufschritt = Omit<Planschritt, 'nach'> & { nach: string[] };
+
+/**
+ * Der Zeitplan für den Editor: Ein Schritt, der für ein anderes Rezept
+ * steht, dauert so lange wie dieses, mit allem, was darin nebeneinander
+ * läuft. Gerechnet wird wie beim Kochen über alle Schritte einzeln, gezeigt
+ * wird ein Block vom ersten Anfang bis zum letzten Ende.
+ */
+export function zeitplan_mit_rezepten(schritte: readonly Rezeptschritt[], ablauf_von: (rezeptId: string) => readonly Ablaufschritt[] | undefined): Zeitplan {
+	const innen = schritte.map((s) => (s.unterrezept && ablauf_von(s.unterrezept.id)) || []);
+	if (innen.every((a) => a.length === 0)) return zeitplan(schritte);
+
+	const kennung = (i: number, id: string) => `${schritte[i].id}/${id}`;
+	/** Text, Zutaten oder ein Foto neben dem Rezept: Das ist ein eigener Schritt danach. */
+	const eigenes = (s: Rezeptschritt) => !!s.text || s.zutaten.length > 0 || s.bildId !== null;
+	const enden = (i: number): string[] => {
+		if (innen[i].length === 0 || eigenes(schritte[i])) return [schritte[i].id];
+		const erwartet = new Set(innen[i].flatMap((x) => x.nach));
+		return innen[i].filter((x) => !erwartet.has(x.id)).map((x) => kennung(i, x.id));
+	};
+	let vor = vorgaenger(schritte);
+	if (hat_kreis(vor)) vor = schritte.map((_, i) => (i > 0 ? [i - 1] : []));
+	const einzeln = schritte.flatMap((s, i): (Planschritt & { gruppe: number })[] => {
+		const davor = vor[i].flatMap(enden);
+		if (innen[i].length === 0) return [{ ...s, nach: davor, gruppe: i }];
+		const erwartet = new Set(innen[i].flatMap((x) => x.nach));
+		return [
+			...innen[i].map((x) => ({
+				...x,
+				id: kennung(i, x.id),
+				nach: x.nach.length > 0 ? x.nach.map((n) => kennung(i, n)) : davor,
+				gruppe: i
+			})),
+			...(eigenes(s) ? [{ ...s, nach: innen[i].filter((x) => !erwartet.has(x.id)).map((x) => kennung(i, x.id)), gruppe: i }] : [])
+		];
+	});
+	const plan = zeitplan(einzeln);
+	return {
+		...plan,
+		zeilen: schritte.map((s, i) => {
+			const eigene = plan.zeilen.filter((_, j) => einzeln[j].gruppe === i);
+			return {
+				id: s.id,
+				von_s: Math.min(...eigene.map((z) => z.von_s)),
+				bis_s: Math.max(...eigene.map((z) => z.bis_s)),
+				geschaetzt: eigene.some((z) => z.geschaetzt)
+			};
+		})
+	};
+}

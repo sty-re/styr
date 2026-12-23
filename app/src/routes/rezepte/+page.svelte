@@ -10,16 +10,15 @@
 	import { absenden } from '#lib/netz';
 	import { hinweis_zeigen } from '#lib/hinweis.svelte';
 	import Kontextmenue, { type Eintrag } from '#lib/components/Kontextmenue.svelte';
-	import { neues_rezept_oeffnen } from '#lib/neues_rezept.svelte';
+	import { neues_rezept } from '#lib/neues_rezept.svelte';
 	import { slide } from 'svelte/transition';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
 
 	/* Neue Rezepte (seit 2026-12-06): das „+“ – am iPhone hier im Kopf,
-	   breit in der Spalte links. Name oder Link, der Dialog hängt am
-	   Layout (lib/neues_rezept.svelte.ts). Vorher stand hier ein
-	   Eingabefeld, das wie eine zweite Suche aussah. */
+	   breit in der Spalte links. Es öffnet gleich den Editor
+	   (lib/neues_rezept.svelte.ts). */
 
 	/* --- Gruppierte Liste mit Suche (2026-12-05) ----------------------
 	   Vorher Karten im Raster: Rezepte ohne Bild waren schmale Streifen,
@@ -121,7 +120,7 @@
 	>
 		{#snippet aktion()}
 			<a class="neu" aria-label="Beim Kochen aufnehmen" href={pfad('/rezepte/aufnehmen')}><Symbol name="aufnehmen" groesse="1.5em" /></a>
-			<button type="button" class="neu" aria-label="Neues Rezept" onclick={neues_rezept_oeffnen}>
+			<button type="button" class="neu" aria-label="Neues Rezept" onclick={neues_rezept}>
 				<Symbol name="plus" groesse="1.5em" />
 			</button>
 		{/snippet}
@@ -132,10 +131,8 @@
 			<Symbol name="rezepte" groesse="2.4em" />
 			<p class="leer-titel">Noch keine Rezepte</p>
 			<p class="leer-text">
-				Mit + legst du eins an: Ein Name genügt, Zutaten, Bild und Zubereitung
-				kommen auf die Seite des Rezepts. Oder füg den Link zu einem Rezept im
-				Netz ein, dann holt Styr alles von dort. Was du als Zutat schreibst, kennt Styr auch im
-				Vorrat und auf der Einkaufsliste.
+				Mit + schreibst du eins auf. Füg statt des Namens den Link zu einem Rezept im
+				Netz ein, dann holt Styr alles von dort.
 			</p>
 		</div>
 	{/if}

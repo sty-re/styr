@@ -48,7 +48,8 @@ test('Mac: Rezeptspalte neben dem Rezept, das gewählte markiert', async ({ page
 
 test('Rezeptseite: Zutaten zeigen, was fehlt und was schon auf der Liste steht', async ({ page }) => {
 	await rezept_oeffnen(page, 'Lasagne');
-	await expect(page.getByText(/^4 Portionen · 1 Std\. 40 Min\./)).toBeVisible();
+	await expect(page.getByText(/^etwa 1 Std\. 45 Min\./)).toBeVisible();
+	await expect(page.getByRole('group', { name: 'Portionen' })).toContainText('4 Portionen');
 	const zutaten = page.getByRole('heading', { level: 2, name: /^Zutaten/ }).locator('xpath=following::ul[1]');
 	await expect(zutaten.getByRole('listitem')).toHaveCount(12);
 	await expect(zutaten.getByRole('listitem').filter({ hasText: /^Käse/ })).toContainText('fehlt');
@@ -97,4 +98,29 @@ test('Kochmodus: Zeiten im Schritt werden zu Timern', async ({ page }) => {
 	await expect(modus.getByRole('timer').first()).toHaveText(/20:00/);
 	await modus.getByRole('button', { name: 'Fertig', exact: true }).first().click();
 	await expect(modus).toBeHidden();
+});
+
+test('Portionen: Mengen rechnen mit, der Kochmodus auch, das Rezept bleibt', async ({ page }) => {
+	await rezept_oeffnen(page, 'Pfannkuchen');
+	const mehl = page.getByRole('listitem').filter({ hasText: /^Mehl/ });
+	await expect(mehl).toContainText('250 g');
+	await page.getByRole('button', { name: 'Mehr Portionen' }).click();
+	await page.getByRole('button', { name: 'Mehr Portionen' }).click();
+	await expect(mehl).toContainText('375 g');
+
+	await page.getByRole('button', { name: 'Kochen', exact: true }).click();
+	const modus = page.getByRole('dialog', { name: 'Kochmodus: Pfannkuchen' });
+	await expect(modus.getByRole('button', { name: 'Mehl 375 g' })).toBeVisible();
+	await modus.getByRole('button', { name: 'Fertig', exact: true }).first().click();
+	await expect(modus).toBeHidden();
+
+	await page.getByRole('button', { name: 'Nach einer Zutat rechnen' }).click();
+	await page.getByLabel('Mehl in g').fill('500');
+	await expect(page.getByRole('dialog', { name: '8 Portionen' })).toBeVisible();
+	await page.getByRole('button', { name: 'Rechnen', exact: true }).click();
+	await expect(page.getByRole('dialog', { name: '8 Portionen' })).toBeHidden();
+	await expect(mehl).toContainText('500 g');
+
+	await rezept_oeffnen(page, 'Pfannkuchen');
+	await expect(mehl).toContainText('250 g');
 });

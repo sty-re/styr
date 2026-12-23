@@ -280,7 +280,11 @@ der Waage gleich (`rezept_schritt`), und seine Zutaten hängen an ihm.
   drinsteckt.
 - **Rezepte im Rezept** höchstens fünf Ebenen tief, zusammen höchstens
   500 Schritte, keins in sich selbst. Wird das innere gelöscht, bleibt
-  außen ein Schritt mit seinem Namen.
+  außen ein Schritt mit seinem Namen. Ein Entwurf lässt sich nicht
+  einsetzen.
+- **Grenzen gelten für das, was dazukommt.** Ein altes Rezept, das beim
+  Umzug schon mehr als 200 Schritte hatte, lässt sich weiter bearbeiten,
+  nur nicht verlängern (`grenzen_fuer()`).
 - **Dieselbe Zutat in zwei Schritten sind zwei Zeilen.** Listen zählen
   sie zusammen, solange die Einheit gleich ist.
 - **Fassungen:** Festgehalten wird der Stand davor, wenn die letzte
@@ -292,7 +296,17 @@ der Waage gleich (`rezept_schritt`), und seine Zutaten hängen an ihm.
   gilt dem Hochladen vor dem Sichern und dem Rückgängig danach.
 - **Entwürfe** stehen nur in der Übersicht unter „Entwürfe“, nicht in
   „Was kann ich kochen“, im Essensplan, an der Waage oder in der
-  Schnittstelle.
+  Schnittstelle, und kochen lassen sie sich nicht. Ein leerer wird beim
+  Verlassen gelöscht, geprüft und gelöscht in einem Zug.
+- **Zusammengeführte Lebensmittel** erhöhen die Version der Rezepte, die
+  das alte nannten. Sonst schriebe ein offener Editor es zurück.
+
+**Der Editor hält das ganze Dokument** und sichert es laufend
+([oberflaeche-rezepteditor.md](oberflaeche-rezepteditor.md)). Bei 409 führt
+er zusammen, Schritt für Schritt. Feld für Feld zu mischen ergäbe Sätze, die
+niemand geschrieben hat, und ein gemeinsames Schreiben Zeichen für Zeichen
+(CRDT) lohnt für einen Haushalt nicht. Alle Stände für Rückgängig ziehen
+mit um, wenn der Server etwas ergänzt oder jemand anderes sichert.
 
 **Portionen rechnet Styr um** (am 2026-12-14 verworfen, jetzt gebaut).
 Der Einwand von damals war, dass in vielen Rezepten das Wasser nur im

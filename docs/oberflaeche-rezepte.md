@@ -69,9 +69,10 @@ einmal in `schritt_anzeige()` (`app/src/lib/kochseiten.ts`),
   zu wenig als eine falsche.
 - **Zeiten** („5 Minuten“, „zwanzig Minuten“, „30–40 Min.“, „eine halbe
   Stunde“) als Marke mit Uhr in der Akzentfarbe. Bei einer Spanne läuft
-  der Timer im Kochmodus bis zur ersten Zahl, dann nachsehen. Sagt das
-  Feld etwas anderes als der Satz, gilt das Feld. Sonst kommt die Angabe
-  aus dem Satz, weil dort auch Spannen und zwei Zeiten stehen.
+  der Timer im Kochmodus bis zur ersten Zahl, dann nachsehen. Es gilt
+  das Feld am Schritt, auch wenn es leer ist: Wer die Zeit entfernt, hat
+  auch beim Kochen keine Uhr. Sagt der Satz dasselbe, kommt die Angabe von
+  dort, weil er auch Spannen und zwei Zeiten kennt.
 - **Hitze** („180 °C Umluft“, „mittlere Hitze“) als Marke mit
   Thermometer, ebenfalls in der Akzentfarbe.
 
@@ -213,6 +214,18 @@ zurück. Nach „Fertig“ landete man beim nächsten Öffnen deshalb wieder
 beim letzten Schritt. Jetzt wird erst nach dem Laden gesichert
 (`geladen`).
 
+**Was läuft, was kommt (2026-12-23).** Läuft in einem Rezept etwas
+nebeneinander, steht bei den Zutaten „Essen um“. Unter jedem Schritt
+stehen dann laufende Timer mit ihrem Ende, die zwei nächsten Schritte und
+das Essen mit Uhrzeit (`lib/kochablauf.ts`). Wer später dran ist als
+geplant, sieht alles Weitere um so viel später. Ohne gewählte Zeit zählt
+der jetzige Schritt als Anfang. Timer von anderen Seiten stehen dann hier
+statt oben; abgelaufene und angehaltene bleiben oben. Hat der Schritt am
+Telefon selbst eine Uhr, steht nur die nächste Zeile da, sonst verdeckte
+die Liste den Ring. In einem Rezept, das der Reihe nach geht, und ohne
+Timer bleibt alles wie vorher. Die Essenszeit gilt wie die Portionen für
+alle Geräte der Sitzung.
+
 ### C: Abhaken als Einstellung
 
 Einstellungen → „Rezepte“ → Schalter **Schritte abhaken**, je Person
@@ -225,10 +238,20 @@ Akzentfarbe, der Text wird grau, die Linie zum nächsten Schritt farbig.
 
 ## Rezeptseite nach dem neuen Modell (2026-12-23)
 
-- **„Bearbeiten“ führt auf eine eigene Seite**
-  (`/rezepte/<id>/bearbeiten`). Die alte Ansicht mit Textfeld,
-  Zutatenfeld und „Fotos zu den Schritten“ ist weg. Bis der Editor
-  steht, zeigt die Seite nur den Namen.
+- **„Bearbeiten“ führt in den Editor**
+  ([oberflaeche-rezepteditor.md](oberflaeche-rezepteditor.md)).
+- **Portionen** stehen mit Minus und Plus neben „Zutaten“. Die gewählte
+  Zahl steht in der Adresse (`?portionen=6`), der Server rechnet damit
+  Mengen, Fehlendes, Einkaufen, Planen und den Kochmodus. Das Rezept ändert
+  sie nicht. Ohne Wahl gilt, wie gerade gekocht wird, sonst wie es heute
+  geplant ist.
+- **„Nach einer Zutat rechnen“** (`NachZutat.svelte`): Man ändert eine
+  Menge, die übrigen ziehen sofort mit. Dabei kommen krumme Portionen
+  heraus („5,8“), die der Kochmodus so nimmt. Der Essensplan rundet auf
+  ganze.
+- **Varianten** verweisen unten aufeinander.
+- **Die Dauer** kommt aus dem Zeitplan, sobald ein Schritt eine Zeit hat,
+  mit „etwa“, wenn etwas geschätzt ist.
 - **Ein Rezept im Rezept** steht mit seinen Schritten an seiner Stelle.
   Sein Name ist die Überschrift über dem ersten davon und führt zu ihm.
 - **Dieselbe Zutat in zwei Schritten** ist in der Zutatenliste eine

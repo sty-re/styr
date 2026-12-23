@@ -875,7 +875,7 @@ export const gekocht = pgTable(
 		gekochtAm: timestamp('gekocht_am', { withTimezone: true }).notNull().defaultNow(),
 		gekochtVon: uuid('gekocht_von').references(() => benutzer.id, { onDelete: 'set null' }),
 		/** Für wie viele gekocht wurde. Leer: wie im Rezept. */
-		portionen: integer('portionen'),
+		portionen: doublePrecision('portionen'),
 		/** Abgebucht oder „Nichts abbuchen“. Was gebucht ist, steht im Journal. */
 		erledigtAm: timestamp('erledigt_am', { withTimezone: true }),
 		erledigtVon: uuid('erledigt_von').references(() => benutzer.id, { onDelete: 'set null' })

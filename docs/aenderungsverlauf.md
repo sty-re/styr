@@ -9,12 +9,51 @@ Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
   nachkochen; was anders war, wird übernommen, als Variante gesichert oder
   verworfen. Es geht ohne Waage und ohne Netz, zu mehreren zugleich und
   über einen Neustart hinweg (`lib/aufnahme.ts`, `lib/server/aufnahme.ts`,
-  Migration `0035_aufnahme`). Für die Küchenwaage trägt der Stand das Feld
+  Migration `0036_aufnahme`). Für die Küchenwaage trägt der Stand das Feld
   `aufnahme`, dazu Meldungen `aufnahme_…` und `GET /waage/v1/namen`; die
   Firmware dafür fehlt noch, eine ältere merkt nichts. Dazu Befehle
   `aufnahme.…`. Geprüft mit gespielter Waage und Telefon am Dev-Server,
   ohne Netz samt geschlossenem Tab, in Playwright auf iPhone, iPad und Mac
   ([aufnehmen.md](aufnehmen.md)).
+
+- 2026-12-23: **Rezepteditor: Nichts geht verloren.** Nach einer Prüfung
+  neu gedacht, was im Gerät liegt und wann es als gesichert gilt: je
+  Person, Rezept und Tab getrennt, bestätigt erst durch eine gültige
+  Antwort des Servers. Zwei Tabs, eine abgelaufene Sitzung, ein
+  Personenwechsel oder Tippen mitten im Streit kosten keine Eingabe mehr,
+  und Rückgängig nimmt nur Eigenes zurück
+  ([oberflaeche-rezepteditor.md](oberflaeche-rezepteditor.md) › Sichern).
+  Dazu:
+  - Anfragen, die Daten wollen, bekommen ohne Sitzung 401 als JSON statt
+    der Umleitung zur Anmeldung.
+  - Ein Satz wird nur gelesen, wenn jemand darin getippt hat.
+  - Entwürfe lassen sich weder kochen noch in andere Rezepte einsetzen.
+  - Zusammengeführte Lebensmittel bleiben zusammengeführt, auch wenn ein
+    Editor offen ist.
+  - Eine entfernte Zeit oder Hitze ist auch im Kochmodus weg. Zwei Timer
+    an einem Schritt und Timer von Assistenten stehen richtig im Ablauf.
+  - Plan und Einkauf rechnen mit derselben Portionszahl, „etwas Mehl“
+    verdeckt nicht mehr, dass 500 g fehlen, und feste Mengen bleiben auch
+    im Satz, wie sie sind.
+
+- 2026-12-23: **Rezepteditor.** Rezepte lassen sich wieder schreiben und
+  ändern, mit einer Seite je Schritt: aus Verben, Zutaten und Fotos oder
+  getippt. Gesichert wird laufend, mit Rückgängig, auch ohne Netz, und zwei
+  Leute können gleichzeitig daran arbeiten. „+“ öffnet ihn gleich, ein Link
+  im Namensfeld holt das Rezept aus dem Netz. Hinter „…“ stehen Zeitplan,
+  Fassungen, Varianten, Quelle und Löschen
+  ([oberflaeche-rezepteditor.md](oberflaeche-rezepteditor.md)).
+  Dazu:
+  - Auf der Rezeptseite wählt man Portionen, auch nach einer Zutat („ich
+    habe 730 g Mehl“). Einkaufen, Planen und Kochen rechnen damit. Im
+    Essensplan hat jeder Eintrag seine eigenen.
+  - Der Kochmodus zeigt, was läuft und was wann kommt, gerechnet auf eine
+    gewählte Essenszeit.
+  - Import und Umzug wissen aus dem Satz, wo ein Schritt läuft und ob von
+    allein (`ablauf_ableiten()`), die Befehle benutzen dieselbe Regel.
+  - Neue Befehle `rezepte.fassung_benennen` und `kochen.essen_um`.
+    `gekocht.portionen` nimmt krumme Zahlen (Migration
+    `0035_gekocht_portionen`).
 
 - 2026-12-23: **Gleichzeitig dasselbe neue Lebensmittel.** Trugen zwei
   Geräte oder zwei Befehle im selben Moment dasselbe neue Lebensmittel ein,

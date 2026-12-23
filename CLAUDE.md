@@ -107,6 +107,14 @@ und Entwürfe (`rezept.entwurf`) nur in der Übersicht zeigen.
 eine auf (PGlite hat nur eine Verbindung). Alte Rezepte mit `anleitung` ziehen beim Start um
 (`lib/server/rezept_umzug.ts`).
 
+**Der Rezepteditor** (`/rezepte/<id>/bearbeiten`) hält seinen Zustand in
+`lib/rezept_editor.svelte.ts`: Jede Änderung geht über `editor.aendern()`
+mit einem neuen Dokument, die Handgriffe dafür stehen in
+`lib/rezept_bearbeiten.ts`. Daran vorbei gibt es kein Rückgängig und kein
+Sichern ([docs/oberflaeche-rezepteditor.md](docs/oberflaeche-rezepteditor.md)).
+Wo ein Schritt läuft und ob von allein, sagt überall `ablauf_ableiten()`
+in `lib/verben.ts`.
+
 **Umbenennen und Zusammenführen von Lebensmitteln** steht einmal in
 `app/src/lib/server/zusammenfuehren.ts`, das Bearbeiten bekannter Codes
 in `app/src/lib/server/codes.ts`, dort auch das Anlegen von
@@ -270,6 +278,7 @@ Werte liest der Server beim Start. Lokal bauen mit
 | [docs/oberflaeche-essen.md](docs/oberflaeche-essen.md) | Essensplan ab 2026-12-13: heute oben, „Noch besorgen“, Bedarf ab heute, Gedächtnis |
 | [docs/oberflaeche-vorrat.md](docs/oberflaeche-vorrat.md) | Vorratsseite: „Braucht Nachschub“ ab 2026-12-13, Orte zuklappen, Suche und Scannen |
 | [docs/oberflaeche-rezepte.md](docs/oberflaeche-rezepte.md) | Rezeptübersicht ab 2026-12-13 („Alles da“, „Fast alles da“), Rezeptseite und Kochmodus ab 2026-12-06: Zutaten/Zeit/Hitze im Schritt, Schrittfotos, Timer, Abhaken |
+| [docs/oberflaeche-rezepteditor.md](docs/oberflaeche-rezepteditor.md) | Rezepteditor ab 2026-12-23: Seiten, Sichern, Zusammenführen, Zeitplan, Fassungen |
 | [docs/oberflaechentests.md](docs/oberflaechentests.md) | Playwright-Tests: Ausführen, Geräte, Regeln für neue Tests, bekannte Befunde, Grenzen |
 | [docs/pruefliste-iphone.md](docs/pruefliste-iphone.md) | Was nur am Gerät zu prüfen ist, zum Abhaken |
 | [docs/scanstation.md](docs/scanstation.md) | Scanstation: Entscheidungen (styr-intern #57–#87), Open Food Facts, Scanner einstellen, Offenes |

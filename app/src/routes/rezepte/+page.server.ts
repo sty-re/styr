@@ -53,9 +53,8 @@ export const load: PageServerLoad = async ({ cookies }) => {
 
 export const actions: Actions = {
 	/**
-	 * Anlegen mit nichts als einem Namen – alles Weitere steht auf der
-	 * Seite des Rezepts. Dasselbe Muster wie in Liste und Vorrat: ein
-	 * Feld, ein Griff.
+	 * Name oder Link. Ein Link holt das Rezept von der Webseite, ein Name
+	 * legt einen Entwurf an und führt in den Editor.
 	 */
 	anlegen: async ({ request, locals }) => {
 		const daten = await request.formData();
@@ -83,10 +82,7 @@ export const actions: Actions = {
 		if (!titel) return fail(400, { fehler: 'Bitte einen Namen eintragen.' });
 		if (titel.length > 120) return fail(400, { fehler: 'Das ist zu lang.' });
 
-		const id = await rezept_anlegen(neues_dokument(titel), { wer: locals.benutzer?.id ?? null });
-
-		// Direkt hinein: Ein Rezept ohne Zutaten ist noch kein Rezept,
-		// und der naechste Griff ist immer "Was brauche ich?".
-		redirect(303, `/rezepte/${id}`);
+		const id = await rezept_anlegen(neues_dokument(titel), { wer: locals.benutzer?.id ?? null, entwurf: true });
+		redirect(303, `/rezepte/${id}/bearbeiten`);
 	}
 };

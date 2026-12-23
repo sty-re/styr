@@ -12,10 +12,10 @@ import { falten } from '#lib/eingabe';
 import { gramm, ohne_namen } from '#lib/aufnahme';
 import type { Kandidat } from '#lib/namensvorschlag';
 import { alle_zutaten } from '#lib/rezept_dokument';
+import { kurz_verb, verb_finden } from '#lib/verben';
 import { db } from './db';
 import { kauf, lebensmittel, vorrat, vorratBuchung } from './db/schema';
 import { dokumente_lesen } from './rezept_dokument';
-import { letztes_verb } from './rezept_handgriffe';
 
 const TAG_MS = 86_400_000;
 const FRISCH_TAGE = 30;
@@ -68,7 +68,7 @@ async function lesen(jetzt: number): Promise<Wissen> {
 			if (g !== null && g > 0) k.mengen_g.push(g);
 		}
 		for (const s of r.dokument.schritte) {
-			const v = letztes_verb(s.text);
+			const v = verb_finden(kurz_verb(s.text));
 			if (!v) continue;
 			for (const z of s.zutaten) {
 				const n = falten(z.name);

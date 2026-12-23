@@ -12,6 +12,7 @@ import { laufende_sitzung, wird_gekocht } from '../kochen';
 import { rezept_entfalten } from '../rezept_entfalten';
 import { schritt_finden } from '../rezept_handgriffe';
 import { rezept_vorhanden } from '../rezepte';
+import { ist_uhrzeit, naechste_uhrzeit } from '#lib/essenszeit';
 import { seite_inhalt, seitenversatz, seitenzahl } from '#lib/kochseiten';
 import { kochnachricht, offene_fragen, verbrauch_abbuchen, verbrauch_oeffnen, verbrauch_zurueck } from '../verbrauch';
 
@@ -126,6 +127,18 @@ export const befehle = [
 		felder: { rezept: REZEPT, portionen: PORTIONEN },
 		tun: (e, z) => handeln(z, e.rezept, { art: 'portionen', portionen: e.portionen }),
 		anzeige: (r) => lage_text(r)
+	}),
+	befehl({
+		name: 'kochen.essen_um',
+		beschreibung: 'Stellt ein, wann gegessen wird. Danach zeigt der Kochmodus auf allen Geräten, was wann kommt. Ohne „uhrzeit“ gibt es keine feste Zeit mehr.',
+		art: 'schreibend',
+		idempotent: true,
+		felder: { rezept: REZEPT, uhrzeit: frei(text('Etwa 19:00, die nächste ab jetzt', { hoechstens: 5 })) },
+		tun: (e, z) => {
+			if (e.uhrzeit !== undefined && !ist_uhrzeit(e.uhrzeit)) throw new Fachfehler('Bitte eine Uhrzeit wie 19:00 angeben.');
+			return handeln(z, e.rezept, { art: 'essen', essen_ms: e.uhrzeit === undefined ? null : naechste_uhrzeit(e.uhrzeit) - Date.now() });
+		},
+		anzeige: (r, e) => (e.uhrzeit === undefined ? 'Es gibt keine feste Essenszeit mehr.' : `Gegessen wird um ${e.uhrzeit}.`)
 	}),
 	befehl({
 		name: 'kochen.seite',

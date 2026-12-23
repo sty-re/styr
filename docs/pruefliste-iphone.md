@@ -137,9 +137,6 @@ Gestaltung: [oberflaeche-glas.md](oberflaeche-glas.md).
       Kapsel und läuft unten weich aus; am iPad steht das Profil
       unten in der Seitenleiste, ein Tipp öffnet die
       Einstellungen rechts im Inhaltsbereich, nichts schwebt.
-- [ ] **„Neues Rezept“** (+ bei Rezepte): am iPhone Glas, am iPad
-      deckend, Text linksbündig, zwei
-      Kapseln. Steht der Dialog mittig, auch mit offener Tastatur?
 - [ ] **Kochmodus:** „Fertig“ und „Zutaten“ am iPhone als Text,
       am iPad flach und grau.
 
@@ -156,7 +153,33 @@ Einstellungen. Bis dahin stand es fest auf 17 pt.
 - [ ] Bei der Standardgröße sieht Styr aus wie vorher (17 pt).
 - [ ] Am Mac bleibt Styr bei 17 px, nicht kleiner.
 
-## 11. Beim Kochen aufnehmen (2026-12-23)
+## 11. Rezepteditor (2026-12-23)
+
+- [ ] **+** bei Rezepte: Der Editor füllt den Bildschirm, ohne Tab-Kapsel.
+- [ ] In „Was passiert als Nächstes?“ tippen: Der Satz und die Knöpfe
+      unten bleiben über der Tastatur, auch bei drei Zeilen Text.
+- [ ] „800 g Tomaten dazugeben, 45 Minuten köcheln“, dann Enter: Zutat und
+      Zeit sind Zeilen, der nächste Schritt hat den Cursor, die Tastatur
+      bleibt offen.
+- [ ] **Foto aufnehmen** öffnet gleich die Kamera. Das Bild steht sofort
+      da, hochkant wie quer richtig herum. „Einfügen“ nimmt ein kopiertes
+      Foto.
+- [ ] Im Streifen **lang drücken und ziehen**: Der Schritt hebt sich mit
+      einem Tick und lässt sich verschieben. Nur wischen rollt.
+- [ ] Zutat: Die Vorschläge stehen ganz über der Tastatur. Minus und Plus
+      schnell hintereinander tippen zoomt nicht.
+- [ ] **Flugmodus an**, einen Satz ändern, ein Foto machen, Styr ganz
+      schließen. Flugmodus aus, Styr öffnen: „… ist jetzt gesichert.“
+- [ ] Auf zwei Geräten dasselbe Rezept offen, verschiedene Schritte ändern:
+      Beides erscheint auf beiden.
+- [ ] VoiceOver: Der Streifen liest „Schritt 3: …“, nach dem Umsortieren
+      sagt es die neue Stelle.
+- [ ] Größte Textgröße: Nichts liegt übereinander, die Seite rollt.
+- [ ] **Kochmodus** mit der Lasagne: „Essen um“ öffnet das Zeitrad. Unter
+      dem Schritt steht, was läuft und was kommt, der Ring ist ganz zu
+      sehen.
+
+## 12. Beim Kochen aufnehmen (2026-12-23)
 
 - [ ] Rezepte › Zeichen mit dem Punkt im Kreis: Die Seite füllt den
       Bildschirm, keine Tab-Kapsel, nichts unter der Dynamic Island.

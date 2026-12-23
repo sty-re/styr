@@ -63,7 +63,7 @@ export const befehle = [
 			freitext: frei(text('Neuer Text statt eines Rezepts', { hoechstens: 120 })),
 			portionen: leerbar(ganzzahl('Für so viele; null: wie im Rezept', { von: 1, bis: 99 }))
 		},
-		deckt: ['PATCH /api/v1/essensplan/[id]'],
+		deckt: ['/essen?/portionen', 'PATCH /api/v1/essensplan/[id]'],
 		tun: async (e) => ({
 			eintrag: await essen_aendern(e.id, {
 				...(e.datum === undefined ? {} : { datum: e.datum }),

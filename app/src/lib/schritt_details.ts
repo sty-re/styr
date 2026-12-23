@@ -166,21 +166,48 @@ export function angaben_aus_text(text: string): Schrittangaben {
 }
 
 /**
- * Zeiten und Hitze zum Anzeigen. Es gelten die Felder des Schritts. Sagen
- * sie dasselbe wie der Satz (oder nichts), kommt beides aus dem Satz: Dort
- * steht es genauer („3–4 Min.“, zwei Zeiten in einem Satz sind zwei Uhren).
+ * Zeiten und Hitze zum Anzeigen. Es gelten die Felder des Schritts, wie im
+ * Zeitplan: Wer die Zeit entfernt, bekommt auch keine Uhr mehr. Sagen sie
+ * dasselbe wie der Satz, kommt beides aus dem Satz: Dort steht es genauer
+ * („3–4 Min.“, zwei Zeiten in einem Satz sind zwei Uhren).
  */
 export function zeit_und_hitze(s: Schrittangaben & { text: string }): Pick<SchrittDetails, 'zeiten' | 'hitze'> {
 	const t = angaben_aus_text(s.text);
-	const zeit_im_text = s.dauer_s === null || s.dauer_s === t.dauer_s;
-	const hitze_im_text = (s.grad === null && s.hitze === null) || (s.grad === t.grad && s.hitze === t.hitze);
-	const zeiten = zeit_im_text ? zeiten_lesen(s.text) : [{ text: dauer_text(s.dauer_s!), sekunden: s.dauer_s! }];
-	if (hitze_im_text) return { zeiten, hitze: hitze_lesen(s.text) };
+	const zeiten =
+		s.dauer_s === null ? [] : s.dauer_s === t.dauer_s ? zeiten_lesen(s.text) : [{ text: dauer_text(s.dauer_s), sekunden: s.dauer_s }];
+	if (s.grad === null && s.hitze === null) return { zeiten, hitze: [] };
+	if (s.grad === t.grad && s.hitze === t.hitze) return { zeiten, hitze: hitze_lesen(s.text) };
 	const eigene: Hitze =
 		s.grad === null
 			? { text: s.hitze! }
 			: { text: [`${s.grad} °C`, s.hitze].filter(Boolean).join(' '), grad: s.grad, ...(s.hitze ? { art: s.hitze } : {}) };
 	return { zeiten, hitze: [eigene] };
+}
+
+/**
+ * Jemand stellt Zeit oder Temperatur am Schritt um: Steht genau die alte
+ * Angabe im Satz, zieht sie mit („45 Minuten köcheln“ → „50 Minuten
+ * köcheln“). Sonst stünden zwei Zeiten nebeneinander.
+ */
+export function angaben_im_text(text: string, alt: Pick<Schrittangaben, 'dauer_s' | 'grad'>, neu: Pick<Schrittangaben, 'dauer_s' | 'grad'>): string {
+	if (neu.dauer_s !== null && neu.dauer_s !== alt.dauer_s) {
+		const treffer = [...text.matchAll(ZEIT_MUSTER)];
+		if (treffer.length === 1 && !treffer[0][2] && zeiten_lesen(text)[0]?.sekunden === alt.dauer_s)
+			text = text.replace(ZEIT_MUSTER, dauer_wort(neu.dauer_s));
+	}
+	if (neu.grad !== null && neu.grad !== alt.grad) {
+		const treffer = [...text.matchAll(TEMPERATUR)];
+		if (treffer.length === 1 && Number(treffer[0][1]) === alt.grad) text = text.replace(TEMPERATUR, (t) => t.replace(/^\d+/, String(neu.grad)));
+	}
+	return text;
+}
+
+/** 600 → „10 Minuten“, 5400 → „90 Minuten“, 3600 → „1 Stunde“: für den Satz. */
+function dauer_wort(s: number): string {
+	const mit = (n: number, eins: string, viele: string) => `${zahl_zeigen(n)} ${n === 1 ? eins : viele}`;
+	if (s % 3600 === 0) return mit(s / 3600, 'Stunde', 'Stunden');
+	if (s % 60 === 0) return mit(s / 60, 'Minute', 'Minuten');
+	return mit(s, 'Sekunde', 'Sekunden');
 }
 
 /* --- Zusammen -------------------------------------------------------- */

@@ -11,6 +11,7 @@ import { DOKUMENT, MINUTEN, PORTIONEN, SATZ, SCHRITT, ZUTATENZEILE } from './rez
 import { Fachfehler } from '../fehler';
 import {
 	dokument_lesen,
+	fassung_benennen,
 	fassung_lesen,
 	fassungen_lesen,
 	rezept_loeschen,
@@ -316,7 +317,7 @@ const ganzes = [
 		beschreibung: 'Löscht ein Rezept samt Fotos, Fassungen und Einträgen im Essensplan. Wo es in einem anderen steckt, bleibt sein Name stehen. Lässt sich nicht rückgängig machen.',
 		art: 'zerstoerend',
 		felder: { rezept: REZEPT },
-		deckt: ['/rezepte/[id]?/loeschen'],
+		deckt: ['DELETE /rezepte/[id]/dokument'],
 		tun: async (e) => {
 			const stand = await dokument_lesen(await rezept_id(e.rezept));
 			if (!stand) throw new Fachfehler('Dieses Rezept gibt es nicht mehr.', 404);
@@ -600,6 +601,7 @@ const fassungen = [
 		art: 'schreibend',
 		idempotent: true,
 		felder: { rezept: REZEPT, fassung: FASSUNG },
+		deckt: ['POST /rezepte/[id]/fassungen/[fassung]'],
 		tun: async (e, z) => {
 			const id = await rezept_id(e.rezept);
 			const f = await fassung_finden(id, e.fassung);
@@ -609,10 +611,26 @@ const fassungen = [
 		anzeige: (r) => [`Fassung ${r.nr} gilt wieder.`, ...bloecke(rezept_text(r.rezept))]
 	}),
 	befehl({
+		name: 'rezepte.fassung_benennen',
+		beschreibung: 'Gibt einem früheren Stand einen Namen, damit man ihn wiederfindet („Weniger Salz“). Ohne „name“ verliert er ihn.',
+		art: 'schreibend',
+		idempotent: true,
+		felder: { rezept: REZEPT, fassung: FASSUNG, name: frei(text('Der Name', { hoechstens: HOECHSTENS.titel })) },
+		deckt: ['PATCH /rezepte/[id]/fassungen/[fassung]'],
+		tun: async (e) => {
+			const id = await rezept_id(e.rezept);
+			const f = await fassung_finden(id, e.fassung);
+			await fassung_benennen(id, f.id, e.name ?? null);
+			return { nr: f.nr, name: e.name?.trim() || null };
+		},
+		anzeige: (r) => (r.name ? `Fassung ${r.nr} heißt jetzt „${r.name}“.` : `Fassung ${r.nr} hat keinen Namen mehr.`)
+	}),
+	befehl({
 		name: 'rezepte.variante_anlegen',
 		beschreibung: 'Kopiert ein Rezept samt Fotos zum Abwandeln. Das Original bleibt, wie es ist.',
 		art: 'schreibend',
 		felder: { rezept: REZEPT, titel: frei(text('Name der Variante, ohne Angabe „… (Variante)“', { hoechstens: HOECHSTENS.titel })) },
+		deckt: ['POST /rezepte/[id]/variante'],
 		tun: async (e, z) => {
 			const id = await variante_anlegen(await rezept_id(e.rezept), person(z).id, e.titel);
 			if (!id) throw new Fachfehler('Dieses Rezept gibt es nicht mehr.', 404);

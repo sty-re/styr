@@ -99,7 +99,7 @@ export async function oeffnen(page: Page, pfad: string) {
  */
 const unterwegs = new WeakMap<Page, { offen: Set<Request>; zuletzt: number }>();
 
-function beobachten(page: Page) {
+export function beobachten(page: Page) {
 	const stand = { offen: new Set<Request>(), zuletzt: Date.now() };
 	unterwegs.set(page, stand);
 	const fertig = (r: Request) => {

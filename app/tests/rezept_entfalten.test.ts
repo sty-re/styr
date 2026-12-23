@@ -4,6 +4,7 @@ import { db } from '#lib/server/db';
 import { essensplan, lebensmittel, vorrat } from '#lib/server/db/schema';
 import { neue_zutat, neuer_schritt, type Rezeptschritt } from '#lib/rezept_dokument';
 import { abgehakt, seite_inhalt, seitenzahl } from '#lib/kochseiten';
+import { kochablauf } from '#lib/kochablauf';
 import { zeitplan } from '#lib/zeitplan';
 import { bedarf_fuer, geplante_portionen } from '#lib/server/essensplan';
 import { alles_vergessen, geraet_handlung, nachricht, wird_gekocht } from '#lib/server/kochen';
@@ -142,5 +143,44 @@ describe('Kochmodus und Waage zeigen dasselbe', () => {
 		const inhalt = seite_inhalt((await rezept_entfalten(id))!, 1);
 		expect(inhalt.zutaten.map((z) => z.bezeichnung)).toEqual(['Liebstöckel']);
 		expect(inhalt.art === 'schritt' && inhalt.anzeige.zeiten).toEqual([{ text: '15 Min.', sekunden: 900 }]);
+	});
+	it('entfernte Zeit und Hitze sind auch beim Kochen weg, selbst wenn der Satz sie nennt', async () => {
+		const id = await rezept('Suppe', [neuer_schritt({ text: 'Bei 180 °C 10 Minuten backen.', dauer_s: null, grad: null, hitze: null })]);
+		const inhalt = seite_inhalt((await rezept_entfalten(id))!, 0);
+		expect(inhalt.art === 'schritt' && [inhalt.anzeige.zeiten, inhalt.anzeige.hitze]).toEqual([[], []]);
+	});
+	it('rechnet eine feste Menge auch im Satz nicht um', async () => {
+		const id = await rezept('Suppe', [
+			neuer_schritt({ text: '1 1/2 l Brühe und 2 g Safran dazu.', zutaten: [neue_zutat({ name: 'Brühe', menge: 1.5, einheit: 'l' }), g('Safran', 2, { skaliert: false })] })
+		]);
+		expect((await rezept_entfalten(id, 8))!.schritte[0].text).toBe('3 l Brühe und 2 g Safran dazu.');
+	});
+	it('„etwas Mehl“ neben 500 g Mehl verdeckt nicht, dass Mehl fehlt', async () => {
+		const id = await rezept('Brot', [
+			neuer_schritt({ text: 'Kneten.', zutaten: [g('Mehl', 500)] }),
+			neuer_schritt({ text: 'Bestäuben.', zutaten: [neue_zutat({ name: 'Mehl', einheit: 'g' })] })
+		]);
+		const [mehl] = await db.select().from(lebensmittel);
+		await db.insert(vorrat).values({ lebensmittelId: mehl.id, menge: 100, einheit: 'g' });
+		await db.insert(essensplan).values({ datum: heute_als_text(), rezeptId: id });
+		expect(await bedarf_fuer([heute_als_text()])).toMatchObject([{ name: 'Mehl', menge: 500, vorhanden: 100, zustand: 'knapp' }]);
+	});
+});
+
+describe('Ablauf mit laufenden Timern', () => {
+	it('hat für zwei Timer eines Schritts zwei Schlüssel und für einen ohne Schritt keine Zeile', async () => {
+		const id = await rezept('Suppe', [neuer_schritt({ text: 'Köcheln.', dauer_s: 600 }), neuer_schritt({ text: 'Würzen.' }), neuer_schritt({ text: 'Servieren.' })]);
+		const { schritte } = (await rezept_entfalten(id))!;
+		const laeuft = (nr: string, schritt: string) => ({ id: nr, schritt, ende: 1000, fertig: false });
+		const zeilen = kochablauf({
+			schritte,
+			plan: zeitplan(schritte),
+			stelle: 1,
+			seit: 0,
+			essen: null,
+			timer: [laeuft('a', schritte[0].id), laeuft('b', schritte[0].id), laeuft('c', crypto.randomUUID())]
+		});
+		expect(zeilen.filter((z) => z.art === 'laeuft').map((z) => z.schluessel)).toEqual(['timer-a', 'timer-b']);
+		expect(new Set(zeilen.map((z) => z.schluessel)).size).toBe(zeilen.length);
 	});
 });

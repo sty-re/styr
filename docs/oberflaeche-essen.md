@@ -92,3 +92,11 @@ nimmt solche Sachen deshalb auch nicht mit.
   anderes zeigen, und so sieht man es auch beim Durchblättern.
 - **Rezeptliste:** „3 Zutaten · vor 4 Wochen gekocht“ in der
   vorhandenen Unterzeile, ohne neue Zeile.
+
+## Für wie viele (2026-12-23)
+
+Neben jedem Rezept steht, für wie viele es geplant ist. Ein Tipp öffnet ein
+Blatt mit Minus und Plus, dasselbe steht im Menü nach langem Drücken. „Noch
+besorgen“ und der Kochmodus am selben Tag rechnen damit. So viele wie im
+Rezept heißt: keine eigene Angabe, dann zieht der Eintrag mit, wenn das
+Rezept sich ändert.

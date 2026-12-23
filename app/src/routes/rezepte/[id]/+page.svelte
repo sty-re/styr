@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import { menge_zeigen } from '#lib/menge';
+	import { menge_zeigen, zahl_zeigen } from '#lib/menge';
 	import Seite from '#lib/components/Seite.svelte';
 	import Seitenkopf from '#lib/components/Seitenkopf.svelte';
 	import ZurueckLeiste from '#lib/components/ZurueckLeiste.svelte';
@@ -16,10 +16,13 @@
 	import Kochmodus from '#lib/components/Kochmodus.svelte';
 	import VerbrauchBlatt from '#lib/components/VerbrauchBlatt.svelte';
 	import { page } from '$app/state';
-	import { replaceState, afterNavigate } from '$app/navigation';
+	import { goto, replaceState, afterNavigate } from '$app/navigation';
 	import { anleitung_schreiben } from '#lib/anleitung';
 	import { schritt_anzeige } from '#lib/kochseiten';
-	import { zutat_marke } from '#lib/schritt_details';
+	import { dauer_text, zutat_marke } from '#lib/schritt_details';
+	import { zeitplan } from '#lib/zeitplan';
+	import NachZutat from '#lib/components/NachZutat.svelte';
+	import Portionenzahl from '#lib/components/editor/Portionenzahl.svelte';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -33,16 +36,44 @@
 	/** "Di, 25.11." wie in der Torterei. */
 	const tag_kurz = (tag: string) => `${kurztag(tag)}, ${kurzdatum(tag)}`;
 
+	/** Wie lange es dauert: aus den Schritten, sobald einer eine Zeit hat, sonst wie es dasteht. */
+	const dauer = $derived.by(() => {
+		if (!data.schritte.some((s) => s.dauer_s !== null)) return data.rezept.dauerMinuten ? dauer_text(data.rezept.dauerMinuten * 60) : null;
+		const plan = zeitplan(data.schritte);
+		const etwa = plan.zeilen.some((z) => z.geschaetzt);
+		return `${etwa ? 'etwa ' : ''}${dauer_text(etwa ? Math.ceil(plan.gesamt_s / 300) * 300 : plan.gesamt_s)}`;
+	});
 	const unterzeile = $derived(
 		[
-			`${data.rezept.portionen} ${data.rezept.portionen === 1 ? 'Portion' : 'Portionen'}`,
-			data.rezept.dauerMinuten ? dauer_zeigen(data.rezept.dauerMinuten) : null,
+			dauer,
 			data.demnaechst ? `geplant am ${tag_kurz(data.demnaechst)}` : null,
 			data.zuletzt ? `zuletzt am ${tag_kurz(data.zuletzt)}` : null
 		]
 			.filter(Boolean)
-			.join(' · ')
+			.join(', ')
 	);
+
+	/* --- Portionen (2026-12-23) -------------------------------------- *
+	 * Die gewählte Zahl steht in der Adresse: Der Server rechnet Mengen,
+	 * Fehlendes und den Kochmodus damit, und ein Neuladen behält sie. Das
+	 * Rezept ändert sie nicht.                                           */
+	let gewaehlt = $state<number | null>(null);
+	let portionen_uhr: ReturnType<typeof setTimeout> | undefined;
+	const portionen = $derived(gewaehlt ?? data.portionen);
+	const portionen_text = $derived(`${zahl_zeigen(Math.round(portionen * 10) / 10)} ${portionen === 1 ? 'Portion' : 'Portionen'}`);
+	function portionen_waehlen(n: number) {
+		gewaehlt = n;
+		clearTimeout(portionen_uhr);
+		// Mehrere Tipps hintereinander sind eine Anfrage.
+		portionen_uhr = setTimeout(async () => {
+			const url = new URL(page.url.href);
+			url.searchParams.set('portionen', String(n));
+			await goto(url, { replace: true, reset: false });
+			if (gewaehlt === n) gewaehlt = null;
+		}, 180);
+	}
+	let nach_zutat = $state(false);
+	const umrechenbar = $derived(data.zutaten.some((z) => z.menge !== null && z.skaliert));
 
 	/* Kochmodus (2026-12-04): ganzer Bildschirm, ein Schritt nach dem
 	   anderen, das Display bleibt an. lib/components/Kochmodus.svelte. */
@@ -56,13 +87,6 @@
 				: { text: 'Einkaufen', fertig: false, vorlesen: 'Einkaufen – es fehlt nichts Bekanntes' }
 	);
 	const kochbar = $derived(data.zutaten.length > 0 || data.schritte.length > 0);
-
-	/** 45 → "45 Min.", 90 → "1 Std. 30 Min." */
-	function dauer_zeigen(min: number) {
-		const std = Math.floor(min / 60);
-		const rest = min % 60;
-		return [std ? `${std} Std.` : '', rest ? `${rest} Min.` : ''].filter(Boolean).join(' ');
-	}
 
 	/* Frisch aus dem Netz übernommen (2026-12-04): einmal sagen, woher,
 	   und dass die Zutaten einen Blick wert sind – Webseiten schreiben
@@ -189,7 +213,7 @@
 		const teile = [data.rezept.titel];
 		if (data.zutaten.length > 0) {
 			teile.push(
-				`Zutaten (${data.rezept.portionen} ${data.rezept.portionen === 1 ? 'Portion' : 'Portionen'}):\n` +
+				`Zutaten (${portionen_text}):\n` +
 					data.zutaten
 						.map((z) => {
 							const m = menge_zeigen(z.menge, z.einheit);
@@ -295,10 +319,17 @@
 				await update({ reset: false });
 			};
 		}}
-	></form>
+	>
+		<input type="hidden" name="portionen" value={portionen} />
+	</form>
+
+	{#if data.rezept.beschreibung}<p class="beschreibung">{data.rezept.beschreibung}</p>{/if}
 
 	<section>
-		<h2>Zutaten{data.zutaten.length > 0 ? ` · ${data.rezept.portionen} ${data.rezept.portionen === 1 ? 'Portion' : 'Portionen'}` : ''}</h2>
+		<div class="zutatenkopf">
+			<h2>Zutaten</h2>
+			{#if data.zutaten.length > 0}<Portionenzahl wert={portionen} mit_wort onwert={portionen_waehlen} />{/if}
+		</div>
 		{#if data.zutaten.length === 0}
 			<a class="leerzeile" href={bearbeiten}>
 				<Symbol name="plus" groesse="1.2em" /> Zutaten eintragen
@@ -319,6 +350,9 @@
 					</li>
 				{/each}
 			</ul>
+			{#if umrechenbar}
+				<button type="button" class="textknopf" onclick={() => (nach_zutat = true)}>Nach einer Zutat rechnen</button>
+			{/if}
 		{/if}
 	</section>
 
@@ -393,6 +427,12 @@
 				{/if}
 			</p>
 		{/if}
+		{#if data.varianten.length > 0}
+			<p class="quelle">
+				{data.rezept.varianteVon ? 'Auch so:' : data.varianten.length === 1 ? 'Variante:' : 'Varianten:'}
+				{#each data.varianten as v, i (v.id)}{#if i > 0}, {/if}<a href={pfad(`/rezepte/${v.id}`)}>{v.titel}</a>{/each}
+			</p>
+		{/if}
 	</section>
 </Seite>
 
@@ -420,6 +460,18 @@
 		if (von_heute) history.back();
 		von_heute = false;
 	}}
+/>
+
+<NachZutat
+	offen={nach_zutat}
+	zutaten={data.mengen_im_rezept}
+	im_rezept={data.rezept.portionen}
+	portionen={data.portionen}
+	onwahl={(n) => {
+		nach_zutat = false;
+		portionen_waehlen(n);
+	}}
+	onschliessen={() => (nach_zutat = false)}
 />
 
 <!-- --- Blatt: Auf den Plan --- -->
@@ -463,6 +515,7 @@
 		}}
 	>
 		<input type="hidden" name="datum" value={plan_tag ?? ''} />
+		<input type="hidden" name="portionen" value={portionen} />
 		<input type="hidden" name="liste" value={plan_liste && data.fehlt.length > 0 ? 'an' : 'aus'} />
 
 		{#each wochen as w (w.name)}
@@ -806,12 +859,27 @@
 	}
 
 	h2 {
-		font-size: var(--fussnote);
-		font-weight: 600;
-		text-transform: uppercase;
-		letter-spacing: 0.04em;
-		color: var(--text-zweit);
-		padding: 0 var(--raum-4) var(--raum-2);
+		font-size: var(--titel-3);
+		font-weight: 700;
+		padding: 0 var(--raum-1) var(--raum-2);
+	}
+
+	.zutatenkopf {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--raum-2);
+		padding-right: var(--raum-3);
+	}
+
+	.zutatenkopf h2 {
+		padding-bottom: 0;
+	}
+
+	.beschreibung {
+		padding: 0 var(--raum-1) var(--raum-5);
+		line-height: 1.5;
+		white-space: pre-line;
 	}
 
 	/* --- Zutaten --- */
@@ -861,8 +929,8 @@
 		color: var(--akzent);
 		font-size: var(--unterzeile);
 		cursor: pointer;
-		padding: var(--raum-1) var(--raum-4);
-		min-height: var(--treffflaeche-eng);
+		padding: 0 var(--raum-4);
+		min-height: var(--treffflaeche);
 	}
 
 	.textknopf:disabled {
@@ -877,11 +945,8 @@
 	}
 
 	.planblatt h3 {
-		font-size: var(--fussnote);
+		font-size: var(--hinweis);
 		font-weight: 600;
-		text-transform: uppercase;
-		letter-spacing: 0.04em;
-		color: var(--text-zweit);
 		padding: var(--raum-3) var(--raum-1) var(--raum-2);
 	}
 
