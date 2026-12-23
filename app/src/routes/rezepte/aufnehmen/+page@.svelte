@@ -3,8 +3,7 @@
 	 * Beginnt eine Aufnahme und führt gleich zu ihr: ohne `?rezept=` eine
 	 * neue, mit ihm das Nachkochen. Läuft schon eine, fragt die Seite erst.
 	 */
-	import { onMount } from 'svelte';
-	import { goto } from '$app/navigation';
+	import { afterNavigate, goto } from '$app/navigation';
 	import { pfad } from '#lib/pfad';
 	import '#lib/components/aufnahme/aufnahme.css';
 	import type { PageData } from './$types';
@@ -31,7 +30,8 @@
 			fehler = 'Keine Verbindung.';
 		}
 	}
-	onMount(() => {
+	// Erst, wenn diese Seite steht: Ein Seitenwechsel mitten im Seitenwechsel verträgt nicht jeder Browser.
+	afterNavigate(() => {
 		if (!data.laeuft) void beginnen();
 	});
 </script>

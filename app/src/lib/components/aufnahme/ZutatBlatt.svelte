@@ -2,17 +2,21 @@
 	/** Eine Zutat der Aufnahme benennen, ihre Menge berichtigen oder sie löschen. */
 	import { hineingekommen, menge_im_satz, ohne_namen, type Handlung } from '#lib/aufnahme';
 	import { menge_zerlegen, treffer_finden, type Bekanntes } from '#lib/eingabe';
+	import { pfad } from '#lib/pfad';
 	import type { Zutatzeile } from '#lib/rezept_dokument';
 	import Blatt from '../Blatt.svelte';
 
 	let {
 		zutat,
+		rezeptId,
 		vorschlaege,
 		bekannte,
 		ontun,
 		onschliessen
 	}: {
 		zutat: Zutatzeile | null;
+		rezeptId: string;
+		/** Ohne Netz, solange nichts nach dem Gewicht geraten ist. */
 		vorschlaege: string[];
 		bekannte: readonly Bekanntes[];
 		ontun: (h: Handlung) => void;
@@ -33,7 +37,22 @@
 		menge = menge_vorher = menge_im_satz(hineingekommen(zutat));
 	});
 
-	const namen = $derived(name.trim() ? treffer_finden(name, bekannte, 6).map((t) => t.name) : vorschlaege);
+	/* Gewogen und noch ohne Namen: Styr rät nach dem Gewicht. */
+	let geraten = $state<string[]>([]);
+	const g = $derived(zutat && ohne_namen(zutat.name) && zutat.einheit === 'g' ? zutat.menge : null);
+	$effect(() => {
+		geraten = [];
+		if (g === null) return;
+		const ab = new AbortController();
+		fetch(pfad(`/rezepte/${rezeptId}/aufnehmen/namen?g=${g}`), { signal: ab.signal })
+			.then(async (a) => {
+				if (a.ok) geraten = ((await a.json()) as { namen: string[] }).namen.slice(0, 6);
+			})
+			.catch(() => {});
+		return () => ab.abort();
+	});
+
+	const namen = $derived(name.trim() ? treffer_finden(name, bekannte, 6).map((t) => t.name) : geraten.length > 0 ? geraten : vorschlaege);
 
 	function fertig(neu = name) {
 		if (!z) return;

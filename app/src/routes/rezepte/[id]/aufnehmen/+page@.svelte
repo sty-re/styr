@@ -89,7 +89,7 @@
 	{/if}
 </div>
 
-<ZutatBlatt {zutat} vorschlaege={leitung.sicht.vorschlaege.slice(0, 6)} bekannte={data.bekannte} ontun={(h) => leitung.tun(h)} onschliessen={() => (zutat_id = null)} />
+<ZutatBlatt {zutat} rezeptId={leitung.rezeptId} vorschlaege={leitung.sicht.vorschlaege.slice(0, 6)} bekannte={data.bekannte} ontun={(h) => leitung.tun(h)} onschliessen={() => (zutat_id = null)} />
 <SchrittBlatt
 	{schritt}
 	laeuft={!!schritt && (leitung.lage.jetzt?.schritt === schritt.id || leitung.lage.nebenbei.some((x) => x.schritt === schritt.id))}

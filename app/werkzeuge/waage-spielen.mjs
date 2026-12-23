@@ -112,10 +112,10 @@ function seite(a, g) {
 	const fuss = (texte, knopf) => zeile([...(a.zurueck ? ['Rückgängig'] : []), ...texte].join('   ').slice(0, 40), `[ ${knopf} ]`);
 	if (a.ansicht === 'durchsehen')
 		return a.art === 'neu'
-			? [zeile(a.titel, 'fertig gekocht'), '', fuss(['Genau lassen'], 'Alles runden')]
+			? [zeile(a.titel, 'zum Durchsehen'), '', fuss(['Genau lassen'], 'Alles runden')]
 			: [zeile(a.titel, `${a.anders} anders`), '', '        Weiter am Telefon', '', fuss([], 'Fertig')];
 	const neben = a.nebenbei.map((x) => `        ${x.verb} ${uhr(x.gelaufen_ms)}`);
-	if (g >= 2) return [zeile('Was ist das?', `Schritt ${a.nr}`), '', `        ${g} g`, ...neben, '', fuss([...a.vorschlaege.slice(1, 4), 'Andere'], a.vorschlaege[0] ?? 'Später')];
+	if (g >= 2) return [zeile('Was ist das?', `Schritt ${a.nr + (a.schritt?.laeuft && a.schritt.allein && a.art === 'neu' ? 1 : 0)}`), '', `        ${g} g`, ...neben, '', fuss([...a.vorschlaege.slice(1, 4), 'Andere'], a.vorschlaege[0] ?? 'Später')];
 	if (a.ansicht === 'verb') return [zeile('Und jetzt?', letzte ? menge(letzte) : `Schritt ${a.nr}`), '', `  ${a.verben.slice(0, 6).join('   ')}`, ...neben, '', fuss(['Zutat dazu'], a.verben[0])];
 	if (a.ansicht === 'uhr')
 		return [zeile(a.schritt.verb, a.schritt.dauer_ms ? `von ${uhr(a.schritt.dauer_ms)}` : 'läuft mit'), '', `        ${uhr(a.schritt.gelaufen_ms)}`, ...a.zutaten.map((z) => `        ${menge(z)}`), ...neben, '', fuss(['Zutat dazu'], 'Schritt fertig')];
@@ -207,8 +207,8 @@ if (befehl === 'koppeln') {
 	const s = await stand_holen();
 	const g = Number(rest[0] ?? 0);
 	const a = s.aufnahme;
-	if (a) {
-		// Die Aufnahme geht vor. Der Knopf nimmt, was gefüllt ist.
+	if (a && !s.vorrat) {
+		// Die Aufnahme geht dem Kochen vor. Der Knopf nimmt, was gefüllt ist.
 		const da = liegt().g;
 		if (a.ansicht === 'durchsehen') await aufnahme_melden(a.art === 'neu' ? 'fertig' : 'zurueck');
 		else if (da >= 2) await aufnahme_melden('wiegen', { g: da, name: a.vorschlaege[0] });

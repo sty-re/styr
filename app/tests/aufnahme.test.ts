@@ -198,6 +198,13 @@ describe('Verlässlich', () => {
 		expect(await db.select().from(aufnahme)).toHaveLength(1);
 	});
 
+	it('nimmt eine leere Aufnahme noch einmal, eine angefangene nicht', async () => {
+		const id = await neu();
+		expect(await neu()).toBe(id);
+		await telefon(id, { art: 'wiegen', g: 5 });
+		expect(await neu()).not.toBe(id);
+	});
+
 	it('nimmt, was zwei Leute zugleich tun', async () => {
 		const id = await neu();
 		await Promise.all(Array.from({ length: 8 }, (_, i) => telefon(id, { art: 'wiegen', g: 10 + i, name: `Gewürz ${String.fromCharCode(65 + i)}` })));
@@ -417,6 +424,17 @@ describe('Was die Waage bekommt', () => {
 		await db.update(aufnahme).set({ zuletztAm: new Date(Date.now() - 13 * 60 * MIN) }).where(eq(aufnahme.rezeptId, id));
 		expect(await laufende_aufnahme()).toBeNull();
 		expect(await aufnahme_lesen(id)).not.toBeNull();
+	});
+
+	it('nimmt einen gekürzten Vorschlag als den ganzen Namen', async () => {
+		const name = `Dinkelvollkornmehl ${'ä'.repeat(60)}`;
+		await vorrat_anlegen(name, 500, 'g');
+		await meldung(w, { art: 'aufnahme_beginnen', id: hex() });
+		await legen(500);
+		const s = (await stand()).aufnahme!;
+		expect(s.vorschlaege[0]).toMatch(/^Dinkelvollkornmehl .*…$/);
+		await waage('wiegen', { g: 500, name: s.vorschlaege[0] });
+		expect((await dokument_lesen(s.rezept))!.dokument.schritte[0].zutaten[0].name).toBe(name);
 	});
 
 	it('sucht Namen für die Tastatur', async () => {

@@ -9,6 +9,7 @@
 import { hineingekommen, titel_vorschlag, type Handlung } from '#lib/aufnahme';
 import { einheit_lesen, falten, name_aufraeumen } from '#lib/eingabe';
 import { namen_suchen } from '#lib/namensvorschlag';
+import type { Zutatzeile } from '#lib/rezept_dokument';
 import { ist_uuid } from '#lib/uuid';
 import {
 	abweichungen,
@@ -68,7 +69,10 @@ function kuerzen(text: string, bytes: number): string {
 	return `${t.trimEnd()}…`;
 }
 
-export const zu_gross = (inhalt: Standinhalt) => kodierer.encode(JSON.stringify(inhalt)).length > STAND_BYTES;
+/** Viele kleine Zutaten sind kurz, aber je elf Marken. */
+const WIEGEN_VIELE = 30;
+export const zu_gross = (inhalt: Standinhalt) =>
+	(inhalt.kochen?.wiegen.length ?? 0) > WIEGEN_VIELE || kodierer.encode(JSON.stringify(inhalt)).length > STAND_BYTES;
 
 /** Der Kochschritt auf die Größe, die die Firmware ohnehin nur behält (kern/stand.h). */
 export const kochen_kuerzen = (k: NonNullable<Standinhalt['kochen']>): NonNullable<Standinhalt['kochen']> => ({
@@ -78,6 +82,13 @@ export const kochen_kuerzen = (k: NonNullable<Standinhalt['kochen']>): NonNullab
 	wiegen: k.wiegen.slice(0, 12).map((w) => ({ ...w, name: kuerzen(w.name, NAME_BYTES) })),
 	timer: k.timer.slice(0, 6)
 });
+
+/** Was von einer langen Liste auf die Waage kommt: das Neueste, beim Nachkochen das, was noch fehlt. */
+function ausschnitt(zutaten: Zutatzeile[], art: Aufnahmestand['art']): Zutatzeile[] {
+	if (zutaten.length <= ZUTATEN) return zutaten;
+	const offen = zutaten.filter((z) => z.gemessen === null).slice(0, ZUTATEN);
+	return art === 'nachkochen' && offen.length > 0 ? offen : zutaten.slice(-ZUTATEN);
+}
 
 /** Das Feld `aufnahme`. undefined, wenn gerade niemand aufnimmt. */
 export async function aufnahme_bauen(g: number | null, jetzt: number): Promise<Aufnahmestand | undefined> {
@@ -106,7 +117,7 @@ export async function aufnahme_bauen(g: number | null, jetzt: number): Promise<A
 					allein: s.laeuft_allein
 				}
 			: null,
-		zutaten: (s?.zutaten ?? []).slice(-ZUTATEN).map((z) => ({
+		zutaten: ausschnitt(s?.zutaten ?? [], l.art).map((z) => ({
 			id: z.id,
 			name: kuerzen(z.name, NAME_BYTES),
 			...hineingekommen(z),
@@ -170,6 +181,11 @@ function handlung(n: Record<string, unknown>): Handlung | string {
 	}
 	return 'Diese Meldung kennt Styr nicht.';
 }
+/** Einen Vorschlag, den Styr für die Waage gekürzt hat („Bio-Dinkelvollkorn…“), nimmt sie, wie er dasteht. Gemeint ist der ganze Name. */
+async function ganzer_name(name: unknown): Promise<unknown> {
+	if (typeof name !== 'string' || !name.endsWith('…')) return name;
+	return (await wissen()).kandidaten.find((k) => kuerzen(k.name, NAME_BYTES) === name)?.name ?? name;
+}
 const einheit = (x: unknown): string | null => {
 	const e = text(x, 40)?.trim();
 	return e ? (einheit_lesen(e) ?? e) : null;
@@ -194,7 +210,7 @@ export async function aufnahme_melden(n: Record<string, unknown>, id: string, je
 			if (a.lage.art === 'nachkochen') return fehler(409, 'Was davon ins Rezept soll, wird am Telefon gewählt.');
 			await aufnahme_fertig(a.rezeptId, { runden: n.runden !== false, titel: text(n.titel) }, jetzt);
 		} else {
-			const h = handlung(n);
+			const h = handlung({ ...n, name: await ganzer_name(n.name) });
 			if (typeof h === 'string') return fehler(400, h);
 			await aufnahme_handeln(a.rezeptId, h, id, jetzt);
 		}

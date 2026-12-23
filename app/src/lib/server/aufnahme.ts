@@ -18,7 +18,7 @@
  *
  * Gemeldet wird der Bereich `aufnahme`, nur an `/live` und die Waage.
  */
-import { and, desc, eq, gt, inArray, isNotNull, lt, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNotNull, isNull, lt, sql } from 'drizzle-orm';
 import {
 	abschluss,
 	anwenden,
@@ -128,6 +128,8 @@ export async function aufnahmen_lesen() {
 			art: aufnahme.art,
 			phase: sql<string>`${aufnahme.lage}->>'phase'`,
 			begonnenAm: aufnahme.begonnenAm,
+			/** Darin steht noch nichts. */
+			leer: sql<boolean>`${rezept.version} = 1 and ${aufnahme.art} = 'neu'`,
 			von: benutzer.anzeigename
 		})
 		.from(aufnahme)
@@ -262,6 +264,17 @@ export async function aufnahme_beginnen(
 			a = { dokument: (await dokument_lesen(rezeptId))!.dokument, lage: neue_lage('nachkochen', herkunft) };
 			a = anwenden(a, { art: 'schritt_beginnen', schritt: a.dokument.schritte[0].id }, id, jetzt);
 		} else {
+			// Geöffnet und wieder gegangen: Die leere von vorhin tut es auch, sonst sammelten sich leere Entwürfe.
+			const [leer] = await db
+				.select({ id: aufnahme.id, rezeptId: aufnahme.rezeptId })
+				.from(aufnahme)
+				.innerJoin(rezept, eq(rezept.id, aufnahme.rezeptId))
+				.where(and(eq(aufnahme.art, 'neu'), eq(rezept.version, 1), wer ? eq(aufnahme.begonnenVon, wer) : isNull(aufnahme.begonnenVon)));
+			if (leer) {
+				await db.update(aufnahme).set({ begonnenAm: new Date(jetzt), zuletztAm: new Date(jetzt) }).where(eq(aufnahme.id, leer.id));
+				melden('aufnahme');
+				return leer.rezeptId;
+			}
 			rezeptId = await rezept_anlegen(neues_dokument(), { wer, entwurf: true });
 			a = { dokument: neues_dokument(), lage: neue_lage('neu') };
 		}

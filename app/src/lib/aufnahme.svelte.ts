@@ -258,6 +258,6 @@ export class Aufnahmeleitung {
 	async #weg(ziel: string | null) {
 		if (this.#zu) return;
 		this.#zu = true;
-		await goto(pfad(ziel ? `/rezepte/${ziel}` : '/rezepte'), { replace: true, invalidateAll: true });
+		await goto(pfad(ziel ? `/rezepte/${ziel}` : '/rezepte'), { replace: true, refreshAll: true });
 	}
 }
