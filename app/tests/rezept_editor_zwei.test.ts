@@ -259,8 +259,10 @@ async function lauf(saat: number) {
 			plaetze[plaetze.indexOf(p)] = oeffnen(p.g);
 			alle_tabs.add(plaetze.find((x) => x.tab !== p.tab && !alle_tabs.has(x.tab))?.tab ?? p.tab);
 		} else if (was < 0.89) {
-			// Nimmt das Gerät nichts an, kein Platz oder schon abgemeldet, fragt der Editor vorher.
-			if (!e.ablage_geht || p.g.db.platz !== Infinity || p.g.angemeldet !== p.wer) aufgeben(p);
+			// Nimmt das Gerät nichts an, kein Platz, blockiert oder schon abgemeldet, fragt der Editor vorher.
+			if (!e.ablage_geht || p.g.db.blockiert || p.g.db.platz !== Infinity || p.g.angemeldet !== p.wer) aufgeben(p);
+			// Ebenso, solange ein Foto noch verkleinert wird.
+			for (const w of alle_fotos(e.dok)) if (e.foto(w)?.zustand === 'laedt' && !p.sicher.has(w)) darf_fehlen.add(w);
 			void schliessen(p);
 			plaetze[plaetze.indexOf(p)] = oeffnen(p.g, p.tab);
 		} else if (was < 0.9) {
@@ -389,7 +391,8 @@ async function lauf(saat: number) {
 	expect([...autor.keys()].filter((w) => !da.has(w) && !weggenommen.has(w) && !darf_fehlen.has(w)), 'verloren').toEqual([]);
 	// Zu jedem Foto die Bytes, beim Server oder, wo es noch liegt, daneben.
 	expect(server.ohne_bytes, 'Fotos ohne Bytes').toEqual([]);
-	for (const d of saetze) expect(alle_fotos(d.stand.dokument).filter((id) => !server.fotos.has(id) && !fotos.some((f) => f.id === id)), 'Fotos ohne Bytes in der Ablage').toEqual([]);
+	// Mit einem gelöschten Rezept gingen auch die Fotos, die schon oben waren.
+	for (const d of saetze) expect(alle_fotos(d.stand.dokument).filter((id) => !weggenommen.has(id) && !server.fotos.has(id) && !fotos.some((f) => f.id === id)), 'Fotos ohne Bytes in der Ablage').toEqual([]);
 	// Nichts unter falschem Namen.
 	expect([...server.fotos].filter(([id, f]) => autor.get(id) !== f.wer), 'Foto unter falscher Person').toEqual([]);
 	expect(fotos.filter((f) => autor.get(f.id) !== f.wer), 'Foto unter falscher Person in der Ablage').toEqual([]);

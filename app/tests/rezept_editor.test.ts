@@ -341,6 +341,23 @@ describe('Nichts verschwindet spurlos', () => {
 		expect(texte(server.stand.dokument)).toEqual(['Zwiebeln schneiden.', 'Anbraten.', 'Lange köcheln.']);
 		expect(server.fassungen.size).toBe(0);
 	});
+	it('ein abgelehntes Foto übersteht Rückgängig und Wiederholen', async () => {
+		const { editor, server, tab, fotos_im_geraet } = aufbau();
+		tab.statt = (weg) => (weg.includes('schrittbild') ? seite_html(413) : null);
+		editor.foto_setzen(null, new Blob(['riesig']));
+		const bild = editor.dok.bildId!;
+		await warten();
+		editor.rueckgaengig();
+		await warten();
+		expect([editor.sauber, fotos_im_geraet()]).toEqual([true, 0]);
+		editor.wiederholen();
+		await warten();
+		expect(fotos_im_geraet()).toBe(1);
+		tab.statt = null;
+		editor.foto_nochmal(bild);
+		await warten();
+		expect([server.stand.dokument.bildId, server.ohne_bytes]).toEqual([bild, []]);
+	});
 	it('ein abgelehntes Foto übersteht auch einen Streit um seinen Schritt', async () => {
 		const { editor, server, tab, im_geraet, fotos_im_geraet } = aufbau();
 		tab.statt = (weg) => (weg.includes('schrittbild') ? seite_html(413) : null);

@@ -391,8 +391,8 @@ export class RezeptEditor {
 	/** `halb`: Ein Foto wird noch gelesen, der Rest liegt da. */
 	async #ablegen(): Promise<'da' | 'halb' | 'nein' | 'abgemeldet'> {
 		const sauber = this.sauber;
-		// Alles oben: Der Speicher der Seite braucht die Bilder auch nicht mehr.
-		if (sauber) for (const f of this.#fotos.values()) f.bytes = null;
+		// Alles oben: Der Speicher der Seite braucht die Bilder auch nicht mehr. Ein abgelehntes schon, Wiederholen kann es zurückholen.
+		if (sauber) for (const f of this.#fotos.values()) if (f.zustand === 'da') f.bytes = null;
 		const fotos = new Map<string, Foto>();
 		/** Noch nicht gelesen. Das abgelegte Dokument nennt nur Fotos, die mit ihm daliegen oder oben sind. */
 		const ohne_bytes = new Set<string>();
