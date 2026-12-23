@@ -13,7 +13,8 @@ Fassungen, Varianten, Quelle und Löschen stehen deshalb hinter „…“.
 | Datei in `app/src/` | Inhalt |
 |---|---|
 | `lib/rezept_editor.svelte.ts` | Zustand: Dokument, Verlauf, Sichern, Fotos. Ohne Browser prüfbar, `Leitung` und `Ablage` kommen hinein |
-| `lib/rezept_leitung.ts` | Beide für den Browser: Anfragen, localStorage, IndexedDB, Nachholen beim Start |
+| `lib/rezept_leitung.ts` | **Jede** Anfrage des Editors, Nachholen, Anbieten und Abmelden. Kein `fetch` daneben, ein Test sucht danach |
+| `lib/rezept_ablage.ts` | Was im Gerät liegt: Dokument und Fotos in einer Transaktion in IndexedDB |
 | `lib/rezept_abgleich.ts` | Zwei Stände zusammenführen |
 | `lib/rezept_bearbeiten.ts` | Handgriffe am Dokument: teilen, verbinden, sortieren, gleichzeitig, Satz lesen |
 | `lib/rezept_unterschied.ts` | Was eine Fassung von heute unterscheidet |
@@ -77,42 +78,61 @@ und Pfeil. Danach wartet kein Schritt auf einen, der hinter ihm steht.
 - **Ausgewertet** wird ein Satz nur, wenn jemand darin getippt hat, und
   nur das Neue. Eine Menge, die schon im Text stand, bleibt dort.
 - **Eine Bearbeitung** ist ein offener Editor: Person, Rezept, eigene
-  Kennung. Dazu gehören der Stand des Servers, von dem sie ausgeht, das
-  Dokument auf dem Schirm und die Fotos, die noch nicht oben sind.
-  Bestätigt ist sie, wenn der Server einen Stand zurückgibt, der alles
-  enthält, und die Fotos angenommen hat. Eine Umleitung, die Seite eines
-  Proxys oder halbes JSON bestätigen nichts. Beschrieben ist das im Kopf
-  von `lib/rezept_editor.svelte.ts`.
-- **Im Gerät** liegt, was nicht bestätigt ist, unter Person, Rezept und
-  Bearbeitung (`lib/rezept_leitung.ts`): der Text in localStorage, Fotos
-  in IndexedDB. Jede Bearbeitung löscht nur ihre eigene Ablage, zwei Tabs
-  kommen sich also nicht in die Quere.
-- **Nachgeholt** wird, was ein geschlossener oder abgestürzter Tab
-  zurückließ: beim Start von Styr, beim Öffnen des Editors und wenn das
-  Netz wiederkommt. Ob ein Tab noch lebt, sagt eine Sperre des Browsers
-  (Web Locks).
+  Kennung, der Stand des Servers, von dem sie ausgeht, das Dokument und
+  seine Fotos. Beschrieben im Kopf von `lib/rezept_editor.svelte.ts`.
+- **Im Gerät** liegt sie an einem Ort, in IndexedDB. Dokument und Fotos
+  werden zusammen geschrieben, gleich nach jeder Änderung, und gelten erst
+  mit dem Abschluss der Transaktion. Nur die Anfrage an den Server wartet
+  auf eine Pause. Geht die Ablage nicht (gesperrt, voll), sagt der Editor
+  es und fragt vor dem Verlassen.
+- **Bestätigt** ist etwas nur durch eine Antwort von Styr. Jede Anfrage
+  nennt im Kopf `x-styr-person` ihre Person, jede Antwort darauf trägt
+  `x-styr`. Ein 404 von einem Proxy, eine Anmeldeseite oder ein Fehler 500
+  heißen: offen, also behalten. „Rezept gelöscht“ ist 410 mit seiner Id.
+- **Ausgang unbekannt:** Bleibt eine Antwort aus, gilt nichts als
+  gesichert, auch wenn jemand die Änderung inzwischen zurückgenommen hat.
+  Jede Anfrage hat eine Id, und der Server nennt in jedem Stand die letzten
+  zwanzig, die ankamen (`rezept.sicherungen`). Der nächste Versuch klärt es
+  ohne eigenes Nachsehen davor: Kam die alte an, passt die Version nicht
+  und die Antwort nennt sie. Kam sie nicht an, zählt der neue Versuch die
+  Version weiter (`neue_version`), und die alte kommt zu spät. Zwischen
+  einem Nachsehen und dem Schreiben könnte sie sonst noch ankommen.
 - **409:** Verschiedene Schritte werden zusammengeführt, ohne ein Wort.
   Derselbe Schritt: Der fremde Stand gilt, und der eigene liegt als „Nicht
   übernommen“ unter Fassungen, mit allem, was währenddessen noch getippt
-  oder fotografiert wurde. „Fertig“ bricht dabei ab. Rückgängig nimmt nur
-  Eigenes zurück: Was einer fremden Änderung widerspricht, fällt aus dem
-  Verlauf.
-- **Sitzung abgelaufen:** Der Server antwortet mit 401 statt mit einer
-  Umleitung. Der Editor sagt es, behält alles und führt zur Anmeldung und
-  zurück. Jede Anfrage nennt im Kopf `x-styr-person` ihre Person: Ist am
-  selben Gerät inzwischen jemand anderes angemeldet, nimmt der Server
-  nichts an.
-- **Abmelden** löscht alles von dieser Person aus dem Gerät, wie den
-  Zwischenspeicher der Liste. Liegt noch Ungesichertes da, versucht Styr es
-  hochzubringen und fragt sonst vorher.
-- **Fotos** bekommen ihre Id im Editor und stehen sofort da. Bis eins oben
-  ist, nennt das gesendete Dokument es nicht. Dasselbe Foto zweimal zu
-  schicken schadet nicht. Haben beide Schritte beim Verbinden eins, fragt
-  der Editor, welches bleibt.
+  wurde. Seine Fotos gehen vorher hoch. Rückgängig nimmt nur Eigenes
+  zurück: Was einer fremden Änderung widerspricht, fällt aus dem Verlauf.
+- **„Fertig“** veröffentlicht, was auf dem Schirm stand, mit allen Fotos.
+  Kam im 409 etwas dazu, steht es danach da, und es braucht einen zweiten
+  Tipp.
+- **Liegen geblieben:** Was ein geschlossener oder abgestürzter Tab
+  zurückließ, geht mit Web Locks von selbst hoch, sobald seine Sperre
+  fällt. Über http gibt es keine Web Locks. Dann könnte es jemandem
+  gehören, der noch tippt, und der Editor bietet es nur an: „Nicht
+  gesicherte Änderungen von 14:32“, Übernehmen oder Verwerfen. Genau ein
+  Tab bekommt es, das entscheidet ein Los am Datensatz.
+- **Ein abgelehntes Foto** betrifft nur sich selbst. Ein Satz nennt es
+  („Das Titelbild ließ sich nicht hochladen“), alles andere geht hoch, und
+  es bleibt im Gerät, bis jemand es noch einmal versucht oder wegnimmt.
+- **Sitzung abgelaufen:** Der Editor sagt es, behält alles und führt zur
+  Anmeldung und zurück. Ist inzwischen jemand anderes angemeldet, nimmt der
+  Server nichts an.
+- **Abmelden** löscht alles von dieser Person aus dem Gerät und hinterlässt
+  eine Marke in derselben Datenbank. Jeder Schreibvorgang liest sie in
+  seiner Transaktion, auch einer, der gerade noch lief. Liegt noch
+  Ungesichertes da, versucht Styr es vorher hochzubringen und fragt sonst.
+- **Fotos** bekommen ihre Id im Editor und stehen sofort da, das Titelbild
+  ebenso: Es ist ein Feld im Dokument (`bildId`). Bis eins oben ist, bleibt
+  beim Server das bisherige. Dasselbe Foto zweimal zu schicken schadet
+  nicht. Haben beide Schritte beim Verbinden eins, fragt der Editor, welches
+  bleibt.
 
-Zufällige Folgen mit zwei Editoren, Lücken im Netz und geschlossenen Tabs
-prüft `tests/rezept_editor_zwei.test.ts`: Jede Eingabe steht am Ende im
-Rezept oder in einer Fassung.
+`tests/rezept_editor_zwei.test.ts` spielt zufällige Folgen mit dem echten
+Editor in einem nachgebauten Browser (`tests/browser_pappe.ts`): zwei Tabs
+mit gemeinsamer Ablage, ein zweites Gerät, Abstürze, verlorene Antworten,
+volle Ablage, Personenwechsel, mit und ohne Web Locks. Im Kopf der Datei
+steht, was am Ende gelten muss. `LAUF=123` spielt eine Folge nach,
+`AB=1000 LAEUFE=1000` sucht weiter.
 
 ## Zeitplan
 

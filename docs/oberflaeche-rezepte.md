@@ -82,7 +82,7 @@ einer eigenen Zeile.
 
 ### B: Fotos zu einzelnen Schritten
 
-Tabelle `rezept_schritt_bild`, wie `rezept_bild` als `bytea` in der
+Tabelle `rezept_schritt_bild`, wie das Titelbild als `bytea` in der
 Datenbank, damit die Fotos im täglichen Dump stecken. Welcher Schritt
 eins zeigt, steht am Schritt (`bild_id`, seit 2026-12-23).
 

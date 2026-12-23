@@ -291,12 +291,13 @@ der Waage gleich (`rezept_schritt`), und seine Zutaten hängen an ihm.
   Änderung über 30 Minuten her ist, von jemand anderem kam oder einen
   anderen Anlass hatte (`rezept_fassung`). Dafür merkt sich `rezept`, wer
   zuletzt gesichert hat und wozu.
-- **Fotos** werden erst gelöscht, wenn weder ein Schritt noch eine
+- **Fotos** werden erst gelöscht, wenn weder das Rezept noch eine
   Fassung sie nennt und sie älter als einen Tag sind. Der Tag Abstand
   gilt dem Hochladen vor dem Sichern und dem Rückgängig danach.
 - **Entwürfe** stehen nur in der Übersicht unter „Entwürfe“, nicht in
   „Was kann ich kochen“, im Essensplan, an der Waage oder in der
-  Schnittstelle, und kochen lassen sie sich nicht. Ein leerer wird beim
+  Schnittstelle, und kochen lassen sie sich nicht. Ihre Seite führt in den
+  Editor. Ein leerer wird beim
   Verlassen gelöscht, geprüft und gelöscht in einem Zug.
 - **Zusammengeführte Lebensmittel** erhöhen die Version der Rezepte, die
   das alte nannten. Sonst schriebe ein offener Editor es zurück.
@@ -331,10 +332,13 @@ muss.
 
 ## Rezeptbilder: in der Datenbank, nicht im Dateisystem
 
-Entschieden am 2026-11-17. Ein Rezeptbild liegt als `bytea` in der
-Tabelle `rezept_bild`, nicht als Datei in einem Volume. Dasselbe gilt
-seit dem 2026-12-06 für die Fotos zu einzelnen Schritten
-(`rezept_schritt_bild`, siehe `oberflaeche-rezepte.md`).
+Entschieden am 2026-11-17. Alle Fotos eines Rezepts liegen als `bytea` in
+der Tabelle `rezept_schritt_bild`, nicht als Datei in einem Volume. Bis
+2026-12-23 hatte das Titelbild eine eigene Tabelle und einen eigenen Weg
+am Dokument vorbei, ohne Version: Ein alter Tab konnte das neue löschen.
+Seit Migration 0036 ist es das Feld `bildId` im Rezeptdokument
+(`rezept.bild_id`), mit derselben Version, denselben Fassungen, Varianten
+und Aufräumregeln wie die Schrittfotos.
 
 **Der Grund ist die Sicherung.** Ein täglicher `pg_dump` ist einzeln
 zurückspielbar – das ist der Weg, der im Alltag wirklich benutzt wird.

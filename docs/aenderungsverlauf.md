@@ -2,6 +2,26 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2026-12-23: **Rezepteditor: eine Ablage, eine Leitung.** Nach der zweiten
+  Prüfung vereinfacht, damit ganze Arten von Fehlern wegfallen. Was noch
+  nicht gesichert ist, liegt zusammen mit seinen Fotos in einer Transaktion
+  in IndexedDB. Jede Anfrage geht durch `lib/rezept_leitung.ts`, und nur
+  eine Antwort, die Styr als seine kennzeichnet, zählt. Bleibt sie aus,
+  gilt nichts als gesichert, bis geklärt ist, was daraus wurde
+  ([oberflaeche-rezepteditor.md](oberflaeche-rezepteditor.md) › Sichern).
+  Dazu:
+  - Das Titelbild ist ein Feld im Rezeptdokument, seine Bytes liegen bei den
+    anderen Fotos (Migration `0036_rezept_titelbild`). Es hat damit Version,
+    Fassungen und Varianten. Die Adressen der Bilder bleiben.
+  - „Fertig“ veröffentlicht nur, was auf dem Schirm stand.
+  - Ohne Web Locks (http) bietet der Editor liegen gebliebene Änderungen an,
+    statt sie einem anderen Tab wegzunehmen.
+  - Die Seite eines Entwurfs führt in den Editor, und verbraucht wird er
+    nicht. Eine Fassung zeigt auch Beschreibung, Quelle und Fotos im
+    Vergleich.
+  - `rezepte?/anlegen` ist weg, der Import läuft über `POST /rezepte/neu`
+    mit `{ link }`.
+
 - 2026-12-23: **Rezepteditor: Nichts geht verloren.** Nach einer Prüfung
   neu gedacht, was im Gerät liegt und wann es als gesichert gilt: je
   Person, Rezept und Tab getrennt, bestätigt erst durch eine gültige
