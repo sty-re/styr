@@ -59,7 +59,7 @@ const ZUTAT = text('Name der Zutat im Rezept, oder ihre ID', { hoechstens: HOECH
 const FASSUNG = text('Nummer der Fassung aus rezepte.fassungen, oder ihre ID', { hoechstens: 36 });
 
 /** Das Rezept, wie es ein Assistent braucht: Schritte mit Nummer, ohne den Text doppelt. */
-async function zeigen(id: string, fuer?: number) {
+export async function zeigen(id: string, fuer?: number) {
 	const { anleitung: _, bild_url: __, schritte, ...r } = await rezept_lesen(id, { portionen: fuer, entwuerfe: true });
 	return { rezept: { ...r, schritte: schritte.map((s, i) => ({ nr: i + 1, ...s })) } };
 }
@@ -109,7 +109,7 @@ function schritt_text(s: Zeigbarer): Anzeige {
 }
 const schritte_text = (schritte: Zeigbarer[]) => schritte.flatMap((s) => bloecke(schritt_text(s)));
 
-function rezept_text(r: Gezeigt): Anzeige {
+export function rezept_text(r: Gezeigt): Anzeige {
 	const zeiten = r.schritte.reduce((summe, s) => summe + (s.dauer_sekunden ?? 0), 0);
 	const kopf = [portionen(r.portionen), r.dauer_minuten ? minuten(r.dauer_minuten) : zeiten ? `etwa ${dauer(zeiten)}` : ''].filter(Boolean).join(', ');
 	return [

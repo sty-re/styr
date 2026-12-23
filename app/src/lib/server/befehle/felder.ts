@@ -72,6 +72,16 @@ export const bild = () =>
 		contentMediaType: 'image/*'
 	});
 
+/** Eine Tonaufnahme. */
+export const ton = (hoechstens: number) =>
+	feld<string>({
+		type: 'string',
+		description: `Aufnahme als base64 (M4A, MP3, WebM, Ogg, WAV oder FLAC, höchstens ${hoechstens / 1024 / 1024} MB). Über „styr mcp --dateien <ordner>“ geht auch eine Adresse file:///… in diesem Ordner.`,
+		contentEncoding: 'base64',
+		contentMediaType: 'audio/*',
+		maxLength: Math.ceil(hoechstens / 3) * 4
+	});
+
 /** Eine Datei ohne Vorschau, die der Server selbst prüft. */
 export const datei = (description: string, hoechstens: number) =>
 	feld<string>({

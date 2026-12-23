@@ -1,7 +1,9 @@
-/** Bilder: erkannt an den ersten Bytes, wie es auch der Server tut. */
+/** Bilder und Aufnahmen: erkannt an den ersten Bytes, wie es auch der Server tut. */
 import { Abbruch, AUFRUF } from './fehler.mjs';
 
 export const BILD_HOECHSTENS = 3 * 1024 * 1024;
+/** Als base64 passt mehr nicht in eine Anfrage (BODY_SIZE_LIMIT, 10M). */
+export const TON_HOECHSTENS = 7 * 1024 * 1024;
 export const FIRMWARE_HOECHSTENS = 4 * 1024 * 1024;
 const ANFAENGE = [
 	[0xff, 0xd8, 0xff],
@@ -16,6 +18,21 @@ const ist_bild = (b) =>
 /** Firmware der Küchenwaage: ein Abbild für den ESP32 beginnt mit 0xE9. */
 export function firmware_als_base64(bytes, woher) {
 	if (bytes[0] !== 0xe9 || bytes.length > FIRMWARE_HOECHSTENS) throw new Abbruch(`${woher} ist keine Firmware für die Waage (.bin, höchstens 4 MB).`, AUFRUF);
+	return bytes.toString('base64');
+}
+
+/** Eine Tonaufnahme: WebM, M4A, Ogg, WAV, FLAC oder MP3. */
+export function ton_als_base64(bytes, woher) {
+	const text = (von, bis) => bytes.subarray(von, bis).toString('latin1');
+	const ist_ton =
+		bytes.subarray(0, 4).toString('hex') === '1a45dfa3' ||
+		text(4, 8) === 'ftyp' ||
+		['OggS', 'fLaC'].includes(text(0, 4)) ||
+		(text(0, 4) === 'RIFF' && text(8, 12) === 'WAVE') ||
+		text(0, 3) === 'ID3' ||
+		(bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0);
+	if (!ist_ton) throw new Abbruch(`${woher === '-' ? 'Die Standardeingabe' : woher} ist keine Tonaufnahme (M4A, MP3, WebM, Ogg, WAV oder FLAC).`, AUFRUF);
+	if (bytes.length > TON_HOECHSTENS) throw new Abbruch(`${woher === '-' ? 'Die Aufnahme' : woher} ist zu groß (höchstens 7 MB).`, AUFRUF);
 	return bytes.toString('base64');
 }
 

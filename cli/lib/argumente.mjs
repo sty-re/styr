@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { Abbruch, AUFRUF } from './fehler.mjs';
 import { melden } from './ausgabe.mjs';
-import { bild_als_base64 } from './bild.mjs';
+import { bild_als_base64, ton_als_base64 } from './bild.mjs';
 
 const falsch = (satz) => new Abbruch(satz, AUFRUF);
 
@@ -81,6 +81,7 @@ function wert_lesen(name, schema, roh) {
 	const feld = `--${strich(name)}`;
 	if (schema.contentEncoding === 'base64') {
 		const bytes = bytes_lesen(roh);
+		if (schema.contentMediaType === 'audio/*') return ton_als_base64(bytes, roh);
 		return schema.contentMediaType === 'application/octet-stream' ? bytes.toString('base64') : bild_als_base64(bytes, roh);
 	}
 	if (roh === '' && ist(schema, 'null')) return null;
