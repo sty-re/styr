@@ -1,5 +1,5 @@
 import type { Handle, HandleServerError, ServerInit } from '@sveltejs/kit/hooks';
-import { json, redirect } from '@sveltejs/kit';
+import { json, redirect, type RequestEvent } from '@sveltejs/kit';
 import { dev } from '$app/env';
 import { SCHEIN_BENUTZER } from '$app/env/private';
 import {
@@ -13,6 +13,7 @@ import { anmeldung_konfig } from '#lib/server/anmeldung_konfig';
 import { abgleich_wenn_faellig, alle_wenn_faellig } from '#lib/server/abgleich';
 import { schluessel_aufloesen } from '#lib/server/api_schluessel';
 import { STATION_COOKIE, station_darf, station_pruefen, stationen_an, stations_cookie_optionen } from '#lib/server/station_geraet';
+import { koppeln_bremsen, waage_pruefen, waagen_an } from '#lib/server/waage_geraet';
 import { akzent_css, akzent_oder_standard } from '#lib/akzente';
 import { db_schliessen } from '#lib/server/db';
 import { kochen_stoppen } from '#lib/server/kochen';
@@ -124,7 +125,41 @@ const offen = [
 	'/service-worker.js'
 ];
 
+/**
+ * Der vierte Weg hinein (2026-12-18, docs/waage.md): Unter `/waage/v1/`
+ * gilt nur der Schlüssel einer gekoppelten Küchenwaage, keine Sitzung,
+ * kein Stations-Cookie, kein Kurzbefehl-Schlüssel. Offen sind nur das
+ * Koppeln, gebremst auf fünf Versuche je Minute und Absender, und die
+ * CA des Tors (`/waage/v1/ca`), die die Waage vor dem Koppeln holt. Antworten
+ * sind JSON, nie eine Umleitung: Die Waage kann keiner folgen. Ohne
+ * WAAGEN=an gibt es keinen dieser Wege.
+ */
+async function waage_einlass(event: RequestEvent, resolve: Parameters<Handle>[0]['resolve']) {
+	if (!waagen_an()) return json({ fehler: 'Küchenwaagen sind in diesem Styr ausgeschaltet (WAAGEN).' }, { status: 404 });
+	if (event.url.pathname === '/waage/v1/koppeln') {
+		let absender = 'unbekannt';
+		try {
+			absender = event.getClientAddress();
+		} catch {
+			// Im Test und hinter manchen Proxys gibt es keine Adresse.
+		}
+		if (!koppeln_bremsen(absender)) {
+			return json({ fehler: 'Zu viele Versuche. In einer Minute noch einmal.' }, { status: 429 });
+		}
+		return resolve(event);
+	}
+	if (event.url.pathname === '/waage/v1/ca') return resolve(event);
+	const kopf = event.request.headers.get('authorization')?.match(/^Bearer\s+(\S+)$/i);
+	const w = kopf ? await waage_pruefen(kopf[1]) : null;
+	if (!w) return json({ fehler: 'Diese Waage ist nicht (mehr) gekoppelt.' }, { status: 401 });
+	event.locals.waage = w;
+	return resolve(event);
+}
+
 export const handle: Handle = async ({ event, resolve }) => {
+	// Auch der Weg zählt: In der Adresse kann `/waage/v1/` verschlüsselt stehen (`%761`).
+	if (event.url.pathname.startsWith('/waage/v1/') || event.route?.id?.startsWith('/waage/v1/')) return waage_einlass(event, resolve);
+
 	/*
 	 * Home Assistant Ingress (lib/server/ingress.ts): Nur wenn HA_INGRESS=an
 	 * UND die Gegenstelle in HA_INGRESS_VERTRAUT steht, gelten X-Ingress-Path

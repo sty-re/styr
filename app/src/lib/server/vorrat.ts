@@ -63,8 +63,8 @@ import {
 /** `db` oder die laufende Transaktion – bei einer einzigen Verbindung (PGlite) wichtig. */
 export type Abfrage = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
 
-/** `kamera`: Scan mit der iPhone-Kamera auf der Vorratsseite (styr-intern #76); `kochen`: verbrauch.ts. */
-export type Quelle = 'station' | 'hand' | 'liste' | 'kamera' | 'kochen';
+/** `kamera`: Scan mit der iPhone-Kamera auf der Vorratsseite (styr-intern #76); `kochen`: verbrauch.ts; `waage`: gewogen (lib/server/waage.ts). */
+export type Quelle = 'station' | 'hand' | 'liste' | 'kamera' | 'kochen' | 'waage';
 
 const runden = (x: number) => Math.round(x * 1000) / 1000;
 

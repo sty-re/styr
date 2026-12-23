@@ -17,10 +17,12 @@ import { liste_spiegeln } from './ha';
  * Bereiche für einfache Änderungs-Signale:
  * `liste`, `vorrat`, `kochen` (Browser `/live` und `/api/v1/ereignisse`),
  * sowie `essensplan` und `rezepte` (für `/api/v1/ereignisse`).
+ * Seit 2026-12-18 auch `waage`: ein neues Gewicht, Auftrag oder Angebot der
+ * Küchenwaage (lib/server/waage.ts).
  */
-export type Bereich = 'liste' | 'vorrat' | 'kochen' | 'essensplan' | 'rezepte';
+export type Bereich = 'liste' | 'vorrat' | 'kochen' | 'essensplan' | 'rezepte' | 'waage';
 
-const BEREICHE = new Set<string>(['liste', 'vorrat', 'kochen', 'essensplan', 'rezepte']);
+const BEREICHE = new Set<string>(['liste', 'vorrat', 'kochen', 'essensplan', 'rezepte', 'waage']);
 
 /** Strukturierte Ereignisse auf dem gemeinsamen Bus (für `/api/v1/ereignisse`). */
 export type Ereignis =
@@ -29,6 +31,8 @@ export type Ereignis =
 	| { art: 'kochen'; daten: Record<string, never> }
 	| { art: 'essensplan'; daten: Record<string, never> }
 	| { art: 'rezepte'; daten: Record<string, never> }
+	/** Nur für `/live` und die Waage selbst, nicht für `/api/v1/ereignisse`. */
+	| { art: 'waage'; daten: Record<string, never> }
 	| {
 			art: 'bestand_unter_minimum';
 			daten: {
@@ -84,7 +88,7 @@ export function strom_registrieren(schliessen: () => void): () => void {
 
 /**
  * Schließt alle offenen SSE-Ströme: beim Herunterfahren, und wenn ein Zugang
- * wegfällt (Schlüssel widerrufen, Person entfernt). Alle verbinden sich in
+ * wegfällt (Schlüssel widerrufen, Person oder Waage entfernt). Alle verbinden sich in
  * Sekunden neu, wer nicht mehr darf, scheitert dabei. So muss niemand Buch
  * führen, welcher Strom wem gehört.
  */

@@ -140,6 +140,13 @@ export const variables = defineEnvVars({
 		description: 'Langlebiges Zugriffstoken für Home Assistant. Leer = keine Spiegelung.',
 		schema: kopfwert('HA_TOKEN')
 	},
+	/* Wurzelzertifikat der CA des Waagen-Tors als PEM (docs/waage.md).
+	   Styr liefert es unter /waage/v1/ca aus und zeigt den Fingerabdruck
+	   beim Koppeln. Leer = ohne eigene CA, der Weg sagt 404. */
+	WAAGE_CA_DATEI: {
+		description: 'z. B. /run/waage-ca/root.crt, schreibgeschützt aus dem Datenordner von Caddy',
+		schema: freiwillig
+	},
 	HA_LISTE: {
 		description: 'Entity der gespiegelten Liste in Home Assistant. Standard: todo.einkaufsliste',
 		schema: (wert) => wert || 'todo.einkaufsliste'
@@ -148,6 +155,11 @@ export const variables = defineEnvVars({
 		description:
 			'Zahlen jede Minute im Prometheus-Textformat dorthin schicken, z. B. http://victoriametrics:8428/api/v1/import/prometheus. Leer = aus. Dieselben Zahlen holt sich Prometheus unter /metrics.',
 		schema: freiwillig
+	},
+	WAAGEN: {
+		description:
+			'"an" oder "aus": Küchenwaagen, die über WLAN mit Styr sprechen (Einstellungen › Waagen, „Mit der Waage wiegen“ im Vorrat, Gewicht im Kochmodus, die Wege unter /waage/v1/). Standard: aus; dann antworten diese Wege 404.',
+		schema: auswahl('WAAGEN', ['an', 'aus'] as const, 'aus')
 	},
 	OPEN_FOOD_FACTS: {
 		description:

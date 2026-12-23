@@ -36,8 +36,9 @@ nur mit einem „Mehr“-Tab. Was dazukommt, gehört in einen der fünf.
 **Freiwillige Dienste sind ohne Konfiguration aus**, und die
 Oberfläche zeigt nur, was eingerichtet ist: Web Push (VAPID-Schlüssel),
 Home Assistant (`HA_BASIS` + `HA_TOKEN`), Metriken (`METRIK_URL`),
-Open Food Facts (`OPEN_FOOD_FACTS=an`) und Scanstationen
-(`STATIONEN=an`; die Kamera im Vorrat geht auch ohne). Alle Variablen mit Erklärung
+Open Food Facts (`OPEN_FOOD_FACTS=an`), Scanstationen
+(`STATIONEN=an`; die Kamera im Vorrat geht auch ohne) und Küchenwaagen
+(`WAAGEN=an`). Alle Variablen mit Erklärung
 stehen in `app/src/env.ts`.
 
 Mitteilungen gehen über Web Push und nur bei **zwei** Anlässen, für wen
@@ -73,8 +74,10 @@ Einheiten um** – beides bewusst, siehe
 Scan mit `in_einheit()` in g umgerechnet; `gleiche_einheit('g', 'kg')`
 bleibt falsch. Abgebucht wird nur von
 Hand, nach dem Kochen über das Blatt „Verbraucht“ (seit 2026-12-14,
-`lib/server/verbrauch.ts`), an der **Scanstation** (`/vorrat/station`) und mit der **iPhone-Kamera** auf der Vorratsseite, die
-dieselben Aktionen der Station nutzt ([docs/scanstation.md](docs/scanstation.md)).
+`lib/server/verbrauch.ts`), an der **Scanstation** (`/vorrat/station`), mit der **iPhone-Kamera** auf der Vorratsseite, die
+dieselben Aktionen der Station nutzt ([docs/scanstation.md](docs/scanstation.md)),
+und seit 2026-12-18 mit der **Küchenwaage**, wenn jemand ihr Gewicht
+übernimmt ([docs/waage.md](docs/waage.md)).
 
 **Jede Mengenänderung im Vorrat geht über `buchen()`** in
 `app/src/lib/server/vorrat.ts`: Das schreibt das Journal
@@ -183,6 +186,19 @@ Stationsgerät offen. Die Station meldet sich alle 30 s über
 `/vorrat/station/lebenszeichen` und lädt im Ruhezustand von selbst
 neu, wenn eine neue Fassung eingespielt ist (styr-intern #75, `lib/lebenszeichen.ts`).
 
+**Der Schlüssel der Küchenwaage ist der vierte Weg** (nur mit
+`WAAGEN=an`, sonst 404, [docs/waage.md](docs/waage.md)): `Authorization: Bearer styrw_…` gilt
+nur unter `/waage/v1/`, und dort gilt nur er (`waage_einlass()` in
+`hooks.server.ts`, 401 als JSON, nie eine Umleitung). Offen sind nur
+`/waage/v1/koppeln`, gebremst auf fünf Versuche je Minute, und
+`/waage/v1/ca`. Was dort neu dazukommt, ist für jede gekoppelte Waage
+offen. Die Waage blättert und hakt in der Kochsitzung über
+`geraet_handlung()` ohne Person; Seiten und Zutaten je Seite zählt
+`lib/kochseiten.ts` für Kochmodus und Waage gemeinsam, **nicht in einer
+Komponente nachbauen**. Gewogenes geht nur über `gewicht_uebernehmen()`
+in `lib/server/waage.ts` in den Vorrat. Das Ereignis `waage` auf dem Bus
+geht an `/live`, nicht an `/api/v1/ereignisse`.
+
 **Die Umgebungsprüfung in `src/env.ts` läuft schon beim Bauen.** Im
 Dockerfile stehen deshalb Platzhalter für den Bau-Schritt; die echten
 Werte liest der Server beim Start. Lokal bauen mit
@@ -223,6 +239,7 @@ Werte liest der Server beim Start. Lokal bauen mit
 | [docs/oberflaechentests.md](docs/oberflaechentests.md) | Playwright-Tests: Ausführen, Geräte, Regeln für neue Tests, bekannte Befunde, Grenzen |
 | [docs/pruefliste-iphone.md](docs/pruefliste-iphone.md) | Was nur am Gerät zu prüfen ist, zum Abhaken |
 | [docs/scanstation.md](docs/scanstation.md) | Scanstation: Entscheidungen (styr-intern #57–#87), Open Food Facts, Scanner einstellen, Offenes |
+| [docs/waage.md](docs/waage.md) | Küchenwaage: Wege unter `/waage/v1/`, was der Geräteschlüssel öffnet, Entscheidungen, Tor ins Hausnetz |
 | [docs/station-pi.md](docs/station-pi.md) | Scanstation auf einem Raspberry Pi als Kiosk |
 | [docs/testdaten.md](docs/testdaten.md) | Testdaten für die Entwicklung, Quellen und Lizenzen der Fotos |
 | [docs/ios-app.md](docs/ios-app.md) | Native iOS-App statt PWA: Abwägung, Verteilwege, Entscheidung |

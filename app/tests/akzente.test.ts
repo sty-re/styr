@@ -16,7 +16,7 @@ import { leeren } from './hilfe';
 // Die Einstellungsseite liest den VAPID-Schlüssel und fragt den Push-
 // Versand – im Test gibt es diese SvelteKit-Module nicht, und für die
 // Farbe spielen sie keine Rolle.
-vi.mock('$app/env/public', () => ({ VAPID_PUBLIC_KEY: undefined, STATIONEN: 'an' }));
+vi.mock('$app/env/public', () => ({ VAPID_PUBLIC_KEY: undefined, STATIONEN: 'an', WAAGEN: 'an' }));
 vi.mock('#lib/server/push', () => ({ push_bereit: () => false }));
 
 beforeEach(leeren);

@@ -64,6 +64,12 @@ offen. Die Schritte zum Abhaken stehen in
 
 ## Noch zu bauen
 
+- **Küchenwaage: Gerät fehlt.** Die Serverseite ist mit
+  `werkzeuge/waage-spielen.mjs` und dem Kern der Firmware durchgespielt,
+  nicht mit einer echten Waage. Am iPhone noch prüfen: Kommt das Gewicht
+  im Kochmodus und im Vorratsblatt ohne spürbare Verzögerung? Lässt sich
+  die `.bin` aus der Dateien-App wählen?
+
 - **Labeldrucker für Eingefrorenes und Selbstgemachtes.** Chargen
   (styr-intern #80, #81), ihre Anzeige (styr-intern #84), das Gewicht aus dem Code (styr-intern #83) und die
   Meldungen zu bald Ablaufendem (styr-intern #86) sind seit 2026-12-18 gebaut. Für

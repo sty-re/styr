@@ -26,6 +26,19 @@
  * Ist ein Timer um, geht eine Mitteilung an alle, die mitkochen und das
  * eingeschaltet haben: Ein gesperrtes iPhone hält die Seite an und
  * klingelt nicht selbst.
+ *
+ * Seit 2026-12-18 blättert und hakt auch die Küchenwaage
+ * (`geraet_handlung()`, lib/server/waage.ts). Sie ist kein Gerät im
+ * Sinne von `geraete` („auf 2 Geräten“) und keine Person in `leute`:
+ * Mitteilungen und „wer macht das“ hängen weiter nur an Menschen.
+ *
+ * Seit dem Modus „Entdecken“ (2026-12-18) beginnt die Waage auch eine
+ * Sitzung (`geraet_beginnen()`), ebenfalls ohne Person. Eine solche
+ * Sitzung gilt, als stünde ein Gerät dabei: Sie bleibt `FRIST` lang nach
+ * der letzten Handlung, nicht nur `FRIST_LEER`, und „gehen“ des letzten
+ * Telefons beendet sie nicht. Sonst verschwände sie mitten in einem
+ * langen Schritt, den nur die Waage zeigt. Beenden kann die Waage sie
+ * selbst (`geraet_beenden()`), wie „Beenden“ am Telefon.
  */
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { db } from './db';
@@ -51,6 +64,10 @@ type Sitzung = {
 	uebernommen: Map<string, Koch[]>;
 	/** Letztes Lebenszeichen irgendeines Geräts. */
 	zuletzt: number;
+	/** Letzte Änderung am Stand: Die Waage zeigt die zuletzt geänderte Sitzung. */
+	geaendert: number;
+	/** An der Waage begonnen oder fortgesetzt: zählt wie ein Gerät, das dabeisteht. */
+	waage: boolean;
 };
 export type Antwort = { stand: Kochstand | null; beendet?: string };
 
@@ -68,7 +85,7 @@ const beendete = new Map<string, { name: string; wann: number }>();
 function aufraeumen(jetzt: number) {
 	for (const [id, s] of sitzungen) {
 		const bis = Math.max(s.zuletzt, ...s.timer.map((t) => t.ende ?? 0));
-		if (jetzt > bis + (s.geraete.size > 0 ? FRIST : FRIST_LEER)) sitzungen.delete(id);
+		if (jetzt > bis + (s.geraete.size > 0 || s.waage ? FRIST : FRIST_LEER)) sitzungen.delete(id);
 	}
 	for (const [id, b] of beendete) if (jetzt > b.wann + BEENDET_MERKEN) beendete.delete(id);
 }
@@ -234,7 +251,7 @@ function verarbeiten(rezeptId: string, wer: Koch, n: Record<string, unknown>, je
 		};
 		let neu = false;
 		if (!s) {
-			s = { id: crypto.randomUUID(), rezeptId, version: 1, ...eigener(), geraete: new Map(), leute: new Set(), uebernommen: new Map(), zuletzt: jetzt };
+			s = { id: crypto.randomUUID(), rezeptId, version: 1, ...eigener(), geraete: new Map(), leute: new Set(), uebernommen: new Map(), zuletzt: jetzt, geaendert: jetzt, waage: false };
 			eigene_schritte(s);
 			sitzungen.set(rezeptId, s);
 			neu = true;
@@ -242,6 +259,7 @@ function verarbeiten(rezeptId: string, wer: Koch, n: Record<string, unknown>, je
 			Object.assign(s, eigener());
 			eigene_schritte(s);
 			s.version++;
+			s.geaendert = jetzt;
 			neu = true;
 		}
 		if (!s.geraete.has(n.geraet)) neu = true;
@@ -257,7 +275,7 @@ function verarbeiten(rezeptId: string, wer: Koch, n: Record<string, unknown>, je
 	if (n.art === 'gehen') {
 		if (!s.geraete.delete(n.geraet)) return { stand: null };
 		// Läuft noch ein Timer, bleibt die Kachel unter Heute stehen.
-		if (s.geraete.size === 0 && !s.timer.some((t) => t.ende !== null && t.ende > jetzt)) sitzungen.delete(rezeptId);
+		if (s.geraete.size === 0 && !s.waage && !s.timer.some((t) => t.ende !== null && t.ende > jetzt)) sitzungen.delete(rezeptId);
 		melden('kochen');
 		return { stand: null };
 	}
@@ -293,8 +311,92 @@ function verarbeiten(rezeptId: string, wer: Koch, n: Record<string, unknown>, je
 	s.leute.add(wer.id);
 	s.version++;
 	s.zuletzt = jetzt;
+	s.geaendert = jetzt;
 	melden('kochen');
 	return { stand: nach_aussen(s, jetzt) };
+}
+
+export type GeraetHandlung = { art: 'seite'; seite: number } | { art: 'haken'; id: string; an: boolean };
+
+/**
+ * Eine Handlung eines Geräts ohne Person (die Waage): blättern oder eine
+ * Zutat abhaken, in genau dieser Sitzung. Gibt den Stand danach zurück,
+ * oder null, wenn es die Sitzung nicht (mehr) gibt oder die Handlung
+ * unverständlich ist. Ändert sie nichts, bleibt auch die Version.
+ */
+export function geraet_handlung(
+	rezeptId: string,
+	sitzungId: string,
+	h: GeraetHandlung,
+	jetzt = Date.now()
+): Kochstand | null {
+	aufraeumen(jetzt);
+	const s = sitzungen.get(rezeptId);
+	if (!s || s.id !== sitzungId) return null;
+	if (h.art === 'seite') {
+		const seite = seite_lesen(h.seite);
+		if (seite === null) return null;
+		if (seite === s.seite) return nach_aussen(s, jetzt);
+		s.seite = seite;
+	} else {
+		if (!kurz(h.id)) return null;
+		const ohne = s.haken.filter((x) => x !== h.id);
+		const neu = h.an ? haken_lesen([...ohne, h.id]) : ohne;
+		if (neu.length === s.haken.length && neu.every((x) => s.haken.includes(x))) return nach_aussen(s, jetzt);
+		s.haken = neu;
+	}
+	s.version++;
+	s.zuletzt = jetzt;
+	s.geaendert = jetzt;
+	melden('kochen');
+	return nach_aussen(s, jetzt);
+}
+
+/**
+ * Kochen an der Waage beginnen, wie „Kochen“ im Kochmodus: eine neue
+ * Sitzung auf der ersten Seite, ohne Haken und Timer. Läuft schon eine
+ * für dieses Rezept, wird sie fortgesetzt, mit ihrem Stand. In beiden
+ * Fällen ist sie danach die zuletzt geänderte, die die Waage zeigt.
+ * Ob es das Rezept gibt, prüft der Aufrufer.
+ */
+export function geraet_beginnen(rezeptId: string, jetzt = Date.now()): Kochstand {
+	aufraeumen(jetzt);
+	let s = sitzungen.get(rezeptId);
+	if (!s) {
+		s = { id: crypto.randomUUID(), rezeptId, version: 1, seite: 0, haken: [], timer: [], geraete: new Map(), leute: new Set(), uebernommen: new Map(), zuletzt: jetzt, geaendert: jetzt, waage: true };
+		sitzungen.set(rezeptId, s);
+	}
+	s.waage = true;
+	s.zuletzt = jetzt;
+	s.geaendert = jetzt;
+	melden('kochen');
+	return nach_aussen(s, jetzt);
+}
+
+/**
+ * Die Sitzung dieses Rezepts für alle beenden, von einem Gerät ohne
+ * Person (der Waage). Wie `beenden` am Telefon: Offene Kochmodi erfahren
+ * beim nächsten Abgleich, dass `name` beendet hat. Gemerkt, dass gekocht
+ * wurde, wird nicht; das tut nur die Seite des Telefons. Gibt false
+ * zurück, wenn für das Rezept keine Sitzung läuft.
+ */
+export function geraet_beenden(rezeptId: string, name: string, jetzt = Date.now()): boolean {
+	aufraeumen(jetzt);
+	const s = sitzungen.get(rezeptId);
+	if (!s) return false;
+	beendete.set(s.id, { name, wann: jetzt });
+	sitzungen.delete(rezeptId);
+	melden('kochen');
+	wecker_stellen(jetzt);
+	return true;
+}
+
+/** Die zuletzt geänderte Sitzung, für die Waage. null, wenn niemand kocht. */
+export function neueste_sitzung(jetzt = Date.now()): { rezeptId: string; stand: Kochstand } | null {
+	aufraeumen(jetzt);
+	let neueste: Sitzung | null = null;
+	for (const s of sitzungen.values()) if (!neueste || s.geaendert > neueste.geaendert) neueste = s;
+	return neueste ? { rezeptId: neueste.rezeptId, stand: nach_aussen(neueste, jetzt) } : null;
 }
 
 /** Was gerade gekocht wird, für die Kacheln unter Heute. */

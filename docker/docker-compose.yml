@@ -62,6 +62,9 @@ services:
       #
       # Scanstationen: ein festes Gerät mit Handscanner am Vorrat.
       # STATIONEN: an
+      #
+      # Küchenwaagen, die über WLAN mit Styr sprechen.
+      # WAAGEN: an
     volumes:
       - geheim:/geheim
     logging:

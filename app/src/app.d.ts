@@ -1,4 +1,4 @@
-import type { Benutzer, Station } from '#lib/server/db/schema';
+import type { Benutzer, Station, Waage } from '#lib/server/db/schema';
 
 declare global {
 	namespace App {
@@ -14,6 +14,8 @@ declare global {
 			station?: Station;
 			/** Laufzeit-Basis-Pfad aus `X-Ingress-Path` (nur bei HA_INGRESS=an vom vertrauten Proxy). */
 			ingressPfad?: string;
+			/** Gekoppelte Küchenwaage, nur unter /waage/v1/ (lib/server/waage_geraet.ts). */
+			waage?: Waage;
 		}
 		interface Error {
 			message: string;

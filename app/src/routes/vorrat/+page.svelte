@@ -46,6 +46,8 @@
 	import CodeBearbeiten from '#lib/components/CodeBearbeiten.svelte';
 	import ProduktFoto from '#lib/components/ProduktFoto.svelte';
 	import { invalidateAll } from '$app/navigation';
+	import { Waagenblick, gramm_zeigen } from '#lib/waage.svelte';
+	import { ziel_gramm } from '#lib/kochseiten';
 	import type { PageData, ActionData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -60,7 +62,126 @@
 
 	/* Live-Abgleich (2026-12-06, styr-intern #72): Scans an der Station und
 	   Änderungen am anderen iPhone erscheinen ohne Ziehen. */
-	onMount(() => live_verbinden('vorrat'));
+	onMount(() => {
+		if (data.waagen > 0) void blick.holen();
+		return live_verbinden('vorrat', { waage: () => void blick.holen() });
+	});
+
+	/* --- Küchenwaage (2026-12-18, docs/waage.md) ----------------------
+	   „Mit der Waage wiegen“ im Blatt einer Zeile in g oder kg legt einen
+	   Auftrag an; die Waage zeigt den Namen und schickt ihr Gewicht, das
+	   hier live steht. „Übernehmen“ (oder der Knopf an der Waage) macht
+	   das Gewicht ohne Leergewicht zum neuen Bestand. Ein Gewicht, das
+	   ohne Auftrag von der Waage kommt, steht oben bereit, bis jemand
+	   eine Zeile dafür wählt. */
+	const blick = new Waagenblick();
+	type Wiegen = { zeile: Eintrag_; auftrag: string | null; angebot: { id: string; g: number } | null };
+	let wiegen = $state<Wiegen | null>(null);
+	const w_gezeigt = zuletzt(() => wiegen);
+	let w_leer = $state('');
+	let w_fehler = $state<string | null>(null);
+	let w_waehlen = $state(false);
+	const wiegbar = (e: { einheit: string }) => ziel_gramm(1, e.einheit) !== null;
+	const w_angebot = $derived(blick.sicht?.angebot ?? null);
+	/** Der Auftrag dieses Blatts ist am Server vorbei: abgelaufen, abgebrochen oder an der Waage übernommen. */
+	const w_ende = $derived.by(() => {
+		const a = wiegen?.auftrag;
+		const s = blick.sicht;
+		if (!a || !s || s.auftrag?.id === a) return null;
+		return s.auftrag_ende?.id === a ? s.auftrag_ende : { id: a, art: 'abgelaufen' as const, buchung: null };
+	});
+	const w_brutto = $derived(
+		wiegen?.angebot ? wiegen.angebot.g : wiegen?.auftrag && !w_ende ? (blick.sicht?.gewicht?.g ?? null) : null
+	);
+	const w_leer_g = $derived(Number(w_leer.replace(',', '.').trim() || '0'));
+	const w_netto = $derived(w_brutto === null || !Number.isFinite(w_leer_g) ? null : Math.max(0, w_brutto - w_leer_g));
+
+	/** Eine Formular-Aktion dieser Seite ohne Formular; gibt die Daten zurück oder null. */
+	async function waage_senden(aktion: string, felder: Record<string, string>, was: string) {
+		if (offline()) {
+			keine_verbindung(was);
+			return null;
+		}
+		const daten = new FormData();
+		for (const [k, v] of Object.entries(felder)) daten.set(k, v);
+		try {
+			const antwort = await fetch(`?/${aktion}`, { method: 'POST', body: daten, headers: { 'x-sveltekit-action': 'true' } });
+			const r = deserialize(await antwort.text());
+			if (r.type === 'success') return (r.data ?? {}) as Record<string, unknown>;
+			w_fehler = String((r.type === 'failure' && (r.data as { fehler?: string } | undefined)?.fehler) || 'Das hat nicht geklappt.');
+			return null;
+		} catch (f) {
+			if (am_netz(f)) keine_verbindung(was);
+			else hinweis_zeigen({ text: 'Das hat nicht geklappt.' });
+			return null;
+		}
+	}
+
+	async function wiegen_starten(e: Eintrag_) {
+		w_fehler = null;
+		w_leer = '';
+		const r = await waage_senden('waage_auftrag', { id: e.id }, `„${e.name}“`);
+		if (!r || typeof r.auftrag !== 'string') return;
+		wiegen = { zeile: e, auftrag: r.auftrag, angebot: null };
+		await blick.holen();
+	}
+
+	function angebot_waehlen(e: Eintrag_) {
+		if (!w_angebot) return;
+		w_waehlen = false;
+		w_fehler = null;
+		w_leer = '';
+		wiegen = { zeile: e, auftrag: null, angebot: { id: w_angebot.id, g: w_angebot.g } };
+	}
+
+	function wiegen_zu() {
+		const a = wiegen?.auftrag;
+		wiegen = null;
+		if (a && !w_ende) void waage_senden('waage_abbrechen', { auftrag: a }, 'die Waage');
+	}
+
+	function leergewicht_senden() {
+		const a = wiegen?.auftrag;
+		if (a && Number.isFinite(w_leer_g)) void waage_senden('waage_leergewicht', { auftrag: a, g: String(w_leer_g) }, 'das Leergewicht');
+	}
+
+	function uebernommen_melden(z: Eintrag_, nachher: number | null, buchung: string | null) {
+		const was = `„${z.name}“`;
+		hinweis_zeigen({
+			text: nachher === null ? `${was} übernommen` : `${was}: ${menge_zeigen(nachher, z.einheit)}`,
+			rueckgaengig: buchung
+				? async () => {
+						await absenden('charge_zurueck', { buchung }, was);
+					}
+				: undefined
+		});
+	}
+
+	async function uebernehmen() {
+		const w = wiegen;
+		if (!w || w_brutto === null || w_netto === null) return;
+		const r = await waage_senden(
+			'waage_uebernehmen',
+			{ id: w.zeile.id, g: String(w_brutto), leer: String(w_leer_g), auftrag: w.auftrag ?? '', angebot: w.angebot?.id ?? '' },
+			`„${w.zeile.name}“`
+		);
+		if (!r) return;
+		// Erledigt: auch das Blatt der Zeile darunter geht zu.
+		wiegen = null;
+		blatt = null;
+		await invalidateAll();
+		uebernommen_melden(w.zeile, typeof r.nachher === 'number' ? r.nachher : null, typeof r.buchung === 'string' ? r.buchung : null);
+	}
+
+	/* Der Knopf an der Waage war schneller: Blatt zu, gebucht ist es schon. */
+	$effect(() => {
+		const ende = w_ende;
+		if (ende?.art !== 'uebernommen' || !wiegen) return;
+		const z = wiegen.zeile;
+		wiegen = null;
+		blatt = null;
+		uebernommen_melden(z, null, ende.buchung);
+	});
 
 	/* --- Eingang der Scanstation (styr-intern #71) -------------------------
 	   „Später zuordnen“ an der Station legt den Scan hierher. Ein Tipp
@@ -548,6 +669,15 @@
 		</div>
 	{/if}
 
+	{#if w_angebot && !gesucht && !wiegen}
+		<div class="treffer-aktionen">
+			<button type="button" class="treffer-zeile" onclick={() => (w_waehlen = true)}>
+				<span>Auf der Waage: {gramm_zeigen(w_angebot.g)}</span>
+				<Symbol name="winkel-rechts" groesse="0.85em" />
+			</button>
+		</div>
+	{/if}
+
 	{#if data.eingang.length > 0 && !gesucht}
 		<section aria-labelledby="eingang-titel">
 			<h2 id="eingang-titel" class="eingang-titel">Eingang · gescannt, noch nicht zugeordnet</h2>
@@ -853,6 +983,15 @@
 				<p class="blatt-fussnote">Mindestmenge in {einheit_fuer(2, b.einheit)}.</p>
 			{/if}
 		</form>
+
+		{#if data.waagen > 0 && wiegbar(b)}
+			<div class="blatt-karte" style="margin-top: var(--raum-5)">
+				<button type="button" class="blatt-zeile blatt-knopfzeile wiegen-zeile" onclick={() => wiegen_starten(b)}>
+					<span>Mit der Waage wiegen</span>
+					<Symbol name="winkel-rechts" groesse="0.85em" />
+				</button>
+			</div>
+		{/if}
 
 		<!-- Haltbarkeit je Packung (styr-intern #84), in Entnahme-Reihenfolge. Die Liste
 		     kommt frisch aus den Daten, nicht aus dem Stand beim Öffnen. -->
@@ -1263,7 +1402,132 @@
 	{/if}
 </Blatt>
 
+<!-- --- Blatt: mit der Waage wiegen (2026-12-18) --- -->
+<Blatt offen={wiegen !== null} titel={w_gezeigt.wert?.zeile.name ?? ''} klein onschliessen={wiegen_zu} onweg={w_gezeigt.leeren}>
+	{#snippet links()}
+		<button type="button" class="kopfknopf" onclick={wiegen_zu}>Abbrechen</button>
+	{/snippet}
+	{#snippet rechts()}
+		<button type="button" class="kopfknopf fett" disabled={w_netto === null} onclick={uebernehmen}>Übernehmen</button>
+	{/snippet}
+
+	{#if w_gezeigt.wert}
+		{@const z = w_gezeigt.wert.zeile}
+		{@const g = blick.sicht?.gewicht}
+		<div class="wiegen" role="status" aria-live="polite">
+			{#if w_ende}
+				<p class="wiegen-text">Die Waage wartet nicht mehr.</p>
+			{:else if w_gezeigt.wert.auftrag && blick.sicht && blick.sicht.verbunden === 0}
+				<p class="wiegen-text">Keine Waage verbunden.</p>
+			{:else if w_gezeigt.wert.auftrag && g?.ueberlast}
+				<p class="wiegen-text">Zu schwer für die Waage.</p>
+			{:else}
+				<p class="wiegen-zahl" class:unruhig={!!w_gezeigt.wert.auftrag && !g?.stabil}>
+					{w_netto === null ? '– g' : gramm_zeigen(w_netto)}
+				</p>
+			{/if}
+			<p class="wiegen-bisher">bisher {menge_zeigen(z.menge, z.einheit)}</p>
+		</div>
+		{#if w_ende}
+			<div class="blatt-karte">
+				<button type="button" class="blatt-zeile blatt-knopfzeile wiegen-zeile" onclick={() => wiegen_starten(z)}>Noch einmal</button>
+			</div>
+		{:else}
+			<div class="blatt-karte">
+				<label class="blatt-zeile">
+					<span>Leergewicht</span>
+					<input
+						class="blatt-feld"
+						type="text"
+						inputmode="decimal"
+						placeholder="0 g"
+						bind:value={w_leer}
+						onchange={leergewicht_senden}
+					/>
+				</label>
+			</div>
+		{/if}
+		{#if w_fehler}
+			<p class="blatt-fussnote blatt-fehler" role="alert">{w_fehler}</p>
+		{:else if !w_ende}
+			<p class="blatt-fussnote">Das Gewicht ohne Leergewicht wird der neue Bestand.</p>
+		{/if}
+	{/if}
+</Blatt>
+
+<!-- --- Blatt: wohin mit dem Gewicht von der Waage (2026-12-18) --- -->
+<Blatt offen={w_waehlen} titel={w_angebot ? gramm_zeigen(w_angebot.g) : 'Waage'} klein onschliessen={() => (w_waehlen = false)}>
+	{#snippet links()}
+		<button type="button" class="kopfknopf" onclick={() => (w_waehlen = false)}>Abbrechen</button>
+	{/snippet}
+	<div class="blatt-karte">
+		{#each aufbereitet.filter(wiegbar) as e (e.id)}
+			<button type="button" class="blatt-zeile blatt-knopfzeile wahl-zeile" onclick={() => angebot_waehlen(e)}>
+				<span>{e.name}</span>
+				<span class="wiegen-wahl-menge">{menge_zeigen(e.menge, e.einheit)}</span>
+			</button>
+		{:else}
+			<p class="blatt-zeile">Nichts im Vorrat in g oder kg.</p>
+		{/each}
+	</div>
+	<div class="blatt-karte" style="margin-top: var(--raum-5)">
+		<button
+			type="button"
+			class="blatt-zeile blatt-knopfzeile blatt-rot"
+			onclick={() => {
+				w_waehlen = false;
+				if (w_angebot) void waage_senden('waage_angebot_verwerfen', { angebot: w_angebot.id }, 'die Waage');
+			}}
+		>
+			Verwerfen
+		</button>
+	</div>
+</Blatt>
+
 <style>
+	/* --- Mit der Waage wiegen (2026-12-18) ---
+	   Eine große Zahl, darunter der bisherige Bestand; keine Fläche. */
+	.wiegen {
+		text-align: center;
+		padding: var(--raum-4) 0 var(--raum-5);
+	}
+	.wiegen-zahl {
+		margin: 0;
+		font-size: 3.5rem;
+		font-weight: 600;
+		line-height: 1.1;
+		font-variant-numeric: tabular-nums;
+		color: var(--text);
+		transition: color 0.2s;
+	}
+	.wiegen-zahl.unruhig {
+		color: var(--text-zweit);
+	}
+	.wiegen-text {
+		margin: 0;
+		font-size: var(--titel-3);
+		color: var(--text-zweit);
+		line-height: 1.6;
+	}
+	.wiegen-bisher {
+		margin: var(--raum-1) 0 0;
+		font-size: var(--unterzeile);
+		color: var(--text-zweit);
+	}
+	.wiegen-zeile {
+		justify-content: space-between;
+		color: var(--akzent);
+	}
+	.wiegen-zeile :global(svg) {
+		color: var(--text-dritt);
+	}
+	.wahl-zeile {
+		justify-content: space-between;
+	}
+	.wiegen-wahl-menge {
+		color: var(--text-zweit);
+	}
+
 	/* --- Name im Blatt „Vorrat ändern“ (2026-12-06) --- */
 	.name-wert {
 		display: inline-flex;

@@ -23,6 +23,15 @@ import { ist_uuid } from '#lib/uuid';
 import { code_aktionen, hauscode_anlegen } from '#lib/server/codes';
 import { stationen_an } from '#lib/server/station_geraet';
 import { lebensmittel_umbenennen, lebensmittel_zusammenfuehren, UmbenennFehler } from '#lib/server/zusammenfuehren';
+import { gekoppelte_waagen, waagen_an } from '#lib/server/waage_geraet';
+import {
+	angebot_verwerfen,
+	auftrag_anlegen,
+	auftrag_beenden,
+	gewicht_uebernehmen,
+	leergewicht_setzen,
+	WaagenFehler
+} from '#lib/server/waage';
 
 const MASSEINHEITEN = new Set(['g', 'kg', 'ml', 'l']);
 
@@ -121,9 +130,13 @@ export const load: PageServerLoad = async ({ cookies }) => {
 		})),
 		/** Lagerorte in ihrer Reihenfolge (Einstellungen › Lagerorte). */
 		orte,
-		zu: (cookies.get(ZU_COOKIE) ?? '').split(',').filter((o) => abschnitte_bilden(orte).some((x) => x.schluessel === o))
+		zu: (cookies.get(ZU_COOKIE) ?? '').split(',').filter((o) => abschnitte_bilden(orte).some((x) => x.schluessel === o)),
+		// Nur mit einer gekoppelten Küchenwaage gibt es „Mit der Waage wiegen“ (docs/waage.md).
+		waagen: await gekoppelte_waagen()
 	};
 };
+
+const WAAGEN_AUS = { fehler: 'Küchenwaagen sind ausgeschaltet (WAAGEN).' };
 
 export const actions: Actions = {
 	hinzufuegen: async ({ request, locals }) => {
@@ -332,6 +345,79 @@ export const actions: Actions = {
 		const r = await buchen({ vorratId, chargeId: id, menge: -c.menge, quelle: 'hand', benutzerId: locals.benutzer?.id });
 		vorrat_geaendert();
 		return { erfolg: true, buchung: r.art === 'gebucht' ? r.buchung.id : null };
+	},
+
+	/* --- Küchenwaage (2026-12-18, lib/server/waage.ts) --------------- */
+
+	/** „Mit der Waage wiegen“: Die Waage zeigt die Zeile und schickt ihr Gewicht. */
+	waage_auftrag: async ({ request, locals }) => {
+		if (!waagen_an()) return fail(404, WAAGEN_AUS);
+		const id = String((await request.formData()).get('id') ?? '');
+		if (!ist_uuid(id)) return fail(400);
+		try {
+			return { auftrag: await auftrag_anlegen(id, locals.benutzer?.id ?? null) };
+		} catch (f) {
+			if (f instanceof WaagenFehler) return fail(400, { fehler: f.message });
+			throw f;
+		}
+	},
+
+	waage_leergewicht: async ({ request }) => {
+		if (!waagen_an()) return fail(404, WAAGEN_AUS);
+		const d = await request.formData();
+		const g = menge_lesen(String(d.get('g') ?? '').trim() || '0');
+		if (g === null || !leergewicht_setzen(String(d.get('auftrag') ?? ''), g)) return fail(400);
+		return { erfolg: true };
+	},
+
+	waage_abbrechen: async ({ request }) => {
+		if (!waagen_an()) return fail(404, WAAGEN_AUS);
+		const auftrag = String((await request.formData()).get('auftrag') ?? '');
+		if (!auftrag) return fail(400);
+		auftrag_beenden(auftrag);
+		return { erfolg: true };
+	},
+
+	/**
+	 * „Übernehmen“: Das gewogene Gewicht ohne Leergewicht wird der neue
+	 * Bestand; gebucht wird der Unterschied. Mit Auftrag bucht derselbe
+	 * Auftrag nur einmal, auch wenn der Knopf an der Waage schneller war.
+	 */
+	waage_uebernehmen: async ({ request, locals }) => {
+		if (!waagen_an()) return fail(404, WAAGEN_AUS);
+		const d = await request.formData();
+		const vorratId = String(d.get('id') ?? '');
+		const g = Number(d.get('g'));
+		const leer = menge_lesen(String(d.get('leer') ?? '').trim() || '0');
+		const auftrag = String(d.get('auftrag') ?? '');
+		const angebot = String(d.get('angebot') ?? '');
+		if (!ist_uuid(vorratId) || !Number.isFinite(g) || leer === null) return fail(400);
+		try {
+			const r = await gewicht_uebernehmen({
+				vorratId,
+				brutto_g: g,
+				leergewicht_g: leer,
+				benutzerId: locals.benutzer?.id ?? null,
+				schluessel: auftrag ? `waage:${auftrag}` : angebot ? `waage:${angebot}` : undefined
+			});
+			const buchung = r.art === 'gebucht' && !r.doppelt ? r.buchung.id : null;
+			if (auftrag) auftrag_beenden(auftrag, 'uebernommen', buchung);
+			if (angebot) angebot_verwerfen(angebot);
+			return {
+				erfolg: true,
+				buchung,
+				nachher: r.art === 'gebucht' ? r.nachher : r.vorher
+			};
+		} catch (f) {
+			if (f instanceof WaagenFehler) return fail(400, { fehler: f.message });
+			throw f;
+		}
+	},
+
+	waage_angebot_verwerfen: async ({ request }) => {
+		if (!waagen_an()) return fail(404, WAAGEN_AUS);
+		angebot_verwerfen(String((await request.formData()).get('angebot') ?? ''));
+		return { erfolg: true };
 	},
 
 	/** „Rückgängig“ nach `charge_loeschen`: legt die Charge mit ihrer Id wieder an. */

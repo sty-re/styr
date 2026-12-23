@@ -225,6 +225,13 @@
       "when": 1797910253373,
       "tag": "0031_nach_gegenlesen",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1797984276627,
+      "tag": "0032_waage",
+      "breakpoints": true
     }
   ]
 }

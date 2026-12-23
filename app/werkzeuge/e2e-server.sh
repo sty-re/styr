@@ -20,6 +20,10 @@ export SCHEIN_BENUTZER=ben
 export ORIGIN=http://127.0.0.1:5177
 export TESTDATEN_FOTOS=aus
 export STATIONEN=an
+export WAAGEN=an
+# Dieselbe Zone wie timezoneId in playwright.config.ts und TZ in der
+# Compose-Datei. In UTC ist nach Mitternacht am Server noch gestern.
+export TZ=Europe/Berlin
 # Nichts nach außen: kein Push, keine Spiegelung nach HA, keine Metriken.
 export VAPID_PUBLIC_KEY= VAPID_PRIVATE_KEY= HA_TOKEN= METRIK_URL=
 

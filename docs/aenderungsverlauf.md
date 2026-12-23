@@ -2,6 +2,18 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2026-12-23: **Küchenwaage auf dem Stand von main, mit Schalter.**
+  `WAAGEN=an` schaltet die Waagen ein, Standard ist aus (`waagen_an()` in
+  `lib/server/waage_geraet.ts`). Ohne gibt es Einstellungen › Waagen, „Mit
+  der Waage wiegen“ und das Gewicht im Kochmodus nicht, und `/waage` und
+  `/waage/v1/` antworten 404. Die Migration heißt jetzt `0032_waage`.
+  Entfernen und neu Koppeln beenden den offenen Kanal sofort, beim
+  Herunterfahren schließt er mit. Die Seiten der Waage gehen auch in Home
+  Assistant. `gewogen` mit einer Zutat, die nicht zur gezeigten Seite
+  gehört, bekommt 409, wie in der Schnittstelle beschrieben. Der
+  Testserver für Playwright rechnet in Berliner Zeit, sonst fielen die
+  Essen-Tests nach Mitternacht durch.
+
 - 2026-12-22: **`/metrics` für Prometheus.** Dieselben Zahlen, die Styr an
   `METRIK_URL` schickt, holt sich Prometheus jetzt auch selbst ab. Das
   verlangt einen Schlüssel, der kleinste („Nur Einkaufsliste“) genügt
@@ -75,6 +87,18 @@ Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
   `werkzeuge/symbole.ts` kann jetzt auch Zahlen wie `-6e-15`. 25 neue
   Tests, dazu gegen ein echtes Pleje im Browser durchgespielt, von beiden
   Seiten verbunden und getrennt.
+
+- 2026-12-18: **Küchenwaage: Serverseite.** Linus' Arbeit aus
+  `styr-intern` (dort #91), übertragen auf den heutigen Stand. Neue Wege
+  unter `/waage/v1/` (Koppeln, Kanal, Meldungen, Firmware je Platine mit
+  `Range`, CA des Tors, Rezepte und Fotos für „Entdecken“), der
+  Geräteschlüssel als vierter Weg hinein, Einstellungen › Waagen unter
+  „Vorrat“, „Mit der Waage wiegen“ im Vorratsblatt, das Gewicht im
+  Kochmodus, Kochen an der Waage beginnen und beenden. Tabellen `waage`
+  und `waage_firmware` in einer Migration `0032_waage` (im Entwurf waren
+  es 0020 und 0021, die es hier schon gibt). Das Ereignis `waage` geht an
+  `/live`, nicht an `/api/v1/ereignisse`. Werkzeug
+  `app/werkzeuge/waage-spielen.mjs`, Einzelheiten in [waage.md](waage.md).
 
 - 2026-12-18: **Waage-Seiten mit neuem Gehäuse und Demo.** sty.re/waage
   und docs.sty.re/waage zeigen die neuen Renderings (Neustart-Loch hinten,
