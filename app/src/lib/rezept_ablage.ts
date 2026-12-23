@@ -13,11 +13,21 @@
  * - **Besitz:** Jeder Datensatz trägt ein Los. Wer ihn übernimmt, tauscht
  *   es aus, und das gelingt nur einem. Schreibt der alte Besitzer noch,
  *   merkt er es und legt seinen Stand unter neuer Kennung ab.
+ * - **Stempel:** Jedes Schreiben gibt dem Datensatz einen neuen. Wer etwas
+ *   übernimmt oder verwirft, nennt den, den er gesehen hat. Ging es
+ *   inzwischen weiter, geschieht nichts.
+ *
+ * Nichts hier wartet ewig. Hält ein alter Tab die Datenbank fest, sagt
+ * jeder Aufruf nach kurzer Zeit, dass es nicht geht.
  */
 import type { Ablage, Foto, Gemerkt } from './rezept_editor.svelte';
+import { neue_id } from './uuid';
 
 const NAME = 'styr-editor';
 const FASSUNG = 2;
+/** So lange darf das Öffnen dauern, und so lange ein Schreibvorgang. */
+const OEFFNEN_MS = 2000;
+const SCHREIBEN_MS = 5000;
 const LAEDEN = ['bearbeitungen', 'fotos', 'abmeldungen'] as const;
 
 export type Datensatz = {
@@ -26,6 +36,8 @@ export type Datensatz = {
 	rezept: string;
 	/** Das Los des Besitzers. */
 	besitz: string;
+	/** Bei jedem Schreiben ein neuer. */
+	stempel: string;
 	/** Wann zuletzt daran geschrieben wurde. */
 	wann: number;
 	stand: Gemerkt;
@@ -46,6 +58,12 @@ const ergebnis = <T>(a: IDBRequest<T>): Promise<T> =>
 
 class Abgemeldet extends Error {}
 
+/** Wer nach `ms` keine Antwort hat, bekommt einen Fehler. Die Arbeit selbst läuft weiter. */
+function hoechstens<T>(ms: number, arbeit: Promise<T>): Promise<T> {
+	let uhr: ReturnType<typeof setTimeout>;
+	return Promise.race([arbeit, new Promise<never>((_, schlecht) => (uhr = setTimeout(() => schlecht(new Error('Die Ablage antwortet nicht.')), ms)))]).finally(() => clearTimeout(uhr));
+}
+
 export class Ablagen {
 	#idb: () => IDBFactory | undefined;
 	#jetzt: () => number;
@@ -56,11 +74,15 @@ export class Ablagen {
 		this.#jetzt = jetzt;
 	}
 
+	/** Ein Tab mit einer älteren Fassung lässt die Datenbank nicht los. */
+	#blockiert = false;
+
 	#oeffnen(): Promise<IDBDatabase> {
-		return (this.#offen ??= new Promise<IDBDatabase>((gut, schlecht) => {
+		this.#offen ??= new Promise<IDBDatabase>((gut, schlecht) => {
 			const idb = this.#idb();
 			if (!idb) throw new Error('Dieser Browser hat keine Ablage.');
 			const a = idb.open(NAME, FASSUNG);
+			a.onblocked = () => (this.#blockiert = true);
 			a.onupgradeneeded = () => {
 				for (const alt of [...a.result.objectStoreNames]) a.result.deleteObjectStore(alt);
 				a.result.createObjectStore('bearbeitungen', { keyPath: 'id' });
@@ -68,6 +90,7 @@ export class Ablagen {
 				a.result.createObjectStore('abmeldungen', { keyPath: 'wer' });
 			};
 			a.onsuccess = () => {
+				this.#blockiert = false;
 				const vergessen = () => (this.#offen = null);
 				a.result.onclose = vergessen;
 				// Eine neuere Styr-Seite will die Datenbank umbauen.
@@ -81,7 +104,9 @@ export class Ablagen {
 		}).catch((f) => {
 			this.#offen = null;
 			throw f;
-		}));
+		});
+		// Blockiert bleibt die Anfrage stehen und gelingt, sobald der alte Tab zugeht. Bis dahin wartet niemand darauf.
+		return hoechstens(this.#blockiert ? 0 : OEFFNEN_MS, this.#offen);
 	}
 
 	/** Alles oder nichts. Fertig erst, wenn der Browser den Abschluss meldet. */
@@ -109,7 +134,7 @@ export class Ablagen {
 
 	/** Die Ablage für eine neue Bearbeitung. `umbenannt`: Jemand hat ihren Datensatz übernommen, sie heißt jetzt anders. */
 	fuer(b: { id: string; wer: string; rezept: string }, umbenannt?: (neu: string) => void): EineAblage {
-		return new EineAblage((tun) => this.#tun('readwrite', tun), this.#jetzt, b, crypto.randomUUID(), umbenannt);
+		return new EineAblage((tun) => this.#tun('readwrite', tun), this.#jetzt, b, neue_id(), umbenannt);
 	}
 
 	/** Alle Datensätze dieser Person, ohne Fotos. */
@@ -119,15 +144,15 @@ export class Ablagen {
 	}
 
 	/**
-	 * Übernimmt einen Datensatz, den `alle()` gezeigt hat. null: Jemand
-	 * anderes war schneller, oder es gibt ihn nicht mehr.
+	 * Übernimmt einen Datensatz, so wie `alle()` ihn gezeigt hat. null:
+	 * Jemand anderes war schneller, oder es ging daran weiter.
 	 */
-	async uebernehmen(gesehen: Datensatz): Promise<{ datensatz: Datensatz; fotos: Map<string, Foto>; ablage: EineAblage } | null> {
-		const besitz = crypto.randomUUID();
+	async uebernehmen(gesehen: Pick<Datensatz, 'id' | 'stempel'>): Promise<{ datensatz: Datensatz; fotos: Map<string, Foto>; ablage: EineAblage } | null> {
+		const besitz = neue_id();
 		const da = await this.#tun('readwrite', async (laden) => {
 			const d = (await ergebnis(laden('bearbeitungen').get(gesehen.id))) as Datensatz | undefined;
-			if (!d || d.besitz !== gesehen.besitz) return null;
-			const datensatz = { ...d, besitz };
+			if (!d || d.stempel !== gesehen.stempel) return null;
+			const datensatz = { ...d, besitz, stempel: neue_id() };
 			await ergebnis(laden('bearbeitungen').put(datensatz));
 			const fotos = (await ergebnis(laden('fotos').getAll(fotos_von(d.id)))) as Fotosatz[];
 			return { datensatz, fotos: new Map(fotos.map(({ id, bytes, typ }) => [id, { bytes, typ }])) };
@@ -137,14 +162,23 @@ export class Ablagen {
 	}
 
 	/** Weg damit, wenn es noch so ist, wie `alle()` es gezeigt hat. */
-	verwerfen(gesehen: Datensatz): Promise<boolean> {
+	verwerfen(gesehen: Pick<Datensatz, 'id' | 'stempel'>): Promise<boolean> {
 		return this.#tun('readwrite', async (laden) => {
 			const d = (await ergebnis(laden('bearbeitungen').get(gesehen.id))) as Datensatz | undefined;
-			if (d?.besitz !== gesehen.besitz) return false;
+			if (d?.stempel !== gesehen.stempel) return false;
 			await ergebnis(laden('bearbeitungen').delete(d.id));
 			await ergebnis(laden('fotos').delete(fotos_von(d.id)));
 			return true;
 		});
+	}
+
+	/** Hat dieser Browser gar keine Ablage? Schon das Nachsehen kann gesperrt sein, dann weiß es niemand. */
+	#gibt_es_nicht(): boolean {
+		try {
+			return !this.#idb();
+		} catch {
+			return false;
+		}
 	}
 
 	/** Löscht alles von dieser Person und hinterlässt die Marke. false: Es ging nicht. */
@@ -170,7 +204,7 @@ export class Ablagen {
 		try {
 			await this.#tun('readwrite', loeschen);
 		} catch {
-			return !this.#idb();
+			return this.#gibt_es_nicht();
 		}
 		// Passt die Marke auch jetzt nicht, kann ein offener Editor ebenso wenig noch etwas ablegen.
 		await mit_marke().catch(() => {});
@@ -222,14 +256,14 @@ export class EineAblage implements Ablage {
 		this.#benutzt = true;
 		const { wer, rezept } = this.#b;
 		try {
-			const nachher = await this.#tun(async (laden) => {
+			await hoechstens(SCHREIBEN_MS, this.#tun(async (laden) => {
 				const marke = (await ergebnis(laden('abmeldungen').get(wer))) as { wann: number } | undefined;
 				if (marke && marke.wann >= this.#seit) throw new Abgemeldet();
 				let id = this.#b.id;
 				let abgelegt = this.#fotos;
 				if (this.#da) {
 					const da = (await ergebnis(laden('bearbeitungen').get(id))) as Datensatz | undefined;
-					if (da?.besitz !== this.#besitz) [id, abgelegt] = [crypto.randomUUID(), new Set()];
+					if (da?.besitz !== this.#besitz) [id, abgelegt] = [neue_id(), new Set()];
 				}
 				for (const weg of mit_weg) {
 					await ergebnis(laden('bearbeitungen').delete(weg));
@@ -240,19 +274,21 @@ export class EineAblage implements Ablage {
 					await ergebnis(laden('fotos').delete(fotos_von(id)));
 					return { id, abgelegt: new Set<string>(), da: false };
 				}
-				const satz: Datensatz = { id, wer, rezept, besitz: this.#besitz, wann: this.#jetzt(), stand, angehalten: null };
+				const satz: Datensatz = { id, wer, rezept, besitz: this.#besitz, stempel: neue_id(), wann: this.#jetzt(), stand, angehalten: null };
 				await ergebnis(laden('bearbeitungen').put(satz));
 				for (const [foto, { bytes, typ }] of fotos)
 					if (!abgelegt.has(foto)) await ergebnis(laden('fotos').put({ schluessel: `${id}/${foto}`, wer, id: foto, bytes, typ } satisfies Fotosatz));
 				for (const foto of abgelegt) if (!fotos.has(foto)) await ergebnis(laden('fotos').delete(`${id}/${foto}`));
 				return { id, abgelegt: new Set(fotos.keys()), da: true };
-			});
-			this.#fotos = nachher.abgelegt;
-			this.#da = nachher.da;
-			if (nachher.id !== this.#b.id) {
-				this.#b.id = nachher.id;
-				this.#umbenannt?.(nachher.id);
-			}
+			}).then((nachher) => {
+				// Auch wenn niemand mehr darauf wartet: Geschehen ist es.
+				this.#fotos = nachher.abgelegt;
+				this.#da = nachher.da;
+				if (nachher.id !== this.#b.id) {
+					this.#b.id = nachher.id;
+					this.#umbenannt?.(nachher.id);
+				}
+			}));
 			return 'da';
 		} catch (f) {
 			return f instanceof Abgemeldet ? 'abgemeldet' : 'geht_nicht';
@@ -263,7 +299,7 @@ export class EineAblage implements Ablage {
 	async anhalten(grund: string): Promise<void> {
 		await this.#tun(async (laden) => {
 			const da = (await ergebnis(laden('bearbeitungen').get(this.#b.id))) as Datensatz | undefined;
-			if (da?.besitz === this.#besitz) await ergebnis(laden('bearbeitungen').put({ ...da, angehalten: grund }));
+			if (da?.besitz === this.#besitz) await ergebnis(laden('bearbeitungen').put({ ...da, angehalten: grund, stempel: neue_id() }));
 		}).catch(() => {});
 	}
 }

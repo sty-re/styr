@@ -16,6 +16,7 @@ import {
 	fassungen_lesen,
 	leeren_entwurf_loeschen,
 	rezept_anlegen,
+	rezept_loeschen,
 	variante_anlegen,
 	zeilen_schreiben
 } from '#lib/server/rezept_dokument';
@@ -27,7 +28,8 @@ import { lebensmittel_zusammenfuehren } from '#lib/server/zusammenfuehren';
 import { handle } from '../src/hooks.server';
 import { load as rezeptseite } from '../src/routes/rezepte/[id]/+page.server';
 import { DELETE, GET, PUT } from '../src/routes/rezepte/[id]/dokument/+server';
-import { GET as bild_holen } from '../src/routes/rezepte/[id]/bild/+server';
+import * as bildweg from '../src/routes/rezepte/[id]/bild/+server';
+import { POST as neues_rezept } from '../src/routes/rezepte/neu/+server';
 import { POST as kochen } from '../src/routes/rezepte/[id]/kochen/+server';
 import { leeren } from './hilfe';
 
@@ -110,6 +112,23 @@ describe('Was mit einer Anfrage wurde', () => {
 		expect(await dokument_sichern(id, dokument, 1, anna, 'bearbeitet', { neue_version: true })).toMatchObject({ art: 'gesichert', stand: { version: 2, geaendertAm } });
 		expect(await dokument_sichern(id, dok('Verspätet'), 1, anna, 'bearbeitet')).toMatchObject({ art: 'veraltet', stand: { dokument: { titel: 'A' } } });
 	});
+	it('ein gelöschtes Rezept lässt sich für einen offenen Editor wieder anlegen, mit einer Version, die keiner kennt', async () => {
+		const id = await entwurf(dok('A', 'Kochen.'));
+		const vorher = await lesen(id);
+		await rezept_loeschen(id);
+		const neu = async () => {
+			const a: Response = await (neues_rezept as any)({ locals: { benutzer: { id: anna } }, request: new Request('http://styr.test/', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id }) }) });
+			return { status: a.status, ...(await a.json()) };
+		};
+		const a = await neu();
+		expect(a).toMatchObject({ status: 201, entwurf: true, dokument: { titel: '', schritte: [] } });
+		expect(a.version).toBeGreaterThan(1_000_000);
+		// Der Stand von früher kommt nicht versehentlich durch, mit der neuen Version schon, samt seinen Ids.
+		expect(await dokument_sichern(id, vorher.dokument, 1, anna, 'bearbeitet')).toMatchObject({ art: 'veraltet' });
+		expect(await dokument_sichern(id, vorher.dokument, a.version, anna, 'bearbeitet')).toMatchObject({ art: 'gesichert' });
+		// Noch einmal: Es gibt es schon, also bleibt es, wie es ist.
+		expect(await neu()).toMatchObject({ version: a.version + 1, dokument: { titel: 'A' } });
+	});
 	it('ein gelöschtes Rezept hat eine eigene Antwort, die es beim Namen nennt', async () => {
 		const id = await entwurf(dok('A'));
 		expect(await dokument_weg(DELETE, id)).toEqual({ status: 200, erfolg: true });
@@ -121,8 +140,11 @@ describe('Was mit einer Anfrage wurde', () => {
 
 describe('Das Titelbild gehört zum Dokument', () => {
 	const foto = async (id: string, byte: number) => (await schrittbild_speichern(id, new Uint8Array([byte]), 'image/jpeg'))!;
-	const gezeigt = async (id: string) => new Uint8Array(await (await (bild_holen as any)({ params: { id }, request: new Request('http://styr.test/'), setHeaders: () => {} })).arrayBuffer());
+	const gezeigt = async (id: string) => new Uint8Array(await (await (bildweg.GET as any)({ params: { id }, request: new Request('http://styr.test/'), setHeaders: () => {} })).arrayBuffer());
 
+	it('an der Bildadresse lässt es sich nur lesen: Ein Tab von vor dem Update löscht dort nichts', () => {
+		expect(Object.keys(bildweg)).toEqual(['GET']);
+	});
 	it('ein alter Tab löscht das neue nicht', async () => {
 		const id = await entwurf(dok('A'));
 		await titelbild_setzen(id, new Uint8Array([1]), 'image/jpeg', anna);

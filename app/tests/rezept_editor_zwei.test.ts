@@ -3,8 +3,10 @@
  * Geräts mit **gemeinsamer** Ablage und ein zweites Gerät. Getippt,
  * gelöscht, verschoben und zurückgenommen wird, Fotos kommen und gehen, das
  * Netz fällt aus, Antworten gehen verloren, ein Proxy antwortet mit 404, die
- * Ablage ist voll, Tabs stürzen ab, ohne noch etwas zu tun, jemand meldet
- * sich ab und jemand anderes an. Mit und ohne Web Locks.
+ * Ablage ist voll oder von einem alten Tab blockiert, Tabs stürzen ab, ohne
+ * noch etwas zu tun, jemand löscht das Rezept oder räumt den leeren Entwurf
+ * weg, meldet sich ab, und jemand anderes meldet sich an. Mit und ohne Web
+ * Locks.
  *
  * Es läuft der echte Editor mit der echten Leitung und Ablage
  * (tests/browser_pappe.ts ersetzt nur Browser und Server). Jede Eingabe ist
@@ -12,7 +14,10 @@
  *
  * - Was bestätigt oder im Gerät gemerkt war, steht im Rezept, in einer
  *   Fassung oder noch in der Ablage, außer jemand hat es selbst weggenommen.
- * - Zu jeder Foto-Id, die irgendwo steht, gibt es die Bytes.
+ * - Zu jeder Foto-Id, die irgendwo steht, gibt es die Bytes. Auch ein Foto,
+ *   das der Server nicht nimmt, liegt noch im Gerät.
+ * - Verworfen ist nur, was jemand beim Verwerfen auch gesehen hat.
+ * - Wer sich abgemeldet hat, schickt nichts mehr.
  * - Nichts liegt unter einer anderen Person als der, die es gemacht hat.
  * - „Fertig“ mit Erfolg heißt: veröffentlicht, und zwar das Gezeigte.
  * - Kein Editor hält sich für fertig gesichert, solange der Server etwas von
@@ -23,6 +28,7 @@
  */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Datensatz } from '#lib/rezept_ablage';
+import type { Angebot } from '#lib/rezept_leitung';
 import { geputzt, gleich } from '#lib/rezept_abgleich';
 import { rezept_leer, schritt_aendern, schritt_einfuegen, schritt_entfernen, schritt_verschieben } from '#lib/rezept_bearbeiten';
 import { alle_fotos, neuer_schritt, neues_dokument, type Rezeptdokument } from '#lib/rezept_dokument';
@@ -69,6 +75,12 @@ type Platz = {
 	/** Die neueste Version, die eine Anfrage dieses Editors ergab. */
 	angenommen: number;
 	geschickt: Set<string>;
+	/** Abgemeldet, und was bis dahin schon unterwegs war. */
+	abgemeldet: Set<string> | null;
+	/** Könnte dieser Editor den Entwurf je mit Inhalt gesehen haben? */
+	voll: boolean;
+	/** Wie oft nacheinander nicht im Gerät lag, was dort liegen soll. */
+	luecke: number;
 };
 
 async function lauf(saat: number) {
@@ -76,7 +88,7 @@ async function lauf(saat: number) {
 	const bis = (n: number) => Math.floor(zufall() * n);
 	const eins_von = <T>(liste: readonly T[]) => liste[bis(liste.length)];
 	const mit_locks = saat % 2 === 0;
-	const server = new Server(REZEPT, { ...neues_dokument('Suppe'), schritte: ['A', 'B', 'C'].map((text) => neuer_schritt({ text })) }, true);
+	const server = new Server(REZEPT, { ...neues_dokument('Suppe'), schritte: (saat % 3 === 0 ? [] : ['A', 'B', 'C']).map((text) => neuer_schritt({ text })), titel: saat % 3 === 0 ? '' : 'Suppe' }, true);
 	const geraete = [geraet(server, { mit_locks, angemeldet: 'anna' }), geraet(server, { mit_locks, angemeldet: 'ben' })];
 	for (const g of geraete) g.db.dauer = () => 1 + bis(30);
 
@@ -89,22 +101,39 @@ async function lauf(saat: number) {
 	const klagen = (p: Platz | null, satz: string) => fehler.push(`${p ? `${p.wer}: ` : ''}${satz}`);
 	let nr = 0;
 
+	/** Mit dem Rezept geht, was darin stand. Das wollte jemand so. */
+	const geloescht = (wie: () => void) => {
+		const drin = server.staende.flatMap((d) => [...spuren(d)]);
+		wie();
+		if (server.geloescht) for (const w of drin) weggenommen.add(w);
+	};
 	const oeffnen = (g: Geraet, tab = new Tab(g)): Platz => {
 		const wer = g.angemeldet!;
+		// Ein gelöschtes Rezept öffnet niemand. Statt eines anderen beginnt hier dasselbe neu.
+		// Oder die Seite war schon geladen, als jemand es gelöscht hat.
+		if (server.geloescht && zufall() < 0.4) server.wieder_anlegen();
 		const b = { wer, rezept: REZEPT, id: crypto.randomUUID() };
 		const leitung = tab.seite.leitung_fuer(REZEPT, wer);
 		const geschickt = new Set<string>();
+		const editor = new RezeptEditor(kopie(server.stand), {
+			leitung: { ...leitung, sichern: (s) => (geschickt.add(s.id), leitung.sichern(s)) },
+			ablage: tab.seite.ablage_fuer(b),
+			// Verkleinern dauert, bei manchem Foto lange.
+			verkleinern: (bild) => new Promise((r) => setTimeout(() => r(bild), bis(2) * bis(2500)))
+		});
+		// Nicht jeder Browser verständigt seine Tabs. Dann merkt es der Editor beim nächsten Ablegen.
+		if (zufall() < 0.7) tab.seite.bei_abmeldung(wer, () => editor.beenden());
 		return {
 			angenommen: 0,
+			abgemeldet: null,
+			voll: server.je_etwas,
+			luecke: 0,
 			geschickt,
 			g,
 			tab,
 			wer,
-			los: tab.seite.festhalten(b),
-			editor: new RezeptEditor(kopie(server.stand), {
-				leitung: { ...leitung, sichern: (s) => (geschickt.add(s.id), leitung.sichern(s)) },
-				ablage: tab.seite.ablage_fuer(b)
-			}),
+			los: tab.seite.festhalten(b, () => editor.merken()),
+			editor,
 			eigen: new Set(),
 			herein: new Set(),
 			weg: new Set(),
@@ -115,12 +144,25 @@ async function lauf(saat: number) {
 	const alle_tabs = new Set(plaetze.map((p) => p.tab));
 
 	server.bei_annahme = (id, version) => {
+		if (server.je_etwas) for (const x of plaetze) x.voll = true;
 		const p = plaetze.find((x) => x.geschickt.has(id));
 		if (!p) return;
+		if (p.abgemeldet && !p.abgemeldet.has(id)) klagen(p, 'schickt nach dem Abmelden noch etwas');
 		p.angenommen = version;
 		if (p.editor.sauber) klagen(p, 'hält sich für gesichert, während noch eine Anfrage ankommt');
 	};
 	const merken_ob_sicher = () => {
+		for (const p of plaetze) if (!(p.voll ||= server.je_etwas) && p.editor.zustand === 'fehlt') klagen(p, 'hält einen aufgeräumten leeren Entwurf für gelöscht');
+		for (const g of geraete) for (const d of g.db.alles<Datensatz>('bearbeitungen')) if (!gesehene.has(d.stempel)) gesehene.set(d.stempel, spuren(d.stand.dokument));
+		for (const p of plaetze) {
+			// „Dein Stand bleibt auf diesem Gerät“ stimmt auch. Einen Moment darf das Neuablegen dauern.
+			const e = p.editor;
+			const da = p.g.db.alles<Datensatz>('bearbeitungen').filter((d) => d.wer === p.wer);
+			const drin = new Set(da.flatMap((d) => [...spuren(d.stand.dokument)]));
+			const fehlt = !p.abgemeldet && e.zustand !== 'beendet' && e.gemerkt && !e.sauber && [...spuren(e.dok)].some((w) => p.eigen.has(w) && !drin.has(w));
+			p.luecke = fehlt ? p.luecke + 1 : 0;
+			if (p.luecke === 4) klagen(p, 'sagt, der Stand liege im Gerät, aber er liegt dort nicht');
+		}
 		for (const p of plaetze) if (p.editor.sauber && p.editor.version < p.angenommen) klagen(p, 'hält sich für gesichert und kennt die eigene Änderung am Server nicht');
 		for (const p of plaetze) if (p.editor.gemerkt) for (const w of spuren(p.editor.dok)) p.sicher.add(w);
 	};
@@ -147,12 +189,33 @@ async function lauf(saat: number) {
 	};
 	/** Was im Gerät liegt und nicht von selbst hochgeht, wählt jemand aus. */
 	const uebernehmen = async (p: Platz) => {
-		const [a] = await p.tab.seite.angebote(p.wer, REZEPT);
+		const a = gemerkte.get(p.tab) ?? (await p.tab.seite.angebote(p.wer, REZEPT))[0];
+		gemerkte.delete(p.tab);
 		if (!a || p.tab.tot) return;
 		const satz = p.g.db.alles<Datensatz>('bearbeitungen').find((d) => d.id === a.id);
 		const drin = satz ? spuren(satz.stand.dokument) : [];
 		for (const w of drin) (autor.get(w) === p.wer ? p.eigen : p.herein).add(w);
-		await p.tab.seite.uebernehmen(p.wer, a.id, p.editor);
+		await p.tab.seite.uebernehmen(a, p.editor);
+	};
+	/** Ein Angebot, das jemand sieht, bevor er sich entscheidet. Inzwischen kann es dort weitergehen. */
+	const gemerkte = new Map<Tab, Angebot>();
+	const ansehen = async (p: Platz) => {
+		const [a] = await p.tab.seite.angebote(p.wer, REZEPT);
+		if (a) gemerkte.set(p.tab, a);
+	};
+	const verwerfen = async (p: Platz) => {
+		const a = gemerkte.get(p.tab);
+		if (!a) return;
+		gemerkte.delete(p.tab);
+		const gesehen = gesehene.get(a.stempel) ?? new Set<string>();
+		if (await p.tab.seite.verwerfen(a)) for (const w of gesehen) darf_fehlen.add(w);
+	};
+	/** Was in jedem Stand eines Datensatzes stand, den es je gab. */
+	const gesehene = new Map<string, Set<string>>();
+	/** Wie die Übersicht (components/GeloeschteRezepte.svelte): Behalten, was zu einem gelöschten Rezept noch da ist. */
+	const behalten = async (tab: Tab, wer: string) => {
+		const [a] = await tab.seite.verwaiste(wer, new Set(server.geloescht ? [] : [REZEPT]));
+		if (a && !tab.tot) await tab.seite.behalten(a);
 	};
 
 	const tun = async (p: Platz) => {
@@ -163,6 +226,7 @@ async function lauf(saat: number) {
 		const neu = (w: string) => {
 			autor.set(w, p.wer);
 			p.eigen.add(w);
+			if (p.abgemeldet) darf_fehlen.add(w);
 			return w;
 		};
 		const was = zufall();
@@ -185,6 +249,7 @@ async function lauf(saat: number) {
 		else if (was < 0.74) p.tab.netz = !p.tab.netz;
 		else if (was < 0.77) p.tab.antwort_weg = !p.tab.antwort_weg;
 		else if (was < 0.79) p.tab.statt = p.tab.statt ? null : () => seite_html(eins_von([404, 200, 502]));
+		else if (was < 0.8) await blockieren(p);
 		else if (was < 0.81) p.g.db.platz = p.g.db.platz === Infinity ? 2000 + bis(20_000) : Infinity;
 		else if (was < 0.86) {
 			// Ohne ein letztes Wort: Es bleibt, was schon abgelegt ist.
@@ -198,15 +263,37 @@ async function lauf(saat: number) {
 			if (!e.ablage_geht || p.g.db.platz !== Infinity || p.g.angemeldet !== p.wer) aufgeben(p);
 			void schliessen(p);
 			plaetze[plaetze.indexOf(p)] = oeffnen(p.g, p.tab);
-		} else if (was < 0.91) void e.holen();
+		} else if (was < 0.9) {
+			if (zufall() < 0.25) geloescht(() => server.loeschen());
+			else {
+				// Jemand mit einem leeren Entwurf geht weg und räumt ihn auf.
+				const x = server.stand;
+				if (!server.geloescht && x.entwurf && rezept_leer(x.dokument) && server.fotos.size + server.fassungen.size === 0) server.loeschen();
+			}
+		} else if (was < 0.905) void (e.zustand === 'fehlt' ? e.wiederherstellen() : behalten(p.tab, p.wer));
+		else if (was < 0.915) void e.holen();
 		else if (was < (mit_locks ? 0.94 : 0.92)) void p.tab.seite.nachholen(p.wer, () => {});
 		// Ohne Sperren öfter: Da kann es auch einem Tab gehören, der noch lebt.
-		else if (was < (mit_locks ? 0.95 : 0.96)) void uebernehmen(p);
+		else if (was < (mit_locks ? 0.95 : 0.965)) void (gemerkte.has(p.tab) ? (zufall() < 0.5 ? verwerfen(p) : uebernehmen(p)) : zufall() < 0.6 ? ansehen(p) : uebernehmen(p));
 		else if (was < 0.98) fertig(p);
 		else await wechseln(p);
 		if (was < 0.51 || (was >= 0.6 && was < 0.69)) nehmen_wahr(p, vorher);
 		p.tab.hin = bis(2) * bis(1500);
 		p.tab.zurueck = bis(2) * bis(1500);
+	};
+
+	/** Ein alter Tab hält die Datenbank fest oder geht zu. Wer jetzt eine Seite öffnet, sichert trotzdem. */
+	const blockieren = async (p: Platz) => {
+		if (p.g.db.blockiert) return p.g.db.loslassen();
+		p.g.db.blockiert = true;
+		merken_ob_sicher();
+		aufgeben(p);
+		p.tab.abstuerzen();
+		const neu = (plaetze[plaetze.indexOf(p)] = oeffnen(p.g));
+		if (server.geloescht || neu.wer !== p.g.angemeldet) return;
+		neu.editor.aendern((d) => schritt_einfuegen(d, neuer_schritt({ text: 'ohne Ablage' }), 0));
+		await vi.advanceTimersByTimeAsync(6000);
+		if (!server.geloescht && p.g.db.blockiert && !neu.editor.sauber) klagen(neu, 'sichert nicht, solange die Ablage blockiert ist');
 	};
 
 	const abgelehnt = new Set<string>();
@@ -234,12 +321,14 @@ async function lauf(saat: number) {
 
 	/** Abmelden, und jemand anderes meldet sich an. Der andere Tab weiß davon noch nichts. */
 	const wechseln = async (p: Platz) => {
-		if (p.g.angemeldet !== p.wer) return;
+		// Ist die Ablage blockiert, sagt die Seite das und fragt, ob er sich trotzdem abmeldet. Hier bleibt er.
+		if (p.g.angemeldet !== p.wer || p.g.db.blockiert) return;
 		for (const d of p.g.db.alles<Datensatz>('bearbeitungen')) if (d.wer === p.wer) for (const w of spuren(d.stand.dokument)) darf_fehlen.add(w);
 		for (const x of plaetze) if (x.g === p.g && x.wer === p.wer) for (const w of spuren(x.editor.dok)) darf_fehlen.add(w);
 		const weg = p.tab.seite.vergessen(p.wer);
 		await vi.advanceTimersByTimeAsync(500);
 		if (!(await weg)) return klagen(p, 'Abmelden konnte nicht löschen');
+		for (const x of plaetze) if (x.g === p.g && x.wer === p.wer) x.abgemeldet = new Set(x.geschickt);
 		p.g.angemeldet = PERSONEN.find((x) => x !== p.wer)!;
 		// Dieser Tab lädt neu. Ein zweiter bleibt offen und tippt vielleicht weiter.
 		p.tab.abstuerzen();
@@ -257,13 +346,23 @@ async function lauf(saat: number) {
 	}
 
 	/* Alle wieder am Netz, und jede Person ist noch einmal da. */
-	for (const g of geraete) g.db.platz = Infinity;
+	for (const g of geraete) {
+		g.db.platz = Infinity;
+		g.db.loslassen();
+	}
 	const heil = (t: Tab) => Object.assign(t, { netz: true, antwort_weg: false, statt: null, hin: 0, zurueck: 0 });
 	for (const p of plaetze) heil(p.tab);
 	for (const g of geraete)
 		for (const wer of [...PERSONEN, g.angemeldet!]) {
 			g.angemeldet = wer;
 			for (const p of plaetze) if (p.g === g && p.wer === wer) void p.editor.wieder_da();
+			await vi.advanceTimersByTimeAsync(5000);
+			for (const p of plaetze) if (p.g === g && p.wer === wer && p.editor.zustand === 'fehlt' && p.editor.eigenes) void p.editor.wiederherstellen();
+			await vi.advanceTimersByTimeAsync(5000);
+			for (let k = 0; k < 6; k++) {
+				void behalten(new Tab(g), wer);
+				await vi.advanceTimersByTimeAsync(3000);
+			}
 			const frisch = oeffnen(g);
 			void frisch.tab.seite.nachholen(wer, () => {});
 			await vi.advanceTimersByTimeAsync(40_000);
@@ -287,7 +386,7 @@ async function lauf(saat: number) {
 	const da = new Set([...server.staende, ...saetze.map((d) => d.stand.dokument)].flatMap((d) => [...spuren(d)]));
 
 	// Kein Wort verloren.
-	expect([...autor.keys()].filter((w) => !da.has(w) && !weggenommen.has(w) && !darf_fehlen.has(w) && !abgelehnt.has(w)), 'verloren').toEqual([]);
+	expect([...autor.keys()].filter((w) => !da.has(w) && !weggenommen.has(w) && !darf_fehlen.has(w)), 'verloren').toEqual([]);
 	// Zu jedem Foto die Bytes, beim Server oder, wo es noch liegt, daneben.
 	expect(server.ohne_bytes, 'Fotos ohne Bytes').toEqual([]);
 	for (const d of saetze) expect(alle_fotos(d.stand.dokument).filter((id) => !server.fotos.has(id) && !fotos.some((f) => f.id === id)), 'Fotos ohne Bytes in der Ablage').toEqual([]);
@@ -295,13 +394,12 @@ async function lauf(saat: number) {
 	expect([...server.fotos].filter(([id, f]) => autor.get(id) !== f.wer), 'Foto unter falscher Person').toEqual([]);
 	expect(fotos.filter((f) => autor.get(f.id) !== f.wer), 'Foto unter falscher Person in der Ablage').toEqual([]);
 	// Wer angemeldet ist, hat alles oben, und liegen bleibt nur, was der Server nicht nimmt.
-	for (const p of plaetze.filter((p) => p.g.angemeldet === p.wer)) {
+	for (const p of plaetze.filter((p) => p.g.angemeldet === p.wer && !p.abgemeldet)) {
 		const haengt = alle_fotos(p.editor.dok).some((id) => abgelehnt.has(id));
 		if (!haengt) expect([p.wer, p.editor.zustand, p.editor.sauber, gleich(geputzt(p.editor.dok), server.stand.dokument)]).toEqual([p.wer, 'gesichert', true, true]);
 	}
 	const offene = new Set(plaetze.map((p) => p.wer));
 	for (const d of saetze) if (!d.angehalten && !alle_fotos(d.stand.dokument).some((id) => abgelehnt.has(id))) expect([...offene], 'liegt ohne Grund').toContain(d.wer);
-	expect(rezept_leer(server.stand.dokument)).toBe(false);
 	for (const t of alle_tabs) t.abstuerzen();
 	for (const p of plaetze) p.tab.abstuerzen();
 }

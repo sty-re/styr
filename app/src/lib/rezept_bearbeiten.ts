@@ -13,6 +13,7 @@ import { ablauf_ableiten, satz_bauen, verb_des_satzes, type Verb } from './verbe
 import { hat_kreis, neue_zutat, neuer_schritt, vorgaenger, type Rezeptdokument, type Rezeptschritt, type Zutatzeile } from './rezept_dokument';
 import { satz_lesen } from './satz_lesen';
 import { angaben_aus_text, angaben_im_text, schritt_details } from './schritt_details';
+import { neue_id } from './uuid';
 
 const mit_schritten = (d: Rezeptdokument, schritte: Rezeptschritt[]): Rezeptdokument => ({ ...d, schritte });
 export const stelle_von = (d: Rezeptdokument, id: string) => d.schritte.findIndex((s) => s.id === id);
@@ -135,10 +136,10 @@ export function schritt_verdoppeln(d: Rezeptdokument, id: string): { dokument: R
 	const s = d.schritte[i];
 	const kopie: Rezeptschritt = {
 		...s,
-		id: crypto.randomUUID(),
+		id: neue_id(),
 		abschnitt: null,
 		nach: null,
-		zutaten: s.zutaten.map((z) => ({ ...z, id: crypto.randomUUID() }))
+		zutaten: s.zutaten.map((z) => ({ ...z, id: neue_id() }))
 	};
 	return { dokument: schritt_einfuegen(d, kopie, i + 1), id: kopie.id };
 }

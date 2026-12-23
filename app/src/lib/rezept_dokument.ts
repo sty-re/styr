@@ -8,7 +8,7 @@
  * die, die zu keinem Schritt gehören. Ids vergibt, wer den Eintrag
  * anlegt, und sie bleiben: Daran hängen Fotos, Haken und Timer.
  */
-import { ist_uuid } from './uuid';
+import { ist_uuid, neue_id } from './uuid';
 
 export type Zutatzeile = {
 	id: string;
@@ -75,7 +75,7 @@ export const HOECHSTENS = { schritte: 200, zutaten: 300, text: 2000, titel: 120,
 const TAG_S = 86_400;
 
 export const neuer_schritt = (teil: Partial<Rezeptschritt> = {}): Rezeptschritt => ({
-	id: crypto.randomUUID(),
+	id: neue_id(),
 	abschnitt: null,
 	text: '',
 	dauer_s: null,
@@ -92,7 +92,7 @@ export const neuer_schritt = (teil: Partial<Rezeptschritt> = {}): Rezeptschritt 
 });
 
 export const neue_zutat = (teil: Partial<Zutatzeile> = {}): Zutatzeile => ({
-	id: crypto.randomUUID(),
+	id: neue_id(),
 	lebensmittelId: null,
 	name: '',
 	menge: null,

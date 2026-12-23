@@ -15,11 +15,14 @@
  * die auch fällt, wenn sein Tab abstürzt. Was niemand mehr hält, geht von
  * selbst hoch (`nachholen()`). Ohne Web Locks, etwa über http, kann es
  * jemandem gehören, der noch tippt. Dann bietet der Editor es nur an
- * (`angebote()`), ebenso, was der Server abgelehnt hat.
+ * (`angebote()`), ebenso, was der Server abgelehnt hat. Zu einem Rezept,
+ * das inzwischen gelöscht ist, gibt es keinen Editor mehr: Das steht in der
+ * Übersicht zur Wahl (`verwaiste()`, `behalten()`).
  *
  * **Beim Abmelden** geht alles von dieser Person (`vergessen()`), wie der
  * Zwischenspeicher der Einkaufsliste. Vorher fragt die Seite, wenn noch
- * etwas offen ist.
+ * etwas offen ist. Editoren in anderen Tabs erfahren es sofort und hören auf
+ * (`bei_abmeldung()`).
  */
 import { am_netz, offline } from './netz';
 import { pfad } from './pfad';
@@ -54,13 +57,18 @@ export interface Editorleitung extends Leitung {
 
 export type Bearbeitung = { wer: string; rezept: string; id: string };
 /** Etwas, das nicht hochkam und um das sich jemand kümmern muss. */
-export type Angebot = { id: string; wann: number; /** Warum der Server es nicht nahm. */ grund: string | null };
+export type Angebot = { id: string; /** Welchen Stand es zeigt. Ging es seither weiter, gilt es nicht mehr. */ stempel: string; rezept: string; titel: string; wann: number; /** Warum der Server es nicht nahm. */ grund: string | null };
+
+/** `geloescht`: Dazu steht in der Übersicht eine Frage, dort braucht es den Satz nicht. */
+export type Sagen = (text: string, art?: 'geloescht') => void;
 
 /** Was diese Seite vom Browser braucht. In den Tests ist es einer aus Pappe. */
 export type Browser = {
 	indexedDB: () => IDBFactory | undefined;
 	/** Fehlt ohne sichere Verbindung (http). */
 	locks: () => Pick<LockManager, 'request' | 'query'> | undefined;
+	/** Zu den anderen Tabs. */
+	kanal: () => Pick<BroadcastChannel, 'postMessage' | 'onmessage'> | undefined;
 	fetch: typeof fetch;
 	jetzt: () => number;
 };
@@ -69,16 +77,18 @@ const ist_stand = (x: unknown): x is Stand => {
 	const s = x as Stand | null;
 	return !!s && Number.isInteger(s.version) && typeof s.entwurf === 'boolean' && Array.isArray(s.dokument?.schritte);
 };
+const mit = (method: string, koerper: object): RequestInit => ({ method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(koerper) });
 const sperre = (id: string) => `styr-editor/${id}`;
 
 /** Alles für eine geladene Seite. Ein Tab hat genau eine. */
 export function seite_im(browser: Browser) {
 	const ablagen = new Ablagen(browser.indexedDB, browser.jetzt);
+	const kanal = browser.kanal();
 
 	/* --- Leitung ------------------------------------------------------- */
 
-	/** `wer` geht mit: Ist inzwischen jemand anderes angemeldet, nimmt der Server nichts an. */
-	function leitung_fuer(id: string, wer: string): Editorleitung {
+	/** `wer` geht mit: Ist inzwischen jemand anderes angemeldet, nimmt der Server nichts an. Ohne `id` geht es um kein bestimmtes Rezept. */
+	function fragen_fuer(wer: string, id: string | null) {
 		/** Eine Anfrage und ihre Antwort. `offen`: Ein 404 ist hier kein Nein, sondern irgendetwas auf dem Weg. */
 		const fragen = async (weg: string, init: RequestInit = {}, { geduld = GEDULD_MS, offen = false } = {}): Promise<{ status: number; inhalt: any } | Scheitern> => {
 			if (offline()) return { art: 'netz' };
@@ -106,8 +116,12 @@ export function seite_im(browser: Browser) {
 				throw f;
 			}
 		};
+		return fragen;
+	}
+
+	function leitung_fuer(id: string, wer: string): Editorleitung {
+		const fragen = fragen_fuer(wer, id);
 		const hier = (weg: string) => `/rezepte/${id}${weg}`;
-		const mit = (method: string, koerper: object): RequestInit => ({ method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(koerper) });
 		const kern = { offen: true };
 		/** Antwortet Styr etwas anderes als erwartet, ist es offen. */
 		const nur_wenn = <T extends object>(a: { status: number; inhalt: any } | Scheitern, wie: (x: any) => T | null): ({ art: 'da' } & T) | Scheitern => {
@@ -130,6 +144,11 @@ export function seite_im(browser: Browser) {
 			behalten: async (fassung: string, dokument: Rezeptdokument) => erfolg(await fragen(hier('/fassungen'), mit('POST', { id: fassung, dokument }), kern)),
 			hochladen: async (foto, { bytes, typ }) =>
 				erfolg(await fragen(hier(`/schrittbild?id=${foto}`), { method: 'POST', headers: { 'content-type': typ }, body: bytes }, { geduld: FOTO_GEDULD_MS, offen: true })),
+			async wieder_anlegen() {
+				const a = await fragen('/rezepte/neu', mit('POST', { id }), kern);
+				if ('art' in a) return a;
+				return ist_stand(a.inhalt) ? { art: 'stand', stand: a.inhalt } : { art: 'netz' };
+			},
 			loeschen: async (nur_leer = false) => getan(await fragen(hier(`/dokument${nur_leer ? '?leer' : ''}`), { method: 'DELETE', keepalive: true }, kern)),
 			variante: async () => nur_wenn(await fragen(hier('/variante'), mit('POST', {}), kern), (x) => (typeof x?.id === 'string' ? { id: x.id } : null)),
 			fassungen: async () => nur_wenn(await fragen(hier('/fassungen')), (x) => (Array.isArray(x) ? { liste: x } : null)),
@@ -140,6 +159,13 @@ export function seite_im(browser: Browser) {
 			importieren: async (link) =>
 				nur_wenn(await fragen('/rezepte/neu', mit('POST', { link }), { geduld: IMPORT_GEDULD_MS }), (x) => (typeof x?.id === 'string' ? { id: x.id, neu: x.neu === true } : null))
 		};
+	}
+
+	/** Legt einen leeren Entwurf an und gibt seine Id zurück. */
+	async function neues_rezept(wer: string): Promise<Mit<{ id: string }>> {
+		const a = await fragen_fuer(wer, null)('/rezepte/neu', mit('POST', {}));
+		if ('art' in a) return a;
+		return typeof a.inhalt?.id === 'string' ? { art: 'da', id: a.inhalt.id } : { art: 'netz' };
 	}
 
 	/* --- Wem gehört eine Bearbeitung? ----------------------------------- */
@@ -162,9 +188,17 @@ export function seite_im(browser: Browser) {
 			else hier_geschlossen.add(neu);
 		});
 
-	/** Hält die Bearbeitung für diesen Tab fest, bis zum Aufruf der Antwort. */
-	function festhalten({ id, rezept }: Bearbeitung): () => void {
+	/** Was zu tun ist, wenn ein anderer Tab den Datensatz einer Bearbeitung nimmt oder verwirft, die hier noch offen ist. */
+	const wenn_genommen = new Map<string, () => void>();
+
+	/**
+	 * Hält die Bearbeitung für diesen Tab fest, bis zum Aufruf der Antwort.
+	 * Ohne Web Locks kann ein anderer Tab sie trotzdem nehmen. Dann ruft es
+	 * `genommen`, damit der Editor seinen Stand neu ablegt.
+	 */
+	function festhalten({ id, rezept }: Bearbeitung, genommen?: () => void): () => void {
 		hier_offen.add(id);
+		if (genommen) wenn_genommen.set(id, genommen);
 		rezepte_offen.add(rezept);
 		let los = () => {};
 		const zu_ende = new Promise<void>((fertig) => (los = fertig));
@@ -176,6 +210,7 @@ export function seite_im(browser: Browser) {
 				hier_geschlossen.add(x);
 			}
 			rezepte_offen.delete(rezept);
+			wenn_genommen.delete(id);
 			los();
 		};
 	}
@@ -213,7 +248,7 @@ export function seite_im(browser: Browser) {
 	 * Netz wiederkommt. Antwortet der Server nicht, kommt der nächste
 	 * Versuch von selbst.
 	 */
-	function nachholen(wer: string, sagen: (text: string) => void): Promise<void> {
+	function nachholen(wer: string, sagen: Sagen): Promise<void> {
 		clearTimeout(uhr);
 		if (offline()) return Promise.resolve();
 		laeuft = laeuft
@@ -240,7 +275,7 @@ export function seite_im(browser: Browser) {
 	}
 
 	/** true: Es lag an der Verbindung, später noch einmal. */
-	async function eine_nachholen(gesehen: Datensatz, sagen: (text: string) => void): Promise<boolean> {
+	async function eine_nachholen(gesehen: Datensatz, sagen: Sagen): Promise<boolean> {
 		const da = await ablagen.uebernehmen(gesehen).catch(() => null);
 		if (!da) return false;
 		const { datensatz, fotos, ablage } = da;
@@ -256,8 +291,13 @@ export function seite_im(browser: Browser) {
 		// Erst wenn alles andere oben ist, bleibt nur das Abgelehnte. Vorher geht es beim nächsten Versuch weiter.
 		const haengt = zustand === 'abgelehnt' || zustand === 'gesichert' ? editor.haengt : null;
 		if (zustand === 'fehlt') {
-			await editor.verwerfen();
-			sagen(`${name(datensatz)} wurde inzwischen gelöscht. Deine letzten Änderungen daran sind damit weg.`);
+			if (!editor.eigenes) {
+				await editor.verwerfen();
+				return false;
+			}
+			await editor.schliessen();
+			await ablage.anhalten('Das Rezept wurde gelöscht.');
+			sagen(`${name(datensatz)} wurde gelöscht. Unter Rezepte kannst du deine Änderungen als neues Rezept behalten.`, 'geloescht');
 			return false;
 		}
 		await editor.schliessen();
@@ -271,38 +311,86 @@ export function seite_im(browser: Browser) {
 
 	/* --- Anbieten -------------------------------------------------------- */
 
-	/** Was zu diesem Rezept im Gerät liegt und nicht von selbst hochgeht, das Älteste zuerst. */
-	async function angebote(wer: string, rezept: string): Promise<Angebot[]> {
-		const locks = browser.locks();
-		const gehalten = new Set(locks ? (await locks.query()).held?.map((s) => s.name) : []);
-		return (await ablagen.alle(wer).catch(() => []))
-			.filter((d) => d.rezept === rezept && !hier_offen.has(d.id) && !gehalten.has(sperre(d.id)) && (!locks || d.angehalten !== null))
-			.sort((a, b) => a.wann - b.wann)
-			.map((d) => ({ id: d.id, wann: d.wann, grund: d.angehalten }));
+	/** Datensätze dieser Person, die kein Tab mehr offen hat, das Älteste zuerst. */
+	async function herrenlose(wer: string): Promise<Datensatz[]> {
+		const gehalten = new Set((await browser.locks()?.query())?.held?.map((s) => s.name));
+		return (await ablagen.alle(wer).catch(() => [])).filter((d) => !hier_offen.has(d.id) && !gehalten.has(sperre(d.id))).sort((a, b) => a.wann - b.wann);
 	}
+	const anbieten = (d: Datensatz): Angebot => ({ id: d.id, stempel: d.stempel, rezept: d.rezept, titel: d.stand.dokument.titel, wann: d.wann, grund: d.angehalten });
 
-	const finden = async (wer: string, id: string) => (await ablagen.alle(wer)).find((d) => d.id === id);
+	/** Was zu diesem Rezept im Gerät liegt und nicht von selbst hochgeht. */
+	const angebote = async (wer: string, rezept: string): Promise<Angebot[]> =>
+		(await herrenlose(wer)).filter((d) => d.rezept === rezept && (!browser.locks() || d.angehalten !== null)).map(anbieten);
+
+	/** Was zu keinem dieser Rezepte gehört: Seins ist gelöscht. */
+	const verwaiste = async (wer: string, rezepte: ReadonlySet<string>): Promise<Angebot[]> =>
+		(await herrenlose(wer)).filter((d) => !rezepte.has(d.rezept) && !rezepte_offen.has(d.rezept) && (!browser.locks() || d.angehalten !== null)).map(anbieten);
 
 	/**
 	 * Nimmt ein Angebot in den offenen Editor. Nur ein Tab bekommt es.
-	 * `weg`: Es gibt es nicht mehr. `netz`: Es widerspricht dem Stand, und
-	 * für die Fassung fehlt die Verbindung. Es liegt weiter da.
+	 * `weg`: Es gibt es so nicht mehr, jemand hat es genommen oder daran
+	 * weitergeschrieben. `netz`: Es widerspricht dem Stand, und für die
+	 * Fassung fehlt die Verbindung. Es liegt weiter da.
 	 */
-	async function uebernehmen(wer: string, id: string, editor: RezeptEditor): Promise<'da' | 'weg' | 'netz'> {
-		const gesehen = await finden(wer, id);
-		const da = gesehen && (await ablagen.uebernehmen(gesehen));
+	async function uebernehmen(a: Angebot, editor: RezeptEditor): Promise<'da' | 'weg' | 'netz'> {
+		const da = await ablagen.uebernehmen(a).catch(() => null);
 		if (!da) return 'weg';
-		return (await editor.hereinnehmen(id, da.datensatz.stand, da.fotos)) ? 'da' : 'netz';
+		kanal?.postMessage({ genommen: a.id });
+		return (await editor.hereinnehmen(a.id, da.datensatz.stand, da.fotos)) ? 'da' : 'netz';
 	}
-	async function verwerfen(wer: string, id: string): Promise<void> {
-		const gesehen = await finden(wer, id);
-		if (gesehen) await ablagen.verwerfen(gesehen);
+	/** false: Es gibt es so nicht mehr, siehe oben. Dann ist auch nichts verworfen. */
+	async function verwerfen(a: Angebot): Promise<boolean> {
+		const ging = await ablagen.verwerfen(a).catch(() => false);
+		if (ging) kanal?.postMessage({ genommen: a.id });
+		return ging;
+	}
+
+	/** Macht aus dem Angebot zu einem gelöschten Rezept wieder einen Entwurf, unter derselben Id. */
+	async function behalten(a: Angebot): Promise<'da' | 'weg' | 'netz'> {
+		const da = await ablagen.uebernehmen(a).catch(() => null);
+		if (!da) return 'weg';
+		const { datensatz, fotos, ablage } = da;
+		hier_offen.add(a.id);
+		const editor = new RezeptEditor(datensatz.stand, { leitung: leitung_fuer(datensatz.rezept, datensatz.wer), ablage, gemerkt: { stand: datensatz.stand, fotos } });
+		const ging = await editor.wiederherstellen();
+		if (ging) await editor.alles_oben();
+		await editor.schliessen();
+		hier_offen.delete(a.id);
+		hier_geschlossen.add(a.id);
+		return ging ? 'da' : 'netz';
 	}
 
 	/* --- Abmelden --------------------------------------------------------- */
 
+	const bei_ende = new Map<() => void, string>();
+	const beenden = (wer: string) => {
+		for (const [tun, w] of bei_ende) if (w === wer) tun();
+	};
+	if (kanal)
+		kanal.onmessage = ({ data }: MessageEvent) => {
+			if (typeof data?.abgemeldet === 'string') beenden(data.abgemeldet);
+			for (const [id, tun] of wenn_genommen) if (data?.genommen === id || data?.genommen === heisst.get(id)) tun();
+		};
+	/** Ruft `tun`, sobald sich diese Person in irgendeinem Tab abmeldet, bis zum Aufruf der Antwort. */
+	function bei_abmeldung(wer: string, tun: () => void): () => void {
+		bei_ende.set(tun, wer);
+		return () => void bei_ende.delete(tun);
+	}
+	/** Löscht alles von dieser Person aus dem Gerät und beendet ihre offenen Editoren. false: Das Löschen ging nicht. */
+	async function vergessen(wer: string): Promise<boolean> {
+		const ging = await ablagen.vergessen(wer);
+		beenden(wer);
+		kanal?.postMessage({ abgemeldet: wer });
+		return ging;
+	}
+
 	return {
 		leitung_fuer,
+		neues_rezept,
+		verwaiste,
+		behalten,
+		bei_abmeldung,
+		vergessen,
 		ablage_fuer,
 		festhalten,
 		nachholen,
@@ -310,14 +398,13 @@ export function seite_im(browser: Browser) {
 		uebernehmen,
 		verwerfen,
 		/** Liegt von dieser Person noch etwas im Gerät, das nicht oben ist? */
-		ungesichert: async (wer: string): Promise<boolean> => (await ablagen.alle(wer).catch(() => [])).length > 0,
-		/** Löscht alles von dieser Person aus dem Gerät. false: Es ging nicht. */
-		vergessen: (wer: string): Promise<boolean> => ablagen.vergessen(wer)
+		ungesichert: async (wer: string): Promise<boolean> => (await ablagen.alle(wer).catch(() => [])).length > 0
 	};
 }
 
-export const { leitung_fuer, ablage_fuer, festhalten, nachholen, angebote, uebernehmen, verwerfen, ungesichert, vergessen } = seite_im({
+export const { leitung_fuer, ablage_fuer, neues_rezept, festhalten, nachholen, angebote, verwaiste, uebernehmen, verwerfen, behalten, ungesichert, vergessen, bei_abmeldung } = seite_im({
 	indexedDB: () => (typeof indexedDB === 'undefined' ? undefined : indexedDB),
+	kanal: () => (typeof window === 'undefined' || typeof BroadcastChannel === 'undefined' ? undefined : new BroadcastChannel('styr-editor')),
 	locks: () => (typeof navigator === 'undefined' ? undefined : navigator.locks),
 	fetch: (adresse, init) => fetch(adresse, init),
 	jetzt: () => Date.now()

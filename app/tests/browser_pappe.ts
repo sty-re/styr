@@ -9,7 +9,8 @@
  * Dann erfährt er nichts mehr, was nicht abgeschlossen ist, geht verloren,
  * und seine Sperren fallen.
  */
-import { alle_fotos, alle_zutaten, type Rezeptdokument } from '#lib/rezept_dokument';
+import { rezept_leer } from '#lib/rezept_bearbeiten';
+import { alle_fotos, alle_zutaten, neues_dokument, type Rezeptdokument } from '#lib/rezept_dokument';
 import type { Stand } from '#lib/rezept_editor.svelte';
 import { seite_im } from '#lib/rezept_leitung';
 
@@ -37,6 +38,13 @@ export class Datenbank {
 	gesperrt = false;
 	/** Lesen geht, jedes Schreiben bricht ab. */
 	nur_lesen = false;
+	/** Ein Tab mit einer älteren Fassung hält sie fest: Wer sie neu öffnet, kommt nicht hinein, bis der zugeht (`loslassen()`). */
+	blockiert = false;
+	#davor: (() => void)[] = [];
+	loslassen() {
+		this.blockiert = false;
+		for (const f of this.#davor.splice(0)) f();
+	}
 	/** Wie lange ein Abschluss dauert. */
 	dauer = () => 1;
 	#kette: Promise<unknown> = Promise.resolve();
@@ -66,9 +74,15 @@ export class Datenbank {
 						a.error = new DOMException('gesperrt', 'InvalidStateError');
 						return a.onerror?.();
 					}
-					a.result = db;
-					if (this.laeden.size === 0) a.onupgradeneeded?.();
-					a.onsuccess?.();
+					const auf = () => {
+						if (tab.tot) return;
+						a.result = db;
+						if (this.laeden.size === 0) a.onupgradeneeded?.();
+						a.onsuccess?.();
+					};
+					if (!this.blockiert) return auf();
+					this.#davor.push(auf);
+					a.onblocked?.();
 				})
 		} as unknown as IDBFactory;
 	}
@@ -196,6 +210,8 @@ export class Server {
 	fassungen = new Map<string, { dokument: Rezeptdokument; wer: string }>();
 	fotos = new Map<string, { bytes: ArrayBuffer; wer: string }>();
 	geloescht = false;
+	/** Stand in diesem Entwurf je etwas? Wenn nicht, ist Löschen bloß Aufräumen. */
+	je_etwas: boolean;
 	/** Was ihn erreicht hat, in der Reihenfolge. */
 	anfragen: { was: string; wer: string }[] = [];
 	/** Bei jedem Entwurf, der ein Rezept wird: was veröffentlicht wurde. */
@@ -210,6 +226,7 @@ export class Server {
 		dokument: Rezeptdokument,
 		entwurf = false
 	) {
+		this.je_etwas = !rezept_leer(dokument);
 		this.stand = { version: 1, entwurf, dokument: kopie(dokument), von: null, sicherungen: [] };
 	}
 
@@ -228,6 +245,7 @@ export class Server {
 		const version = this.stand.version + 1;
 		this.stand = { version, entwurf, dokument: d, von: null, sicherungen: n.id ? [...this.stand.sicherungen, { id: n.id, version }].slice(-20) : this.stand.sicherungen };
 		this.geaendert_von = wer;
+		this.je_etwas ||= !rezept_leer(d);
 		if (n.id) this.bei_annahme(n.id, version);
 		return 'gesichert';
 	}
@@ -241,6 +259,18 @@ export class Server {
 		return d;
 	}
 
+	/** Mit dem Rezept gehen seine Fotos und Fassungen. */
+	loeschen() {
+		this.geloescht = true;
+		this.fotos.clear();
+		this.fassungen.clear();
+	}
+	wieder_anlegen() {
+		this.geloescht = this.je_etwas = false;
+		this.stand = { version: Math.floor(Date.now() / 1000), entwurf: true, dokument: neues_dokument(), von: null, sicherungen: [] };
+		this.geaendert_von = null;
+	}
+
 	/** Jemand anderes sichert. */
 	fremd(wie: (d: Rezeptdokument) => Rezeptdokument, wer = 'Clara') {
 		this.sichern({ version: this.stand.version, dokument: wie(kopie(this.stand.dokument)) }, wer);
@@ -251,11 +281,18 @@ export class Server {
 		const was = url.pathname.split('/').at(-1)!;
 		const method = init.method ?? 'GET';
 		this.anfragen.push({ was: `${method} ${was}`, wer });
+		if (was === 'neu') {
+			const { id } = JSON.parse(String(init.body));
+			if (id === undefined) return json({ id: crypto.randomUUID() }, 201);
+			if (this.geloescht) this.wieder_anlegen();
+			return this.antwort(wer, 201);
+		}
 		if (this.geloescht) return json({ art: 'rezept_weg', rezept: this.rezept }, 410);
 		if (was === 'dokument') {
 			if (method === 'GET') return this.antwort(wer);
 			if (method === 'DELETE') {
-				this.geloescht = true;
+				if (!url.searchParams.has('leer')) this.loeschen();
+				else if (this.stand.entwurf && rezept_leer(this.stand.dokument) && this.fotos.size + this.fassungen.size === 0) this.loeschen();
 				return json({ erfolg: true });
 			}
 			const n = JSON.parse(String(init.body));
@@ -277,6 +314,7 @@ export class Server {
 
 	/** Alle Dokumente, in denen etwas stehen kann. */
 	get staende(): Rezeptdokument[] {
+		if (this.geloescht) return [];
 		return [this.stand.dokument, ...[...this.fassungen.values()].map((f) => f.dokument)];
 	}
 	/** Fotos, die irgendwo genannt sind, aber keine Bytes haben. */
@@ -292,6 +330,8 @@ export type Geraet = {
 	db: Datenbank;
 	sperren: Sperren | null;
 	server: Server;
+	/** Womit sich die Tabs verständigen. */
+	kanaele: { tab: { tot: boolean }; onmessage: ((e: any) => void) | null }[];
 	/** Wer in diesem Browser angemeldet ist, gleich in welchem Tab. null: niemand. */
 	angemeldet: string | null;
 };
@@ -299,6 +339,7 @@ export const geraet = (server: Server, { mit_locks = true, angemeldet = 'anna' }
 	db: new Datenbank(),
 	sperren: mit_locks ? new Sperren() : null,
 	server,
+	kanaele: [],
 	angemeldet
 });
 
@@ -318,6 +359,17 @@ export class Tab {
 		this.seite = seite_im({
 			indexedDB: () => geraet.db.fuer(this),
 			locks: () => geraet.sperren?.fuer(this),
+			kanal: () => {
+				const hier: any = {
+					tab: this,
+					onmessage: null,
+					postMessage: (data: unknown) => {
+						for (const k of geraet.kanaele) if (k !== hier && !k.tab.tot) k.onmessage?.({ data });
+					}
+				};
+				geraet.kanaele.push(hier);
+				return hier;
+			},
 			fetch: (weg, init) => this.#fetch(String(weg), init ?? {}),
 			jetzt: () => Date.now()
 		});

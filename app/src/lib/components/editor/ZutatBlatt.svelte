@@ -28,6 +28,7 @@
 	import Symbol from '../Symbol.svelte';
 	import Vorschlagsfeld from '../Vorschlagsfeld.svelte';
 	import Zahlfeld from './Zahlfeld.svelte';
+	import { neue_id } from '#lib/uuid';
 
 	let {
 		editor,
@@ -68,7 +69,7 @@
 	});
 
 	function beginnen(an: string | null, welche: string | null, gleich_wiegen: boolean) {
-		id = welche ?? crypto.randomUUID();
+		id = welche ?? neue_id();
 		schritt = an;
 		name = benannt = finden(id)?.name ?? '';
 		tara = gleich_wiegen ? (gewicht?.g ?? 0) : null;

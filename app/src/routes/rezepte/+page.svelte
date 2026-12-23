@@ -9,6 +9,7 @@
 	import { langer_druck } from '#lib/druck';
 	import { absenden } from '#lib/netz';
 	import { hinweis_zeigen } from '#lib/hinweis.svelte';
+	import GeloeschteRezepte from '#lib/components/GeloeschteRezepte.svelte';
 	import Kontextmenue, { type Eintrag } from '#lib/components/Kontextmenue.svelte';
 	import { neues_rezept } from '#lib/neues_rezept.svelte';
 	import { slide } from 'svelte/transition';
@@ -123,6 +124,8 @@
 			</button>
 		{/snippet}
 	</Seitenkopf>
+
+	<GeloeschteRezepte rezepte={[...data.rezepte, ...data.entwuerfe].map((r) => r.id)} />
 
 	{#if data.rezepte.length + data.entwuerfe.length === 0}
 		<div class="leer">

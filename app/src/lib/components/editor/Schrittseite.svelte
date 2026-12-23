@@ -8,7 +8,7 @@
 	 * Verben an. Die Frage ist das Textfeld selbst. Einen Schritt gibt es
 	 * erst, sobald etwas darin steht.
 	 */
-	import { tick, type Snippet } from 'svelte';
+	import type { Snippet } from 'svelte';
 	import { feld_beginnt } from '#lib/feld_verlauf';
 	import { menge_zeigen } from '#lib/menge';
 	import { pfad } from '#lib/pfad';
@@ -166,11 +166,14 @@
 	}
 
 	/* --- Foto ---------------------------------------------------------- */
-	async function foto(daten: Blob) {
-		if (!da) editor.aendern((d) => mit(d, (s) => s), 'foto');
-		await tick();
-		editor.foto_setzen(id, daten);
-	}
+	/** Für genau diesen Schritt, auch wenn hier inzwischen ein anderer steht. */
+	const foto = $derived.by(() => {
+		const [ziel, wohin, neu] = [id, stelle, leer];
+		return (daten: Blob) => {
+			if (stelle_von(editor.dok, ziel) < 0) editor.aendern((d) => schritt_einfuegen(d, neu, wohin), 'foto');
+			editor.foto_setzen(ziel, daten);
+		};
+	});
 
 	const hitze_text = $derived(
 		schritt.grad !== null ? [`${schritt.grad} °C`, schritt.hitze].filter(Boolean).join(' ') : (schritt.hitze?.replace(/^kleine Hitze$/, 'klein').replace(/^mittlere Hitze$/, 'mittel').replace(/^starke Hitze$/, 'stark') ?? null)

@@ -18,7 +18,8 @@ import { rezept_loeschen } from '#lib/server/rezept_dokument';
 import { actions as rezept_aktionen } from '../src/routes/rezepte/[id]/+page.server';
 import { actions as essen_aktionen, load as essen_laden } from '../src/routes/essen/+page.server';
 import { PUT as dokument_senden } from '../src/routes/rezepte/[id]/dokument/+server';
-import { GET as bild_holen, POST as bild_senden } from '../src/routes/rezepte/[id]/bild/+server';
+import { GET as bild_holen } from '../src/routes/rezepte/[id]/bild/+server';
+import { POST as bild_senden } from '../src/routes/rezepte/[id]/schrittbild/+server';
 
 beforeEach(leeren);
 
@@ -114,7 +115,7 @@ describe('Gelöschtes Rezept (styr-intern #22)', () => {
 			headers: { 'content-type': 'application/json' },
 			body: JSON.stringify({ version: 1, dokument })
 		});
-		expect(await status_von(() => dokument_senden({ params: { id }, request, locals: { benutzer: ben } } as any))).toBe(410);
+		expect(await status_von(() => dokument_senden({ params: { id }, request, url: new URL('http://styr.test/'), locals: { benutzer: ben } } as any))).toBe(410);
 		const einkaufen = await aktion(rezept_aktionen, 'einkaufen', {}, { id });
 		expect(einkaufen).toMatchObject({ status: 404, data: { fehler: 'Dieses Rezept gibt es nicht mehr.' } });
 		expect(await db.select().from(rezeptZutat)).toHaveLength(0);
@@ -145,20 +146,20 @@ describe('Rezeptbild (styr-intern #23)', () => {
 			headers: { 'content-type': 'image/svg+xml' },
 			body: '<svg xmlns="http://www.w3.org/2000/svg"><script>1</script></svg>'
 		});
-		expect(await status_von(() => bild_senden({ params: { id: r.id }, request, locals: { benutzer: ben } } as any))).toBe(415);
+		expect(await status_von(() => bild_senden({ params: { id: r.id }, request, url: new URL('http://styr.test/'), locals: { benutzer: ben } } as any))).toBe(415);
 		expect(await db.select().from(rezeptSchrittBild)).toHaveLength(0);
 	});
 
-	it('gibt 404 statt 500 für eine kaputte oder unbekannte Id', async () => {
+	it('gibt 404 oder 410 statt 500 für eine kaputte oder unbekannte Id', async () => {
 		const request = () =>
 			new Request('http://styr.test/', { method: 'POST', headers: { 'content-type': 'image/jpeg' }, body: new Uint8Array([1, 2, 3]) });
 		expect(await status_von(() => bild_holen({ params: { id: 'abc' }, request: request() } as any))).toBe(404);
-		expect(await status_von(() => bild_senden({ params: { id: 'abc' }, request: request(), locals: { benutzer: ben } } as any))).toBe(404);
+		expect(await status_von(() => bild_senden({ params: { id: 'abc' }, request: request(), url: new URL('http://styr.test/'), locals: { benutzer: ben } } as any))).toBe(404);
 		expect(
 			await status_von(() =>
-				bild_senden({ params: { id: crypto.randomUUID() }, request: request(), locals: { benutzer: ben } } as any)
+				bild_senden({ params: { id: crypto.randomUUID() }, request: request(), url: new URL('http://styr.test/'), locals: { benutzer: ben } } as any)
 			)
-		).toBe(404);
+		).toBe(410);
 		expect(ist_uuid('------------------------------------')).toBe(false);
 	});
 });

@@ -1,10 +1,10 @@
 <script lang="ts">
 	/**
 	 * Woher das Foto kommt: Kamera, Mediathek, Zwischenablage. Gibt es nur
-	 * einen Weg, geht er gleich auf. Verkleinert wird hier, hochgeladen im
-	 * Editor (lib/rezept_editor.svelte.ts).
+	 * einen Weg, geht er gleich auf. Verkleinert und hochgeladen wird im
+	 * Editor (lib/rezept_editor.svelte.ts): Das dauert bei einem Foto vom
+	 * Telefon, und bis dahin ist man vielleicht schon einen Schritt weiter.
 	 */
-	import { bild_verkleinern } from '#lib/bild';
 	import { hinweis_zeigen } from '#lib/hinweis.svelte';
 	import Kontextmenue, { type Eintrag } from '../Kontextmenue.svelte';
 
@@ -19,20 +19,15 @@
 		else anker = knopf.getBoundingClientRect();
 	}
 
-	export async function nehmen(datei: Blob | null | undefined) {
-		if (!datei) return;
-		try {
-			onfoto(await bild_verkleinern(datei as File));
-		} catch {
-			hinweis_zeigen({ text: 'Dieses Bild lässt sich nicht lesen.' });
-		}
-	}
+	export const nehmen = (datei: Blob | null | undefined) => void (datei && onfoto(datei));
 
 	async function einfuegen() {
+		// Gemeint ist, was jetzt offen ist, nicht was offen ist, wenn der Browser geantwortet hat.
+		const hierher = onfoto;
 		try {
 			for (const teil of await navigator.clipboard.read()) {
 				const typ = teil.types.find((t) => t.startsWith('image/'));
-				if (typ) return void nehmen(await teil.getType(typ));
+				if (typ) return hierher(await teil.getType(typ));
 			}
 			hinweis_zeigen({ text: 'In der Zwischenablage ist kein Bild.' });
 		} catch {
@@ -60,7 +55,7 @@
 	});
 
 	function gewaehlt(e: Event & { currentTarget: HTMLInputElement }) {
-		void nehmen(e.currentTarget.files?.[0]);
+		nehmen(e.currentTarget.files?.[0]);
 		// Dasselbe Foto noch einmal wählen soll auch gehen.
 		e.currentTarget.value = '';
 	}

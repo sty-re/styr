@@ -42,6 +42,7 @@
 	import ProduktFoto from './ProduktFoto.svelte';
 	import Aktionsblatt from './Aktionsblatt.svelte';
 	import Umbenennen from './Umbenennen.svelte';
+	import { neue_id } from '#lib/uuid';
 
 	let {
 		aktiv,
@@ -208,7 +209,7 @@
 	async function buchen(gtin: string, r_richtung: 'aus' | 'ein' = richtung, gs1?: string) {
 		beschaeftigt = true;
 		letzter_code = gtin;
-		const scan: KameraScanDaten = { schluessel: crypto.randomUUID(), richtung: r_richtung, zeit: new Date().toISOString(), ...(gs1 ? { gs1 } : {}) };
+		const scan: KameraScanDaten = { schluessel: neue_id(), richtung: r_richtung, zeit: new Date().toISOString(), ...(gs1 ? { gs1 } : {}) };
 		try {
 			const r = await aktion<{ ergebnis: ScanErgebnis }>('scan', {
 				code: gtin,
@@ -312,7 +313,7 @@
 		anzeige = { ...anzeige, zurueck: true, hinweis: 'Zurückgenommen.' };
 		void invalidateAll();
 		onunbekannt(r.daten.produkt, {
-			schluessel: crypto.randomUUID(),
+			schluessel: neue_id(),
 			richtung: r.daten.richtung,
 			zeit: new Date().toISOString(),
 			faktor: r.daten.faktor
