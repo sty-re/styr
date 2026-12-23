@@ -8,6 +8,10 @@
  * „Pfeffer“ nur im Satz, weiß sonst niemand, dass er fehlt. Dazukommen und
  * wegfallen dürfen allein Füllwörter und Wörter wie „dazugeben“.
  *
+ * **Jede Menge und jede Zeit gehört zu ihrem Teilsatz:** eine Menge zu dem,
+ * was gleich danach genannt ist, eine Zeit zu allem, was in ihrem Teilsatz
+ * steht, und zu seiner Tätigkeit. Bezug und Reihenfolge müssen gleich bleiben.
+ *
  * Lieber geht ein guter Vorschlag verloren, als dass ein falscher
  * durchkommt.
  */
@@ -34,23 +38,37 @@ const DRUMHERUM = /^(?:back)?(?:ofen|herd|pfanne|topf|schussel|hitze|umluft|ober
 const ZEITWORT = /^(?:sek|sekunden?|min|minuten?|std|stunden?|tage?n?)$/;
 const BRUCHWORT = /^(?:halb\p{L}*|anderthalb|\p{L}+einhalb|doppelt\p{L}*|dritte\p{L}*|viertel|dreiviertel|drittel|achtel|halfte|(?:ein|zwei|drei)mal|dutzend|paar)$/u;
 
-type Wort = { art: 'wort'; w: string; gross: boolean; satz: number };
-type Zahl = { art: 'zahl'; wert: string; einheit: string; grad: boolean; satz: number };
+/** `satz` bis zum Punkt, `teil` bis zum Komma, „und“ oder „dann“. */
+type Wort = { art: 'wort'; w: string; gross: boolean; satz: number; teil: number };
+type Zahl = { art: 'zahl'; wert: string; einheit: string; grad: boolean; zeit: boolean; satz: number; teil: number };
+const NEUER_TEIL = /^(?:und|sowie|oder|wahrend|nebenbei)$/;
+/** Beginnen etwas Neues nur nach einer Tätigkeit: „schneiden, dann anbraten“, nicht „die Bohnen dann 5 Minuten“. */
+const DANACH = /^(?:dann|danach|anschliessend)$/;
 
 /** Ein Satz als Folge von Wörtern und Zahlen mit ihrer Einheit. */
 function zerlegen(t: string): (Wort | Zahl)[] {
-	const roh = [...t.matchAll(/\d+(?:[.,/]\d+)*|[½¼¾⅓⅔⅛]|°\s*C?|\p{L}+|[.!?;:]/gu)].map((m) => m[0]);
+	const roh = [...t.matchAll(/\d+(?:[.,/]\d+)*|[½¼¾⅓⅔⅛]|°\s*C?|\p{L}+|[.!?;:,]/gu)].map((m) => m[0]);
 	const aus: (Wort | Zahl)[] = [];
 	let satz = 0;
+	let teil = 0;
 	for (let i = 0; i < roh.length; i++) {
 		const x = roh[i];
 		if (/^[.!?;:]$/.test(x)) {
 			// „10 Min. backen“ geht weiter, „umrühren. Salzen“ nicht.
-			if (aus.at(-1)?.art === 'wort') satz++;
+			if (aus.at(-1)?.art === 'wort') {
+				satz++;
+				teil++;
+			}
+			continue;
+		}
+		if (x === ',') {
+			teil++;
 			continue;
 		}
 		if (x.startsWith('°')) continue;
 		const w = falten(x);
+		const nach_taetigkeit = () => aus.some((y) => y.art === 'wort' && y.teil === teil && !y.gross && tut(y.w));
+		if (NEUER_TEIL.test(w) || (DANACH.test(w) && nach_taetigkeit())) teil++;
 		const folgt = falten(roh[i + 1] ?? '');
 		const eins = /^eine?[nrms]?$/.test(w);
 		const einheit = einheit_lesen(roh[i + 1] ?? '') ?? (ZEITWORT.test(folgt) ? folgt.slice(0, 2) : null);
@@ -58,9 +76,9 @@ function zerlegen(t: string): (Wort | Zahl)[] {
 		const zaehlt = eins && (einheit !== null || (/^\p{Lu}/u.test(roh[i + 1] ?? '') && !DRUMHERUM.test(folgt)));
 		if (/^[\d½¼¾⅓⅔⅛]/.test(x) || BRUCHWORT.test(w) || zaehlt || (!eins && wortzahl(x) !== null)) {
 			const grad = folgt.startsWith('°') || folgt === 'grad';
-			aus.push({ art: 'zahl', wert: eins ? 'ein' : w, einheit: grad ? '°' : (einheit ?? ''), grad, satz });
+			aus.push({ art: 'zahl', wert: eins ? 'ein' : w, einheit: grad ? '°' : (einheit ?? ''), grad, zeit: ZEITWORT.test(folgt), satz, teil });
 			if (einheit !== null || grad) i++;
-		} else if (!eins) aus.push({ art: 'wort', w: GEBEN.test(w) ? 'geben' : w, gross: /^\p{Lu}/u.test(x), satz });
+		} else if (!eins) aus.push({ art: 'wort', w: GEBEN.test(w) ? 'geben' : w, gross: /^\p{Lu}/u.test(x), satz, teil });
 	}
 	return aus;
 }
@@ -92,12 +110,18 @@ function etwas_fehlt(a: readonly Wort[], b: readonly Wort[]): boolean {
 
 const gleich = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-/** Die Zahlen, jede mit dem, was in ihrer Zeit oder mit ihrer Menge getan wird: dem nächsten Verb im selben Satz, sonst dem davor. */
-function zahlen(teile: readonly (Wort | Zahl)[], grad: boolean): string[] {
+/** Jede Menge, Zeit und Temperatur mit dem, wozu sie gehört, in ihrer Reihenfolge. */
+function bezuege(teile: readonly (Wort | Zahl)[], art: 'menge' | 'zeit' | 'grad', ist_ding: (w: string) => boolean): string[] {
+	const worte = (liste: readonly (Wort | Zahl)[]) => liste.filter((x): x is Wort => x.art === 'wort');
 	return teile.flatMap((z, i) => {
-		if (z.art !== 'zahl' || z.grad !== grad) return [];
-		const verb = (liste: readonly (Wort | Zahl)[]) => liste.find((x): x is Wort => x.art === 'wort' && x.satz === z.satz && !x.gross && tut(x.w))?.w;
-		return [`${z.wert}|${z.einheit}|${stamm(verb(teile.slice(i + 1)) ?? verb(teile.slice(0, i).reverse()) ?? '')}`];
+		if (z.art !== 'zahl' || (z.grad ? 'grad' : z.zeit ? 'zeit' : 'menge') !== art) return [];
+		const [davor, danach] = [worte(teile.slice(0, i)).reverse(), worte(teile.slice(i + 1))];
+		const tut_hier = (x: Wort) => !x.gross && tut(x.w);
+		// „Kartoffeln 20 Minuten, Bohnen 5 Minuten kochen“: Fehlt das Verb im Teilsatz, gilt das nächste im Satz.
+		const verb = [...danach, ...davor].find((x) => x.teil === z.teil && tut_hier(x)) ?? danach.find((x) => x.satz === z.satz && tut_hier(x)) ?? davor.find((x) => x.satz === z.satz && tut_hier(x));
+		const hier = (x: Wort) => x.teil === z.teil && ist_ding(x.w);
+		const dinge = art === 'menge' ? [danach.find(hier) ?? davor.find(hier)] : [...davor, ...danach].filter(hier);
+		return [[z.wert, z.einheit, stamm(verb?.w ?? ''), ...dinge.map((x) => (x ? stamm(x.w) : '')).sort()].join('|')];
 	});
 }
 
@@ -116,14 +140,14 @@ export function sagt_dasselbe(alt: string, neu: string, zutaten: readonly { id: 
 	const nur_worte = (x: readonly (Wort | Zahl)[]) => x.filter((y): y is Wort => y.art === 'wort');
 	const [wa, wb] = [nur_worte(a), nur_worte(b)];
 	if (etwas_fehlt(wa, wb) || etwas_fehlt(wb, wa)) return false;
-	if (!gleich(zahlen(a, false), zahlen(b, false)) || !gleich(zahlen(a, true), zahlen(b, true))) return false;
 
-	// Was wozu gehört, sagt die Reihenfolge. Groß ist ein Hauptwort sicher nur mitten im Satz, dann gilt es für beide Sätze.
-	const hauptworte = [wa, wb].flatMap((s) => s.filter((x, i) => x.gross && s[i - 1]?.satz === x.satz).map((x) => x.w));
+	// Groß geschrieben ist ein Ding, am Satzanfang nur, wenn es keine Tätigkeit ist: „Schneide die Zwiebeln“. Gilt es in einem der Sätze, dann in beiden.
+	const taetigkeit = (w: string) => tut(w) || kennt_verb(`${stamm(w)}en`) || kennt_verb(`${stamm(w)}n`);
+	const hauptworte = [wa, wb].flatMap((s) => s.filter((x, i) => x.gross && (s[i - 1]?.satz === x.satz || (!fuellt(x.w) && !taetigkeit(x.w)))).map((x) => x.w));
 	const kennt = new Set(zutaten.flatMap((z) => falten(z.name).split(/[^\p{L}]+/u)));
 	const ist_ding = (w: string) => !DRUMHERUM.test(w) && (hauptworte.some((h) => gleiches(h, w)) || [...kennt].some((k) => k.length > 1 && gleiches(k, w)));
-	const mehrere = a.filter((x) => x.art === 'zahl' && !x.grad).length > 1;
-	const folge = (x: readonly (Wort | Zahl)[]) => x.flatMap((y) => (y.art === 'wort' ? (ist_ding(y.w) ? [stamm(y.w)] : []) : mehrere && !y.grad ? [`${y.wert}|${y.einheit}`] : []));
+	for (const art of ['menge', 'zeit', 'grad'] as const) if (!gleich(bezuege(a, art, ist_ding), bezuege(b, art, ist_ding))) return false;
+	const folge = (x: readonly (Wort | Zahl)[]) => x.flatMap((y) => (y.art === 'wort' && ist_ding(y.w) ? [stamm(y.w)] : []));
 	return gleich(folge(a), folge(b));
 }
 
