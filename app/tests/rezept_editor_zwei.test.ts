@@ -43,7 +43,7 @@ const LAEUFE = Number(process.env.LAEUFE ?? 160);
 const AB = Number(process.env.AB ?? 0);
 const GRUPPEN = 8;
 /** Folgen, die beim Suchen einmal etwas gefunden haben. Sie laufen immer mit. */
-const FRUEHERE = [5227, 80413, 90423, 100657, 100737, 101298, 101416, 302813, 311230, 400695, 407748, 408743, 408847, 503637];
+const FRUEHERE = [5227, 80413, 90423, 100657, 100737, 101298, 101416, 302813, 311230, 400695, 407748, 408743, 408847, 503637, 811315];
 const SCHRITTE = 45;
 const REZEPT = '11111111-1111-4111-8111-111111111111';
 const PERSONEN = ['anna', 'ben'];
@@ -196,8 +196,10 @@ async function lauf(saat: number) {
 		gemerkte.delete(p.tab);
 		if (!a || p.tab.tot) return;
 		const satz = p.g.db.alles<Datensatz>('bearbeitungen').find((d) => d.id === a.id);
-		const drin = satz ? spuren(satz.stand.dokument) : [];
+		const drin = satz ? spuren(satz.stand.dokument) : new Set<string>();
 		for (const w of drin) (autor.get(w) === p.wer ? p.eigen : p.herein).add(w);
+		// Was es ersetzt oder weglässt, gehört auch dazu: Wiederholen nimmt es noch einmal weg.
+		if (satz) for (const w of spuren(satz.stand.basis)) if (!drin.has(w)) p.herein.add(w);
 		await p.tab.seite.uebernehmen(a, p.editor);
 	};
 	/** Ein Angebot, das jemand sieht, bevor er sich entscheidet. Inzwischen kann es dort weitergehen. */
