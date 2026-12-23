@@ -93,16 +93,20 @@ function platzhalter(md) {
 	return md.replace(/^\{\{waage-baudaten\}\}[ \t]*$/gm, baudaten);
 }
 
-/** Bild mit heller und dunkler Fassung: bild:liste → bilder/liste-hell.png und liste-dunkel.png */
+/** Bild mit heller und dunkler Fassung: bild:liste → bilder/liste-hell.png und liste-dunkel.png, hoch oder quer */
 function bild_html(alt, ziel, titel, ctx) {
 	if (ziel.startsWith('bild:')) {
 		const name = ziel.slice(5);
 		ctx.bilder.add(`${name}-hell.png`);
 		ctx.bilder.add(`${name}-dunkel.png`);
+		// Vom Telefon hoch im Rahmen, vom Rechner quer. Fotografiert ist doppelt so dicht.
+		const datei = join(BILDER, `${name}-hell.png`);
+		const mass = existsSync(datei) ? bildmass(datei) : { breite: 846, hoehe: 1764 };
+		const art = mass.breite > mass.hoehe ? 'bild breit' : 'foto';
 		const img =
 			`<picture><source srcset="/bilder/${name}-dunkel.png" media="(prefers-color-scheme: dark)">` +
-			`<img src="/bilder/${name}-hell.png" alt="${esc(alt)}" width="423" height="882" loading="lazy" decoding="async"></picture>`;
-		return titel ? `<figure class="foto">${img}<figcaption>${inline(titel, ctx)}</figcaption></figure>` : `<figure class="foto">${img}</figure>`;
+			`<img src="/bilder/${name}-hell.png" alt="${esc(alt)}" width="${mass.breite / 2}" height="${mass.hoehe / 2}" loading="lazy" decoding="async"></picture>`;
+		return `<figure class="${art}">${img}${titel ? `<figcaption>${inline(titel, ctx)}</figcaption>` : ''}</figure>`;
 	}
 	// Eigene Bilder aus website/bilder/: Maße aus der Datei, Bildunterschrift aus dem Titel.
 	const eigen = /^\/bilder\/(.+)$/.exec(ziel);
@@ -279,8 +283,8 @@ export function markdown(text, ctx = { bilder: new Set(), ueberschriften: [] }) 
 		// Ein Absatz aus lauter Fotos wird zur Bildreihe.
 		if (/^(<figure class="foto">[\s\S]*?<\/figure>\s*)+$/.test(html)) aus.push(`<div class="fotos">${html}</div>`);
 		// Ein eigenes Bild allein steht breit, mehrere hintereinander werden eine Reihe.
-		else if (/^(<figure class="bild">[\s\S]*?<\/figure>\s*)+$/.test(html))
-			aus.push(html.match(/<figure class="bild">/g).length > 1 ? `<div class="bilder">${html}</div>` : html);
+		else if (/^(<figure class="bild(?: breit)?">[\s\S]*?<\/figure>\s*)+$/.test(html))
+			aus.push(html.match(/<figure class="bild/g).length > 1 ? `<div class="bilder">${html}</div>` : html);
 		else aus.push(`<p>${html}</p>`);
 	}
 	return aus.join('\n');

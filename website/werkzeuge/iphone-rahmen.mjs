@@ -16,6 +16,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { playwright } from './playwright.mjs';
+import { schrift_laden } from './schrift.mjs';
 
 /** Größe des Fotos (ohne Statusleiste) in Punkten, wie bildschirmfotos.mjs es aufnimmt. */
 export const FOTO = { breite: 393, hoehe: 793 };
@@ -77,6 +78,7 @@ export async function rahmen(browser, png, { dunkel }) {
 		deviceScaleFactor: 1
 	});
 	try {
+		await schrift_laden(k);
 		const s = await k.newPage();
 		await s.setContent(seite(png.toString('base64'), dunkel));
 		await s.waitForSelector('body[data-fertig]');

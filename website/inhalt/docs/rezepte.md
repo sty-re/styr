@@ -26,6 +26,8 @@ Gesichert wird von allein, auch ohne Verbindung. Bis zu **Fertig** steht das Rez
 
 **Bearbeiten** auf der Seite des Rezepts. Oben, am Tablet und Rechner links, stehen alle Schritte.
 
+![Editor am Telefon: oben die Schritte der Lasagne, darunter Schritt 3 mit Foto, Satz, 500 g Hackfleisch und 8 Minuten](bild:editor)
+
 - **Umsortieren:** Schritte ziehen, am Telefon vorher lang drücken. Mit der Tastatur Alt und die Pfeiltasten.
 - **Fotos:** aufnehmen, aus der Mediathek wählen, einfügen oder am Rechner hineinziehen.
 - **Teilen, verbinden, duplizieren, löschen** und eine Überschrift stehen unter **…** am Schritt.
@@ -45,6 +47,8 @@ Unter **…** oben:
 
 Auf der Seite des Rezepts die Portionen mit Minus und Plus wählen. Einkaufen, Planen und Kochen rechnen damit, das Rezept selbst bleibt. **Nach einer Zutat rechnen** geht andersherum: Wer noch 730 g Mehl hat, trägt das ein und sieht, was sonst dazugehört.
 
+![Nach einer Zutat rechnen: Aus 730 g Mehl werden 1,46 l Milch, 9 Eier und 11,7 Portionen](bild:nach-zutat)
+
 Zutaten, die nicht mitrechnen sollen, etwa ein Lorbeerblatt, bekommen im Blatt der Zutat **Rechnet mit den Portionen** ausgeschaltet. Zeiten und Temperaturen rechnet Styr nie um.
 
 Im Essensplan steht neben jedem Rezept, für wie viele es geplant ist. Ein Tipp darauf ändert es.
@@ -52,6 +56,8 @@ Im Essensplan steht neben jedem Rezept, für wie viele es geplant ist. Ein Tipp 
 ## Zeitplan
 
 Unter **…** oben zeigt **Zeitplan** das Rezept auf der Uhr, von der Essenszeit zurück gerechnet. Kräftig ist, wobei man selbst zu tun hat, blass, was von allein läuft. Schritte ohne Zeit zählen fünf Minuten und haben einen gestrichelten Rand.
+
+![Zeitplan der Lasagne am Rechner: Schritte auf einer Uhr von 17:15 bis 19:00, getrennt nach Hände, Herd und Ofen](bild:zeitplan)
 
 Was nebeneinander laufen soll, zieht man am Tablet oder Rechner an die passende Stelle. Am Telefon den Schritt antippen und **Gleichzeitig mit dem vorigen** einschalten.
 

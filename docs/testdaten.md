@@ -22,6 +22,18 @@ dafür sind nicht mehr hier, die Quellen der Fotos bleiben.
 | Schritt 3 | [Cooking oturtma.jpg](https://commons.wikimedia.org/wiki/File:Cooking_oturtma.jpg) | E4024 | CC BY-SA 4.0 |
 | Schritt 9 | [Lasagne in roaster.jpg](https://commons.wikimedia.org/wiki/File:Lasagne_in_roaster.jpg) | User:Løken | CC BY-SA 3.0 |
 
+Dieselben Fotos sind auf den Bildschirmfotos von sty.re und docs.sty.re
+und im README zu sehen (`website/bilder/`):
+
+| Foto | Auf den Bildern |
+|---|---|
+| Lasagna bolognese.jpg | `heute`, `essen`, `rezept`, `editor` |
+| Chopped Onions.JPG | `editor`, `aufnehmen` |
+| Cooking oturtma.jpg | `editor`, `zeitplan` |
+
+Die Kochbuchseite auf `abfotografieren` ist kein fremdes Foto, sie kommt
+aus `website/werkzeuge/kochbuchseite.mjs`.
+
 ## Titelbilder der Test-Rezepte (2026-12-05)
 
 Auf einer Instanz als 1280-px-Vorschau eingespielt.

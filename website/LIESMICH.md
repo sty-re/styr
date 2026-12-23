@@ -16,7 +16,7 @@ Das Ergebnis liegt in `website/dist/sty.re/` und `website/dist/docs.sty.re/`, je
 - Jede Doku-Seite hat oben einen Kopf mit `titel`, `beschreibung` (für `<meta name="description">` und Open Graph), `reihe` (Reihenfolge in der Seitenleiste) und freiwillig `nav` (kürzerer Name für die Seitenleiste). Der Dateiname wird zum Pfad: `installation.md` → `https://docs.sty.re/installation/`.
 - Die Seite „Umgebungsvariablen“ entsteht aus `app/src/env.ts`. Neue Variablen erscheinen beim nächsten Bau von selbst. Lässt sich die Datei nicht lesen, bricht der Bau ab.
 - Interne Links schreibt man wurzelrelativ (`/sicherung/#wiederherstellen`). Ein Link auf eine Seite oder einen Anker, den es nicht gibt, bricht den Bau ab. Ein fehlendes Bild gibt eine Warnung.
-- Bildschirmfotos bindet man als `![Beschreibung](bild:liste "**Titel** Satz darunter")` ein. Das wird zu `bilder/liste-hell.png` und `bilder/liste-dunkel.png`, je nach Farbschema. Mehrere solcher Zeilen hintereinander werden eine Bildreihe.
+- Bildschirmfotos bindet man als `![Beschreibung](bild:liste "**Titel** Satz darunter")` ein. Das wird zu `bilder/liste-hell.png` und `bilder/liste-dunkel.png`, je nach Farbschema. Ein Foto im Querformat (vom Rechner) steht breit. Mehrere solcher Zeilen hintereinander werden eine Bildreihe.
 - Das Styr-Symbol kommt unverändert aus `app/static/`.
 - Eigene Bilder bindet man als `![Beschreibung](/bilder/waage/wiegen.png "**Titel** Satz darunter")` ein. Breite und Höhe liest der Bau aus der Datei (PNG oder JPEG). Ein Bild allein steht breit, mehrere Zeilen hintereinander werden eine Reihe.
 - `og: waage/og.jpg` und `og_alt:` im Kopf einer Seite setzen ein eigenes Vorschaubild (1200 × 630) statt `bilder/og.png`.
@@ -45,13 +45,16 @@ cd ..
 node website/werkzeuge/bildschirmfotos.mjs http://127.0.0.1:5176
 ```
 
-Das schreibt `website/bilder/<name>-hell.png` und `-dunkel.png` für `heute`, `liste`, `vorrat`, `essen`, `rezept`, `kochen` und `personen`, jedes in einem iPhone-Rahmen mit Dynamic Island und Statusleiste (9:41, Empfang, WLAN, Akku). Aufgenommen wird in 393 × 793 bei doppelter Dichte, also ohne die 59 pt der Statusleiste, die `werkzeuge/iphone-rahmen.mjs` dazusetzt. Das fertige Bild ist 846 × 1764 px mit durchsichtigem Hintergrund. `--ohne-rahmen` nimmt nur den Bildschirm in 393 × 852 auf.
+Das schreibt `website/bilder/<name>-hell.png` und `-dunkel.png` für `heute`, `liste`, `vorrat`, `essen`, `rezept`, `kochen`, `editor`, `nach-zutat`, `aufnehmen`, `durchsehen` und `personen`, jedes in einem iPhone-Rahmen mit Dynamic Island und Statusleiste (9:41, Empfang, WLAN, Akku). Aufgenommen wird in 393 × 793 bei doppelter Dichte, also ohne die 59 pt der Statusleiste, die `werkzeuge/iphone-rahmen.mjs` dazusetzt. Das fertige Bild ist 846 × 1764 px mit durchsichtigem Hintergrund. `--ohne-rahmen` nimmt nur den Bildschirm in 393 × 852 auf. `zeitplan` ist ein Rechner, 1200 × 750 ohne Rahmen. Was das Skript für ein Foto anlegt, löscht es wieder. `--nur heute,essen` nimmt nur diese auf. Nicht zwei Aufnahmen `kochen` oder die Oberflächentests nebenher laufen lassen: Sie stören sich.
 
 - Die Statusleiste bekommt die Farbe der obersten Zeile des Fotos. Ein Foto aus einer anderen Quelle (786 × 1586 px) rahmt `node website/werkzeuge/iphone-rahmen.mjs <foto.png> <ziel.png> [--dunkel]`.
 - Dieselben Bilder nutzen das README dieses Repos und das Profil der Organisation (`sty-re/.github`, Ordner `profile/grafik/`). Dorthin nach dem Erneuern kopieren.
 
+- `abfotografieren` und `gelesen` brauchen den nachgebauten Anbieter, es geht nichts hinaus. `node werkzeuge/ki-spielen.mjs` in `app/` starten, die drei Zeilen aus seinem Kopf in die `.env` eintragen, den Dev-Server neu starten und `--nur gelesen,abfotografieren` angeben. Die übrigen Fotos ohne ihn aufnehmen, sonst zeigen sie Knöpfe, die es ohne Einrichtung nicht gibt. Die Kochbuchseite zeichnet `werkzeuge/kochbuchseite.mjs` zum Rezept des Anbieters.
+- San Francisco gibt es nur am Mac. Auf anderen Rechnern lädt `werkzeuge/schrift.mjs` dafür Inter (SIL OFL 1.1) aus dem Netz.
+- Welche Fotos aus Wikimedia Commons auf den Bildern sind, steht mit Urheber und Lizenz in `docs/testdaten.md`.
 - `einrichten` gibt es nur bei leerer Datenbank, `anmelden` nur ohne `SCHEIN_BENUTZER`. Für diese beiden eine zweite Instanz ohne Testdaten und ohne `SCHEIN_BENUTZER` starten und `--nur einrichten,anmelden` angeben. Damit beide das Formular für lokale Konten zeigen und nicht den SSO-Knopf, dabei `OIDC_ISSUER=` und `OIDC_CLIENT_ID=` leer und `LOKALE_KONTEN=an` setzen. Mit einem lokalen Konto statt Schein-Anmeldung meldet sich das Skript über `STYR_BENUTZER` und `STYR_PASSWORT` an.
-- `--rezept <id>` wählt das Rezept für `rezept` und `kochen`, sonst nimmt es das erste.
+- `--rezept <id>` wählt das Rezept für `rezept`, `kochen`, `editor` und `zeitplan`, sonst nimmt es die Lasagne.
 - Playwright sucht das Skript in `app/node_modules` (nach `npm ci` in `app/`). Liegt es woanders, `STYR_PLAYWRIGHT` auf diesen Ordner setzen.
 
 Das Vorschaubild für Open Graph (`bilder/og.png`, 1200 × 630) erzeugt:

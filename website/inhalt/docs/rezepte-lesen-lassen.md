@@ -13,12 +13,15 @@ Ohne Einrichtung ist das aus und nirgends zu sehen. Rezepte tippen, von einer We
 
 ## Benutzen
 
+![Rezept abfotografieren: eine Kochbuchseite, darunter Noch eine Seite, Aus der Mediathek und Lesen](bild:abfotografieren)
+![Das gelesene Rezept im Editor: Die Milch ist orange markiert, daneben steht Stimmt](bild:gelesen)
+
 - **Abfotografieren:** Neues Rezept, Kamera, **Rezept abfotografieren**. Bis zu fünf Seiten, auch aus der Mediathek. Man kann schon weiterschreiben, während gelesen wird.
 - **Einfügen:** Ein ganzes Rezept als Text in das Namensfeld oder in einen Schritt einfügen.
 - **Sprechen:** Das Mikrofon neben der Kamera antippen, oder gedrückt halten und loslassen. Ein Satz wird der Schritt, an dem man gerade ist, mehrere werden ein Rezept. Es geht auch [beim Kochen](/rezepte-aufnehmen/).
 - **Sätze glätten:** im Menü „…“. Jeder Vorschlag steht neben dem alten Satz und lässt sich einzeln übernehmen. Der Stand davor bleibt unter **Fassungen**.
 
-Was schlecht zu lesen war, ist orange markiert, bis man es ändert oder auf **Stimmt** tippt. Rückgängig nimmt das ganze gelesene Rezept wieder weg.
+Was schlecht zu lesen war, ist orange markiert, auch oben am Schritt, bis man es ändert oder auf **Stimmt** tippt. Rückgängig nimmt das ganze gelesene Rezept wieder weg.
 
 **Bitte nachlesen, bevor man danach kocht.** Ein Modell verliest sich, vor allem bei Handschrift, Brüchen und Flecken, und es merkt das nicht immer selbst. Eine falsche Menge kann auch ohne Markierung dastehen.
 
