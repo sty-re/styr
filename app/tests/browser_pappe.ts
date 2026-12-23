@@ -245,7 +245,7 @@ export class Server {
 		const version = this.stand.version + 1;
 		this.stand = { version, entwurf, dokument: d, von: null, sicherungen: n.id ? [...this.stand.sicherungen, { id: n.id, version }].slice(-20) : this.stand.sicherungen };
 		this.geaendert_von = wer;
-		this.je_etwas ||= !rezept_leer(d);
+		this.je_etwas ||= !rezept_leer(d) || !entwurf;
 		if (n.id) this.bei_annahme(n.id, version);
 		return 'gesichert';
 	}

@@ -43,7 +43,7 @@ const LAEUFE = Number(process.env.LAEUFE ?? 160);
 const AB = Number(process.env.AB ?? 0);
 const GRUPPEN = 8;
 /** Folgen, die beim Suchen einmal etwas gefunden haben. Sie laufen immer mit. */
-const FRUEHERE = [5227, 80413, 90423, 100657, 100737, 101298, 101416];
+const FRUEHERE = [5227, 80413, 90423, 100657, 100737, 101298, 101416, 302813, 311230, 400695, 407748, 408743, 408847];
 const SCHRITTE = 45;
 const REZEPT = '11111111-1111-4111-8111-111111111111';
 const PERSONEN = ['anna', 'ben'];
@@ -160,7 +160,8 @@ async function lauf(saat: number) {
 			// „Dein Stand bleibt auf diesem Gerät“ stimmt auch. Einen Moment darf das Neuablegen dauern.
 			const e = p.editor;
 			const da = p.g.db.alles<Datensatz>('bearbeitungen').filter((d) => d.wer === p.wer);
-			const drin = new Set(da.flatMap((d) => [...spuren(d.stand.dokument)]));
+			// Was beim Server steht, ist auch nicht weg: Kommt gerade ein Angebot mit Foto herein, liegt nur das Angebot im Gerät.
+			const drin = new Set([server.stand.dokument, ...da.map((d) => d.stand.dokument)].flatMap((d) => [...spuren(d)]));
 			const fehlt = !p.abgemeldet && e.zustand !== 'beendet' && e.gemerkt && !e.sauber && [...spuren(e.dok)].some((w) => p.eigen.has(w) && !drin.has(w));
 			p.luecke = fehlt ? p.luecke + 1 : 0;
 			if (p.luecke === 4) klagen(p, 'sagt, der Stand liege im Gerät, aber er liegt dort nicht');
@@ -400,6 +401,11 @@ async function lauf(saat: number) {
 	expect(fotos.filter((f) => autor.get(f.id) !== f.wer), 'Foto unter falscher Person in der Ablage').toEqual([]);
 	// Wer angemeldet ist, hat alles oben, und liegen bleibt nur, was der Server nicht nimmt.
 	for (const p of plaetze.filter((p) => p.g.angemeldet === p.wer && !p.abgemeldet)) {
+		if (server.geloescht) {
+			// Zuletzt mit Absicht gelöscht, und niemand hatte noch etwas Eigenes. Sonst gäbe es das Rezept wieder.
+			expect([p.wer, p.editor.zustand, p.editor.eigenes]).toEqual([p.wer, 'fehlt', false]);
+			continue;
+		}
 		const haengt = alle_fotos(p.editor.dok).some((id) => abgelehnt.has(id));
 		if (!haengt) expect([p.wer, p.editor.zustand, p.editor.sauber, gleich(geputzt(p.editor.dok), server.stand.dokument)]).toEqual([p.wer, 'gesichert', true, true]);
 	}
