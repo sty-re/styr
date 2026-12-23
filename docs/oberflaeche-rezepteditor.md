@@ -74,15 +74,45 @@ und Pfeil. Danach wartet kein Schritt auf einen, der hinter ihm steht.
 - **Rückgängig** hält 200 Stände. Tippen und mehrfaches Plus zählen
   zusammen als einer. Im Textfeld nimmt erst der Browser Getipptes zurück,
   dann der Editor.
+- **Ausgewertet** wird ein Satz nur, wenn jemand darin getippt hat, und
+  nur das Neue. Eine Menge, die schon im Text stand, bleibt dort.
+- **Eine Bearbeitung** ist ein offener Editor: Person, Rezept, eigene
+  Kennung. Dazu gehören der Stand des Servers, von dem sie ausgeht, das
+  Dokument auf dem Schirm und die Fotos, die noch nicht oben sind.
+  Bestätigt ist sie, wenn der Server einen Stand zurückgibt, der alles
+  enthält, und die Fotos angenommen hat. Eine Umleitung, die Seite eines
+  Proxys oder halbes JSON bestätigen nichts. Beschrieben ist das im Kopf
+  von `lib/rezept_editor.svelte.ts`.
+- **Im Gerät** liegt, was nicht bestätigt ist, unter Person, Rezept und
+  Bearbeitung (`lib/rezept_leitung.ts`): der Text in localStorage, Fotos
+  in IndexedDB. Jede Bearbeitung löscht nur ihre eigene Ablage, zwei Tabs
+  kommen sich also nicht in die Quere.
+- **Nachgeholt** wird, was ein geschlossener oder abgestürzter Tab
+  zurückließ: beim Start von Styr, beim Öffnen des Editors und wenn das
+  Netz wiederkommt. Ob ein Tab noch lebt, sagt eine Sperre des Browsers
+  (Web Locks).
 - **409:** Verschiedene Schritte werden zusammengeführt, ohne ein Wort.
-  Derselbe Schritt: Der fremde Stand gilt, der eigene liegt als „Nicht
-  übernommen“ unter Fassungen, und unten steht ein Satz dazu.
-- **Ohne Netz** liegt der Stand in localStorage, Fotos in IndexedDB. Er
-  geht hoch, sobald die Verbindung da ist, auch nach einem Neustart und
-  ohne dass jemand den Editor öffnet (`nachholen()` im Layout).
+  Derselbe Schritt: Der fremde Stand gilt, und der eigene liegt als „Nicht
+  übernommen“ unter Fassungen, mit allem, was währenddessen noch getippt
+  oder fotografiert wurde. „Fertig“ bricht dabei ab. Rückgängig nimmt nur
+  Eigenes zurück: Was einer fremden Änderung widerspricht, fällt aus dem
+  Verlauf.
+- **Sitzung abgelaufen:** Der Server antwortet mit 401 statt mit einer
+  Umleitung. Der Editor sagt es, behält alles und führt zur Anmeldung und
+  zurück. Jede Anfrage nennt im Kopf `x-styr-person` ihre Person: Ist am
+  selben Gerät inzwischen jemand anderes angemeldet, nimmt der Server
+  nichts an.
+- **Abmelden** löscht alles von dieser Person aus dem Gerät, wie den
+  Zwischenspeicher der Liste. Liegt noch Ungesichertes da, versucht Styr es
+  hochzubringen und fragt sonst vorher.
 - **Fotos** bekommen ihre Id im Editor und stehen sofort da. Bis eins oben
   ist, nennt das gesendete Dokument es nicht. Dasselbe Foto zweimal zu
-  schicken schadet nicht.
+  schicken schadet nicht. Haben beide Schritte beim Verbinden eins, fragt
+  der Editor, welches bleibt.
+
+Zufällige Folgen mit zwei Editoren, Lücken im Netz und geschlossenen Tabs
+prüft `tests/rezept_editor_zwei.test.ts`: Jede Eingabe steht am Ende im
+Rezept oder in einer Fassung.
 
 ## Zeitplan
 
@@ -100,7 +130,9 @@ Zeiten haben einen gestrichelten Rand, am Telefon dazu „etwa“.
   wie möglich, deshalb springt der Block an die errechnete Stelle. In eine
   andere Spur gezogen wechselt er den Platz.
 - **„Gleichzeitig“** lässt den Schritt danach auf alle warten, die
-  nebeneinander laufen.
+  nebeneinander laufen. Ein neuer Schritt dahinter wartet ebenso auf alle.
+- **Ein eingesetztes Rezept** ist ein Block und dauert so lange wie seine
+  Schritte zusammen, gerechnet wie im Kochmodus.
 
 Platz und „Läuft von allein“ leitet Styr aus dem letzten Verb und der Hitze
 ab (`ablauf_ableiten()` in `lib/verben.ts`), auch beim Import und beim

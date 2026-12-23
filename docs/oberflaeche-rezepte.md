@@ -64,9 +64,10 @@ einmal in `schritt_anzeige()` (`app/src/lib/kochseiten.ts`),
   zu wenig als eine falsche.
 - **Zeiten** („5 Minuten“, „zwanzig Minuten“, „30–40 Min.“, „eine halbe
   Stunde“) als Marke mit Uhr in der Akzentfarbe. Bei einer Spanne läuft
-  der Timer im Kochmodus bis zur ersten Zahl, dann nachsehen. Sagt das
-  Feld etwas anderes als der Satz, gilt das Feld. Sonst kommt die Angabe
-  aus dem Satz, weil dort auch Spannen und zwei Zeiten stehen.
+  der Timer im Kochmodus bis zur ersten Zahl, dann nachsehen. Es gilt
+  das Feld am Schritt, auch wenn es leer ist: Wer die Zeit entfernt, hat
+  auch beim Kochen keine Uhr. Sagt der Satz dasselbe, kommt die Angabe von
+  dort, weil er auch Spannen und zwei Zeiten kennt.
 - **Hitze** („180 °C Umluft“, „mittlere Hitze“) als Marke mit
   Thermometer, ebenfalls in der Akzentfarbe.
 

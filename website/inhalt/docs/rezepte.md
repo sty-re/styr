@@ -17,7 +17,7 @@ Unter **Rezepte** auf **+** tippen. Styr öffnet ein leeres Rezept. Es gibt drei
 - **Aus Verben:** „Anbraten“ antippen und die Zutaten dazu. Den Satz schreibt Styr, ändern lässt er sich immer.
 - **Aus dem Netz:** Statt des Namens den Link zu einem Rezept einfügen. Styr holt Zutaten, Schritte und Fotos von dort.
 
-Gesichert wird von allein, auch ohne Verbindung. Bis zu **Fertig** steht das Rezept in der Übersicht unter „Entwürfe“.
+Gesichert wird von allein, auch ohne Verbindung. Bis zu **Fertig** steht das Rezept in der Übersicht unter „Entwürfe“. Wer sich abmeldet, während noch etwas nicht gesichert ist, wird vorher gefragt.
 
 ## Ändern
 
