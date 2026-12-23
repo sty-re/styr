@@ -21,8 +21,8 @@ const EINTRAG_FEHLT = 'Diesen Eintrag gibt es nicht.';
 
 /** Die Tage von `von` bis `bis`, Standard heute und sechs weitere. */
 function zeitraum(von_roh?: string | null, bis_roh?: string | null) {
-	const von = von_roh || heute_als_text();
-	const bis = bis_roh || (tag_gueltig(von) ? tag_verschieben(von, 6) : '');
+	const von = von_roh ?? heute_als_text();
+	const bis = bis_roh ?? (tag_gueltig(von) ? tag_verschieben(von, 6) : '');
 	if (!tag_gueltig(von) || !tag_gueltig(bis)) {
 		throw new Fachfehler('„von“ und „bis“ müssen gültige Tage im Format JJJJ-MM-TT sein.');
 	}

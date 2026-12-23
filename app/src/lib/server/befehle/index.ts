@@ -46,8 +46,14 @@ const nach_name = new Map(BEFEHLE.map((b) => [b.name, b]));
 export const gruppe_von = (b: Befehl) => b.name.slice(0, b.name.indexOf('.'));
 export const GRUPPEN = [...new Set(BEFEHLE.map(gruppe_von))];
 
-/** Was ein Schlüssel mit diesem Bereich darf, in fester Reihenfolge. */
-export const befehle_fuer = (bereich: ApiBereich) => BEFEHLE.filter((b) => b.an() && bereich_reicht(bereich, b.geltungsbereich));
+/** Der Befehl, wie dieser Bereich ihn bekommt. */
+const fassung = (b: Befehl, bereich: ApiBereich): Befehl => (bereich === 'liste' && b.schmal ? { ...b, ...b.schmal } : b);
+
+/** Was dieser Schlüssel darf, in fester Reihenfolge und in seiner Fassung. */
+export const befehle_fuer = (z: Pick<Zugriff, 'bereich' | 'benutzer'>): Befehl[] =>
+	BEFEHLE.filter((b) => b.an() && bereich_reicht(z.bereich, b.geltungsbereich) && (z.benutzer || !b.nur_person)).map((b) =>
+		fassung(b, z.bereich)
+	);
 
 /** Ein Befehl, wie ihn `GET /api/v1/befehle` beschreibt. */
 export const befehl_zeigen = (b: Befehl) => ({
@@ -88,12 +94,14 @@ function passt_nicht(f: unknown): boolean {
 
 /** Prüft Recht und Eingabe und führt aus. Wirft nur `Fachfehler`. */
 export async function ausfuehren(name: string, eingabe: unknown, z: Zugriff): Promise<Ergebnis> {
-	const b = nach_name.get(name);
+	const voll = nach_name.get(name);
+	const b = voll && fassung(voll, z.bereich);
 	if (!b) throw new Fachfehler(`Den Befehl „${name}“ gibt es nicht.`, 404);
 	if (!b.an()) throw new Fachfehler(`„${name}“ ist in diesem Styr ausgeschaltet.`, 404);
 	if (!bereich_reicht(z.bereich, b.geltungsbereich)) {
 		throw new Fachfehler(`„${name}“ braucht einen Schlüssel mit Bereich „${b.geltungsbereich}“, dieser hat „${z.bereich}“.`, 403);
 	}
+	if (b.nur_person && !z.benutzer) throw new Fachfehler(`„${name}“ braucht einen Schlüssel, der einer Person gehört.`, 403);
 	if (!bremse.erlaubt(z.schluesselId)) throw new Fachfehler('Zu viele Befehle auf einmal. Bitte eine Minute warten.', 429);
 	const mangel = pruefen(b.eingabe, eingabe);
 	if (mangel) throw new Fachfehler(mangel);

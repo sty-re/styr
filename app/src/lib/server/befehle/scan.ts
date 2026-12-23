@@ -24,6 +24,7 @@ const PRODUKT = id('Code: „id“ des Produkts aus scan.buchen, scan.eingang od
 const RICHTUNG = auswahl('ein: einräumen, aus: entnehmen, auto: ein, wenn es frisch gekauft ist, sonst aus', ['auto', 'ein', 'aus']);
 const FAKTOR = ganzzahl('Wie oft der Scan zählt', { von: 1, bis: 99 });
 const SCHLUESSEL = text('Eigene Kennung gegen doppeltes Buchen, 8 bis 64 Buchstaben, Ziffern, - oder _', { hoechstens: 64 });
+const GS1 = text('Voller GS1-Text mit Datum, Los oder Gewicht, wenn der Code einer ist', { hoechstens: 500 });
 const ZUORDNUNG = {
 	produkt_id: PRODUKT,
 	je_scan: text('Was ein Scan bucht, etwa „1 Dose“ oder „500 g“', { hoechstens: 60 }),
@@ -65,7 +66,7 @@ export const befehle = [
 			code: text('EAN/GTIN oder Hauscode (STRH0001)', { hoechstens: 100 }),
 			richtung: frei(RICHTUNG),
 			faktor: frei(FAKTOR),
-			gs1: frei(text('Voller GS1-Text mit Datum, Los oder Gewicht, wenn der Code einer ist', { hoechstens: 500 })),
+			gs1: frei(GS1),
 			schluessel: frei(SCHLUESSEL)
 		},
 		deckt: ['/vorrat/station?/scan'],
@@ -77,13 +78,20 @@ export const befehle = [
 		name: 'scan.zuordnen',
 		beschreibung: 'Merkt sich, was ein Code ist, und bucht auf Wunsch gleich den Scan dazu.',
 		art: 'schreibend',
-		felder: { ...ZUORDNUNG, buchen: frei(ja_nein('Den Scan danach auch buchen')), richtung: frei(RICHTUNG), faktor: frei(FAKTOR) },
+		felder: {
+			...ZUORDNUNG,
+			buchen: frei(ja_nein('Den Scan danach auch buchen')),
+			richtung: frei(RICHTUNG),
+			faktor: frei(FAKTOR),
+			gs1: frei(GS1),
+			schluessel: frei(SCHLUESSEL)
+		},
 		deckt: ['/vorrat/station?/zuordnen'],
 		tun: async (e, z) => ({
 			zugeordnet: true,
 			ergebnis: await zuordnen_und_buchen(
 				await zuordnung(e),
-				e.buchen ? { schluessel: crypto.randomUUID(), richtung: e.richtung, faktor: e.faktor } : null,
+				e.buchen ? { schluessel: schluessel(e.schluessel), richtung: e.richtung, faktor: e.faktor, gs1: e.gs1 } : null,
 				kamera(z)
 			)
 		})

@@ -15,12 +15,13 @@ const MUSTER = /^[A-Za-z0-9_-]{32}$/;
 export const token_hash = (token: string) => createHash('sha256').update(token).digest('hex');
 export const ist_token = (t: string) => MUSTER.test(t);
 
-export async function einladung_anlegen(von: string, jetzt = new Date()) {
+/** `ueber`: der Schlüssel, über den sie entsteht. Mit ihm endet sie. */
+export async function einladung_anlegen(von: string, jetzt = new Date(), ueber: string | null = null) {
 	const token = randomBytes(24).toString('base64url');
 	const bis = new Date(jetzt.getTime() + EINLADUNG_TAGE * 24 * 60 * 60 * 1000);
 	const [e] = await db
 		.insert(einladung)
-		.values({ tokenHash: token_hash(token), angelegtVon: von, angelegtAm: jetzt, laeuftAbAm: bis })
+		.values({ tokenHash: token_hash(token), angelegtVon: von, angelegtAm: jetzt, laeuftAbAm: bis, ueberId: ueber })
 		.returning({ id: einladung.id });
 	return { id: e.id, token, bis };
 }

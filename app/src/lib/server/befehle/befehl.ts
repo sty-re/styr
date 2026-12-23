@@ -45,6 +45,13 @@ export type Befehl = {
 	aussenwelt: boolean;
 	/** Hängt an einem freiwilligen Dienst: ausgeschaltet fehlt der Befehl im Verzeichnis. */
 	an: () => boolean;
+	/** Braucht eine Person hinter dem Schlüssel: Systemschlüssel bekommen ihn nicht angeboten. */
+	nur_person: boolean;
+	/**
+	 * Fassung für Schlüssel mit Bereich `liste`, wenn sie weniger dürfen als
+	 * die mit `haushalt`: weniger Felder, weniger in der Antwort.
+	 */
+	schmal?: Pick<Befehl, 'beschreibung' | 'eingabe' | 'spalten' | 'tun'>;
 	eingabe: JsonSchema;
 	/** Spalten, die die CLI bei Listen zeigt; ohne Angabe wählt sie selbst. */
 	spalten?: string[];
@@ -57,6 +64,19 @@ export type Befehl = {
 	tun: (eingabe: Record<string, unknown>, z: Zugriff) => Promise<Ergebnis>;
 };
 
+/** Nur Einkaufsliste: höchstens, was `/api/liste` schon konnte. */
+export const schmale_fassung = <F extends Felder>(b: {
+	beschreibung: string;
+	felder: F;
+	spalten?: string[];
+	tun: (e: Eingabe<F>, z: Zugriff) => Promise<Ergebnis>;
+}): Befehl['schmal'] => ({
+	beschreibung: b.beschreibung,
+	eingabe: objekt(b.felder),
+	spalten: b.spalten,
+	tun: b.tun as unknown as Befehl['tun']
+});
+
 export function befehl<F extends Felder>(b: {
 	name: string;
 	beschreibung: string;
@@ -67,6 +87,9 @@ export function befehl<F extends Felder>(b: {
 	aussenwelt?: boolean;
 	/** Ohne Angabe immer. */
 	an?: () => boolean;
+	/** Ohne Angabe bei allen mit Bereich `alles`. */
+	nur_person?: boolean;
+	schmal?: Befehl['schmal'];
 	felder: F;
 	spalten?: string[];
 	deckt?: string[];
@@ -78,6 +101,7 @@ export function befehl<F extends Felder>(b: {
 		aussenwelt: false,
 		an: () => true,
 		deckt: [],
+		nur_person: (b.geltungsbereich ?? 'alles') === 'alles',
 		...rest,
 		idempotent: b.idempotent ?? b.art === 'lesend',
 		eingabe: objekt(felder),

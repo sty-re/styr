@@ -9,6 +9,8 @@ import type { RequestHandler } from './$types';
 import { json_objekt, v1_zugang } from '#lib/server/api_v1';
 import { als_antwort } from '#lib/server/fehler';
 import { essen_planen, plan_lesen } from '#lib/server/plan';
+import { name_aufraeumen } from '#lib/eingabe';
+import { tag_gueltig } from '#lib/termine';
 
 export const GET: RequestHandler = async ({ locals, url }) => {
 	const zugang = v1_zugang(locals);
@@ -30,15 +32,14 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 	if (d.rezept_id !== undefined && d.rezept_id !== null && typeof d.rezept_id !== 'string') {
 		return json({ fehler: 'Ungültige rezept_id.' }, { status: 400 });
 	}
+	const datum = typeof d.datum === 'string' ? d.datum.trim() : '';
+	const rezept_id = (d.rezept_id as string | null | undefined)?.trim() || null;
+	const freitext = typeof d.freitext === 'string' ? d.freitext : null;
+	if (tag_gueltig(datum) && !rezept_id && !name_aufraeumen((freitext ?? '').trim())) {
+		return json({ fehler: 'Bitte „rezept_id“ oder „freitext“ angeben.' }, { status: 400 });
+	}
 	try {
-		const eintrag = await essen_planen(
-			{
-				datum: typeof d.datum === 'string' ? d.datum.trim() : '',
-				rezept_id: d.rezept_id as string | null | undefined,
-				freitext: typeof d.freitext === 'string' ? d.freitext : null
-			},
-			zugang.benutzerId
-		);
+		const eintrag = await essen_planen({ datum, rezept_id, freitext }, zugang.benutzerId);
 		return json({ eintrag }, { status: 201 });
 	} catch (f) {
 		return als_antwort(f);

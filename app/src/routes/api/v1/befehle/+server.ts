@@ -17,7 +17,7 @@ export const GET: RequestHandler = ({ locals, url }) => {
 				version: STYR_VERSION,
 				bereich: z.bereich,
 				person: z.benutzer?.anzeigename ?? null,
-				befehle: befehle_fuer(z.bereich).map(befehl_zeigen)
+				befehle: befehle_fuer(z).map(befehl_zeigen)
 			},
 			{ headers: { 'cache-control': 'no-store' } }
 		);

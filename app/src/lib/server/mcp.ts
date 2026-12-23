@@ -147,13 +147,17 @@ export async function mcp_beantworten(roh: string, kopf: Headers, z: Zugriff, be
 				: ergebnis
 		);
 
-	const erlaubt = befehle_fuer(z.bereich).filter((b) => !bereiche || bereiche.has(gruppe_von(b)));
+	const erlaubt = befehle_fuer(z).filter((b) => !bereiche || bereiche.has(gruppe_von(b)));
 	if (modern && n.method === 'server/discover') {
 		return fertig({ supportedVersions: MCP_FASSUNGEN, capabilities: { tools: {} }, instructions: ANLEITUNG }, true);
 	}
 	if (!modern && n.method === 'ping') return fertig({});
 	if (n.method === 'tools/list') return fertig({ tools: erlaubt.map(werkzeug) }, true);
 	if (n.method === 'tools/call') {
+		// Ein fehlendes Feld heißt „ohne Angaben“, ein falsches ist ein Fehler und führt nichts aus.
+		if (params.arguments !== undefined && !ist_objekt(params.arguments)) {
+			return fehler(200, id, -32602, '„arguments“ muss ein Objekt sein.');
+		}
 		const b = erlaubt.find((x) => werkzeugname(x) === params.name);
 		if (!b) return fehler(200, id, -32602, `Das Werkzeug „${String(params.name)}“ gibt es nicht.`);
 		try {

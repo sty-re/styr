@@ -5,7 +5,7 @@
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { db } from '#lib/server/db';
-import { benutzer } from '#lib/server/db/schema';
+import { benutzer, einkaufsposten } from '#lib/server/db/schema';
 import { schluessel_anlegen, type ApiBereich } from '#lib/server/api_schluessel';
 import { bremse_leeren } from '#lib/server/befehle';
 import { handle } from '../src/hooks.server';
@@ -104,7 +104,10 @@ describe('Fassungen mit Handschlag', () => {
 describe('Zugang', () => {
 	it('verlangt einen Schlüssel und die eigene Herkunft', async () => {
 		expect((await modern('tools/list', {}, {}, { t: null })).status).toBe(401);
-		expect((await modern('tools/list', {}, { origin: 'http://boese.example' })).status).toBe(403);
+		// Ein fremder Origin erfährt auch ohne oder mit falschem Schlüssel nur, dass er fremd ist.
+		for (const t of [token, null, 'styr_falsch']) {
+			expect((await modern('tools/list', {}, { origin: 'http://boese.example' }, { t })).status).toBe(403);
+		}
 		expect((await modern('tools/list', {}, { origin: 'http://styr.test' })).status).toBe(200);
 	});
 
@@ -117,6 +120,18 @@ describe('Zugang', () => {
 		const fremd = await modern('tools/call', { name: 'vorrat_zeigen', arguments: {} }, {}, nur);
 		expect(fremd.daten.error.code).toBe(-32602);
 		expect((await modern('tools/list', {}, {}, { query: '?bereiche=tresor' })).status).toBe(400);
+	});
+
+	it('führt nichts aus, wenn „arguments“ kein Objekt ist', async () => {
+		await modern('tools/call', { name: 'liste_eintragen', arguments: { eingabe: 'Milch' } });
+		await modern('tools/call', { name: 'liste_abhaken', arguments: { posten: 'Milch' } });
+		for (const falsch of [null, [], 'x', 0]) {
+			expect((await modern('tools/call', { name: 'liste_aufraeumen', arguments: falsch })).daten.error.code).toBe(-32602);
+		}
+		expect(await db.$count(einkaufsposten)).toBe(1);
+		// Weglassen darf man es.
+		expect((await modern('tools/call', { name: 'liste_aufraeumen' })).daten.result.isError).toBeUndefined();
+		expect(await db.$count(einkaufsposten)).toBe(0);
 	});
 
 	it('liefert Fachfehler als Ergebnis, damit das Modell es besser machen kann', async () => {

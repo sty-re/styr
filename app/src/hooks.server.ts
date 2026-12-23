@@ -160,6 +160,15 @@ export const handle: Handle = async ({ event, resolve }) => {
 	// Auch der Weg zählt: In der Adresse kann `/waage/v1/` verschlüsselt stehen (`%761`).
 	if (event.url.pathname.startsWith('/waage/v1/') || event.route?.id?.startsWith('/waage/v1/')) return waage_einlass(event, resolve);
 
+	// MCP (lib/server/mcp.ts): Eine Webseite schickt immer einen Origin, ein MCP-Client meist keinen.
+	// Vor allem anderen, damit ein fremder nicht einmal erfährt, ob ein Schlüssel gilt (DNS-Rebinding).
+	if (event.url.pathname === '/api/mcp' || event.route?.id === '/api/mcp') {
+		const origin = event.request.headers.get('origin');
+		if (origin !== null && origin !== event.url.origin) {
+			return json({ jsonrpc: '2.0', error: { code: -32600, message: 'Diese Herkunft ist nicht erlaubt.' } }, { status: 403 });
+		}
+	}
+
 	/*
 	 * Home Assistant Ingress (lib/server/ingress.ts): Nur wenn HA_INGRESS=an
 	 * UND die Gegenstelle in HA_INGRESS_VERTRAUT steht, gelten X-Ingress-Path

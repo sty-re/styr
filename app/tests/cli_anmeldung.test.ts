@@ -4,11 +4,12 @@ import { db } from '#lib/server/db';
 import { apiSchluessel, benutzer } from '#lib/server/db/schema';
 import { schluessel_anlegen, schluessel_aufloesen } from '#lib/server/api_schluessel';
 import { ANFRAGE_MS, cli_vergessen } from '#lib/server/cli_anmeldung';
-import { person_entfernen } from '#lib/server/personen';
+import { person_entfernen, person_zurueckholen } from '#lib/server/personen';
 import { POST as beginnen } from '../src/routes/anmelden/cli/+server';
 import { POST as abholen } from '../src/routes/anmelden/cli/abholen/+server';
 import { actions, load } from '../src/routes/verbinden/+page.server';
 import { cli_abholen, cli_beginnen, cli_bestaetigen } from '#lib/server/cli_anmeldung';
+import { DROSSEL_PLAETZE, drossel } from '#lib/server/drossel';
 import { leeren } from './hilfe';
 
 beforeEach(async () => {
@@ -78,7 +79,10 @@ describe('styr anmelden', () => {
 		const { daten: a } = await post(beginnen, { name: 'x' });
 		await klick(ben, 'bestaetigen', { code: a.code, name: 'x', bereich: 'alles' });
 		await person_entfernen(ben.id, anna.id);
-		expect((await post(abholen, { geheimnis: a.geheimnis })).status).toBe(403);
+		// Auch nicht, wenn sie gleich wieder dazugehört.
+		await person_zurueckholen(ben.id);
+		expect((await post(abholen, { geheimnis: a.geheimnis })).status).toBe(410);
+		expect(await db.$count(apiSchluessel)).toBe(0);
 	});
 
 	it('begrenzt Anfragen je Adresse, falsche Codes je Person und Schlüssel je Person', async () => {
@@ -88,9 +92,22 @@ describe('styr anmelden', () => {
 		const { daten: a } = await post(beginnen, {}, '10.0.0.9');
 
 		for (let i = 0; i < 10; i++) expect((await klick(anna, 'bestaetigen', { code: 'ABCDE-FGH23', name: 'x', bereich: 'alles' })).status).toBe(404);
-		expect((await klick(anna, 'bestaetigen', { code: 'ABCDE-FGH23', name: 'x', bereich: 'alles' })).status).toBe(429);
+		// Jetzt hilft auch der richtige nicht mehr, sonst ließe sich weiter raten.
+		expect((await klick(anna, 'bestaetigen', { code: a.code, name: 'x', bereich: 'alles' })).status).toBe(429);
 
-		for (let i = 0; i < 10; i++) await schluessel_anlegen(anna.id, `s${i}`);
-		expect((await klick(anna, 'bestaetigen', { code: a.code, name: 'x', bereich: 'alles' })).status).toBe(400);
+		const ben = await person('ben');
+		for (let i = 0; i < 10; i++) await schluessel_anlegen(ben.id, `s${i}`);
+		expect((await klick(ben, 'bestaetigen', { code: a.code, name: 'x', bereich: 'alles' })).status).toBe(400);
+	});
+
+	it('zählt keinen Versuch, solange die Warteschlange voll ist, und merkt sich begrenzt viele Absender', () => {
+		for (let i = 0; i < 100; i++) cli_beginnen('x', 'alles', `10.0.0.${i}`, 1000);
+		for (let i = 0; i < 20; i++) expect(() => cli_beginnen('x', 'alles', '10.1.1.1', 1000)).toThrow(/Zu viele/);
+		// Die ersten hundert sind abgelaufen, der Wartende hat noch alle Versuche.
+		for (let i = 0; i < 10; i++) cli_beginnen('x', 'alles', '10.1.1.1', 1000 + ANFRAGE_MS + i);
+
+		const d = drossel(2, 60_000);
+		for (let i = 0; i < DROSSEL_PLAETZE * 2; i++) d.erlaubt(`a${i}`, 5);
+		expect(d.groesse()).toBe(DROSSEL_PLAETZE);
 	});
 });

@@ -17,7 +17,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { db } from './db';
 import { benutzer } from './db/schema';
-import { schluessel_ausstellen, HOECHSTENS, schluessel_von, type ApiBereich } from './api_schluessel';
+import { schluessel_ausstellen, schluessel_platz, type ApiBereich } from './api_schluessel';
 import { drossel } from './drossel';
 import { Fachfehler } from './fehler';
 import { koppelcode_lesen, koppelcode_neu, koppelcode_zeigen } from './station_geraet';
@@ -57,7 +57,8 @@ export function cli_vergessen() {
 
 export function cli_beginnen(name_roh: string, bereich: ApiBereich, adresse: string, jetzt = Date.now()) {
 	aufraeumen(jetzt);
-	if (!beginne.erlaubt(adresse, jetzt) || anfragen.size >= OFFEN_HOECHSTENS) {
+	// Erst die Warteschlange: Ist sie voll, soll der Versuch nicht auch noch zählen.
+	if (anfragen.size >= OFFEN_HOECHSTENS || !beginne.erlaubt(adresse, jetzt)) {
 		throw new Fachfehler('Zu viele Anfragen. Bitte in ein paar Minuten noch einmal versuchen.', 429);
 	}
 	// Der Name kommt von außen und steht auf der Seite: eine Zeile, ohne Steuerzeichen.
@@ -69,28 +70,42 @@ export function cli_beginnen(name_roh: string, bereich: ApiBereich, adresse: str
 	return { code: koppelcode_zeigen(code), geheimnis, laeuft_ab_in: ANFRAGE_MS / 1000, abstand: ABSTAND_S };
 }
 
-/** Die offene Anfrage zu einem Code. Zehn falsche Codes in zehn Minuten, dann ist Pause. */
+/** Die offene Anfrage zu einem Code. Zehn falsche Codes in zehn Minuten, dann ist Pause, auch für den richtigen. */
 export function cli_anfrage(eingabe: string, benutzerId: string, jetzt = Date.now()): Anfrage {
 	aufraeumen(jetzt);
+	if (rate.gesperrt(benutzerId, jetzt)) throw new Fachfehler('Zu viele falsche Codes. Bitte in zehn Minuten noch einmal.', 429);
 	const code = koppelcode_lesen(eingabe);
 	const a = code ? [...anfragen.values()].find((x) => x.code === code && x.antwort === null) : undefined;
 	if (a) return a;
-	if (!rate.erlaubt(benutzerId, jetzt)) throw new Fachfehler('Zu viele falsche Codes. Bitte in zehn Minuten noch einmal.', 429);
+	rate.erlaubt(benutzerId, jetzt);
 	throw new Fachfehler('Dieser Code gilt nicht (mehr). Im Terminal noch einmal „styr anmelden“ starten.', 404);
 }
 
 export async function cli_bestaetigen(eingabe: string, benutzerId: string, name: string, bereich: ApiBereich, jetzt = Date.now()) {
 	const a = cli_anfrage(eingabe, benutzerId, jetzt);
-	if ((await schluessel_von(benutzerId)).length >= HOECHSTENS) {
-		throw new Fachfehler(`Mehr als ${HOECHSTENS} Schlüssel braucht es nicht – bitte erst einen widerrufen.`);
-	}
-	// Während der Abfrage oben könnte jemand anders geantwortet haben.
+	const vorher = verworfen;
+	await schluessel_platz(benutzerId);
+	// Während der Abfrage oben könnte die Person entfernt worden sein oder jemand anders geantwortet haben.
+	if (verworfen !== vorher) throw new Fachfehler('Bitte noch einmal bestätigen.', 409);
 	if (a.antwort) throw new Fachfehler('Dieser Code ist schon beantwortet.', 409);
 	a.antwort = { benutzerId, name: name.trim().slice(0, 60) || a.name, bereich };
 }
 
 export function cli_ablehnen(eingabe: string, benutzerId: string, jetzt = Date.now()) {
 	cli_anfrage(eingabe, benutzerId, jetzt).antwort = 'abgelehnt';
+}
+
+/** Zählt mit, wie oft `cli_verwerfen()` lief: Eine Bestätigung, die gerade auf die Datenbank wartet, merkt es daran. */
+let verworfen = 0;
+
+/**
+ * Beim Entfernen einer Person (personen.ts): Was sie bestätigt hat, holt
+ * niemand mehr ab, auch nicht, wenn sie gleich zurückgeholt wird. Eine noch
+ * unbestätigte Anfrage gehört niemandem und bleibt offen.
+ */
+export function cli_verwerfen(benutzerId: string) {
+	verworfen++;
+	for (const [k, a] of anfragen) if (a.antwort && a.antwort !== 'abgelehnt' && a.antwort.benutzerId === benutzerId) anfragen.delete(k);
 }
 
 /** Die CLI fragt nach. `null`: noch nicht beantwortet. */
@@ -103,9 +118,8 @@ export async function cli_abholen(geheimnis: string, jetzt = Date.now()) {
 	// Vor dem ersten Warten weg damit: Zwei gleichzeitige Abrufe bekommen sonst zwei Schlüssel.
 	anfragen.delete(k);
 	if (a.antwort === 'abgelehnt') throw new Fachfehler('In Styr abgelehnt.', 403);
+	const s = await schluessel_ausstellen(a.antwort.benutzerId, a.antwort.name, a.antwort.bereich);
 	const [b] = await db.select().from(benutzer).where(eq(benutzer.id, a.antwort.benutzerId));
-	if (!b || b.entferntAm) throw new Fachfehler('Diese Person gehört nicht mehr zum Haushalt.', 403);
-	const s = await schluessel_ausstellen(b.id, a.antwort.name, a.antwort.bereich);
 	console.log(`[cli] Schlüssel „${s.name}“ (${s.bereich}) für ${b.benutzername}.`);
 	return { schluessel: s.klartext, id: s.id, name: s.name, bereich: s.bereich, person: b.anzeigename };
 }

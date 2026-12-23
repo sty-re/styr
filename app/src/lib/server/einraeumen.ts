@@ -19,18 +19,19 @@
  * Was sich nicht buchen lässt, wird trotzdem weggeräumt; die Antwort
  * sagt, wie viel davon in den Vorrat ging.
  */
-import { and, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull } from 'drizzle-orm';
 import { db } from './db';
 import { einkaufsposten, kauf, lebensmittel, vorrat } from './db/schema';
 import { gleiche_einheit } from '#lib/menge';
+import { ist_uuid } from '#lib/uuid';
+import { Fachfehler } from './fehler';
 import { buchen, zuruecknehmen, type Abfrage } from './vorrat';
 import { zeilen_anlegen } from './rueckgaengig';
 import { liste_geaendert, melden } from './live';
 
 const MASSEINHEITEN = new Set(['g', 'kg', 'ml', 'l']);
 
-/** Seit 2026-12-06 mit der Journalzeile (`buchungId`), über die Rückgängig geht. */
-export type Buchung = { vorratId: string; menge: number; buchungId?: string };
+export type Buchung = { vorratId: string; menge: number; /** Journalzeile, über die Rückgängig geht. */ buchungId: string };
 
 /**
  * Was „Einräumen“ jetzt täte: je Vorratszeile die Menge, die
@@ -38,7 +39,7 @@ export type Buchung = { vorratId: string; menge: number; buchungId?: string };
  */
 export async function einraeumen_planen(
 	q: Abfrage = db
-): Promise<{ buchungen: Buchung[]; posten: string[] }> {
+): Promise<{ buchungen: Omit<Buchung, 'buchungId'>[]; posten: string[] }> {
 	const im_wagen = await q
 		.select({
 			id: einkaufsposten.id,
@@ -121,61 +122,12 @@ export async function einraeumen(benutzerId: string | undefined) {
 	});
 }
 
-/** Liest die Buchungen aus dem Formular (Rückgängig), höchstens 200. */
-export function buchungen_lesen(daten: FormData): Buchung[] {
-	let roh: unknown;
-	try {
-		roh = JSON.parse(String(daten.get('buchungen') ?? ''));
-	} catch {
-		return [];
+/** Die Ids der Buchungen aus der Antwort von „Einräumen“. Ohne gibt es kein Zurück: Eine Menge ändert nur das Journal. */
+export function buchungen_pruefen(roh: unknown): string[] {
+	if (!Array.isArray(roh) || roh.length > 200 || !roh.every((b) => typeof b?.buchungId === 'string' && ist_uuid(b.buchungId))) {
+		throw new Fachfehler('Jede Buchung braucht ihre „buchungId“ aus der Antwort vom Einräumen.');
 	}
-	return buchungen_pruefen(roh);
-}
-
-/** Dasselbe für schon gelesenes JSON (Befehle). */
-export function buchungen_pruefen(roh: unknown): Buchung[] {
-	if (!Array.isArray(roh)) return [];
-	return roh.slice(0, 200).flatMap((b) =>
-		b && typeof b.vorratId === 'string' && typeof b.menge === 'number' && Number.isFinite(b.menge)
-			? [
-					{
-						vorratId: b.vorratId,
-						menge: b.menge,
-						...(typeof b.buchungId === 'string' ? { buchungId: b.buchungId } : {})
-					}
-				]
-			: []
-	);
-}
-
-/**
- * Nimmt Buchungen zurück – über das Journal, wenn die Buchung eine
- * Journalzeile hat, sonst wie bisher (Seiten, die vor dem Einspielen
- * geladen wurden). `posten`: die Posten, die wieder in den Wagen kommen;
- * ihre Käufe gelten dann wieder als nicht eingeräumt.
- */
-export async function buchungen_zuruecknehmen(buchungen: Buchung[], posten: string[] = []) {
-	await db.transaction(async (tx: Abfrage) => {
-		for (const b of buchungen) {
-			if (b.buchungId) {
-				await zuruecknehmen(b.buchungId, tx);
-				continue;
-			}
-			await tx
-				.update(vorrat)
-				.set({
-					menge: sql`greatest(0, round((${vorrat.menge} - ${b.menge})::numeric, 3)::double precision)`,
-					geaendertAm: new Date()
-				})
-				.where(eq(vorrat.id, b.vorratId));
-		}
-		if (posten.length > 0) {
-			await tx
-				.update(kauf)
-				.set({ eingeraeumtAm: null, eingeraeumtDurch: null })
-				.where(and(inArray(kauf.postenId, posten.slice(0, 200)), eq(kauf.eingeraeumtDurch, 'liste')));
-		}
-	});
+	return roh.map((b) => b.buchungId);
 }
 
 /** „Einräumen“ samt Meldung an alle offenen Seiten. */
@@ -186,9 +138,21 @@ export async function einraeumen_und_melden(benutzerId: string | undefined) {
 	return ergebnis;
 }
 
-/** Macht „Einräumen“ rückgängig: Vorrat zurück, Posten wieder in den Wagen. Gibt zurück, wie viele Posten es waren. */
-export async function einraeumen_zuruecknehmen(buchungen: Buchung[], zeilen: Record<string, unknown>[]): Promise<number> {
-	await buchungen_zuruecknehmen(buchungen, zeilen.map((z) => String(z.id)));
+/**
+ * Macht „Einräumen“ rückgängig: Der Vorrat geht über das Journal zurück,
+ * die Posten kommen wieder in den Wagen, und ihre Käufe gelten wieder als
+ * nicht eingeräumt. Gibt zurück, wie viele Posten es waren.
+ */
+export async function einraeumen_zuruecknehmen(buchungen: string[], zeilen: Record<string, unknown>[]): Promise<number> {
+	await db.transaction(async (tx: Abfrage) => {
+		for (const id of buchungen) await zuruecknehmen(id, tx);
+		if (zeilen.length > 0) {
+			await tx
+				.update(kauf)
+				.set({ eingeraeumtAm: null, eingeraeumtDurch: null })
+				.where(and(inArray(kauf.postenId, zeilen.map((z) => String(z.id))), eq(kauf.eingeraeumtDurch, 'liste')));
+		}
+	});
 	const n = await zeilen_anlegen(einkaufsposten, zeilen);
 	liste_geaendert();
 	melden('vorrat');

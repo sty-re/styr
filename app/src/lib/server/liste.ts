@@ -9,6 +9,7 @@ import { eingabe_zerlegen, einheit_waehlen, menge_zerlegen, name_aufraeumen } fr
 import { lebensmittel_finden } from './lebensmittel';
 import { gilt_fuer, laden_abtrennen, laden_von, laeden, type Laden } from '#lib/laeden';
 import { kategorie_rang } from '#lib/kategorien';
+import { aufzaehlung_trennen, eingetragen_sagen, liste_sagen } from '#lib/sprache';
 import { listenposten_formatieren, listenposten_lesen, type ApiListenPosten } from './api_v1';
 import { Fachfehler } from './fehler';
 import { liste_geaendert } from './live';
@@ -209,7 +210,8 @@ export async function posten_eintragen_daten(d: Record<string, unknown>, benutze
 	if (notiz && !r.schon_drauf) {
 		await db.update(einkaufsposten).set({ notiz }).where(eq(einkaufsposten.id, r.id));
 	}
-	if (!r.schon_drauf) liste_geaendert();
+	// „Milch von ALDI“ ändert den Laden auch, wenn Milch schon draufsteht.
+	if (!r.schon_drauf || r.laden) liste_geaendert();
 	return { posten: await listenposten_lesen(r.id), schon_drauf: r.schon_drauf };
 }
 
@@ -284,4 +286,41 @@ export async function liste_aufraeumen() {
 	const geloescht = await db.delete(einkaufsposten).where(eq(einkaufsposten.erledigt, true)).returning();
 	if (geloescht.length > 0) liste_geaendert();
 	return geloescht;
+}
+
+/* ------------------------------------------------------------------ */
+/* Was ein Schlüssel nur für die Liste sieht und tut: `/api/liste` und */
+/* die Befehle `liste.*` im Bereich `liste`                            */
+/* ------------------------------------------------------------------ */
+
+/** Offene Posten mit Name, Menge und Laden, in Ladenreihenfolge. Keine Ids, Notizen, Zeiten und nichts Abgehaktes. */
+export async function liste_kurz(wunsch?: string | null) {
+	const { offen: alle } = await liste_lesen();
+	const { offen } = wunsch ? await liste_lesen(wunsch) : { offen: alle };
+	const laden = laden_von(wunsch) ?? null;
+	return {
+		laden,
+		offen: offen.map((p) => ({ name: p.name, menge: p.menge_text, laden: p.laden })),
+		anderswo: alle.length - offen.length,
+		text: liste_sagen(
+			offen.map((p) => p.name),
+			laden?.name
+		)
+	};
+}
+
+/** „Milch, Butter und 2 l Sahne“: Was schon offen draufsteht, kommt nicht doppelt dazu. */
+export async function aufzaehlung_eintragen(eingabe: string, benutzerId: string | undefined) {
+	const eingetragen: string[] = [];
+	const schon_drauf: string[] = [];
+	let geaendert = false;
+	for (const teil of aufzaehlung_trennen(eingabe)) {
+		if (teil.length > 200) continue;
+		const r = await posten_eintragen(teil, benutzerId, { doppelt: false });
+		if (!r) continue;
+		(r.schon_drauf ? schon_drauf : eingetragen).push(r.name);
+		geaendert ||= !r.schon_drauf || r.laden !== null;
+	}
+	if (geaendert) liste_geaendert();
+	return { eingetragen, schon_drauf, text: eingetragen_sagen(eingetragen, schon_drauf) };
 }

@@ -21,61 +21,18 @@
  *   fragt Home Assistant beim Betreten des Ladens.
  */
 import { error, json } from '@sveltejs/kit';
-import { asc, desc, eq } from 'drizzle-orm';
 import type { RequestHandler } from './$types';
-import { db } from '#lib/server/db';
-import { einkaufsposten, lebensmittel } from '#lib/server/db/schema';
-import { posten_eintragen } from '#lib/server/liste';
-import { liste_geaendert } from '#lib/server/live';
-import { menge_zeigen } from '#lib/menge';
-import { kategorie_rang } from '#lib/kategorien';
-import { aufzaehlung_trennen, eingetragen_sagen, liste_sagen } from '#lib/sprache';
-import { gilt_fuer, laeden, laden_von } from '#lib/laeden';
+import { als_antwort } from '#lib/server/fehler';
+import { aufzaehlung_eintragen, liste_kurz } from '#lib/server/liste';
+import { eingetragen_sagen } from '#lib/sprache';
 
 export const GET: RequestHandler = async ({ locals, url }) => {
 	if (!locals.benutzer && !locals.apiSystem) error(401);
-	const wunsch = url.searchParams.get('laden');
-	const laden = wunsch ? laden_von(wunsch) : undefined;
-	if (wunsch && !laden) {
-		const bekannt = laeden.map((l) => l.schluessel).join(', ');
-		return json({ fehler: `Diesen Laden kennt Styr nicht. Bekannt: ${bekannt}.` }, { status: 400 });
+	try {
+		return json(await liste_kurz(url.searchParams.get('laden')));
+	} catch (f) {
+		return als_antwort(f);
 	}
-	const zeilen = await db
-		.select({
-			name: lebensmittel.name,
-			freitext: einkaufsposten.freitext,
-			menge: einkaufsposten.menge,
-			einheit: einkaufsposten.einheit,
-			kategorie: lebensmittel.kategorie,
-			laden: lebensmittel.laden
-		})
-		.from(einkaufsposten)
-		.leftJoin(lebensmittel, eq(einkaufsposten.lebensmittelId, lebensmittel.id))
-		.where(eq(einkaufsposten.erledigt, false))
-		.orderBy(asc(einkaufsposten.hinzugefuegtAm), desc(einkaufsposten.id));
-
-	// In der Reihenfolge des Ladens, wie auf der Seite.
-	const alle = zeilen
-		.map((z) => ({
-			name: z.name ?? z.freitext ?? 'Ohne Namen',
-			// Ohne Zahl nur die Einheit („l“) – das vorzulesen hilft niemandem.
-			menge: z.menge === null ? null : menge_zeigen(z.menge, z.einheit),
-			laden: z.laden,
-			rang: kategorie_rang(z.kategorie ?? 'sonstiges')
-		}))
-		.sort((a, b) => a.rang - b.rang)
-		.map(({ name, menge, laden }) => ({ name, menge, laden }));
-	const offen = alle.filter((p) => gilt_fuer(p.laden, laden?.schluessel));
-
-	return json({
-		laden: laden ?? null,
-		offen,
-		anderswo: alle.length - offen.length,
-		text: liste_sagen(
-			offen.map((p) => p.name),
-			laden?.name
-		)
-	});
 };
 
 export const POST: RequestHandler = async ({ request, locals }) => {
@@ -92,18 +49,9 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 	if (!eingabe.trim()) return json({ fehler: 'Bitte etwas eintragen.', text: eingetragen_sagen([], []) }, { status: 400 });
 	if (eingabe.length > 500) return json({ fehler: 'Das ist zu lang.' }, { status: 400 });
 
-	const neu: string[] = [];
-	const schon: string[] = [];
-	for (const teil of aufzaehlung_trennen(eingabe)) {
-		if (teil.length > 200) continue;
-		const r = await posten_eintragen(teil, locals.benutzer?.id, { doppelt: false });
-		if (!r) continue;
-		(r.schon_drauf ? schon : neu).push(r.name);
-	}
-	if (neu.length > 0) liste_geaendert();
-
+	const r = await aufzaehlung_eintragen(eingabe, locals.benutzer?.id);
 	console.log(
-		`[api] liste +${neu.length} (${schon.length} schon drauf) von ${locals.benutzer?.benutzername ?? locals.apiSystem?.name ?? 'System'}`
+		`[api] liste +${r.eingetragen.length} (${r.schon_drauf.length} schon drauf) von ${locals.benutzer?.benutzername ?? locals.apiSystem?.name ?? 'System'}`
 	);
-	return json({ eingetragen: neu, schon_drauf: schon, text: eingetragen_sagen(neu, schon) });
+	return json(r);
 };

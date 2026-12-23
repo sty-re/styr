@@ -1,12 +1,14 @@
 /** Befehle für die Einkaufsliste. */
-import { befehl, person } from './befehl';
+import { befehl, person, schmale_fassung } from './befehl';
 import { auswahl, frei, ja_nein, leerbar, text, zahl, zeilen } from './felder';
 import { kennung, posten_id } from './kennung';
 import { einkaufsposten } from '../db/schema';
 import { buchungen_pruefen, einraeumen_planen, einraeumen_und_melden, einraeumen_zuruecknehmen } from '../einraeumen';
 import { Fachfehler } from '../fehler';
 import {
+	aufzaehlung_eintragen,
 	liste_aufraeumen,
+	liste_kurz,
 	liste_lesen,
 	posten_aendern,
 	posten_eintragen_daten,
@@ -18,7 +20,7 @@ import { liste_geaendert } from '../live';
 import { zeilen_anlegen, zeilen_pruefen } from '../rueckgaengig';
 import { laeden } from '#lib/laeden';
 
-const LAEDEN = laeden.map((l) => l.schluessel);
+const LADEN = frei(auswahl('Nur, was es in diesem Laden gibt', laeden.map((l) => l.schluessel)));
 const FEHLT = 'Diesen Posten gibt es nicht.';
 const SPALTEN = ['name', 'menge_text', 'notiz', 'laden', 'erledigt', 'id'];
 
@@ -28,8 +30,14 @@ export const befehle = [
 		beschreibung: 'Zeigt die Einkaufsliste: offene Posten in der Reihenfolge des Ladens und abgehakte.',
 		geltungsbereich: 'liste',
 		art: 'lesend',
-		felder: { laden: frei(auswahl('Nur, was es in diesem Laden gibt', LAEDEN)) },
+		felder: { laden: LADEN },
 		spalten: SPALTEN,
+		schmal: schmale_fassung({
+			beschreibung: 'Zeigt, was noch einzukaufen ist, in der Reihenfolge des Ladens.',
+			felder: { laden: LADEN },
+			spalten: ['name', 'menge', 'laden'],
+			tun: (e) => liste_kurz(e.laden)
+		}),
 		tun: (e) => liste_lesen(e.laden)
 	}),
 	befehl({
@@ -44,6 +52,11 @@ export const befehle = [
 			doppelt: frei(ja_nein('Auch eintragen, wenn es schon offen auf der Liste steht'))
 		},
 		spalten: SPALTEN,
+		schmal: schmale_fassung({
+			beschreibung: 'Trägt ein, auch mehreres auf einmal: „Milch, Butter und 2 l Sahne“. Was schon offen auf der Liste steht, kommt nicht doppelt dazu.',
+			felder: { eingabe: text('Was fehlt, etwa „2 l Milch“', { hoechstens: 500 }) },
+			tun: (e, z) => aufzaehlung_eintragen(e.eingabe, z.benutzer?.id)
+		}),
 		deckt: ['/liste?/hinzufuegen', 'POST /api/liste', 'POST /api/v1/liste'],
 		tun: (e, z) => posten_eintragen_daten({ ...e, doppelt: e.doppelt === true }, z.benutzer?.id)
 	}),
@@ -140,7 +153,7 @@ export const befehle = [
 		art: 'schreibend',
 		felder: {
 			geloescht: zeilen('„geloescht“ aus der Antwort, unverändert'),
-			buchungen: frei(zeilen('„buchungen“ aus der Antwort, unverändert'))
+			buchungen: frei(zeilen('„buchungen“ aus der Antwort, unverändert', { mindestens: 0 }))
 		},
 		deckt: ['/liste?/einraeumen_zurueck'],
 		tun: async (e) => {

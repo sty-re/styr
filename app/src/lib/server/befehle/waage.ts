@@ -37,12 +37,19 @@ const auftrag = () => {
 	return a;
 };
 
-async function uebernehmen(e: { vorrat?: string; g?: number; leergewicht_g?: number }, z: Zugriff) {
+/**
+ * Ein loses Angebot (jemand hat an der Waage „anbieten“ gedrückt) zählt nur
+ * mit seiner Id. Sonst übernähme ein Auftrag das Gewicht von etwas anderem,
+ * das vorhin auf der Waage stand.
+ */
+async function uebernehmen(e: { vorrat?: string; g?: number; angebot_id?: string; leergewicht_g?: number }, z: Zugriff) {
 	const s = waage_sicht();
 	const a = s.auftrag;
+	if (e.g !== undefined && e.angebot_id !== undefined) throw new Fachfehler('Bitte „g“ oder „angebot_id“ angeben, nicht beides.');
+	if (e.angebot_id !== undefined && s.angebot?.id !== e.angebot_id) throw new Fachfehler('Dieses Angebot gilt nicht mehr.', 409);
 	if (e.vorrat === undefined && !a) throw new Fachfehler(`${AUFTRAG_FEHLT} Oder „vorrat“ angeben.`, 409);
 	const vorratId = e.vorrat === undefined ? a!.vorratId : await vorrat_id(e.vorrat);
-	let g = e.g ?? s.angebot?.g;
+	let g = e.angebot_id === undefined ? e.g : s.angebot!.g;
 	if (g === undefined) {
 		if (!s.gewicht) throw new Fachfehler('Gerade wiegt keine Waage. Bitte „g“ angeben.', 409);
 		if (s.gewicht.ueberlast || !s.gewicht.stabil) throw new Fachfehler('Die Waage steht noch nicht still oder ist überladen.', 409);
@@ -55,7 +62,7 @@ async function uebernehmen(e: { vorrat?: string; g?: number; leergewicht_g?: num
 		leergewicht_g: e.leergewicht_g ?? (passt ? a.leergewicht_g : 0),
 		benutzerId: person(z).id,
 		auftrag: passt ? a.id : null,
-		angebot: passt || e.g !== undefined ? null : s.angebot?.id
+		angebot: e.angebot_id ?? null
 	});
 }
 
@@ -119,7 +126,7 @@ export const befehle = [
 		beschreibung: 'Legt eine Firmware für die Waagen bereit und ersetzt die alte derselben Platine. Platine und Fassung liest Styr aus dem Abbild.',
 		art: 'zerstoerend',
 		idempotent: true,
-		felder: { abbild: datei('Die .bin-Datei als base64, höchstens 4 MB. Über „styr mcp“ geht auch eine Adresse file:///…', FIRMWARE_HOECHSTENS) },
+		felder: { abbild: datei('Die .bin-Datei als base64, höchstens 4 MB. Über „styr mcp --dateien <ordner>“ geht auch eine Adresse file:///… in diesem Ordner.', FIRMWARE_HOECHSTENS) },
 		deckt: ['/einstellungen/waagen?/firmware'],
 		tun: async (e, z) => {
 			const f = await firmware_speichern(new Uint8Array(Buffer.from(e.abbild, 'base64')), person(z).id);
@@ -169,11 +176,12 @@ export const befehle = [
 		name: 'waage.uebernehmen',
 		an,
 		beschreibung:
-			'Macht das Gewicht ohne Leergewicht zum neuen Bestand einer Vorratszeile; gebucht wird der Unterschied. Ohne Angaben: laufender Auftrag und das Gewicht auf der Waage. Rückgängig mit vorrat.rueckgaengig.',
+			'Macht das Gewicht ohne Leergewicht zum neuen Bestand einer Vorratszeile; gebucht wird der Unterschied. Ohne Angaben: laufender Auftrag und das Gewicht, das gerade auf der Waage steht. Rückgängig mit vorrat.rueckgaengig.',
 		art: 'schreibend',
 		felder: {
 			vorrat: frei(kennung('Vorratszeile')),
 			g: frei(zahl('Gewicht in Gramm mit Gefäß, statt des Gewichts auf der Waage', { von: 0, bis: 100_000 })),
+			angebot_id: frei(text('Statt „g“: ein an der Waage angebotenes Gewicht, „angebot.id“ aus waage.zeigen', { hoechstens: 100 })),
 			leergewicht_g: frei(zahl('Leergewicht in Gramm', { von: 0, bis: 100_000 }))
 		},
 		deckt: ['/vorrat?/waage_uebernehmen'],
@@ -198,8 +206,8 @@ export const befehle = [
 		beschreibung: 'Verwirft das Gewicht, das jemand an der Waage angeboten hat.',
 		art: 'schreibend',
 		idempotent: true,
-		felder: {},
+		felder: { angebot_id: frei(text('Nur dieses Angebot, „angebot.id“ aus waage.zeigen', { hoechstens: 100 })) },
 		deckt: ['/vorrat?/waage_angebot_verwerfen'],
-		tun: async () => ({ verworfen: angebot_verwerfen() })
+		tun: async (e) => ({ verworfen: angebot_verwerfen(e.angebot_id) })
 	})
 ];

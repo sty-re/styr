@@ -56,8 +56,8 @@ export const mehrere = <T>(description: string, einzeln: Feld<T, true>, hoechste
 	feld<T[]>({ type: 'array', description, items: einzeln.schema, minItems: 1, maxItems: hoechstens });
 export const gruppe = <F extends Felder>(felder: F) => feld<Eingabe<F>>(objekt(felder));
 /** Zeilen, wie sie eine frühere Antwort unter `geloescht` oder `buchungen` geliefert hat. */
-export const zeilen = (description: string) =>
-	feld<Record<string, unknown>[]>({ type: 'array', description, items: { type: 'object' }, minItems: 1, maxItems: 200 });
+export const zeilen = (description: string, { mindestens = 1 } = {}) =>
+	feld<Record<string, unknown>[]>({ type: 'array', description, items: { type: 'object' }, minItems: mindestens, maxItems: 200 });
 /** Passwörter: Die CLI nimmt sie nie als Argument, sondern aus Datei, stdin oder Eingabe ohne Echo. */
 export const geheim = (description: string) =>
 	feld<string>({ type: 'string', description, minLength: 1, maxLength: 1024, writeOnly: true });
@@ -65,7 +65,7 @@ export const bild = () =>
 	feld<string>({
 		type: 'string',
 		description:
-			'Bild als base64 (JPEG, PNG, WebP oder GIF, höchstens 3 MB). Über „styr mcp“ geht auch eine Adresse file:///… auf dem eigenen Rechner.',
+			'Bild als base64 (JPEG, PNG, WebP oder GIF, höchstens 3 MB). Über „styr mcp --dateien <ordner>“ geht auch eine Adresse file:///… in diesem Ordner.',
 		contentEncoding: 'base64',
 		contentMediaType: 'image/*'
 	});

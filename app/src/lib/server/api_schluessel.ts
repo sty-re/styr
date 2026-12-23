@@ -70,26 +70,38 @@ export const bereich_reicht = (hat: ApiBereich, braucht: ApiBereich): boolean =>
  * Befehl `schluessel.anlegen`), endet er auch mit dem: Ein widerrufener
  * Schlüssel hinterlässt keinen Nachfolger.
  */
-export async function schluessel_anlegen(benutzerId: string, name: string, bereich: ApiBereich = 'liste', ueber: string | null = null) {
+export async function schluessel_anlegen(benutzerId: string, name: string, bereich: ApiBereich = 'liste', ueber: string | null = null, tx: Tx = db) {
 	const klartext = VORSATZ + randomBytes(24).toString('base64url');
-	const [zeile] = await db
+	const [zeile] = await tx
 		.insert(apiSchluessel)
 		.values({ benutzerId, system: false, name, hash: hash(klartext), anfang: klartext.slice(0, 9), bereich, ueberId: ueber })
 		.returning({ id: apiSchluessel.id });
 	return { id: zeile.id, klartext, bereich };
 }
 
+/** Wirft, wenn die Person schon so viele Schlüssel hat, wie sie haben darf. */
+export async function schluessel_platz(benutzerId: string, tx: Tx = db): Promise<void> {
+	const n = await tx.$count(apiSchluessel, and(eq(apiSchluessel.benutzerId, benutzerId), eq(apiSchluessel.system, false)));
+	if (n >= HOECHSTENS) {
+		throw new Fachfehler(`Mehr als ${HOECHSTENS} Schlüssel braucht es nicht – bitte erst einen widerrufen.`);
+	}
+}
+
 /**
- * Anlegen auf Wunsch einer Person: prüft Name und Anzahl. Der Klartext
- * kommt genau einmal zurück und steht danach nirgends mehr.
+ * Anlegen auf Wunsch einer Person: prüft Name und Anzahl. Die Zeile der
+ * Person ist dabei gesperrt, sonst legten zwei zugleich den elften an oder
+ * eine Person, die gerade entfernt wird, noch einen. Der Klartext kommt
+ * genau einmal zurück und steht danach nirgends mehr.
  */
 export async function schluessel_ausstellen(benutzerId: string, name_roh: string, bereich: ApiBereich, ueber: string | null = null) {
 	const name = name_roh.trim() || 'Kurzbefehl';
 	if (name.length > 60) throw new Fachfehler('Der Name ist zu lang.');
-	if ((await schluessel_von(benutzerId)).length >= HOECHSTENS) {
-		throw new Fachfehler(`Mehr als ${HOECHSTENS} Schlüssel braucht es nicht – bitte erst einen widerrufen.`);
-	}
-	return { name, ...(await schluessel_anlegen(benutzerId, name, bereich, ueber)) };
+	return db.transaction(async (tx) => {
+		const [b] = await tx.select({ entferntAm: benutzer.entferntAm }).from(benutzer).where(eq(benutzer.id, benutzerId)).for('update');
+		if (!b || b.entferntAm) throw new Fachfehler('Diese Person gehört nicht mehr zum Haushalt.', 403);
+		await schluessel_platz(benutzerId, tx);
+		return { name, ...(await schluessel_anlegen(benutzerId, name, bereich, ueber, tx)) };
+	});
 }
 
 /**
@@ -160,10 +172,15 @@ export async function system_schluessel_liste() {
 export async function schluessel_loeschen(welche: SQL | undefined, tx: Tx): Promise<number> {
 	const ids = (await tx.select({ id: apiSchluessel.id }).from(apiSchluessel).where(welche)).map((s) => s.id);
 	if (!ids.length) return 0;
+	// Auch über mehrere Stufen: Ein Schlüssel legt einen an, und über den wurde verbunden.
+	const nachkommen = sql`with recursive kette(id) as (
+		select id from api_schluessel where ${inArray(apiSchluessel.id, ids)}
+		union select s.id from api_schluessel s join kette k on s.ueber_id = k.id
+	) select id from kette`;
 	const [fuer_pleje] = await tx
 		.select({ id: apiSchluessel.id })
 		.from(apiSchluessel)
-		.where(and(eq(apiSchluessel.fuer, 'pleje'), or(inArray(apiSchluessel.id, ids), inArray(apiSchluessel.ueberId, ids))))
+		.where(and(eq(apiSchluessel.fuer, 'pleje'), sql`${apiSchluessel.id} in (${nachkommen})`))
 		.limit(1);
 	if (fuer_pleje) await tx.update(verbindung).set({ gegenseitig: false }).where(eq(verbindung.app, 'pleje'));
 	await tx.delete(apiSchluessel).where(inArray(apiSchluessel.id, ids));

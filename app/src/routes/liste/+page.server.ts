@@ -12,7 +12,7 @@ import { bekannte_lebensmittel, kategorie_setzen, laeden_setzen } from '#lib/ser
 import { liste_aufraeumen, posten_aendern, posten_eintragen, posten_loeschen, posten_umschalten } from '#lib/server/liste';
 import { bald_dran, vorschlag_pausieren } from '#lib/server/rhythmus';
 import {
-	buchungen_lesen,
+	buchungen_pruefen,
 	einraeumen_planen,
 	einraeumen_und_melden,
 	einraeumen_zuruecknehmen
@@ -223,8 +223,13 @@ export const actions: Actions = {
 	/** "Rückgängig" nach dem Einräumen: Vorrat zurück, Posten wieder in den Wagen. */
 	einraeumen_zurueck: async ({ request }) => {
 		const daten = await request.formData();
-		const n = await einraeumen_zuruecknehmen(buchungen_lesen(daten), zeilen_lesen(einkaufsposten, daten));
-		return n === 0 ? fail(400) : { erfolg: true };
+		try {
+			const buchungen = buchungen_pruefen(JSON.parse(String(daten.get('buchungen') || '[]')));
+			const n = await einraeumen_zuruecknehmen(buchungen, zeilen_lesen(einkaufsposten, daten));
+			return n === 0 ? fail(400) : { erfolg: true };
+		} catch (f) {
+			return f instanceof SyntaxError ? fail(400) : als_fail(f);
+		}
 	},
 
 	/** Raeumt alles Abgehakte weg – ein Griff nach dem Einkauf. */

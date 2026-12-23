@@ -27,6 +27,7 @@ import { schluessel_loeschen, verbund_sperren } from './api_schluessel';
 import { sitzung_beenden_hash } from './auth';
 import { alle_stroeme_schliessen } from './live';
 import { bild_adresse } from './benutzerbild';
+import { cli_verwerfen } from './cli_anmeldung';
 import { einladung_anlegen } from './einladung';
 import { Fachfehler } from './fehler';
 import { einladungs_adresse_bauen } from './ingress';
@@ -72,6 +73,7 @@ export async function person_entfernen(id: string, von: string, jetzt = new Date
 		return { b: { ...b, entferntAm: jetzt }, sitzungen };
 	});
 	if (!sitzungen) return b;
+	cli_verwerfen(id);
 	// Einzeln beenden, damit die Refresh-Tokens beim Anbieter widerrufen
 	// werden. Schon vorher sperrt `sitzung_pruefen()` jede Sitzung einer
 	// entfernten Person, auch wenn hier etwas schiefgeht.
@@ -102,8 +104,9 @@ const AUSSTELLER_WEG = sql<boolean>`exists (select 1 from benutzer a where a.id 
 /**
  * Für ein lokales Konto einer anderen Person. Ein neuer Link ersetzt
  * einen noch offenen älteren: Es gilt immer nur der zuletzt erzeugte.
+ * `ueber`: der Schlüssel, über den er entsteht. Mit ihm endet er.
  */
-export async function passwort_link_anlegen(fuer: string, von: string, jetzt = new Date()) {
+export async function passwort_link_anlegen(fuer: string, von: string, jetzt = new Date(), ueber: string | null = null) {
 	if (fuer === von) throw new PersonFehler('Das eigene Passwort änderst du unter Einstellungen › Profil.');
 	const b = await person(fuer);
 	if (b.entferntAm) throw new PersonFehler(`${b.anzeigename} gehört nicht mehr zum Haushalt.`);
@@ -115,7 +118,7 @@ export async function passwort_link_anlegen(fuer: string, von: string, jetzt = n
 		await tx.delete(passwortLink).where(eq(passwortLink.benutzerId, fuer));
 		await tx
 			.insert(passwortLink)
-			.values({ tokenHash: hash(token), benutzerId: fuer, angelegtVon: von, angelegtAm: jetzt, laeuftAbAm: bis });
+			.values({ tokenHash: hash(token), benutzerId: fuer, angelegtVon: von, angelegtAm: jetzt, laeuftAbAm: bis, ueberId: ueber });
 	});
 	return { token, bis, anzeigename: b.anzeigename };
 }
@@ -249,20 +252,21 @@ export async function personen_lesen() {
 export async function einladungslink(
 	von: string,
 	origin: string,
-	ingressPfad: string
+	ingressPfad: string,
+	ueber: string | null = null
 ): Promise<{ hinweis: string } | { adresse: string; bis: string; direktUeberOrigin: boolean }> {
 	const vorschau = einladungs_adresse_bauen('probe', origin, ingressPfad);
 	if (vorschau.adresse === null) return { hinweis: vorschau.hinweis };
-	const { token, bis } = await einladung_anlegen(von);
+	const { token, bis } = await einladung_anlegen(von, new Date(), ueber);
 	const { adresse } = einladungs_adresse_bauen(token, origin, ingressPfad);
 	return { adresse: adresse!, bis: bis.toISOString(), direktUeberOrigin: vorschau.direktUeberOrigin };
 }
 
 /** Link zum neuen Passwort mit fertiger Adresse. */
-export async function passwortlink(fuer: string, von: string, origin: string, ingressPfad: string) {
+export async function passwortlink(fuer: string, von: string, origin: string, ingressPfad: string, ueber: string | null = null) {
 	const vorschau = einladungs_adresse_bauen('probe', origin, ingressPfad, 'passwort');
 	if (vorschau.adresse === null) throw new PersonFehler(vorschau.hinweis);
-	const { token, bis, anzeigename } = await passwort_link_anlegen(fuer, von);
+	const { token, bis, anzeigename } = await passwort_link_anlegen(fuer, von, new Date(), ueber);
 	const { adresse } = einladungs_adresse_bauen(token, origin, ingressPfad, 'passwort');
 	return { adresse: adresse!, bis: bis.toISOString(), fuer: anzeigename };
 }

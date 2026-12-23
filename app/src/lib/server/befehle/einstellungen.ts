@@ -190,12 +190,12 @@ const personen = [
 	}),
 	befehl({
 		name: 'personen.einladen',
-		beschreibung: 'Erzeugt einen Einladungslink, sieben Tage und einmal gültig. Die Adresse kommt nur in dieser Antwort.',
+		beschreibung: 'Erzeugt einen Einladungslink, sieben Tage und einmal gültig. Die Adresse kommt nur in dieser Antwort. Wird der Schlüssel widerrufen, über den er entstand, gilt er nicht mehr.',
 		art: 'schreibend',
 		felder: {},
 		deckt: ['/einstellungen/personen?/einladen'],
 		tun: async (_e, z) => {
-			const r = await einladungslink(person(z).id, z.url.origin, z.ingressPfad);
+			const r = await einladungslink(person(z).id, z.url.origin, z.ingressPfad, z.schluesselId);
 			if ('hinweis' in r) throw new Fachfehler(r.hinweis, 409);
 			return { adresse: r.adresse, bis: r.bis };
 		}
@@ -233,11 +233,11 @@ const personen = [
 	befehl({
 		name: 'personen.passwort_link',
 		beschreibung:
-			'Erzeugt für eine andere Person mit lokalem Konto einen Link zum neuen Passwort, 24 Stunden und einmal gültig. Die Adresse kommt nur in dieser Antwort.',
+			'Erzeugt für eine andere Person mit lokalem Konto einen Link zum neuen Passwort, 24 Stunden und einmal gültig. Die Adresse kommt nur in dieser Antwort. Wird der Schlüssel widerrufen, über den er entstand, gilt er nicht mehr.',
 		art: 'schreibend',
 		felder: { person: PERSON },
 		deckt: ['/einstellungen/personen?/passwort_link'],
-		tun: async (e, z) => passwortlink(await person_id(e.person), person(z).id, z.url.origin, z.ingressPfad)
+		tun: async (e, z) => passwortlink(await person_id(e.person), person(z).id, z.url.origin, z.ingressPfad, z.schluesselId)
 	}),
 	befehl({
 		name: 'personen.bild_zeigen',
@@ -295,6 +295,7 @@ const schluessel = [
 		name: 'schluessel.abmelden',
 		beschreibung: 'Widerruft den Schlüssel, mit dem dieser Befehl kommt. Danach gilt er nicht mehr.',
 		geltungsbereich: 'liste',
+		nur_person: true,
 		art: 'zerstoerend',
 		felder: {},
 		tun: async (_e, z) => ({ widerrufen: await schluessel_widerrufen(z.schluesselId, person(z).id) })
