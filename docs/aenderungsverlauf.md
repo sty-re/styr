@@ -2,6 +2,13 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2026-12-23: **Aufnehmen: Ein doppeltes Gewicht kostet keinen Text mehr.**
+  Hatte ein Telefon ohne Netz mit einem Gewicht, das die Waage schon
+  eingetragen hatte, einen Schritt begonnen, gingen Text, Zeit und Foto
+  daran verloren. Sie kommen jetzt an den Schritt, in dem es steht. Eine
+  Meldung `gewicht` von vor dem Nullstellen, erkennbar an `tara_nr`,
+  übergeht Styr ([aufnehmen.md](aufnehmen.md) › Entscheidungen).
+
 - 2026-12-23: **Aufnehmen: Beim Nachkochen geht nichts mehr verloren.** Aus
   der Prüfung vor der Freigabe:
   - Verglichen wird mit dem, womit gekocht wurde. 700 g wurden 700 EL, wenn

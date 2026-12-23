@@ -125,6 +125,9 @@ export class Aufnahmeleitung {
 	/** Eine Handlung: gilt sofort. Gibt false zurück, wenn sie gerade nicht geht. */
 	tun(h: Handlung): boolean {
 		if (this.#vorbei) return false;
+		// Zwei Verben für dasselbe Gewicht sind eins. Dafür muss der Server wissen, welcher Schritt hier darauf wartete.
+		const { jetzt } = this.lage;
+		if (h.art === 'verb' && !h.schritt && jetzt?.beginn === null) h = { ...h, zu: jetzt.schritt };
 		const [id, wann] = [neue_id(), Date.now()];
 		try {
 			anwenden(this.gezeigt, h, id, wann);

@@ -182,8 +182,9 @@ export function seite_im(browser: Browser) {
 		const kern = { offen: true };
 		const antwort = (a: { status: number; inhalt: any } | Scheitern): Ergebnis => {
 			if ('art' in a) return a;
-			if (ist_antwort(a.inhalt)) return { art: 'da', antwort: a.inhalt };
-			return a.status === 409 && typeof a.inhalt?.fehler === 'string' ? { art: 'abgelehnt', fehler: a.inhalt.fehler } : { art: 'netz' };
+			const da = ist_antwort(a.inhalt) ? a.inhalt : undefined;
+			if (a.status === 409 && typeof a.inhalt?.fehler === 'string') return { art: 'abgelehnt', fehler: a.inhalt.fehler, antwort: da };
+			return da ? { art: 'da', antwort: da } : { art: 'netz' };
 		};
 		const hier = `/rezepte/${rezept}/aufnehmen`;
 		const post = async (n: object) => antwort(await fragen(`${hier}/stand`, mit('POST', n), kern));

@@ -310,6 +310,13 @@ export async function meldung(w: { id: string; name: string }, m: unknown, jetzt
 
 	if (n.art === 'gewicht') {
 		if (!ganz(n.g, -100_000, 100_000)) return fehler(400, 'g muss eine ganze Zahl sein.');
+		if (n.tara_nr !== undefined) {
+			// Der Stand nach dem letzten Eintragen ist vielleicht noch in Arbeit.
+			await kette;
+			const heute = letzter?.inhalt.aufnahme?.tara.nr;
+			// Von vor dem Nullstellen, nur spät angekommen: Das Gewicht steht schon da.
+			if (heute !== undefined && heute !== n.tara_nr) return ok();
+		}
 		g.gewicht = { g: n.g, stabil: n.stabil === true, ueberlast: n.ueberlast === true, wann: jetzt };
 		if (auftrag) auftrag.zuletzt = jetzt;
 		melden('waage');

@@ -169,15 +169,19 @@ Faust: Ohne Auftrag bleibt ein Gewicht ein Angebot.
   Laufzeiten gehen als `gelaufen_ms`, nie als Uhrzeit. Nach jeder
   gewogenen Zutat zählt `tara.nr` hoch, und die Waage geht auf null; das
   letzte Gewicht gilt bis dahin nicht mehr, sonst wöge man dasselbe
-  zweimal. Beim Zurücknehmen einer gewogenen Zutat zählt sie auch hoch,
+  zweimal. `gewicht` darf `tara_nr` tragen: Passt sie nicht zur heutigen
+  Nummer, kam die Meldung zu spät, und Styr übergeht sie (200). Fehlt sie,
+  gilt das Gewicht. Beim Zurücknehmen einer gewogenen Zutat zählt sie auch hoch,
   `tara.g` ist dann deren Gewicht, negativ. Beim Durchsehen ist `nr` die
   Zahl der Schritte und `zutaten` leer: Die Waage zeigt dort nur den
   Namen. Beenden ohne Eintrag meldet `aufnahme_verwerfen` mit `nur_leer`:
   Hat inzwischen jemand am Telefon etwas eingetragen, bleibt die Aufnahme,
   und es kommt 409. `aufnahme_wiegen` trägt mit `tara_nr` die Nummer aus
   dem Stand, auf den es sich bezieht; passt sie nicht mehr, hat das Gewicht
-  schon jemand am Telefon bestätigt: 409, nichts wird eingetragen. Fehlt
-  sie, gilt es wie bisher. `aufnahme_beginnen` mit `rezept` nimmt nur
+  schon jemand am Telefon bestätigt: 409, nichts wird eingetragen. Heißt
+  die Zutat dort noch „Zutat 1“, bekommt sie den Namen aus der Meldung,
+  und der nächste Stand zeigt ihn; ein vorhandener Name bleibt. Fehlt
+  `tara_nr`, gilt es wie bisher. `aufnahme_beginnen` mit `rezept` nimmt nur
   fertige Rezepte oder steigt in eine laufende Aufnahme ein, einen Entwurf
   aus dem Editor löscht `aufnahme_verwerfen` nicht (beides 409). Ein Name
   in einer Meldung muss nicht mehr unter den
