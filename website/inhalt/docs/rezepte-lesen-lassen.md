@@ -15,7 +15,7 @@ Ohne Einrichtung ist das aus und nirgends zu sehen. Rezepte tippen, von einer We
 
 - **Abfotografieren:** Neues Rezept, Kamera, **Rezept abfotografieren**. Bis zu fünf Seiten, auch aus der Mediathek. Man kann schon weiterschreiben, während gelesen wird.
 - **Einfügen:** Ein ganzes Rezept als Text in das Namensfeld oder in einen Schritt einfügen.
-- **Sprechen:** Das Mikrofon neben der Kamera antippen, oder gedrückt halten und loslassen. Ein Satz wird der Schritt, an dem man gerade ist, mehrere werden ein Rezept.
+- **Sprechen:** Das Mikrofon neben der Kamera antippen, oder gedrückt halten und loslassen. Ein Satz wird der Schritt, an dem man gerade ist, mehrere werden ein Rezept. Es geht auch [beim Kochen](/rezepte-aufnehmen/).
 - **Sätze glätten:** im Menü „…“. Jeder Vorschlag steht neben dem alten Satz und lässt sich einzeln übernehmen.
 
 Was schlecht zu lesen war, ist orange markiert, bis man es ändert oder auf **Stimmt** tippt. Rückgängig nimmt das ganze gelesene Rezept wieder weg.
@@ -30,6 +30,7 @@ Was schlecht zu lesen war, ist orange markiert, bis man es ändert oder auf **St
 | Text einfügen | der Text | Anbieter aus `KI_ANBIETER` |
 | Sätze glätten | die Sätze und die Namen der Zutaten | Anbieter aus `KI_ANBIETER` |
 | Sprechen | die Aufnahme | Server aus `KI_SPRACHE_ADRESSE` |
+| Beim Kochen sprechen, wenn Styr den Satz nicht selbst versteht | der Text davon | Anbieter aus `KI_ANBIETER` |
 
 Dazu kommt die Adresse deines Servers. Name, Konto, Vorrat und Einkaufsliste gehen nicht mit. Styr schickt nur etwas, wenn jemand fotografiert, einfügt, spricht oder glättet, nie von selbst. Jede Person sieht beim ersten Mal, wohin es geht.
 
@@ -58,15 +59,18 @@ Ist OpenAI schon oben eingetragen, gilt derselbe Schlüssel. Das Mikrofon gibt d
 
 ### Was es kostet
 
-Abgerechnet wird beim Anbieter, Styr verdient nichts daran. Gerechnet, nicht gemessen, mit den Preisen vom Dezember 2026 und etwa 6000 Tokens hinein und 2500 heraus für eine Buchseite:
+Abgerechnet wird beim Anbieter, Styr verdient nichts daran. Gemessen am 2026-12-23 mit `claude-opus-5-6`, der Vorgabe bei Anthropic:
 
-| Modell | je Seite etwa |
-|---|---|
-| `claude-opus-5-6` (Vorgabe) | 7 Cent (US) |
-| `claude-sonnet-5-6` | 4 Cent |
-| `gpt-6.1-terra` (Vorgabe bei OpenAI) | 2 Cent |
-| `claude-haiku-5-5` | unter 1 Cent |
-| Sprechen mit `gpt-transcribe` | unter 1 Cent je Minute |
+| | Dauer | Kosten (US) |
+|---|---|---|
+| eine Kochbuchseite | 8 Sekunden | 5 Cent |
+| ein Zettel oder ein kurzes Rezept als Foto | 5 Sekunden | 4 Cent |
+| ein Rezept als Text | 4 Sekunden | 2 Cent |
+| drei Sätze glätten | 2 Sekunden | unter 1 Cent |
+
+Gemessen haben wir mit eigenen Beispielbildern, nicht mit echter Handschrift. Eine lange Seite kostet mehr.
+
+Für andere Modelle haben wir die Kochbuchseite mit denselben Tokens und den Preisen vom Dezember 2026 umgerechnet, nicht gemessen: `claude-sonnet-5-6` etwa 2,5 Cent, `gpt-6.1-terra` (Vorgabe bei OpenAI) etwa 1 Cent, `claude-haiku-5-5` weit unter 1 Cent. Sprechen kostet mit `gpt-transcribe` laut Preisliste unter 1 Cent je Minute.
 
 Ein anderes Modell steht in `KI_MODELL`. Es muss Bilder verstehen. Je Person sind 30 Aufträge in der Stunde möglich. Ein Ausgabenlimit setzt man beim Anbieter.
 

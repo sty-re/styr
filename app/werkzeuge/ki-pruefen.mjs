@@ -1,13 +1,14 @@
 /**
  * Prüft das Lesen von Rezepten mit einem echten Modell (docs/ki.md): die
- * drei Beispielbilder, ein Text und „Sätze glätten“, auf Wunsch eigene
+ * drei Beispielbilder, ein Text, „Sätze glätten“ und beim Aufnehmen
+ * Gesagtes, auf Wunsch eigene
  * Fotos und eine Aufnahme. Zeigt das Ergebnis, Dauer und Tokens. Es läuft
  * derselbe Code wie im Server, ohne Datenbank. **Jeder Lauf kostet beim
  * Anbieter Geld**, mit den Vorgaben ein paar Cent.
  *
  *   KI_ANBIETER=claude KI_SCHLUESSEL=… node werkzeuge/ki-pruefen.mjs
  *
- *   --nur <teil>       nur, was so heißt: buch, hand, foto, text, saetze
+ *   --nur <teil>       nur, was so heißt: buch, hand, foto, text, saetze, gesagt
  *   --foto <datei>     eigene Fotos statt der Beispiele, mehrfach: Seiten eines Rezepts
  *   --text <datei>     eigener Text statt des Beispiels
  *   --ton <datei>      eine Aufnahme aufschreiben (KI_SPRACHE_ADRESSE)
@@ -68,6 +69,13 @@ const BEISPIELE = {
 	text: { titel: /Linsensuppe/, portionen: 3, zutaten: ['250 g Rote Linsen', '1 EL Öl', '1 TL Kreuzkümmel', '1 l Brühe'], zeiten: [300, 1200], nie: /LG|Hi Anna/ }
 };
 
+/** Beim Aufnehmen erzählt: was in den Stücken vorkommen muss, und was nie. */
+const GESAGT = [
+	['Ich hab jetzt die zwei Zwiebeln kleingeschnitten und mit ungefähr drei Löffeln Olivenöl in der Pfanne angebraten.', [/2 Zwiebeln/, /3 .*Olivenöl/, /schneiden/, /anbraten/]],
+	['So, die Linsen sind drin, das waren so, warte, dreihundert, nee, dreihundertfünfzig Gramm, und dann köchelt das jetzt mal zwanzig Minuten.', [/350 ?g.*Linsen/, /20 Min.*köcheln|köcheln.*20 Min/], /300/],
+	['Kannst du mal bitte den Tisch decken? Die Kinder kommen gleich.', []]
+];
+
 const menge = (z) => [z.menge, z.menge === null ? null : z.einheit, z.name].filter((x) => x !== null).join(' ');
 function zeigen({ rezept: r, dauer_ms, tokens, modell }, soll) {
 	const f = new Set(r.fraglich);
@@ -115,7 +123,7 @@ try {
 	console.log(ki_beschreiben());
 	if (konfig.lesen) {
 		const { rezept_von_fotos, rezept_aus_text, fotos_pruefen } = await laden('server/ki_rezept.ts');
-		const { saetze_glaetten } = await laden('server/glaetten.ts');
+		const { saetze_glaetten } = await laden('server/saetze_glaetten.ts');
 		const { neuer_schritt, neue_zutat, neues_dokument } = await laden('rezept_dokument.ts');
 		const { text_lesen } = await laden('text_lesen.ts');
 		const lesen = (dateien) => rezept_von_fotos(fotos_pruefen(dateien.map((d) => new Uint8Array(readFileSync(d)))));
@@ -134,6 +142,17 @@ try {
 				for (const v of vorschlaege) console.log(`  - ${v.alt}\n  + ${v.neu}`);
 				console.log(`  ${vorschlaege.length} Vorschläge, ${verworfen} verworfen, weil sie etwas anderes sagten`);
 				messwerte(m);
+			});
+			await teil('gesagt', 'Beim Aufnehmen gesagt', async () => {
+				const { gesagtes_zerlegen } = await laden('server/gesprochen.ts');
+				for (const [satz, soll, nie] of GESAGT) {
+					const beginn = Date.now();
+					const teile = await gesagtes_zerlegen(satz, 'pruefen');
+					console.log(`  ${satz}\n    → ${teile.join(' | ') || 'nichts'} (${((Date.now() - beginn) / 1000).toFixed(1)} s)`);
+					const auffaellig = [...soll.filter((r) => !teile.some((t) => r.test(t))).map((r) => `Es fehlt: ${r}`), (soll.length === 0 ? teile.length > 0 : nie?.test(teile.join(' '))) && 'Das gehört nicht dazu'].filter(Boolean);
+					for (const a of auffaellig) console.log(`  Auffällig: ${a}`);
+					schlecht += auffaellig.length;
+				}
 			});
 		}
 	}

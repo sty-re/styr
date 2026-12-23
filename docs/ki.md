@@ -1,7 +1,8 @@
 # Rezepte lesen lassen
 
 Seit 2026-12-23. Ein Modell liest Rezepte von Fotos und aus Text ab,
-schreibt Gesprochenes auf und schlägt klarere Sätze vor. Alles davon ist
+schreibt Gesprochenes auf und schlägt klarere Sätze vor, im Editor und beim
+Aufnehmen. Alles davon ist
 freiwillig, läuft mit einem eigenen Schlüssel oder ganz im eigenen Netz und
 ist ohne Konfiguration aus. Dann ist nirgends etwas davon zu sehen, und
 Styr kann trotzdem alles: tippen, Links übernehmen, Text einfügen.
@@ -33,15 +34,20 @@ liest. Für Betreiber erklärt es `website/inhalt/docs/rezepte-lesen-lassen.md`.
 | `server/ki_rezept.ts` | Regeln und Schema fürs Abschreiben, Prüfung der Antwort |
 | `server/saetze_glaetten.ts`, `saetze_glaetten.ts` | Sätze glätten: fragen, und hart prüfen |
 | `server/sprache.ts` | Aufnahme zu Text |
+| `gesprochen_deuten.ts`, `zahlworte.ts` | Gesagtes beim Aufnehmen zu Handlungen, ohne Modell |
+| `server/gesprochen.ts` | Erzähltes vorher in kurze Stücke zerlegen |
 | `server/ki_hinweis.ts` | Wem schon gesagt ist, wohin es geht |
 | `server/langsam.ts` | Antwort, die Minuten dauern darf |
 | `gelesen.ts`, `text_lesen.ts` | Abschrift auswerten und einsetzen, freier Text ohne Modell |
 | `fraglich.ts` | Vermerke „bitte nachsehen“ |
-| `vorleser.svelte.ts`, `mikrofon.svelte.ts` | Ablauf und Aufnahme im Editor |
+| `vorleser.svelte.ts`, `mikrofon.svelte.ts` | Ablauf im Editor, Tonaufnahme |
 
-Die Wege sind `POST /rezepte/lesen`, `/rezepte/glaetten` und
-`/rezepte/sprache`, die Befehle `rezepte.aus_fotos`, `rezepte.aus_text`,
-`rezepte.glaetten` und `sprache.verstehen` ([mcp-cli.md](mcp-cli.md)).
+Die Wege sind `POST /rezepte/lesen`, `/rezepte/glaetten`,
+`/rezepte/sprache` und `/rezepte/sprache/zerlegen`, die Befehle
+`rezepte.aus_fotos`, `rezepte.aus_text`, `rezepte.glaetten`,
+`sprache.verstehen` und `aufnahme.sagen` ([mcp-cli.md](mcp-cli.md)). Was
+der Browser davon braucht, steht als `lesewege_fuer()` in
+`lib/rezept_leitung.ts`.
 
 ## Entscheidungen
 
@@ -73,6 +79,13 @@ Die Wege sind `POST /rezepte/lesen`, `/rezepte/glaetten` und
   Worte wie „nicht“, „zugedeckt“ oder „bis“ müssen dieselben sein, und kein
   neues Hauptwort darf dazukommen. Sonst fällt der Vorschlag weg. Auf den
   Schirm kommen deshalb weniger Vorschläge, als das Modell macht.
+- **Beim Aufnehmen versteht Styr das meiste selbst.** „Zwei Esslöffel
+  Olivenöl“, „jetzt anbraten“ und „fertig“ deutet `gesprochenes_deuten()`
+  ohne Modell. Nur Erzähltes wie „ich hab die Zwiebeln kleingeschnitten“
+  geht an eins, und das zerlegt es bloß in kurze Stücke. Die liest danach
+  derselbe Leser, ein Modell kann also keine Handlung auslösen, die es nicht
+  auch gesprochen gibt. Kommt eine Zahl zurück, die niemand gesagt hat, gilt,
+  was Styr allein verstanden hat ([aufnehmen.md](aufnehmen.md) › Sprechen).
 - **Beim ersten Mal ein Satz, wohin es geht**, je Person
   (`benutzer.ki_hinweise`) und getrennt für Lesen und Sprechen. Danach nie
   wieder, außer die Instanz wechselt den Server.
@@ -82,7 +95,7 @@ Die Wege sind `POST /rezepte/lesen`, `/rezepte/glaetten` und
 ## Grenzen im Betrieb
 
 - Höchstens zwei Anfragen zugleich, vier warten. Je Person 30 Aufträge zum
-  Lesen und 120 Aufnahmen in der Stunde.
+  Lesen, 120 Aufnahmen und 120-mal Zerlegen in der Stunde.
 - Fünf Fotos zu je 3 MB, 40 000 Zeichen Text, Aufnahmen bis 7 MB und fünf
   Minuten. Der Browser verkleinert Fotos auf 2200 Pixel. Alles zusammen muss
   in `BODY_SIZE_LIMIT` passen (in der Compose-Datei 10M).
@@ -101,7 +114,9 @@ Die Wege sind `POST /rezepte/lesen`, `/rezepte/glaetten` und
 Anbieter durch (`tests/ki_anbieter.ts`): kaputte, leere, langsame, riesige
 und bösartige Antworten, Abbrechen, Fehler. `tests/vorleser.test.ts` prüft
 das Weiterschreiben, `tests/saetze_glaetten.test.ts` die Prüfung der Sätze,
-`tests-e2e/lesen.spec.ts` den Weg im Browser.
+`tests/gesprochen_deuten.test.ts`, was aus Gesagtem wird und was nie.
+`tests-e2e/lesen.spec.ts` und `tests-e2e/aufnehmen.spec.ts` gehen den Weg im
+Browser.
 
 **Zum Entwickeln** ohne Schlüssel: `node werkzeuge/ki-spielen.mjs`, die
 Zeilen für die `.env` stehen in der Datei.
@@ -114,12 +129,26 @@ KI_ANBIETER=claude KI_SCHLUESSEL=… node werkzeuge/ki-pruefen.mjs
 ```
 
 Es liest drei eigene Beispielbilder (`werkzeuge/ki-beispiele/`), einen Text
-und glättet drei Sätze, zeigt Ergebnis, Dauer und Tokens und sagt, was vom
+glättet drei Sätze und zerlegt drei gesagte, zeigt Ergebnis, Dauer und Tokens und sagt, was vom
 Erwarteten abweicht. `--foto`, `--text` und `--ton` nehmen eigene Dateien.
 
 ## Stand
 
-Bis 2026-12-23 ist nur gegen den nachgebauten Anbieter geprüft. Wie gut
-welches Modell liest, vor allem Handschrift, und was eine Seite wirklich
-kostet, zeigt erst der Lauf mit einem echten
-([offene-punkte.md](offene-punkte.md)).
+Gemessen am 2026-12-23 mit `claude-opus-5-6` und den eigenen Beispielen aus
+`werkzeuge/ki-beispiele/`. Alle fünf kamen heraus wie erwartet: Die verdeckte
+Menge im schrägen Foto war als fraglich markiert, und die Anweisung im
+handschriftlichen Zettel blieb ohne Wirkung.
+
+| Teil | Dauer | Tokens hinein | heraus | Kosten (US) |
+|---|---|---|---|---|
+| Kochbuchseite | 7,7 s | 6996 | 1053 | 4,9 Cent |
+| Handschrift, nachgemacht | 4,7 s | 6991 | 555 | 3,9 Cent |
+| Schräges Foto | 4,4 s | 6957 | 581 | 3,9 Cent |
+| Text aus einer Mail | 3,9 s | 2459 | 502 | 2,0 Cent |
+| Drei Sätze glätten | 1,7 s | 888 | 166 | 0,7 Cent |
+
+Gerechnet mit 4 $ je Million Tokens hinein und 20 $ heraus, ohne Rabatte. Das
+sind gezeichnete Beispiele: Die Handschrift ist eine Schreibschrift vom
+Rechner, kein echter Zettel. Mit echter Handschrift, echten Buchseiten, einem
+anderen Modell, echter Sprache und dem Zerlegen von Gesagtem ist noch nichts
+gemessen ([offene-punkte.md](offene-punkte.md)).
