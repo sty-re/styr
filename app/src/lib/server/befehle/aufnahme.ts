@@ -28,6 +28,8 @@ import {
 	type Stand
 } from '../aufnahme';
 import { Fachfehler } from '../fehler';
+import { GESAGTES_HOECHSTENS, gesagtes_deuten } from '../gesprochen';
+import { bekannte_lebensmittel } from '../lebensmittel';
 import { dokument_lesen } from '../rezept_dokument';
 import { SCHRITTBILD_HOECHSTGROESSE, schrittbild_speichern } from '../schrittbilder';
 import { waage_sicht } from '../waage';
@@ -224,6 +226,25 @@ export const befehle = [
 			return e.name === undefined ? lage(a) : tun(a, { art: 'umbenennen', zutat: id, name: e.name });
 		},
 		anzeige: (r) => lage_text(r)
+	}),
+	befehl({
+		name: 'aufnahme.sagen',
+		beschreibung:
+			'Nimmt auf, was jemand beim Kochen sagt: „zwei Esslöffel Olivenöl“, „jetzt anbraten“, „fertig“, „das waren 300 Gramm Linsen“ oder ein freier Satz. Liegt etwas auf der Waage, genügt der Name. Löschen, Zurücknehmen und Beenden geht damit nicht, dafür gibt es eigene Befehle.',
+		art: 'schreibend',
+		felder: { aufnahme: AUFNAHME, gesagt: text('Was gesagt wurde', { hoechstens: GESAGTES_HOECHSTENS }) },
+		deckt: ['POST /rezepte/sprache/zerlegen'],
+		tun: async (e, z) => {
+			let a = await finden(e.aufnahme);
+			if (a.lage.phase !== 'laeuft') throw new Fachfehler('Diese Aufnahme ist schon beendet.', 409);
+			const w = waage_sicht();
+			const liegt = w.aufnahme?.rezeptId === a.rezeptId && w.gewicht?.stabil && !w.gewicht.ueberlast && w.gewicht.g >= 2 ? w.gewicht.g : null;
+			const { handlungen, sagen } = await gesagtes_deuten(e.gesagt, a, { liegt, bekannte: (await bekannte_lebensmittel()).map((l) => l.name) }, benutzer_id(z));
+			if (handlungen.length === 0) throw new Fachfehler(sagen ?? 'Das hat Styr nicht verstanden.', 422);
+			for (const { id, handlung } of handlungen) a = await aufnahme_handeln(a.rezeptId, handlung, id);
+			return { ...(await lage(a)), hinweis: sagen };
+		},
+		anzeige: (r) => [r.hinweis, ...[lage_text(r)].flat()]
 	}),
 	befehl({
 		name: 'aufnahme.verb',

@@ -15,7 +15,9 @@
 	import type { Aufnahmewege } from '#lib/aufnahme_schlange';
 	import type { Waagenblick } from '#lib/waage.svelte';
 	import Symbol from '../Symbol.svelte';
+	import type { Lesewege } from '#lib/rezept_leitung';
 	import DazuBlatt from './DazuBlatt.svelte';
+	import Sprechen, { type Wohin } from './Sprechen.svelte';
 
 	let {
 		leitung,
@@ -24,6 +26,9 @@
 		waage,
 		bekannte,
 		suchen,
+		wege,
+		sprache,
+		lesen,
 		onzutat,
 		onschritt
 	}: {
@@ -33,6 +38,10 @@
 		waage: boolean;
 		bekannte: readonly Bekanntes[];
 		suchen: Aufnahmewege['namen'];
+		wege: Lesewege;
+		/** null: nicht eingerichtet, dann gibt es kein Mikrofon (docs/ki.md). */
+		sprache: Wohin;
+		lesen: Wohin;
 		onzutat: (id: string) => void;
 		onschritt: (id: string) => void;
 	} = $props();
@@ -60,8 +69,35 @@
 	const namen = $derived((blick.sicht?.aufnahme?.vorschlaege ?? []).slice(0, 4));
 	function wiegen(name?: string) {
 		if (!liegt?.stabil) return;
-		if (leitung.tun({ art: 'wiegen', g: liegt.g, name }) && blick.sicht) blick.sicht = { ...blick.sicht, gewicht: null };
+		if (leitung.tun({ art: 'wiegen', g: liegt.g, name })) gewogen();
 	}
+	const gewogen = () => void (blick.sicht && (blick.sicht = { ...blick.sicht, gewicht: null }));
+
+	/* --- Sprechen ------------------------------------------------------ */
+	let sprechen: Sprechen | undefined = $state();
+	let spricht = $state(false);
+	/** „+“ gedrückt halten spricht gleich, ohne das Blatt. Loslassen heißt dann „Fertig“. */
+	const HALTEN_MS = 450;
+	let halten: ReturnType<typeof setTimeout> | undefined;
+	let seit = 0;
+	let gehalten = false;
+	function plus_gedrueckt(e: PointerEvent) {
+		gehalten = false;
+		if (!sprache || e.button !== 0) return;
+		halten = setTimeout(() => {
+			gehalten = true;
+			seit = Date.now();
+			void sprechen?.beginnen();
+		}, HALTEN_MS);
+	}
+	function losgelassen() {
+		clearTimeout(halten);
+		if (!seit) return;
+		const lange = Date.now() - seit > 1000;
+		seit = 0;
+		sprechen?.losgelassen(lange);
+	}
+	onMount(() => () => clearTimeout(halten));
 
 	/* --- Kamera -------------------------------------------------------- */
 	let kamera: HTMLInputElement | undefined = $state();
@@ -103,6 +139,8 @@
 		laeuft && !nachkochen && d.schritte.find((s) => s.id === laeuft.schritt)?.laeuft_allein ? { id: laeuft.schritt, verb: verb(laeuft.schritt) } : topf
 	);
 </script>
+
+<svelte:window onpointerup={losgelassen} onpointercancel={losgelassen} />
 
 <!-- Ein <button> bricht nicht mit der Zeile um, deshalb hier Text mit der Rolle eines Knopfs. -->
 {#snippet wort(text: string, zutat: string | null, schritt: string)}
@@ -155,16 +193,33 @@
 		{/each}
 	</div>
 
-	<div class="knoepfe">
+	<div class="knoepfe" class:spricht>
+		{#if sprache}
+			<Sprechen bind:this={sprechen} bind:aktiv={spricht} {leitung} {wege} {sprache} {lesen} bekannte={bekannte.map((b) => b.name)} liegt={liegt?.stabil ? liegt.g : null} ongewogen={gewogen} />
+		{/if}
+		{#if !spricht}
 		<button type="button" class="rund" aria-label="Schritt fertig" title="Schritt fertig" disabled={!vorn && !l.jetzt} onclick={() => leitung.tun({ art: 'schritt_fertig' })}>
 			<Symbol name="haken" groesse="1.7em" />
 		</button>
 		<button type="button" class="rund kamera" aria-label="Foto machen" title="Foto machen" disabled={verarbeitet} onclick={() => kamera?.click()}>
 			<Symbol name="foto" groesse="2.3em" />
 		</button>
-		<button type="button" class="rund" aria-label="Zutat oder Schritt dazu" title="Zutat oder Schritt dazu" onclick={() => (dazu = true)}>
+		<button
+			type="button"
+			class="rund plus"
+			aria-label="Zutat oder Schritt dazu"
+			title="Zutat oder Schritt dazu"
+			onpointerdown={plus_gedrueckt}
+			oncontextmenu={(e) => sprache && e.preventDefault()}
+			onclick={(e) => {
+				// Mit der Tastatur (detail 0) wird nie gehalten.
+				if (!gehalten || e.detail === 0) dazu = true;
+				gehalten = false;
+			}}
+		>
 			<Symbol name="plus" groesse="1.7em" />
 		</button>
+		{/if}
 		<input bind:this={kamera} type="file" accept="image/*" capture="environment" hidden onchange={aufgenommen} />
 	</div>
 </div>
@@ -180,6 +235,12 @@
 	ontun={(h) => {
 		if (leitung.tun(h)) dazu = false;
 	}}
+	onsprechen={sprache
+		? () => {
+				dazu = false;
+				void sprechen?.beginnen();
+			}
+		: undefined}
 	onschliessen={() => (dazu = false)}
 />
 
@@ -335,6 +396,19 @@
 		justify-content: center;
 		gap: clamp(1.75rem, 12vw, 3.5rem);
 		padding: var(--raum-3) 0 calc(var(--raum-5) + env(safe-area-inset-bottom));
+	}
+
+	/* So hoch wie mit den Knöpfen: Beim Sprechen springt nichts. */
+	.knoepfe.spricht {
+		display: block;
+		padding-block: calc(var(--raum-3) + 24px) calc(var(--raum-5) + 24px + env(safe-area-inset-bottom));
+	}
+
+	.plus {
+		touch-action: manipulation;
+		user-select: none;
+		-webkit-user-select: none;
+		-webkit-touch-callout: none;
 	}
 
 	.rund {

@@ -10,6 +10,7 @@ import { rezept_leer, satz_uebernehmen, schritt_aendern, schritt_einfuegen, stel
 import { HOECHSTENS, neuer_schritt, type Rezeptdokument, type Rezeptschritt, type Zutatzeile } from './rezept_dokument';
 import { zutaten_lesen } from './rezept_lesen';
 import { schritt_aus_satz } from './schritt_aus_satz';
+import { zahlen_aus_worten } from './zahlworte';
 
 /** Was dasteht, noch unausgewertet. */
 export type Abschrift = {
@@ -112,6 +113,6 @@ export function gelesenes_einsetzen(d: Rezeptdokument, g: Gelesen, o: { stelle?:
 export function gesprochenes_anhaengen(d: Rezeptdokument, id: string, stelle: number, gesprochen: string): Rezeptdokument {
 	if (stelle_von(d, id) < 0) d = schritt_einfuegen(d, neuer_schritt({ id }), stelle);
 	const alt = d.schritte[stelle_von(d, id)].text.trim();
-	const text = `${alt}${alt && !/[.!?:,;]$/.test(alt) ? '.' : ''} ${gesprochen.trim()}`.trim().slice(0, HOECHSTENS.text);
+	const text = `${alt}${alt && !/[.!?:,;]$/.test(alt) ? '.' : ''} ${zahlen_aus_worten(gesprochen.trim())}`.trim().slice(0, HOECHSTENS.text);
 	return satz_uebernehmen(schritt_aendern(d, id, { text }), id, alt);
 }

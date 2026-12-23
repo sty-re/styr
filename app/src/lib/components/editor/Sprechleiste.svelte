@@ -1,13 +1,14 @@
 <script lang="ts">
 	/** Ersetzt die Knöpfe unten, solange jemand spricht oder das Gesprochene aufgeschrieben wird. */
+	import './editor.css';
 	import type { Mikrofon } from '#lib/mikrofon.svelte';
 
-	let { mikrofon, onfertig, onabbrechen }: { mikrofon: Mikrofon; onfertig: () => void; onabbrechen: () => void } = $props();
+	let { mikrofon, buendig = false, onfertig, onabbrechen }: { mikrofon: Mikrofon; /** Den Seitenrand hat schon, was außen herum steht. */ buendig?: boolean; onfertig: () => void; onabbrechen: () => void } = $props();
 
 	const zeit = $derived(`${Math.floor(mikrofon.sekunden / 60)}:${String(mikrofon.sekunden % 60).padStart(2, '0')}`);
 </script>
 
-<footer aria-label="Aufnahme">
+<footer aria-label="Aufnahme" class:buendig>
 	<button type="button" class="ed-aktion" onclick={onabbrechen}>Abbrechen</button>
 	{#if mikrofon.zustand === 'hoert'}
 		<span class="pegel" aria-hidden="true">{#each mikrofon.pegel as p, i (i)}<i style:height="{Math.max(8, p * 100)}%"></i>{/each}</span>
@@ -75,6 +76,18 @@
 	@media (min-width: 1100px) {
 		footer {
 			padding-inline: var(--raum-6);
+		}
+	}
+
+	footer.buendig {
+		grid-area: auto;
+		justify-content: center;
+		padding: 0;
+	}
+
+	@media (min-width: 768px) {
+		.buendig .schreibt {
+			flex: none;
 		}
 	}
 </style>

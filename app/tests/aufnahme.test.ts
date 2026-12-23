@@ -333,11 +333,27 @@ describe('Verlässlich', () => {
 		expect(await aufnahme_holen(uuid())).toBeNull();
 	});
 
+	it('nimmt Gesprochenes und geglättete Sätze an und in einem Zug zurück', async () => {
+		const id = await neu();
+		const satz = { art: 'satz', text: 'Tomaten dazugeben, köcheln.', zutaten: [{ name: 'Tomaten', menge: 800, einheit: 'g' }, { name: 'Salz' }], sekunden: 2700 };
+		const s = (await telefon(id, satz))!.dokument.schritte[0];
+		expect(s).toMatchObject({ dauer_s: 2700, platz: 'herd', zutaten: [{ name: 'Tomaten', menge: 800 }, { name: 'Salz', menge: null }] });
+		expect(new Set(s.zutaten.map((z) => z.id)).size).toBe(2);
+		await telefon(id, { art: 'verb', verb: 'Pürieren' });
+		const [eins, zwei] = (await aufnahme_lesen(id))!.dokument.schritte;
+		// Den zweiten Satz hat inzwischen jemand anders geschrieben: Er bleibt.
+		const saetze = [{ schritt: eins.id, alt: eins.text, neu: 'Tomaten dazugeben und köcheln.' }, { schritt: zwei.id, alt: 'Etwas anderes.', neu: 'Weg.' }];
+		expect((await telefon(id, { art: 'saetze', saetze }))!.dokument.schritte.map((x) => x.text)).toEqual(['Tomaten dazugeben und köcheln.', zwei.text]);
+		expect((await telefon(id, { art: 'zurueck' }))!.dokument.schritte[0].text).toBe(eins.text);
+		await telefon(id, { art: 'zurueck' });
+		expect((await telefon(id, { art: 'zurueck' }))!.dokument.schritte.flatMap((x) => x.zutaten)).toEqual([]);
+	});
+
 	it('lehnt Unverständliches ab', async () => {
 		const id = await neu();
 		const senden = (body: unknown) =>
 			stand_post({ params: { id }, locals: { benutzer: anna }, request: new Request('http://styr.test/', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }) } as any);
-		for (const n of [{}, { id: uuid(), art: 'tanzen' }, { id: uuid(), art: 'wiegen', g: 'viel' }, { id: 'x', art: 'beenden' }, { id: uuid(), art: 'benennen', zutat: 'y', name: 'Mehl' }])
+		for (const n of [{}, { id: uuid(), art: 'tanzen' }, { id: uuid(), art: 'wiegen', g: 'viel' }, { id: 'x', art: 'beenden' }, { id: uuid(), art: 'benennen', zutat: 'y', name: 'Mehl' }, { id: uuid(), art: 'satz', text: 'Rühren', zutaten: 'Mehl' }, { id: uuid(), art: 'saetze', saetze: [null] }])
 			expect((await senden(n)).status).toBe(400);
 		expect((await senden({ id: uuid(), art: 'benennen', zutat: uuid(), name: 'Mehl' })).status).toBe(409);
 	});

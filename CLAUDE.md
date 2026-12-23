@@ -250,7 +250,9 @@ einmal in `anwenden()` in `lib/aufnahme.ts`, für Server und Telefon.
 Geschrieben wird nur über `lib/server/aufnahme.ts`: Es sichert Entwurf und
 Aufnahme zusammen, zählt jede Id einmal und macht Rückgängig möglich. Eine
 neue Handlung braucht dort nichts, nur einen Fall in `anwenden()`, in
-`handlung_lesen()` und einen Befehl.
+`handlung_lesen()` und einen Befehl. Was Gesagtes bedeutet, steht nur in
+`lib/gesprochen_deuten.ts`; Löschen und Beenden gibt es dort mit Absicht
+nicht.
 
 **Die Umgebungsprüfung in `src/env.ts` läuft schon beim Bauen.** Im
 Dockerfile stehen deshalb Platzhalter für den Bau-Schritt; die echten

@@ -166,3 +166,32 @@ export const ist_breit = (page: Page) => page.viewportSize()!.width >= 1100;
  */
 export const listenzeile = (bezeichnung: string, handlung = 'abhaken|zurück auf die Liste') =>
 	new RegExp(`^${bezeichnung.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?: .+)? (?:${handlung})$`);
+
+/**
+ * Ein Mikrofon haben die Testbrowser nicht alle. Nachgebaut ist nur das
+ * Gerät, der Weg danach ist echt. Was gesagt wird, steht in `window.sagt`,
+ * der nachgebaute Anbieter liest es aus der Aufnahme (werkzeuge/ki-spielen.mjs).
+ */
+export async function mikrofon_nachbauen(page: Page) {
+	await page.addInitScript(() => {
+		class Recorder {
+			static isTypeSupported = () => true;
+			state = 'inactive';
+			mimeType = 'audio/webm';
+			ondataavailable?: (e: { data: Blob }) => void;
+			onstop?: () => void;
+			start() {
+				this.state = 'recording';
+			}
+			stop() {
+				this.state = 'inactive';
+				setTimeout(() => {
+					this.ondataavailable?.({ data: new Blob([new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 1, 2, 3]), `SAGT:${(window as unknown as { sagt?: string }).sagt ?? '800 Gramm Tomaten dazugeben, 45 Minuten köcheln.'};`], { type: 'audio/webm' }) });
+					this.onstop?.();
+				});
+			}
+		}
+		Object.assign(window, { MediaRecorder: Recorder });
+		Object.defineProperty(Navigator.prototype, 'mediaDevices', { configurable: true, get: () => ({ getUserMedia: async () => ({ getTracks: () => [] }) }) });
+	});
+}

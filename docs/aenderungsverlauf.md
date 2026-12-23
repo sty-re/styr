@@ -2,6 +2,18 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2026-12-23: **Beim Aufnehmen sprechen.** Mit `KI_SPRACHE_ADRESSE` steht im
+  Blatt hinter „+“ ein Mikrofon, und „+“ gedrückt halten spricht gleich.
+  „Zwei Esslöffel Olivenöl“, „jetzt anbraten“, „fertig“ und „das waren 300
+  Gramm Linsen“ versteht Styr ohne Modell (`lib/gesprochen_deuten.ts`), nur
+  Erzähltes zerlegt eins vorher, wenn es eingerichtet ist
+  (`lib/server/gesprochen.ts`). Löschen und Beenden gehen nur mit dem Finger.
+  Dazu der Befehl `aufnahme.sagen` ([aufnehmen.md](aufnehmen.md) › Sprechen).
+  - „Sätze glätten“ gibt es auch nach dem Durchsehen einer Aufnahme.
+  - Was in der Aufnahme ein Gerät ändert, bestätigt fragliche Stellen
+    wie im Editor.
+  - Kosten und Dauer fürs Lesen sind jetzt gemessen ([ki.md](ki.md) › Stand).
+
 - 2026-12-23: **Rezepte lesen lassen.** Freiwillig und ohne Konfiguration
   aus ([ki.md](ki.md)): Mit `KI_ANBIETER` (Claude, OpenAI oder ein eigener
   Server) liest der Editor ein Rezept von bis zu fünf Fotos oder aus

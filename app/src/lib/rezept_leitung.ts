@@ -47,7 +47,7 @@ const NOCHMAL_MS = 30_000;
 export type Fassungszeile = { id: string; nr: number; name: string | null; anlass: Anlass; angelegtAm: string; von: string | null };
 type Mit<T> = ({ art: 'da' } & T) | Scheitern;
 /** Was der Editor sonst noch fragt, über das laufende Sichern hinaus. */
-export interface Editorleitung extends Leitung {
+export interface Editorleitung extends Leitung, Lesewege {
 	/** `nur_leer`: bloß einen Entwurf, in dem noch nichts steht. */
 	loeschen(nur_leer?: boolean): Promise<Mit<object>>;
 	variante(): Promise<Mit<{ id: string }>>;
@@ -60,12 +60,17 @@ export interface Editorleitung extends Leitung {
 	ablauf(rezept: string): Promise<Mit<{ schritte: Ablaufschritt[] }>>;
 	/** Holt ein Rezept von einer Webseite. `neu`: Es kam eben dazu. */
 	importieren(link: string): Promise<Mit<{ id: string; neu: boolean }>>;
-	/** Lässt Fotos oder Text lesen (docs/ki.md). Gesichert wird dabei nichts. `signal` bricht ab, auch beim Anbieter. */
+}
+/** Lesen lassen und Sprechen (docs/ki.md), für Editor und Aufnahme. Gesichert wird dabei nichts. */
+export interface Lesewege {
+	/** Lässt Fotos oder Text lesen. `signal` bricht ab, auch beim Anbieter. */
 	vorlesen(was: { fotos: Blob[] } | { text: string }, signal: AbortSignal): Promise<Mit<{ rezept: Gelesen }>>;
 	/** Vorschläge für klarere Sätze. */
 	glaetten(dokument: Rezeptdokument, signal: AbortSignal): Promise<Mit<{ vorschlaege: Vorschlag[] }>>;
 	/** Schreibt eine Aufnahme auf. */
 	verstehen(aufnahme: Blob, signal: AbortSignal): Promise<Mit<{ text: string }>>;
+	/** Zerlegt beim Aufnehmen Gesagtes in kurze Stücke, wo der eigene Leser unsicher ist. */
+	zerlegen(text: string, signal: AbortSignal): Promise<Mit<{ teile: string[] }>>;
 }
 
 export type Bearbeitung = { wer: string; rezept: string; id: string };
@@ -138,23 +143,49 @@ export function seite_im(browser: Browser) {
 		return fragen;
 	}
 
-	function leitung_fuer(id: string, wer: string): Editorleitung {
+	/** Antwortet Styr etwas anderes als erwartet, ist es offen. */
+	const nur_wenn = <T extends object>(a: { status: number; inhalt: any } | Scheitern, wie: (x: any) => T | null): ({ art: 'da' } & T) | Scheitern => {
+		if ('art' in a) return a;
+		const gut = wie(a.inhalt);
+		return gut ? { art: 'da', ...gut } : { art: 'netz' };
+	};
+
+	/** Lesen lassen und Sprechen, für den Editor und die Aufnahme. */
+	function lesewege_fuer(id: string, wer: string): Lesewege {
 		const fragen = fragen_fuer(wer, id);
-		const hier = (weg: string) => `/rezepte/${id}${weg}`;
-		const kern = { offen: true };
-		/** Antwortet Styr etwas anderes als erwartet, ist es offen. */
-		const nur_wenn = <T extends object>(a: { status: number; inhalt: any } | Scheitern, wie: (x: any) => T | null): ({ art: 'da' } & T) | Scheitern => {
-			if ('art' in a) return a;
-			const gut = wie(a.inhalt);
-			return gut ? { art: 'da', ...gut } : { art: 'netz' };
-		};
-		const erfolg = (a: { status: number; inhalt: any } | Scheitern): { art: 'gesichert' } | Scheitern =>
-			'art' in a ? a : a.inhalt?.erfolg === true ? { art: 'gesichert' } : { art: 'netz' };
 		/** Was lange dauert, antwortet immer mit 200 und sagt im Körper, wenn es nicht ging (lib/server/langsam.ts). */
 		const langsam = async (weg: string, init: RequestInit) => {
 			const a = await fragen(weg, { method: 'POST', ...init }, { geduld: LESEN_GEDULD_MS });
 			return !('art' in a) && typeof a.inhalt?.fehler === 'string' ? ({ art: 'abgelehnt', fehler: a.inhalt.fehler } as const) : a;
 		};
+		return {
+			async vorlesen(was, signal) {
+				let init: RequestInit;
+				if ('text' in was) init = mit('POST', was);
+				else {
+					const formular = new FormData();
+					was.fotos.forEach((f, i) => formular.append('foto', f, `seite-${i + 1}.jpg`));
+					init = { body: formular };
+				}
+				return nur_wenn(await langsam('/rezepte/lesen', { ...init, signal }), (x) => (Array.isArray(x?.rezept?.schritte) && Array.isArray(x.rezept.zutaten) ? { rezept: x.rezept } : null));
+			},
+			glaetten: async (dokument, signal) =>
+				nur_wenn(await langsam('/rezepte/glaetten', { ...mit('POST', { dokument }), signal }), (x) => (Array.isArray(x?.vorschlaege) ? { vorschlaege: x.vorschlaege } : null)),
+			verstehen: async (aufnahme, signal) =>
+				nur_wenn(await langsam('/rezepte/sprache', { headers: { 'content-type': aufnahme.type || 'audio/webm' }, body: aufnahme, signal }), (x) => (typeof x?.text === 'string' ? { text: x.text } : null)),
+			zerlegen: async (text, signal) =>
+				nur_wenn(await langsam('/rezepte/sprache/zerlegen', { ...mit('POST', { text }), signal }), (x) =>
+					Array.isArray(x?.teile) && x.teile.every((t: unknown) => typeof t === 'string') ? { teile: x.teile } : null
+				)
+		};
+	}
+
+	function leitung_fuer(id: string, wer: string): Editorleitung {
+		const fragen = fragen_fuer(wer, id);
+		const hier = (weg: string) => `/rezepte/${id}${weg}`;
+		const kern = { offen: true };
+		const erfolg = (a: { status: number; inhalt: any } | Scheitern): { art: 'gesichert' } | Scheitern =>
+			'art' in a ? a : a.inhalt?.erfolg === true ? { art: 'gesichert' } : { art: 'netz' };
 		const getan = (a: { status: number; inhalt: any } | Scheitern) => nur_wenn(a, (x) => (x?.erfolg === true ? {} : null));
 		const stand = (a: { status: number; inhalt: any } | Scheitern): Antwort =>
 			'art' in a ? a : ist_stand(a.inhalt) ? { art: a.status === 409 ? 'veraltet' : 'gesichert', stand: a.inhalt } : { art: 'netz' };
@@ -182,20 +213,7 @@ export function seite_im(browser: Browser) {
 			ablauf: async (rezept) => nur_wenn(await fragen(`/rezepte/${rezept}/ablauf`), (x) => (Array.isArray(x) ? { schritte: x } : null)),
 			importieren: async (link) =>
 				nur_wenn(await fragen('/rezepte/neu', mit('POST', { link }), { geduld: IMPORT_GEDULD_MS }), (x) => (typeof x?.id === 'string' ? { id: x.id, neu: x.neu === true } : null)),
-			async vorlesen(was, signal) {
-				let init: RequestInit;
-				if ('text' in was) init = mit('POST', was);
-				else {
-					const formular = new FormData();
-					was.fotos.forEach((f, i) => formular.append('foto', f, `seite-${i + 1}.jpg`));
-					init = { body: formular };
-				}
-				return nur_wenn(await langsam('/rezepte/lesen', { ...init, signal }), (x) => (Array.isArray(x?.rezept?.schritte) && Array.isArray(x.rezept.zutaten) ? { rezept: x.rezept } : null));
-			},
-			glaetten: async (dokument, signal) =>
-				nur_wenn(await langsam('/rezepte/glaetten', { ...mit('POST', { dokument }), signal }), (x) => (Array.isArray(x?.vorschlaege) ? { vorschlaege: x.vorschlaege } : null)),
-			verstehen: async (aufnahme, signal) =>
-				nur_wenn(await langsam('/rezepte/sprache', { headers: { 'content-type': aufnahme.type || 'audio/webm' }, body: aufnahme, signal }), (x) => (typeof x?.text === 'string' ? { text: x.text } : null))
+			...lesewege_fuer(id, wer)
 		};
 	}
 
@@ -506,6 +524,7 @@ export function seite_im(browser: Browser) {
 
 	return {
 		leitung_fuer,
+		lesewege_fuer,
 		aufnahmewege_fuer,
 		aufnahme_beginnen,
 		aufnahme_behalten,
@@ -525,7 +544,7 @@ export function seite_im(browser: Browser) {
 	};
 }
 
-export const { leitung_fuer, aufnahmewege_fuer, aufnahme_beginnen, aufnahme_behalten, ablage_fuer, neues_rezept, festhalten, nachholen, angebote, verwaiste, uebernehmen, verwerfen, behalten, ungesichert, vergessen, bei_abmeldung } = seite_im({
+export const { leitung_fuer, lesewege_fuer, aufnahmewege_fuer, aufnahme_beginnen, aufnahme_behalten, ablage_fuer, neues_rezept, festhalten, nachholen, angebote, verwaiste, uebernehmen, verwerfen, behalten, ungesichert, vergessen, bei_abmeldung } = seite_im({
 	indexedDB: () => (typeof indexedDB === 'undefined' ? undefined : indexedDB),
 	kanal: () => (typeof window === 'undefined' || typeof BroadcastChannel === 'undefined' ? undefined : new BroadcastChannel('styr-editor')),
 	locks: () => (typeof navigator === 'undefined' ? undefined : navigator.locks),

@@ -34,9 +34,9 @@ import {
 	type Rezeptschritt,
 	type Zutatzeile
 } from './rezept_dokument';
-import { dauer_text, schritt_details } from './schritt_details';
+import { angaben_aus_text, dauer_text, schritt_details } from './schritt_details';
 import { schritt_entfernen } from './rezept_bearbeiten';
-import { eigenes_verb, satz_bauen, verb_des_satzes, verb_finden, type Verb } from './verben';
+import { ablauf_ableiten, eigenes_verb, kurz_text, satz_bauen, verb_des_satzes, verb_finden, type Verb } from './verben';
 
 export type Art = 'neu' | 'nachkochen';
 export type Lauf = { schritt: string; beginn: number };
@@ -66,7 +66,15 @@ export type Handlung =
 	| { art: 'zutat_weg'; zutat: string }
 	/** Mit `schritt`: das Verb dieses Schritts ist ein anderes, die Uhr läuft weiter. */
 	| { art: 'verb'; verb: string; schritt?: string }
+	/**
+	 * Gesagt statt angetippt: ein Satz oder ein Verb, mit den Zutaten und der
+	 * Zeit, die darin vorkamen. Beginnt einen Schritt wie `verb`. Mit
+	 * `schritt` ist es der neue Satz dieses Schritts.
+	 */
+	| { art: 'satz'; text: string; schritt?: string; zutaten?: { name: string; menge: number | null; einheit: string | null }[]; sekunden?: number }
 	| { art: 'text'; schritt: string; text: string }
+	/** Mehrere Sätze auf einmal, nach „Sätze glätten“. Wer inzwischen einen anderen schrieb, behält ihn. */
+	| { art: 'saetze'; saetze: { schritt: string; alt: string; neu: string }[] }
 	| { art: 'zeit'; schritt: string; sekunden: number | null }
 	/** Einen Schritt beginnen, der schon dasteht (Nachkochen). */
 	| { art: 'schritt_beginnen'; schritt: string }
@@ -106,6 +114,12 @@ export function zutat_id(handlung: string): string {
 export function schritt_id(handlung: string): string {
 	const z = zutat_id(handlung);
 	return z.slice(0, -1) + (parseInt(z.at(-1)!, 16) ^ 1).toString(16);
+}
+
+/** Und wieder anders: die Zutaten aus einem gesprochenen Satz. */
+function weitere_id(handlung: string, nr: number): string {
+	const z = zutat_id(handlung);
+	return z.slice(0, -4) + (parseInt(z.slice(-4), 16) ^ (nr << 4)).toString(16).padStart(4, '0');
 }
 
 /* --- Lesen ------------------------------------------------------------ */
@@ -465,6 +479,45 @@ export function anwenden(vorher: Aufnahme, h: Handlung, id: string, t: number): 
 			}
 			verb_setzen(s, h.verb);
 			beginnen(a, s, t);
+			break;
+		}
+		case 'satz': {
+			const text = h.text.replace(/\s+/g, ' ').trim().slice(0, HOECHSTENS.text);
+			if (!text) geht_nicht('Was wird getan?');
+			let s = h.schritt ? schritt(h.schritt) : l.jetzt?.beginn === null && l.phase === 'laeuft' ? schritt_von(d, l.jetzt.schritt) : undefined;
+			if (!s) {
+				if (l.phase === 'durchsehen') s = fertiger_schritt(a, schritt_id(id));
+				else {
+					beiseite(a, t);
+					s = anlegen(a, schritt_id(id));
+				}
+			}
+			(h.zutaten ?? []).forEach((z, i) => {
+				const da = im_rezept(a, z.name, z.menge, z.einheit);
+				if (da) return void (l.zuletzt = da);
+				if (alle_zutaten(d).length >= HOECHSTENS.zutaten) geht_nicht(`Höchstens ${HOECHSTENS.zutaten} Zutaten.`);
+				const neu = neue_zutat({ id: weitere_id(id, i), name: name_lesen(d, z.name), menge: z.menge, einheit: z.einheit });
+				s.zutaten.push(neu);
+				l.zuletzt = neu.id;
+			});
+			if (/^\p{L}+(?: lassen| stellen)?$/u.test(text)) verb_setzen(s, text);
+			else {
+				const { dauer_s: _, ...hitze } = angaben_aus_text(text);
+				s.text = text;
+				if (hitze.grad !== null || hitze.hitze !== null) Object.assign(s, hitze);
+				Object.assign(s, ablauf_ableiten(text, s));
+			}
+			if (h.sekunden) s.dauer_s = Math.max(1, Math.round(h.sekunden));
+			if (!h.schritt && l.phase === 'laeuft') beginnen(a, s, t);
+			was = kurz_text(s.text);
+			break;
+		}
+		case 'saetze': {
+			for (const x of h.saetze) {
+				const s = schritt_von(d, x.schritt);
+				if (s && s.text === x.alt && x.neu.trim()) s.text = x.neu.trim().slice(0, HOECHSTENS.text);
+			}
+			was = 'Sätze geglättet';
 			break;
 		}
 		case 'text': {

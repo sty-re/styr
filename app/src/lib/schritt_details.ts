@@ -105,6 +105,9 @@ export function dauer_text(sekunden: number): string {
 	return m === 0 ? `${h} Std.` : `${h} Std. ${m} Min.`;
 }
 
+/** Der Text ohne seine Zeiten: „5 Minuten anbraten“ → „anbraten“. */
+export const ohne_zeiten = (text: string): string => text.replace(ZEIT_MUSTER, ' ').replace(/\s+/g, ' ').trim();
+
 function zeiten_lesen(text: string): Zeit[] {
 	const aus: Zeit[] = [];
 	for (const m of text.matchAll(ZEIT_MUSTER)) {

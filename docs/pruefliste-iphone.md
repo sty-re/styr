@@ -197,6 +197,10 @@ Einstellungen. Bis dahin stand es fest auf 17 pt.
 - [ ] Flugmodus, zwei Zutaten und ein Foto, App schließen, Flugmodus aus,
       Styr öffnen: Alles ist da, die Zeiten stimmen.
 - [ ] Zweites Gerät: Es erscheint ohne Ziehen dasselbe.
+- [ ] „+“ gedrückt halten, „zwei Esslöffel Olivenöl“ sagen, loslassen
+      (nur eingerichtet, [ki.md](ki.md)): Kein Menü von iOS, keine Lupe, das
+      Blatt bleibt zu, die Zutat steht da. Dasselbe über das Mikrofon im
+      Blatt mit „Fertig“.
 
 ## Notizen
 

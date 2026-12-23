@@ -35,6 +35,9 @@ const zahl = (x: unknown, von: number, bis: number): number => (typeof x === 'nu
 const oder = <T>(x: unknown, wie: (x: unknown) => T): T | undefined => (x === undefined || x === null ? undefined : wie(x));
 const leer_oder = <T>(x: unknown, wie: (x: unknown) => T): T | null => oder(x, wie) ?? null;
 
+const liste = (x: unknown, hoechstens: number): Roh[] =>
+	x === undefined ? [] : Array.isArray(x) && x.length <= hoechstens && x.every((y) => y && typeof y === 'object') ? x : falsch();
+
 const name = (x: unknown) => text(x, HOECHSTENS.name);
 const menge = (x: unknown) => zahl(x, 0.001, 1_000_000);
 const einheit = (x: unknown) => einheit_grundform(text(x, HOECHSTENS.kurz).trim()) || null;
@@ -56,6 +59,16 @@ export function handlung_lesen(n: Roh): Handlung {
 			return { art: n.art, zutat: id(n.zutat) };
 		case 'verb':
 			return { art: n.art, verb: text(n.verb, HOECHSTENS.kurz), schritt: wo.schritt };
+		case 'satz':
+			return {
+				art: n.art,
+				text: text(n.text, HOECHSTENS.text),
+				...(wo.schritt ? { schritt: wo.schritt } : {}),
+				zutaten: liste(n.zutaten, 20).map((z) => ({ name: name(z.name), menge: leer_oder(z.menge, menge), einheit: leer_oder(z.einheit, einheit) })),
+				sekunden: oder(n.sekunden, (x) => zahl(x, 1, 30 * 86_400))
+			};
+		case 'saetze':
+			return { art: n.art, saetze: liste(n.saetze, HOECHSTENS.schritte).map((x) => ({ schritt: id(x.schritt), alt: text(x.alt, HOECHSTENS.text), neu: text(x.neu, HOECHSTENS.text) })) };
 		case 'text':
 			return { art: n.art, schritt: id(n.schritt), text: text(n.text, HOECHSTENS.text) };
 		case 'zeit':

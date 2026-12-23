@@ -10,17 +10,27 @@
 	import { HOECHSTENS } from '#lib/rezept_dokument';
 	import { dauer_text } from '#lib/schritt_details';
 	import { uhr } from '#lib/uhr';
+	import { hinweis_zeigen } from '#lib/hinweis.svelte';
+	import type { Lesewege } from '#lib/rezept_leitung';
+	import { glaettbar } from '#lib/saetze_glaetten';
+	import GlaettenBlatt from '../editor/GlaettenBlatt.svelte';
 	import Symbol from '../Symbol.svelte';
+	import type { Wohin } from './Sprechen.svelte';
 
 	let {
 		leitung,
 		titel,
+		wege,
+		lesen,
 		benennen = $bindable(),
 		onzutat,
 		onschritt
 	}: {
 		leitung: Aufnahmeleitung;
 		titel: string;
+		wege: Lesewege;
+		/** null: nicht eingerichtet, dann gibt es kein „Sätze glätten“ (docs/ki.md). */
+		lesen: Wohin;
 		/** Zweite Seite: Name und Portionen. */
 		benennen: boolean;
 		onzutat: (id: string) => void;
@@ -50,6 +60,21 @@
 		if (runden !== null) leitung.tun({ art: 'runden', runden });
 		benennen = true;
 	}
+
+	/* --- Sätze glätten --------------------------------------------------- */
+	let glaetten = $state(false);
+	/** Was in diesem Blatt übernommen wurde. Rückgängig gibt es dafür einmal, wenn es zu ist: Davor läge der Hinweis darunter. */
+	let geglaettet: { schritt: string; alt: string; neu: string }[] = [];
+	function glaetten_zu() {
+		glaetten = false;
+		const saetze = geglaettet.map((x) => ({ schritt: x.schritt, alt: x.neu, neu: x.alt }));
+		geglaettet = [];
+		if (saetze.length > 0)
+			hinweis_zeigen({ text: saetze.length === 1 ? 'Satz geglättet' : `${saetze.length} Sätze geglättet`, rueckgaengig: () => void leitung.tun({ art: 'saetze', saetze }) });
+	}
+	// svelte-ignore state_referenced_locally
+	let gesagt = $state(!lesen?.neu);
+	const hinweis = $derived(gesagt ? null : lesen?.wohin ? `Die Sätze gehen zum Lesen an ${lesen.wohin}.` : 'Die Sätze bleiben in deinem Netz.');
 
 	/* --- Nachgekocht ---------------------------------------------------- */
 	const anders = $derived(leitung.sicht.abweichungen);
@@ -102,6 +127,7 @@
 					<output class="auf-wert">{portionen}</output>
 					<button type="button" class="auf-text" aria-label="Mehr Portionen" disabled={portionen >= 99} onclick={() => portionen++}><Symbol name="plus" groesse="1.4em" /></button>
 				</div>
+				{#if lesen && glaettbar(d).length > 0}<button type="button" class="auf-text" onclick={() => (glaetten = true)}>Sätze glätten</button>{/if}
 			</div>
 			<div class="fuss"><button type="submit" class="auf-voll" disabled={sendet}>Fertig</button></div>
 		</form>
@@ -129,6 +155,21 @@
 		</div>
 	{/if}
 </div>
+{#if lesen}
+	<GlaettenBlatt
+		dokument={d}
+		{wege}
+		offen={glaetten}
+		{hinweis}
+		warum={(a) => (a.art === 'netz' ? 'Keine Verbindung. Später noch einmal versuchen.' : a.art === 'abgemeldet' ? 'Du bist nicht mehr angemeldet.' : a.art === 'fehlt' ? 'Dieses Rezept gibt es nicht mehr.' : a.fehler)}
+		ongesehen={() => (gesagt = true)}
+		onnehmen={(v) => {
+			const saetze = v.map((x) => ({ schritt: x.id, alt: x.alt, neu: x.neu }));
+			if (leitung.tun({ art: 'saetze', saetze })) geglaettet.push(...saetze);
+		}}
+		onschliessen={glaetten_zu}
+	/>
+{/if}
 
 <style>
 	.durchsehen,

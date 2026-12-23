@@ -11,7 +11,8 @@
  *   KI_ADRESSE=http://127.0.0.1:11500/v1
  *   KI_SPRACHE_ADRESSE=http://127.0.0.1:11500/v1
  *
- * Steht im Text LANGSAM, dauert es fünf Sekunden; bei KAPUTT kommt ein
+ * Gesprochenes ist immer derselbe Satz, oder was in der Aufnahme als
+ * „SAGT:…;“ steht. Steht im Text LANGSAM, dauert es fünf Sekunden; bei KAPUTT kommt ein
  * Fehler.
  */
 import { createServer } from 'node:http';
@@ -56,10 +57,20 @@ const glaetten = (t) =>
 		.replace(/dazu tun/g, 'dazugeben')
 		.replace(/[.\s]+$/, '')}.`;
 
+/** „Ich hab die Zwiebeln kleingeschnitten und …“ in kurze Stücke. */
+const zerlegen = (t) =>
+	t
+		.replace(/^ich hab(?:e)?(?: jetzt)? /i, '')
+		.replace(/kleingeschnitten/g, 'klein schneiden')
+		.split(/ und |[.,]\s*/)
+		.map((x) => x.trim())
+		.filter(Boolean);
+
 function antworten(koerper) {
 	const frage = koerper.messages?.at(-1)?.content;
 	const text = Array.isArray(frage) ? '' : String(frage);
 	if (koerper.response_format?.json_schema?.name === 'saetze') return { saetze: JSON.parse(text).saetze.map((s) => ({ nr: s.nr, text: glaetten(s.text) })) };
+	if (koerper.response_format?.json_schema?.name === 'gesprochen') return { teile: zerlegen(text.replace(/<\/?gesagt>/g, '').trim()) };
 	return REZEPT;
 }
 
@@ -74,7 +85,7 @@ const server = createServer(async (anfrage, antwort) => {
 	const dauer = roh.includes('LANGSAM') ? 5000 : DAUER_MS;
 	const uhr = setTimeout(() => {
 		if (roh.includes('KAPUTT')) return senden({ error: { message: 'Kaputt, wie gewünscht.' } }, 500);
-		if (anfrage.url.endsWith('/audio/transcriptions')) return senden({ text: '800 Gramm Tomaten dazugeben, 45 Minuten köcheln.' });
+		if (anfrage.url.endsWith('/audio/transcriptions')) return senden({ text: roh.match(/SAGT:([^;]+);/)?.[1] ?? '800 Gramm Tomaten dazugeben, 45 Minuten köcheln.' });
 		if (!anfrage.url.endsWith('/chat/completions')) return senden({ error: { message: 'Diesen Weg gibt es nicht.' } }, 404);
 		const inhalt = JSON.stringify(antworten(JSON.parse(roh)));
 		senden({ choices: [{ index: 0, message: { role: 'assistant', content: inhalt }, finish_reason: 'stop' }], usage: { prompt_tokens: 1000, completion_tokens: 400 } });

@@ -364,12 +364,20 @@ export const handlungs_id = (x: unknown): x is string => typeof x === 'string' &
 
 /** Der Name, unter dem Styr das Lebensmittel führt („Zwiebel“ → „Zwiebeln“). So steht er gleich richtig im Satz, und der wächst weiter mit. */
 async function mit_bekanntem_namen(h: Handlung): Promise<Handlung> {
+	const bekannt = async (roh: string, einheit: string | null) => {
+		const name = name_aufraeumen(roh.replace(/\s+/g, ' '));
+		if (!name || ist_freitext(name)) return roh;
+		const { id } = await lebensmittel_finden(name, einheit);
+		const [l] = await db.select({ name: lebensmittel.name }).from(lebensmittel).where(eq(lebensmittel.id, id));
+		return l?.name ?? roh;
+	};
+	if (h.art === 'satz') {
+		const zutaten = [];
+		for (const z of h.zutaten ?? []) zutaten.push({ ...z, name: await bekannt(z.name, z.einheit) });
+		return { ...h, zutaten };
+	}
 	if (!('name' in h) || !h.name) return h;
-	const name = name_aufraeumen(h.name.replace(/\s+/g, ' '));
-	if (!name || ist_freitext(name)) return h;
-	const { id } = await lebensmittel_finden(name, h.art === 'wiegen' ? 'g' : 'einheit' in h ? (h.einheit ?? null) : null);
-	const [l] = await db.select({ name: lebensmittel.name }).from(lebensmittel).where(eq(lebensmittel.id, id));
-	return l ? { ...h, name: l.name } : h;
+	return { ...h, name: await bekannt(h.name, h.art === 'wiegen' ? 'g' : 'einheit' in h ? (h.einheit ?? null) : null) };
 }
 
 /** Eine Handlung vom Gerät. `jetzt` ist, wann sie geschah, bei nachgeholten also früher. */
@@ -389,7 +397,7 @@ export async function aufnahme_handeln(rezeptId: string, roh: Handlung, id: stri
 			throw f;
 		}
 		const { was, ...neu } = e;
-		if (['benennen', 'umbenennen', 'wiegen', 'zutat_dazu'].includes(h.art)) {
+		if (['benennen', 'umbenennen', 'wiegen', 'zutat_dazu', 'satz'].includes(h.art)) {
 			// Ein Name, den Styr noch nicht kannte, soll gleich vorgeschlagen werden.
 			const kennt = new Set((await wissen()).kandidaten.map((k) => falten(k.name)));
 			if (alle_zutaten(neu.dokument).some((z) => !kennt.has(falten(z.name)))) wissen_vergessen();

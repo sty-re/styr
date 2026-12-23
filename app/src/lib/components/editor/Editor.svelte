@@ -19,7 +19,7 @@
 	import { feld_beginnt, feld_geaendert, feld_kann } from '#lib/feld_verlauf';
 	import { fragliche_seiten } from '#lib/fraglich';
 	import { gesprochenes_anhaengen } from '#lib/gelesen';
-	import { glaettbar } from '#lib/saetze_glaetten';
+	import { glaettbar, vorschlaege_annehmen } from '#lib/saetze_glaetten';
 	import { hinweis_zeigen } from '#lib/hinweis.svelte';
 	import { teilschritte } from '#lib/kochschritte';
 	import { Mikrofon } from '#lib/mikrofon.svelte';
@@ -969,7 +969,15 @@
 		onschliessen={() => (kamerawahl = null)}
 	/>
 	<Seitenblatt bind:this={seitenblatt} offen={fotografiert} hinweis={gesagt.lesen ? null : wohin('Die Fotos', 'gehen')} onlesen={fotos_lesen} onschliessen={() => (fotografiert = false)} />
-	<GlaettenBlatt {editor} {leitung} offen={glaetten} hinweis={gesagt.lesen ? null : wohin('Die Sätze', 'gehen')} {warum} ongesehen={() => (gesagt.lesen = true)} onschliessen={() => (glaetten = false)} />
+	<GlaettenBlatt
+		dokument={dok}
+		wege={leitung}
+		onnehmen={(v) => {
+			editor.gruppe_beenden();
+			editor.aendern((d) => vorschlaege_annehmen(d, v));
+			editor.gruppe_beenden();
+		}}
+		offen={glaetten} hinweis={gesagt.lesen ? null : wohin('Die Sätze', 'gehen')} {warum} ongesehen={() => (gesagt.lesen = true)} onschliessen={() => (glaetten = false)} />
 {/if}
 <Aktionsblatt
 	offen={vorher_sagen !== null}

@@ -4,30 +4,35 @@
 	 * Fassungen. Angenommen wird einzeln oder alles auf einmal. Dass sich
 	 * nur der Klang ändert, hat der Server geprüft (lib/saetze_glaetten.ts).
 	 */
-	import { vorschlaege_annehmen, type Vorschlag } from '#lib/saetze_glaetten';
+	import './editor.css';
+	import type { Vorschlag } from '#lib/saetze_glaetten';
 	import { stelle_von } from '#lib/rezept_bearbeiten';
-	import type { RezeptEditor, Scheitern } from '#lib/rezept_editor.svelte';
-	import type { Editorleitung } from '#lib/rezept_leitung';
+	import type { Rezeptdokument } from '#lib/rezept_dokument';
+	import type { Scheitern } from '#lib/rezept_editor.svelte';
+	import type { Lesewege } from '#lib/rezept_leitung';
 	import { worte_vergleichen } from '#lib/rezept_unterschied';
 	import Blatt from '../Blatt.svelte';
 
 	let {
-		editor,
-		leitung,
+		dokument,
+		wege,
 		offen,
 		hinweis,
 		warum,
 		ongesehen,
+		onnehmen,
 		onschliessen
 	}: {
-		editor: RezeptEditor;
-		leitung: Editorleitung;
+		dokument: Rezeptdokument;
+		wege: Pick<Lesewege, 'glaetten'>;
 		offen: boolean;
 		/** Wohin die Sätze gehen, nur beim ersten Mal. Dann fragt das Blatt erst. */
 		hinweis: string | null;
 		warum: (a: Scheitern) => string;
 		/** Der Hinweis ist gelesen, es ging los. */
 		ongesehen: () => void;
+		/** Diese Sätze gelten, in einem Zug. */
+		onnehmen: (vorschlaege: Vorschlag[]) => void;
 		onschliessen: () => void;
 	} = $props();
 
@@ -46,21 +51,20 @@
 	async function fragen() {
 		const weg = (laeuft = new AbortController());
 		fehler = null;
-		const a = await leitung.glaetten(editor.dok, weg.signal);
+		const a = await wege.glaetten(dokument, weg.signal);
 		if (weg.signal.aborted) return;
 		laeuft = null;
 		if (a.art === 'da') vorschlaege = a.vorschlaege;
 		else fehler = warum(a);
 	}
 	/** Nur, was zum Satz passt, wie er jetzt dasteht: Vielleicht hat ihn inzwischen jemand geändert. */
-	const gezeigt = $derived((vorschlaege ?? []).filter((v) => editor.dok.schritte.some((s) => s.id === v.id && s.text === v.alt)));
+	const gezeigt = $derived((vorschlaege ?? []).filter((v) => dokument.schritte.some((s) => s.id === v.id && s.text === v.alt)));
 
 	/** Der Punkt am Ende zählt nicht als Unterschied, sonst stünde das letzte Wort zweimal da. */
 	const mit_ende = (v: Vorschlag) => (/[.!?]$/.test(v.alt) ? v.alt : v.alt + (v.neu.match(/[.!?]$/)?.[0] ?? ''));
 
 	function nehmen(welche: Vorschlag[]) {
-		editor.gruppe_beenden();
-		editor.aendern((d) => vorschlaege_annehmen(d, welche));
+		onnehmen(welche);
 		const ids = new Set(welche.map((v) => v.id));
 		vorschlaege = (vorschlaege ?? []).filter((v) => !ids.has(v.id));
 		if (gezeigt.length === 0) onschliessen();
@@ -96,7 +100,7 @@
 					<p class="satz">
 						{#each worte_vergleichen(mit_ende(v), v.neu) as t, i (i)}{#if i > 0}{' '}{/if}{#if t.art === 'weg'}<del>{t.text}</del>{:else if t.art === 'dazu'}<ins>{t.text}</ins>{:else}{t.text}{/if}{/each}
 					</p>
-					<button type="button" class="ed-aktion" aria-label="Schritt {stelle_von(editor.dok, v.id) + 1} übernehmen" onclick={() => nehmen([v])}>Übernehmen</button>
+					<button type="button" class="ed-aktion" aria-label="Schritt {stelle_von(dokument, v.id) + 1} übernehmen" onclick={() => nehmen([v])}>Übernehmen</button>
 				</li>
 			{/each}
 		</ol>

@@ -26,11 +26,25 @@ Alles im Text lässt sich antippen und berichtigen. Der Pfeil oben nimmt den let
 
 Ein neues, leeres Rezept hat oben **Aufnehmen**. Steht schon etwas darin, liegt es unter **…** als **Beim Kochen aufnehmen**.
 
-Mehrere Leute können an derselben Aufnahme arbeiten, jeder am eigenen Gerät. Ohne Netz geht es weiter: Zutaten, Schritte und Fotos bleiben im Gerät und gehen hoch, sobald Styr wieder erreichbar ist.
+## Sprechen statt tippen
+
+Hast du [das Mikrofon eingerichtet](/rezepte-lesen-lassen/), halte **+** gedrückt und sag, was du tust. Loslassen heißt fertig. Oder tippe auf **+** und dann auf das Mikrofon.
+
+- „Zwei Esslöffel Olivenöl und eine Zwiebel“ trägt beides ein.
+- „Jetzt anbraten“ beginnt den Schritt, „fertig“ beendet ihn.
+- „Das waren 300 Gramm Linsen“ oder „nein, 400“ berichtigt die Zutat von eben.
+- „Mehl“ genügt, wenn es auf der Waage liegt.
+- Ein ganzer Satz wird ein Schritt, mit den Mengen und Zeiten darin.
+
+Der Pfeil oben nimmt auch Gesprochenes zurück. Löschen und Beenden geht nur mit dem Finger.
+
+## Zu mehreren und ohne Netz
+
+Mehrere Leute können an derselben Aufnahme arbeiten, jeder am eigenen Gerät. Ohne Netz geht es weiter: Zutaten, Schritte und Fotos bleiben im Gerät und gehen hoch, sobald Styr wieder erreichbar ist. Zum Sprechen braucht es Netz.
 
 ## Durchsehen
 
-Nach dem Beenden steht je Schritt, was gemessen wurde und was Styr daraus macht: aus 47:30 werden 45 Minuten, 7 g Salz bleiben 7 g. Ein Tipp auf eine Zeile wechselt zwischen beidem. **Alles runden** oder **Genau lassen** gilt für alles. Danach fehlen nur noch Name und Portionen.
+Nach dem Beenden steht je Schritt, was gemessen wurde und was Styr daraus macht: aus 47:30 werden 45 Minuten, 7 g Salz bleiben 7 g. Ein Tipp auf eine Zeile wechselt zwischen beidem. **Alles runden** oder **Genau lassen** gilt für alles. Danach fehlen nur noch Name und Portionen. Dort schlägt **Sätze glätten** klarere Sätze vor, wenn [ein Modell eingerichtet](/rezepte-lesen-lassen/) ist.
 
 ## Ein Rezept nachkochen
 

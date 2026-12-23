@@ -106,7 +106,9 @@ die CLI. Ein Proxy davor braucht dann dieselbe Frist.
 ([aufnehmen.md](aufnehmen.md)). Ohne `aufnahme` ist die gemeint, die gerade
 läuft. Beim Nachkochen nennt `aufnahme.zeigen` nach dem Beenden die
 Abweichungen mit ihren Ids, `aufnahme.uebernehmen` lässt mit `ohne` welche
-weg.
+weg. `aufnahme.sagen` nimmt einen Satz, wie ihn jemand beim Kochen sagen
+würde („zwei Esslöffel Olivenöl, jetzt anbraten“), und geht auch ohne
+Modell. Löschen und Beenden kann es nicht.
 
 ## Rechte
 

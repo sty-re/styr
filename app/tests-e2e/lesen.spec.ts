@@ -4,7 +4,7 @@
  * sprechen, glätten. Was kaputte und bösartige Antworten anrichten, prüft
  * Vitest (tests/ki.test.ts).
  */
-import { bereit, expect, oeffnen, still, test } from './hilfen';
+import { bereit, expect, mikrofon_nachbauen, oeffnen, still, test } from './hilfen';
 import type { Page } from '@playwright/test';
 
 const SEITE = 'werkzeuge/ki-beispiele/1-kochbuchseite.jpg';
@@ -62,7 +62,8 @@ test('Rezept abfotografieren: lesen, nachsehen, bestätigen, zurücknehmen, fert
 	await rueckgaengig(page).click();
 	await expect(name(page)).toHaveValue('');
 	await expect(satz(page, 1)).toHaveValue('');
-	await expect(rueckgaengig(page)).toBeDisabled();
+	// Im leeren Rezept gibt es nichts zurückzunehmen, dort steht „Aufnehmen“.
+	await expect(rueckgaengig(page)).toBeHidden();
 	await page.getByRole('button', { name: 'Wiederholen' }).click();
 	await schritte(page).nth(0).click();
 
@@ -115,28 +116,7 @@ test('Eingefügter Text: Abbrechen und Fehler verlieren nichts, dann teilt Styr 
 });
 
 test('Einen Schritt sprechen', async ({ page }) => {
-	// Ein Mikrofon haben die Testbrowser nicht alle. Nachgebaut ist nur das Gerät, der Weg danach ist echt.
-	await page.addInitScript(() => {
-		class Recorder {
-			static isTypeSupported = () => true;
-			state = 'inactive';
-			mimeType = 'audio/webm';
-			ondataavailable?: (e: { data: Blob }) => void;
-			onstop?: () => void;
-			start() {
-				this.state = 'recording';
-			}
-			stop() {
-				this.state = 'inactive';
-				setTimeout(() => {
-					this.ondataavailable?.({ data: new Blob([new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 1, 2, 3])], { type: 'audio/webm' }) });
-					this.onstop?.();
-				});
-			}
-		}
-		Object.assign(window, { MediaRecorder: Recorder });
-		Object.defineProperty(Navigator.prototype, 'mediaDevices', { configurable: true, get: () => ({ getUserMedia: async () => ({ getTracks: () => [] }) }) });
-	});
+	await mikrofon_nachbauen(page);
 	const id = await neues_rezept(page);
 	const leiste = page.locator('footer[aria-label="Aufnahme"]');
 	const sprechen = page.getByRole('button', { name: 'Sprechen', exact: true });

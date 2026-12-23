@@ -2,7 +2,7 @@
  * Beim Kochen aufnehmen, ganz ohne Waage (docs/aufnehmen.md): Zutaten
  * tippen, Verben antippen, Foto, zurücknehmen, durchsehen, fertig.
  */
-import { bereit, expect, ist_breit, oeffnen, still, test } from './hilfen';
+import { bereit, expect, ist_breit, mikrofon_nachbauen, oeffnen, still, test } from './hilfen';
 import type { Page } from '@playwright/test';
 
 const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
@@ -69,6 +69,82 @@ test('Vom ersten Handgriff bis zum fertigen Rezept, ohne Waage', async ({ page }
 
 	// Wieder weg, damit die Testdaten für den nächsten Test stimmen.
 	await loeschen(page, page.url().split('/').pop()!);
+});
+
+test('Sprechen statt tippen, danach Sätze glätten', async ({ page }) => {
+	test.slow();
+	await mikrofon_nachbauen(page);
+	await oeffnen(page, '/rezepte');
+	await page.getByRole('link', { name: 'Beim Kochen aufnehmen' }).filter({ visible: true }).click();
+	await page.waitForURL(/\/rezepte\/[0-9a-f-]+\/aufnehmen$/);
+	await bereit(page);
+	const id = page.url().split('/').at(-2)!;
+	const knopf = (name: string) => page.getByRole('button', { name, exact: true });
+	const plus = knopf('Zutat oder Schritt dazu');
+	const text = page.locator('.text');
+	const leiste = page.locator('footer[aria-label="Aufnahme"]');
+	const sagt = (was: string) => page.evaluate((x) => void ((window as unknown as { sagt: string }).sagt = x), was);
+
+	// Auf der Seite steht kein Mikrofon, es ist im Blatt hinter dem Plus.
+	await expect(knopf('Sprechen')).toHaveCount(0);
+	await sagt('Zwei Esslöffel Olivenöl.');
+	await plus.click();
+	await knopf('Sprechen').click();
+	await expect(page.getByLabel('Zutat mit Menge')).toBeHidden();
+	const frage = page.getByRole('dialog').getByRole('button', { name: 'Sprechen', exact: true });
+	await expect(frage.or(leiste.getByRole('timer'))).toBeVisible();
+	if (await frage.isVisible()) await frage.click();
+	await expect(plus).toBeHidden();
+	await leiste.getByRole('button', { name: 'Fertig' }).click();
+	await expect(text).toContainText('2 EL Olivenöl');
+
+	// Gedrückt halten spricht gleich, Loslassen heißt „Fertig“, und das Blatt bleibt zu.
+	await sagt('Ich hab jetzt die Zwiebeln kleingeschnitten und 3 Zehen Knoblauch.');
+	await expect(plus).toBeVisible();
+	const ort = (await plus.boundingBox())!;
+	await page.mouse.move(ort.x + ort.width / 2, ort.y + ort.height / 2);
+	await page.mouse.down();
+	await expect(leiste.getByRole('timer')).toBeVisible();
+	await page.waitForTimeout(1500);
+	await page.mouse.up();
+	// Der Satz ist erzählt, den zerlegt der Anbieter.
+	await expect(text).toContainText('3 Zehen Knoblauch');
+	await expect(text).toContainText(/Zwiebeln klein schneiden/);
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+
+	// Löschen geht nur mit dem Finger.
+	await sagt('Alles löschen.');
+	await plus.click();
+	await knopf('Sprechen').click();
+	await leiste.getByRole('button', { name: 'Fertig' }).click();
+	await expect(page.getByText(/mit dem Finger/)).toBeVisible();
+	await expect(text).toContainText('3 Zehen Knoblauch');
+
+	await plus.click();
+	await page.getByRole('dialog').getByRole('button', { name: 'Backen', exact: true }).click();
+	const lesen = async () => (await (await page.request.get(`/rezepte/${id}/dokument`)).json()).dokument.schritte.map((s: { text: string }) => s.text);
+	await still(page);
+	await sagt('Die Tomaten dann dazu tun.');
+	await plus.click();
+	await knopf('Sprechen').click();
+	await leiste.getByRole('button', { name: 'Fertig' }).click();
+	await expect.poll(async () => (await lesen()).at(-1)).toMatch(/Tomaten dann dazu tun/);
+
+	await knopf('Beenden').click();
+	await knopf('Weiter').click();
+	const vorher = await lesen();
+	await knopf('Sätze glätten').click();
+	const blatt = page.getByRole('dialog', { name: 'Sätze glätten' });
+	const holen = blatt.getByRole('button', { name: 'Vorschläge holen' });
+	const alle = blatt.getByRole('button', { name: 'Alle übernehmen' });
+	await expect(holen.or(alle)).toBeVisible();
+	if (await holen.isVisible()) await holen.click();
+	await alle.click();
+	await expect.poll(async () => (await lesen()).at(-1)).toMatch(/Tomaten dazugeben\.$/);
+	await knopf('Rückgängig').click();
+	await expect.poll(lesen).toEqual(vorher);
+	await oeffnen(page, '/rezepte');
+	await loeschen(page, id);
 });
 
 test('Nachkochen löschen lässt das Rezept, wie es war', async ({ page }) => {

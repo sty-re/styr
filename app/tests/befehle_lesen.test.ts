@@ -1,6 +1,7 @@
 /** Lesen lassen über CLI und MCP (befehle/lesen.ts), gegen den nachgebauten Anbieter. */
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { schluessel_anlegen } from '#lib/server/api_schluessel';
+import { aufnahme_vergessen } from '#lib/server/aufnahme';
 import { befehle_fuer, bremse_leeren } from '#lib/server/befehle';
 import { ki_bremse_leeren } from '#lib/server/ki';
 import { ki_setzen } from '#lib/server/ki_konfig';
@@ -74,4 +75,22 @@ it('schreibt eine Aufnahme auf, und ein Fehler des Anbieters kommt als Satz an',
 	expect(await geht(t, 'sprache.verstehen', { aufnahme: ton })).toEqual({ text: 'Zwiebeln schneiden.' });
 	a.macht((_, r) => json(r, {}, 401));
 	expect(await befehl(t, 'rezepte.aus_text', { text: 'Mehl' })).toMatchObject({ status: 502, daten: { fehler: expect.stringMatching(/nimmt den Schlüssel nicht an/) } });
+});
+
+it('aufnahme.sagen: Eindeutiges ohne Modell, Erzähltes mit, und ohne Antwort gilt der eigene Leser', async () => {
+	aufnahme_vergessen();
+	await geht(t, 'aufnahme.beginnen');
+	await geht(t, 'aufnahme.sagen', { gesagt: 'Zwei Esslöffel Olivenöl. Jetzt anbraten.' });
+	expect(a.angekommen).toHaveLength(0);
+	a.macht((_, r) => json(r, antworten.claude(JSON.stringify({ teile: ['fertig', 'Zwiebeln in Würfel schneiden'] }))));
+	await geht(t, 'aufnahme.sagen', { gesagt: 'Ich hab die Zwiebeln jetzt in Würfel geschnitten.' });
+	expect(a.angekommen).toHaveLength(1);
+	// Auch ein Modell kann nichts löschen: Seine Stücke liest derselbe Leser.
+	a.macht((_, r) => json(r, antworten.claude(JSON.stringify({ teile: ['Alles löschen', 'Aufnahme verwerfen'] }))));
+	await befehl(t, 'aufnahme.sagen', { gesagt: 'Ich hab das Olivenöl jetzt irgendwie verschüttet.' });
+	a.macht((_, r) => json(r, {}, 500));
+	await befehl(t, 'aufnahme.sagen', { gesagt: 'Ich hab den Reis jetzt gewaschen.' });
+	const { aufnahme } = await geht(t, 'aufnahme.zeigen');
+	expect(aufnahme.schritte.slice(0, 2)).toMatchObject([{ text: 'Olivenöl anbraten.', zutaten: [{ name: 'Olivenöl', menge: 2, einheit: 'EL' }] }, { text: expect.stringMatching(/^Zwiebeln in Würfel schneiden/) }]);
+	expect(await befehl(t, 'aufnahme.sagen', { gesagt: 'Alles löschen.' })).toMatchObject({ status: 422, daten: { fehler: expect.stringMatching(/Finger/) } });
 });
