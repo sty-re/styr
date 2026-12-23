@@ -71,11 +71,36 @@ Zubereitung:
 		]);
 	});
 
+	it('Überschrift und Inhalt in einer Zeile: Es geht nichts verloren', () => {
+		expect(kurz('Suppe\nZutaten: 500 g Kartoffeln, 2 Zwiebeln\nZubereitung:\nAlles kochen.')).toEqual({
+			titel: 'Suppe', portionen: null, schritte: [['Alles kochen.', []]], zutaten: [['Kartoffeln', 500, 'g'], ['Zwiebeln', 2, null]]
+		});
+		const lang = kurz('Suppe\n\nZutaten (für 4 Personen): 500 g mehlige Kartoffeln, geschält, 2 Zwiebeln, 1,5 l Gemüsebrühe, 200 ml Sahne, Salz.\nZubereitung: Alles kochen.');
+		expect(lang).toEqual({
+			titel: 'Suppe', portionen: 4, schritte: [['Alles kochen.', []]],
+			zutaten: [['Mehlige Kartoffeln', 500, 'g'], ['Zwiebeln', 2, null], ['Gemüsebrühe', 1.5, 'l'], ['Sahne', 200, 'ml'], ['Salz', null, null]]
+		});
+		expect(kurz('Zutaten:\nFür den Teig: 200 g Mehl, 2 Eier\nZubereitung:\nKneten.').zutaten).toEqual([['Mehl', 200, 'g'], ['Eier', 2, null]]);
+		expect(kurz('Suppe\nZutaten für 4 Personen:\n1 Zwiebel\nZubereitung:\nKochen.')).toMatchObject({ portionen: 4, zutaten: [['Zwiebel', 1, null]] });
+	});
+
+	it('Gewicht, Type und Sorte hinter dem Komma sind keine eigene Zutat', () => {
+		expect(kurz('Zutaten:\n1 Dose Tomaten, 400 g Abtropfgewicht\n500 g Mehl, Type 405\n200 g Käse, Gouda\n2 Dosen Mais, à 285 g\n1 Zwiebel, Bio\n500 g Kartoffeln, Lauch').zutaten).toEqual([
+			['Tomaten', 1, 'Dose'], ['Mehl', 500, 'g'], ['Käse', 200, 'g'], ['Mais', 2, 'Dose'], ['Zwiebel', 1, null], ['Kartoffeln', 500, 'g'], ['Lauch', null, null]
+		]);
+	});
+
 	it('„In 3 Stränge teilen“ nennt keine Zutat, „in 2 EL Öl“ schon', () => {
 		expect(kurz('Den Teig in 3 Stränge teilen.\nIn 2 EL Öl anbraten.\nServieren.').schritte).toEqual([
 			['Den Teig in 3 Stränge teilen.', []],
 			['In Öl anbraten.', [['Öl', 2, 'EL']]],
 			['Servieren.', []]
+		]);
+		// Wohin etwas kommt, kann essbar sein. Wird danach geteilt, sind es Stücke.
+		expect(kurz('Die Füllung in 4 Paprikaschoten geben.\nIn 12 Muffinförmchen füllen.\nTeig in 8 Kipferl formen.').schritte).toEqual([
+			['Die Füllung in Paprikaschoten geben.', [['Paprikaschoten', 4, null]]],
+			['In 12 Muffinförmchen füllen.', []],
+			['Teig in 8 Kipferl formen.', []]
 		]);
 	});
 
@@ -105,6 +130,30 @@ describe('Zutaten und Schritte', () => {
 		const g = abschrift_auswerten(abschrift);
 		expect(g.schritte.map((s) => s.zutaten.map(zutat).sort())).toEqual([[['Butter', 100, 'g'], ['Mehl', 500, 'g']], [['Butter', 50, 'g']]]);
 		expect(g.fraglich).toEqual([g.schritte[1].zutaten[0].id, g.schritte[1].id]);
+	});
+});
+
+describe('Eine Zutat, auf mehrere Schritte verteilt', () => {
+	const teilen = (zutaten: Parameters<typeof abschrift_auswerten>[0]['zutaten'], ...schritte: string[]) => {
+		const g = abschrift_auswerten({ titel: 'Brot', zutaten, schritte: schritte.map((text) => ({ text })) });
+		return { g, da: [...g.schritte.map((s) => s.zutaten.map(zutat)), g.zutaten.map(zutat)] };
+	};
+
+	it('500 g in der Liste, 100 g und 400 g in den Schritten sind 500 g', () => {
+		for (const schritt of [0, 1, null]) expect(teilen([{ zeile: '500 g Mehl', schritt }], '100 g Mehl mit der Hefe verrühren.', '400 g Mehl unterkneten.').da).toEqual([[['Mehl', 100, 'g']], [['Mehl', 400, 'g']], []]);
+		expect(teilen([{ zeile: '1 kg Mehl', schritt: 0 }], '600 g Mehl sieben.', '400 g Mehl unterkneten.').da).toEqual([[['Mehl', 600, 'g']], [['Mehl', 400, 'g']], []]);
+		expect(teilen([{ zeile: '3 Zwiebeln', schritt: 0 }], '1 Zwiebel würfeln.', '2 Zwiebeln in Ringe schneiden.').da).toEqual([[['Zwiebel', 1, null]], [['Zwiebeln', 2, null]], []]);
+	});
+	it('der Rest kommt zu dem Schritt, der ihn nennt, sonst zu dem aus der Liste', () => {
+		expect(teilen([{ zeile: '500 g Mehl', schritt: 0 }], '100 g Mehl mit der Hefe verrühren.', 'Das restliche Mehl unterkneten.').da).toEqual([[['Mehl', 100, 'g']], [['Mehl', 400, 'g']], []]);
+		expect(teilen([{ zeile: '500 g Mehl', schritt: 0 }], 'Mehl sieben.', '100 g Mehl zum Bestäuben nehmen.').da).toEqual([[['Mehl', 400, 'g']], [['Mehl', 100, 'g']], []]);
+		expect(teilen([{ zeile: '500 g Mehl' }], '100 g Mehl sieben.', 'Backen.').da).toEqual([[['Mehl', 100, 'g']], [], [['Mehl', 400, 'g']]]);
+	});
+	it('war die Zeile unsicher oder nennen die Schritte mehr als die Liste, soll jemand nachsehen', () => {
+		const unsicher = teilen([{ zeile: '500 g Mehl', schritt: 0, fraglich: true }], '100 g Mehl sieben.', '400 g Mehl unterkneten.').g;
+		expect(unsicher.fraglich).toEqual(unsicher.schritte.map((s) => s.zutaten[0].id));
+		const zu_viel = teilen([{ zeile: '500 g Mehl', schritt: 0 }], '500 g Mehl sieben.', '500 g Mehl unterkneten.').g;
+		expect(zu_viel.fraglich).toHaveLength(2);
 	});
 });
 

@@ -6,11 +6,15 @@
  *
  * Im Zweifel ist eine Zeile ein Schritt: So geht nichts verloren.
  */
-import { abschrift_auswerten, type Abschrift, type Gelesen } from './gelesen';
+import { abschrift_auswerten, aufzaehlung_teilen, type Abschrift, type Gelesen } from './gelesen';
 import { handlungen } from './kochschritte';
 
 const ZUTATEN = /^(?:die\s+)?zutaten(?:liste)?(?:\s*[(:–-]|\s+für\b|\s*$)/i;
 const ZUBEREITUNG = /^(?:die\s+)?(?:zubereitung|anleitung|arbeitsschritte|schritte|und\s+so\s+geht['’]?s|so\s+geht['’]?s)\s*:?\s*$/i;
+/** „Zutaten: 500 g Kartoffeln, 2 Zwiebeln“ und „Zubereitung: Alles kochen.“ in einer Zeile: vorn die Überschrift, dahinter schon der Inhalt. */
+const KOPF_MIT_INHALT = /^((?:die\s+)?(?:zutaten(?:liste)?|zubereitung|anleitung|arbeitsschritte|schritte)(?:\s+für\s+[^:]{1,30}|\s*\([^)]{1,40}\))?\s*(?::|\s[–-]))\s*(\S.*)$/iu;
+/** „Für den Teig: 200 g Mehl, 2 Eier“ innerhalb der Zutaten. */
+const GRUPPE_MIT_INHALT = /^[^.!?:\d]{1,50}:\s*(\S.*)$/;
 const PORTIONEN = /(?<![\d,.])(\d{1,2})\s*(?:[-–]\s*\d{1,2}\s*)?(?:Portion(?:en)?|Person(?:en)?|Pers\.)(?!\p{L})/iu;
 const AUFZAEHLUNG = /^[-–—•*·▪◦☐□]\s*/;
 const NUMMER = /^\d{1,2}[.)](?!\d)\s+/;
@@ -38,7 +42,12 @@ const zusammenfuegen = (text: string) =>
 export function text_abschreiben(text: string): Abschrift {
 	const zeilen = zusammenfuegen(text)
 		.split('\n')
-		.map((z) => z.replace(/[\t\u00a0 ]+/g, ' ').trim());
+		.map((z) => z.replace(/[\t\u00a0 ]+/g, ' ').trim())
+		.flatMap((z) => {
+			const m = z.match(KOPF_MIT_INHALT);
+			// „Zutaten – für 4 Personen“ nennt noch keine.
+			return m && m[2].replace(PORTIONEN, '').replace(/für|ca\.|etwa|[\s().:–-]/gi, '') ? [m[1].replace(/\s*[:–-]$/, ':'), m[2]] : [z];
+		});
 	const zutaten: string[] = [];
 	const rest: string[] = [];
 	let portionen: number | null = null;
@@ -57,7 +66,9 @@ export function text_abschreiben(text: string): Abschrift {
 		else if (p && z.replace(PORTIONEN, '').replace(/für|ergibt|ca\.|etwa|portionen|[\s:()–-]/gi, '') === '') return;
 		else if (teil === 'zutaten') {
 			if (!z || GRUPPE.test(z)) return;
-			if (z.length > ZUTAT_HOECHSTENS || (satzende(z) && z.split(' ').length > 4) || NUMMER.test(z)) {
+			const teile = aufzaehlung_teilen((z.match(GRUPPE_MIT_INHALT)?.[1] ?? z).replace(AUFZAEHLUNG, ''));
+			if (teile.length > 1) zutaten.push(...teile);
+			else if (z.length > ZUTAT_HOECHSTENS || (satzende(z) && z.split(' ').length > 4) || NUMMER.test(z)) {
 				teil = 'zubereitung';
 				rest.push(z);
 			} else zutaten.push(z.replace(AUFZAEHLUNG, ''));
