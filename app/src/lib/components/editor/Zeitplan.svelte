@@ -17,12 +17,13 @@
 	import type { RezeptEditor } from '#lib/rezept_editor.svelte';
 	import { dauer_text } from '#lib/schritt_details';
 	import { kurz_text, kurz_verb } from '#lib/verben';
-	import { zeitplan } from '#lib/zeitplan';
+	import { zeitplan_mit_rezepten, type Ablaufschritt } from '#lib/zeitplan';
 
 	let {
 		editor,
 		gewaehlt,
 		titel_von,
+		ablaeufe,
 		onwahl,
 		onzeit,
 		onansage,
@@ -31,6 +32,8 @@
 		editor: RezeptEditor;
 		gewaehlt: string | null;
 		titel_von: (id: string) => string;
+		/** Die Schritte der eingesetzten Rezepte, je Rezept. */
+		ablaeufe: Record<string, Ablaufschritt[]>;
 		onwahl: (id: string) => void;
 		/** Das Blatt mit Zeit, Platz und „Gleichzeitig“. */
 		onzeit: (id: string) => void;
@@ -47,7 +50,8 @@
 		essen = essenszeit_lesen();
 	});
 	const schritte = $derived(editor.dok.schritte);
-	const plan = $derived(zeitplan(schritte));
+	const planen = (alle: readonly Rezeptschritt[]) => zeitplan_mit_rezepten(alle, (id) => ablaeufe[id]);
+	const plan = $derived(planen(schritte));
 	/** Sekunden seit Mitternacht, wenn das Kochen beginnt. */
 	const beginn = $derived(sekunden_am_tag(essen) - plan.gesamt_s);
 	const um = (s: number) => uhrzeit(beginn + s);
@@ -143,11 +147,12 @@
 		const vorher = editor.dok;
 		editor.aendern((d) => {
 			let neu = Math.abs(z.dx) > 8 ? im_plan_einhaengen(d, z.id, lage.von_s + (z.dx / px_min) * 60, plan.zeilen) : d;
-			if (ziel && ziel !== spur_von(s))
+			// Wo ein anderes Rezept läuft, sagen dessen Schritte.
+			if (ziel && ziel !== spur_von(s) && !s.unterrezept)
 				neu = schritt_aendern(neu, z.id, ziel === 'haende' ? { platz: null, laeuft_allein: false } : ziel === 'nebenbei' ? { platz: null, laeuft_allein: true } : { platz: ziel });
 			return neu;
 		});
-		if (editor.dok !== vorher) onansage(`${text(s)} beginnt jetzt um ${um(zeitplan(editor.dok.schritte).zeilen.find((x) => x.id === z.id)!.von_s)}`);
+		if (editor.dok !== vorher) onansage(`${text(s)} beginnt jetzt um ${um(planen(editor.dok.schritte).zeilen.find((x) => x.id === z.id)!.von_s)}`);
 	}
 </script>
 

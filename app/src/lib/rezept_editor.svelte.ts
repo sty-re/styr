@@ -5,19 +5,31 @@
  * bleibt, kommt als `Leitung` und `Ablage` hinein (lib/rezept_leitung.ts),
  * damit sich alles ohne Browser prüfen lässt.
  *
- * - **Verlauf:** Jede Änderung ist ein Schritt zurück. Änderungen mit
- *   derselben `gruppe` kurz hintereinander (Tippen, Plus und Minus) sind
- *   zusammen einer.
- * - **Sichern:** kurz nach der letzten Änderung, nie zwei Anfragen
- *   zugleich. Was der Server ergänzt (Lebensmittel, Einheit), zieht in
- *   das Dokument und in den ganzen Verlauf nach; sonst nähme Rückgängig
- *   auch das zurück.
- * - **Jemand war schneller (409):** Hat er andere Schritte geändert, gilt
- *   beides. Sonst gilt sein Stand, und der eigene liegt unter Fassungen.
- * - **Ohne Netz** bleibt der Stand im Gerät und geht hoch, sobald es
- *   wieder da ist, auch nach einem Neustart (`nachholen()`).
- * - **Fotos** bekommen ihre Id schon hier. Bis eins oben ist, nennt das
- *   gesendete Dokument es nicht.
+ * **Eine Bearbeitung** ist ein offener Editor: eine Person, ein Rezept,
+ * eine eigene Kennung. Zu ihr gehören
+ *
+ * - die **Basis**: der letzte Stand des Servers, von dem sie ausgeht, mit
+ *   seiner Version,
+ * - das **Dokument**, wie es auf dem Schirm steht,
+ * - ihre **Fotos**, die der Server noch nicht hat.
+ *
+ * Was davon nicht bestätigt ist, liegt im Gerät, unter dieser Bearbeitung.
+ * Bestätigt ist es, wenn der Server einen Stand zurückgibt, der es enthält,
+ * oder es als Fassung behalten hat, und alle Fotos oben sind. Erst dann
+ * löscht die Bearbeitung ihre Ablage, und nur ihre eigene.
+ *
+ * **Nichts Eingegebenes verschwindet spurlos.** Kommt ein fremder Stand:
+ *
+ * - Andere Schritte geändert: Es gilt beides.
+ * - Derselbe Schritt: Der fremde Stand gilt, und das Dokument, wie es in
+ *   diesem Moment auf dem Schirm steht, wird eine Fassung, samt Fotos, die
+ *   noch unterwegs sind. Tippt jemand dabei weiter, kommt auch das hinein.
+ *   „Fertig“ bricht dann ab, sonst gälte ein Stand, den niemand gesehen hat.
+ * - Der **Verlauf** zieht mit um. Ein alter Stand, der einer fremden
+ *   Änderung widerspricht, fällt heraus, mit allem davor: Rückgängig nimmt
+ *   nur Eigenes zurück.
+ *
+ * Alles, was mit dem Server spricht, läuft nacheinander.
  */
 import { createSubscriber } from 'svelte/reactivity';
 import { geputzt, gleich, zusammenfuehren } from './rezept_abgleich';
@@ -25,34 +37,44 @@ import { saetze_nachziehen, schritt_aendern } from './rezept_bearbeiten';
 import type { Rezeptdokument } from './rezept_dokument';
 
 export type Stand = { version: number; entwurf: boolean; dokument: Rezeptdokument; /** Wer diesen Stand gesichert hat, wenn es jemand anderes war. */ von?: string | null };
-export type Antwort =
-	| { art: 'gesichert' | 'veraltet'; stand: Stand }
+/** Warum etwas nicht hinauskam. `abgemeldet`: Die Sitzung gilt nicht mehr. */
+export type Scheitern =
 	| { art: 'netz' }
+	| { art: 'abgemeldet' }
+	/** Das Rezept gibt es nicht mehr. */
 	| { art: 'fehlt' }
-	/** Der Server nimmt das Dokument so nicht, mit einem Satz dazu. */
+	/** Der Server nimmt es so nicht, mit einem Satz dazu. */
 	| { art: 'abgelehnt'; fehler: string };
+export type Antwort = { art: 'gesichert'; stand: Stand } | { art: 'veraltet'; stand: Stand } | Scheitern;
 
 export interface Leitung {
 	sichern(version: number, dokument: Rezeptdokument, fertig: boolean): Promise<Antwort>;
-	lesen(): Promise<Stand | null>;
-	/** Den eigenen Stand als Fassung behalten. false: ging nicht. */
-	behalten(dokument: Rezeptdokument): Promise<boolean>;
-	/** `id` null ist das Titelbild. */
-	hochladen(id: string | null, daten: Blob): Promise<'gesichert' | 'netz' | 'fehler'>;
+	lesen(): Promise<{ art: 'stand'; stand: Stand } | Scheitern>;
+	/** Den eigenen Stand als Fassung behalten. Dieselbe Id noch einmal ersetzt sie. */
+	behalten(id: string, dokument: Rezeptdokument): Promise<{ art: 'gesichert' } | Scheitern>;
+	/** `id` null ist das Titelbild, `daten` null nimmt es weg. */
+	hochladen(id: string | null, daten: Blob | null): Promise<{ art: 'gesichert' } | Scheitern>;
 }
 
-/** Was im Gerät liegt, solange es nicht oben ist. */
-export type Gemerkt = Stand & { basis: Rezeptdokument };
+/** Was von einer Bearbeitung im Gerät liegt, solange es nicht oben ist. */
+export type Gemerkt = Stand & {
+	basis: Rezeptdokument;
+	/** Unter dieser Id wird der Stand nach einem Streit eine Fassung. Bleibt gleich, bis es geklappt hat. */
+	fassung: string;
+};
+/** Die Ablage **einer** Bearbeitung. */
 export interface Ablage {
-	schreiben(g: Gemerkt): void;
+	/** false: kein Platz oder gesperrt. */
+	schreiben(g: Gemerkt): boolean;
 	loeschen(): void;
-	foto_schreiben(id: string | null, daten: Blob): Promise<void>;
+	foto_schreiben(id: string | null, daten: Blob | null): Promise<void>;
 	foto_loeschen(id: string | null): Promise<void>;
-	fotos(): Promise<{ id: string | null; daten: Blob }[]>;
+	fotos(): Promise<{ id: string | null; daten: Blob | null }[]>;
 }
 
-export type Lokalfoto = { url: string; zustand: 'laedt' | 'wartet' | 'fehler' | 'da' };
-export type Zustand = 'gesichert' | 'offen' | 'ohne_netz' | 'abgelehnt' | 'fehlt';
+/** `url` null: Das Titelbild soll weg. */
+export type Lokalfoto = { url: string | null; zustand: 'laedt' | 'wartet' | 'fehler' | 'da' };
+export type Zustand = 'gesichert' | 'offen' | 'ohne_netz' | 'abgemeldet' | 'abgelehnt' | 'fehlt';
 
 export const SICHERN_NACH_MS = 700;
 const GRUPPE_MS = 2500;
@@ -70,45 +92,50 @@ export class RezeptEditor {
 	/** Der Stand des Servers, von dem alles ausgeht. */
 	#basis: Rezeptdokument;
 	#version: number;
+	#fassung: string = crypto.randomUUID();
 	#zurueck: Rezeptdokument[] = [];
 	#vor: Rezeptdokument[] = [];
 	#gruppe: { name: string; bis: number } | null = null;
 
 	#zustand: Zustand = 'gesichert';
 	#fehler: string | null = null;
+	/** Liegt der offene Stand wirklich im Gerät? */
+	#gemerkt = true;
 	#uhr: ReturnType<typeof setTimeout> | undefined;
 	#nochmal: ReturnType<typeof setTimeout> | undefined;
 	#versuche = 0;
-	#laeuft: Promise<boolean> | null = null;
+	/** Wie oft schon ein fremder Stand den eigenen abgelöst hat. */
+	#streite = 0;
+	#kette: Promise<unknown> = Promise.resolve();
 	#zu = false;
 
 	#fotos = new Map<string, Lokalfoto>();
-	#daten = new Map<string, Blob>();
+	#daten = new Map<string, Blob | null>();
 	#laedt_hoch: Promise<void> | null = null;
+	/** Woran das letzte Foto hing. */
+	#foto_grund: Scheitern = { art: 'netz' };
 
 	#leitung: Leitung;
 	#ablage: Ablage;
 	/** Ein Satz für den Menschen, etwa nach einem Streit um denselben Schritt. */
 	#sagen: (text: string) => void;
 
+	/** Mit `gemerkt` geht es dort weiter, wo diese Bearbeitung aufgehört hat. */
 	constructor(stand: Stand, o: { leitung: Leitung; ablage: Ablage; gemerkt?: Gemerkt | null; sagen?: (text: string) => void }) {
 		this.#leitung = o.leitung;
 		this.#ablage = o.ablage;
 		this.#sagen = o.sagen ?? (() => {});
-		this.#dok = this.#basis = stand.dokument;
-		this.#version = stand.version;
-		this.#entwurf = stand.entwurf;
+		const von = o.gemerkt ?? { ...stand, basis: stand.dokument, fassung: this.#fassung };
+		this.#dok = von.dokument;
+		this.#basis = von.basis;
+		this.#version = von.version;
+		this.#entwurf = von.entwurf;
+		this.#fassung = von.fassung;
+		if (o.gemerkt) this.#zustand = 'offen';
 		this.#abonnieren = createSubscriber((melden) => {
 			this.#melden = melden;
 			return () => (this.#melden = () => {});
 		});
-		if (o.gemerkt) {
-			// Vom letzten Mal, noch nicht oben. Den Rest macht das Sichern, auch wenn der Server inzwischen weiter ist.
-			this.#dok = o.gemerkt.dokument;
-			this.#basis = o.gemerkt.basis;
-			this.#version = o.gemerkt.version;
-			this.#zustand = 'offen';
-		}
 	}
 
 	/* --- Lesen --------------------------------------------------------- */
@@ -130,6 +157,11 @@ export class RezeptEditor {
 		this.#abonnieren();
 		return this.#fehler;
 	}
+	/** false: Der offene Stand passt nicht ins Gerät und hängt an der offenen Seite. */
+	get gemerkt() {
+		this.#abonnieren();
+		return this.#gemerkt;
+	}
 	get kann_zurueck() {
 		this.#abonnieren();
 		return this.#zurueck.length > 0;
@@ -145,7 +177,11 @@ export class RezeptEditor {
 		this.#abonnieren();
 		return this.#fotos.get(id ?? TITELBILD) ?? null;
 	}
-	/** Ist alles oben, auch die Fotos? */
+	/** Ein Foto, das der Server nicht nimmt. */
+	get foto_abgelehnt() {
+		return [...this.#fotos.values()].some((f) => f.zustand === 'fehler');
+	}
+	/** Ist alles bestätigt, auch die Fotos? */
 	get sauber() {
 		return this.#wartende().size === 0 && gleich(this.#zu_senden(), this.#basis);
 	}
@@ -187,14 +223,14 @@ export class RezeptEditor {
 	}
 
 	#anstossen() {
-		if (this.#zustand !== 'ohne_netz' && this.#zustand !== 'fehlt') this.#zustand = 'offen';
+		if (this.#zustand === 'gesichert' || this.#zustand === 'abgelehnt') this.#zustand = 'offen';
 		this.#fehler = null;
 		this.#melden();
 		clearTimeout(this.#uhr);
 		this.#uhr = setTimeout(() => void this.sichern(), SICHERN_NACH_MS);
 	}
 
-	/* --- Sichern ------------------------------------------------------- */
+	/* --- Im Gerät ------------------------------------------------------ */
 
 	#wartende() {
 		return new Set([...this.#fotos].filter(([, f]) => f.zustand !== 'da').map(([id]) => id));
@@ -206,74 +242,97 @@ export class RezeptEditor {
 		return warten.size === 0 ? d : { ...d, schritte: d.schritte.map((s) => (s.bildId && warten.has(s.bildId) ? { ...s, bildId: null } : s)) };
 	}
 
-	/** Im Gerät merken, was noch nicht oben ist. Sofort, für den Fall, dass die Seite gleich weg ist. */
+	/** Hält im Gerät fest, was nicht bestätigt ist, oder räumt es weg, wenn alles oben ist. */
 	merken() {
 		if (this.#zu) return;
-		if (this.sauber) this.#ablage.loeschen();
-		else this.#ablage.schreiben({ version: this.#version, entwurf: this.#entwurf, dokument: this.#dok, basis: this.#basis });
+		const vorher = this.#gemerkt;
+		if (this.sauber) {
+			this.#ablage.loeschen();
+			this.#gemerkt = true;
+		} else
+			this.#gemerkt = this.#ablage.schreiben({
+				version: this.#version,
+				entwurf: this.#entwurf,
+				dokument: this.#dok,
+				basis: this.#basis,
+				fassung: this.#fassung
+			});
+		if (vorher !== this.#gemerkt) this.#melden();
 	}
 
-	/** Sichert jetzt. Gibt zurück, ob danach alles oben ist. `fertig` macht aus dem Entwurf ein Rezept. */
-	async sichern(fertig = false): Promise<boolean> {
+	/* --- Sichern ------------------------------------------------------- */
+
+	/** Alles mit dem Server der Reihe nach. */
+	#nacheinander<T>(tun: () => Promise<T>): Promise<T> {
+		const lauf = this.#kette.then(tun);
+		this.#kette = lauf.catch(() => {});
+		return lauf;
+	}
+
+	/**
+	 * Sichert jetzt. Gibt zurück, ob danach alles oben ist. `fertig` macht
+	 * aus dem Entwurf ein Rezept; kam dabei ein Streit dazwischen, bleibt es
+	 * ein Entwurf und die Antwort ist false.
+	 */
+	sichern(fertig = false): Promise<boolean> {
 		clearTimeout(this.#uhr);
 		clearTimeout(this.#nochmal);
-		// Läuft schon eins, warten und danach selbst nachsehen, was noch fehlt.
-		while (this.#laeuft) await this.#laeuft;
-		if (this.#zu) return false;
-		this.#laeuft = this.#durchgang(fertig).finally(() => (this.#laeuft = null));
-		return this.#laeuft;
+		// Gemeint ist, was jetzt auf dem Schirm steht. Auch ein Streit in einer Anfrage, die noch davor läuft, bricht „Fertig“ ab.
+		const streite = this.#streite;
+		return this.#nacheinander(async () => (fertig && this.#streite !== streite ? false : this.#durchgang(fertig)));
+	}
+
+	/** Sichert und wartet auch auf die Fotos. */
+	async alles_oben(): Promise<boolean> {
+		await this.#fotos_hochladen();
+		return (await this.sichern()) && this.sauber;
 	}
 
 	async #durchgang(fertig: boolean): Promise<boolean> {
-		for (let runde = 0; runde < 8; runde++) {
+		for (let runde = 0; runde < 8 && !this.#zu; runde++) {
 			const senden = this.#zu_senden();
 			if (gleich(senden, this.#basis) && !(fertig && this.#entwurf)) {
-				this.#versuche = 0;
-				this.#setzen('gesichert');
-				this.merken();
+				// Der Text ist oben. Wartet noch ein Foto, geht es damit weiter.
+				if ([...this.#fotos.values()].some((f) => f.zustand === 'wartet')) this.#gescheitert(this.#foto_grund);
+				else {
+					this.#versuche = 0;
+					this.#setzen('gesichert');
+					this.merken();
+				}
 				return true;
 			}
 			this.merken();
 			const a = await this.#leitung.sichern(this.#version, senden, fertig);
-			if (a.art === 'gesichert') this.#nachziehen(senden, a.stand);
-			else if (a.art === 'veraltet') {
-				if (!(await this.#zusammen(senden, a.stand))) return this.#ohne_netz();
-			} else if (a.art === 'netz') return this.#ohne_netz();
-			else {
-				this.#fehler = a.art === 'abgelehnt' ? a.fehler : 'Dieses Rezept gibt es nicht mehr.';
-				this.#setzen(a.art);
-				return false;
-			}
+			if (a.art === 'gesichert') {
+				this.#umziehen(senden, a.stand.dokument, false);
+				this.#uebernehmen(a.stand);
+				this.merken();
+			} else if (a.art === 'veraltet') {
+				const e = await this.#fremder_stand(a.stand);
+				if (e.art === 'streit' && fertig) return false;
+				if (e.art !== 'beides' && e.art !== 'streit') return this.#gescheitert(e);
+			} else return this.#gescheitert(a);
 		}
-		return this.#ohne_netz();
+		return this.#zu ? false : this.#gescheitert({ art: 'netz' });
 	}
 
 	#setzen(z: Zustand) {
+		if (this.#zustand === z) return;
 		this.#zustand = z;
 		this.#melden();
 	}
 
-	#ohne_netz(): false {
-		this.#setzen('ohne_netz');
+	#gescheitert(a: Scheitern): false {
+		this.#fehler = a.art === 'abgelehnt' ? a.fehler : a.art === 'fehlt' ? 'Dieses Rezept gibt es nicht mehr.' : null;
+		this.#zustand = a.art === 'netz' ? 'ohne_netz' : a.art;
+		this.#melden();
 		this.merken();
-		const warten = NOCHMAL_MS[Math.min(this.#versuche++, NOCHMAL_MS.length - 1)];
 		clearTimeout(this.#nochmal);
-		if (!this.#zu) this.#nochmal = setTimeout(() => void this.wieder_da(), warten);
+		if (a.art === 'netz' && !this.#zu) {
+			const warten = NOCHMAL_MS[Math.min(this.#versuche++, NOCHMAL_MS.length - 1)];
+			this.#nochmal = setTimeout(() => void this.wieder_da(), warten);
+		}
 		return false;
-	}
-
-	/** Alle Stände des Verlaufs gehen von `basis` aus. Was dort inzwischen anders ist, gilt auch für sie. */
-	#umziehen(basis: Rezeptdokument, fremd: Rezeptdokument) {
-		if (gleich(basis, fremd) && basis.schritte.every((s, i) => s === fremd.schritte[i])) return;
-		const neu = (d: Rezeptdokument) => saetze_nachziehen(d, zusammenfuehren(basis, d, fremd).dokument);
-		this.#dok = neu(this.#dok);
-		this.#zurueck = this.#zurueck.map(neu);
-		this.#vor = this.#vor.map(neu);
-	}
-
-	#nachziehen(gesendet: Rezeptdokument, stand: Stand) {
-		this.#umziehen(gesendet, stand.dokument);
-		this.#uebernehmen(stand);
 	}
 
 	#uebernehmen(stand: Stand) {
@@ -283,40 +342,109 @@ export class RezeptEditor {
 		this.#melden();
 	}
 
-	/** Der Server ist weiter. false: Der eigene Stand ließ sich nicht behalten, später noch einmal. */
-	async #zusammen(meins: Rezeptdokument, stand: Stand): Promise<boolean> {
+	/**
+	 * Der Server ist jetzt bei `nach` statt bei `von`: Dokument und Verlauf
+	 * ziehen mit. Hat der Server nur Eigenes ergänzt, gewinnt überall der
+	 * eigene Stand. Bei `fremd` bricht der Verlauf an der ersten Stelle ab,
+	 * die einer fremden Änderung widerspricht.
+	 */
+	#umziehen(von: Rezeptdokument, nach: Rezeptdokument, fremd: boolean) {
+		const zieh = (d: Rezeptdokument) => {
+			const e = zusammenfuehren(von, d, nach);
+			return { dokument: saetze_nachziehen(d, e.dokument), streit: e.streit };
+		};
+		this.#dok = zieh(this.#dok).dokument;
+		this.#verlauf_umziehen(zieh, fremd);
+	}
+
+	#verlauf_umziehen(zieh: (d: Rezeptdokument) => { dokument: Rezeptdokument; streit: boolean }, fremd: boolean) {
+		const stapel = (alt: Rezeptdokument[]) => {
+			const neu: Rezeptdokument[] = [];
+			let danach = this.#dok;
+			for (const d of alt.toReversed()) {
+				const e = zieh(d);
+				if (fremd && e.streit) break;
+				// Was jetzt gleich aussieht, wäre ein Rückgängig, das nichts tut.
+				if (!gleich(e.dokument, danach)) neu.push((danach = e.dokument));
+			}
+			return neu.toReversed();
+		};
+		this.#zurueck = stapel(this.#zurueck);
+		this.#vor = stapel(this.#vor);
+	}
+
+	/** Jemand anderes hat gesichert. Siehe oben: beides, oder der eigene Stand wird eine Fassung. */
+	async #fremder_stand(stand: Stand): Promise<{ art: 'beides' } | { art: 'streit' } | Scheitern> {
+		const meins = geputzt(this.#dok);
 		if (!zusammenfuehren(this.#basis, meins, stand.dokument).streit) {
-			this.#nachziehen(this.#basis, stand);
-			return true;
+			this.#dok = meins;
+			this.#umziehen(this.#basis, stand.dokument, true);
+			this.#uebernehmen(stand);
+			this.merken();
+			return { art: 'beides' };
 		}
-		if (!(await this.#leitung.behalten(meins))) return false;
-		this.#dok = stand.dokument;
-		this.#zurueck = [];
-		this.#vor = [];
+		// Vor der Anfrage im Gerät, mit der Id der Fassung: Bricht es hier ab, holt das Nachholen genau das nach.
+		this.merken();
+		for (let behalten = meins; ; ) {
+			const a = await this.#leitung.behalten(this.#fassung, behalten);
+			if (a.art !== 'gesichert') return a;
+			// Solange die Anfrage lief, ging das Tippen weiter.
+			const jetzt = geputzt(this.#dok);
+			if (gleich(jetzt, behalten)) {
+				this.#dok = stand.dokument;
+				break;
+			}
+			const rest = zusammenfuehren(behalten, jetzt, stand.dokument);
+			if (!rest.streit) {
+				this.#dok = rest.dokument;
+				break;
+			}
+			behalten = jetzt;
+			this.merken();
+		}
+		const basis = this.#basis;
+		this.#verlauf_umziehen((d) => zusammenfuehren(basis, geputzt(d), stand.dokument), true);
 		this.#gruppe = null;
+		this.#streite++;
+		this.#fassung = crypto.randomUUID();
 		this.#uebernehmen(stand);
+		this.merken();
 		this.#sagen(`${stand.von ? `${stand.von} hat` : 'Ein anderes Gerät hat'} gerade dasselbe geändert. Dein Stand liegt unter Fassungen.`);
-		return true;
+		return { art: 'streit' };
 	}
 
 	/** Nachsehen, ob jemand anderes gesichert hat. */
-	async holen() {
-		if (this.#laeuft || this.#zu) return;
-		const stand = await this.#leitung.lesen();
-		if (!stand || this.#laeuft || this.#zu || stand.version <= this.#version) return;
-		if (gleich(this.#zu_senden(), this.#basis)) this.#nachziehen(this.#basis, stand);
-		else void this.sichern();
+	holen(): Promise<void> {
+		return this.#nacheinander(async () => {
+			if (this.#zu) return;
+			const a = await this.#leitung.lesen();
+			if (a.art !== 'stand' || this.#zu || a.stand.version <= this.#version) return;
+			const e = await this.#fremder_stand(a.stand);
+			if (e.art !== 'beides' && e.art !== 'streit') this.#gescheitert(e);
+			else await this.#durchgang(false);
+		});
 	}
 
 	/**
-	 * Was vom letzten Mal im Gerät lag, hochbringen. Erst nachsehen: Oft kam
-	 * es noch an, nur die Antwort nicht mehr. `neu`: Es fehlte wirklich etwas.
+	 * Was von einer früheren Bearbeitung im Gerät lag, hochbringen. Erst
+	 * nachsehen: Oft kam es noch an, nur die Antwort nicht mehr. `neu`: Es
+	 * fehlte wirklich etwas.
 	 */
-	async aufholen(): Promise<{ oben: boolean; neu: boolean }> {
-		const stand = await this.#leitung.lesen();
-		if (stand && stand.version > this.#version && !(await this.#zusammen(this.#zu_senden(), stand))) return { oben: this.#ohne_netz(), neu: false };
-		const vorher = this.#version;
-		return { oben: await this.sichern(), neu: this.#version !== vorher };
+	aufholen(): Promise<{ oben: boolean; neu: boolean }> {
+		return this.#nacheinander(async () => {
+			const a = await this.#leitung.lesen();
+			if (a.art !== 'stand') return { oben: this.#gescheitert(a), neu: false };
+			let streit = false;
+			if (a.stand.version > this.#version) {
+				const e = await this.#fremder_stand(a.stand);
+				if (e.art !== 'beides' && e.art !== 'streit') return { oben: this.#gescheitert(e), neu: false };
+				streit = e.art === 'streit';
+			}
+			const vorher = this.#version;
+			const oben = await this.#durchgang(false);
+			// Nach einem Streit steht schon ein Satz da.
+			return { oben, neu: !streit && this.#version !== vorher };
+		});
 	}
 
 	/** Eine Fassung gilt wieder, oder sonst ein Stand vom Server. Rückgängig führt zurück. */
@@ -326,6 +454,7 @@ export class RezeptEditor {
 		this.#gruppe = null;
 		this.#dok = stand.dokument;
 		this.#uebernehmen(stand);
+		this.merken();
 	}
 
 	async wieder_da() {
@@ -339,7 +468,15 @@ export class RezeptEditor {
 		clearTimeout(this.#nochmal);
 		this.merken();
 		this.#zu = true;
-		for (const f of this.#fotos.values()) URL.revokeObjectURL(f.url);
+		for (const f of this.#fotos.values()) if (f.url) URL.revokeObjectURL(f.url);
+	}
+
+	/** Das Rezept ist gelöscht, mit Absicht: Auch im Gerät bleibt nichts davon. */
+	verwerfen() {
+		const fotos = [...this.#fotos.keys()];
+		this.schliessen();
+		this.#ablage.loeschen();
+		for (const k of fotos) void this.#ablage.foto_loeschen(k === TITELBILD ? null : k).catch(() => {});
 	}
 
 	/* --- Fotos --------------------------------------------------------- */
@@ -349,33 +486,40 @@ export class RezeptEditor {
 		const id = crypto.randomUUID();
 		this.#foto_merken(id, daten);
 		this.aendern((d) => schritt_aendern(d, schrittId, { bildId: id }));
+		this.merken();
 	}
 
-	titelbild_setzen(daten: Blob) {
+	/** null nimmt es weg. */
+	titelbild_setzen(daten: Blob | null) {
 		this.#foto_merken(null, daten);
+		this.merken();
 		this.#melden();
 	}
 
-	#foto_merken(id: string | null, daten: Blob) {
+	#foto_merken(id: string | null, daten: Blob | null) {
 		const schluessel = id ?? TITELBILD;
-		const alt = this.#fotos.get(schluessel);
-		if (alt) URL.revokeObjectURL(alt.url);
-		this.#fotos.set(schluessel, { url: URL.createObjectURL(daten), zustand: 'laedt' });
-		this.#daten.set(schluessel, daten);
+		this.#foto_zeigen(schluessel, daten);
 		void this.#ablage.foto_schreiben(id, daten).catch(() => {});
 		void this.#fotos_hochladen();
 	}
+	#foto_zeigen(schluessel: string, daten: Blob | null) {
+		const alt = this.#fotos.get(schluessel);
+		if (alt?.url) URL.revokeObjectURL(alt.url);
+		this.#fotos.set(schluessel, { url: daten && URL.createObjectURL(daten), zustand: 'laedt' });
+		this.#daten.set(schluessel, daten);
+	}
 
-	/** Fotos vom letzten Mal, die es nicht nach oben geschafft haben. */
-	async fotos_nachholen() {
+	/**
+	 * Fotos dieser Bearbeitung vom letzten Mal, die es nicht nach oben
+	 * geschafft haben. Vor `aufholen()`: Sonst hielte der Server ein Foto,
+	 * das er noch nicht kennt, für gelöscht. Hoch gehen sie mit `wieder_da()`.
+	 */
+	async fotos_laden() {
 		for (const { id, daten } of await this.#ablage.fotos().catch(() => [])) {
 			const schluessel = id ?? TITELBILD;
-			if (this.#fotos.has(schluessel)) continue;
-			this.#fotos.set(schluessel, { url: URL.createObjectURL(daten), zustand: 'laedt' });
-			this.#daten.set(schluessel, daten);
+			if (!this.#fotos.has(schluessel)) this.#foto_zeigen(schluessel, daten);
 		}
 		this.#melden();
-		await this.#fotos_hochladen();
 	}
 
 	foto_nochmal(id: string | null) {
@@ -386,37 +530,37 @@ export class RezeptEditor {
 		void this.#fotos_hochladen();
 	}
 
-	titelbild_vergessen() {
-		const f = this.#fotos.get(TITELBILD);
-		if (f) URL.revokeObjectURL(f.url);
-		this.#fotos.delete(TITELBILD);
-		this.#daten.delete(TITELBILD);
-		void this.#ablage.foto_loeschen(null).catch(() => {});
-		this.#melden();
-	}
-
 	/** Eins nach dem anderen. Ein Foto, das nicht geht, hält die übrigen nicht auf. */
 	#fotos_hochladen(): Promise<void> {
 		this.#laedt_hoch ??= (async () => {
-			const versucht = new Set<Blob>();
+			/** In diesem Durchgang schon versucht, mit genau diesen Daten. */
+			const versucht = new Map<string, Blob | null>();
 			for (;;) {
-				const naechstes = [...this.#fotos].find(([k, f]) => (f.zustand === 'laedt' || f.zustand === 'wartet') && !versucht.has(this.#daten.get(k)!));
+				const naechstes = [...this.#fotos].find(
+					([k, f]) => (f.zustand === 'laedt' || f.zustand === 'wartet') && !(versucht.has(k) && versucht.get(k) === this.#daten.get(k))
+				);
 				if (!naechstes || this.#zu) break;
 				const [schluessel] = naechstes;
-				const daten = this.#daten.get(schluessel)!;
-				versucht.add(daten);
+				const daten = this.#daten.get(schluessel) ?? null;
+				versucht.set(schluessel, daten);
 				const id = schluessel === TITELBILD ? null : schluessel;
 				const a = await this.#leitung.hochladen(id, daten);
 				const f = this.#fotos.get(schluessel);
-				// Inzwischen durch ein anderes ersetzt oder entfernt.
-				if (!f || this.#daten.get(schluessel) !== daten) continue;
-				this.#fotos.set(schluessel, { ...f, zustand: a === 'gesichert' ? 'da' : a === 'netz' ? 'wartet' : 'fehler' });
+				// Inzwischen durch ein anderes ersetzt: Das ist als Nächstes dran.
+				if (!f || this.#daten.get(schluessel) !== daten || this.#zu) continue;
+				this.#fotos.set(schluessel, { ...f, zustand: a.art === 'gesichert' ? 'da' : a.art === 'abgelehnt' ? 'fehler' : 'wartet' });
 				this.#melden();
-				if (a === 'gesichert') {
+				if (a.art === 'gesichert') {
 					this.#daten.delete(schluessel);
-					void this.#ablage.foto_loeschen(id).catch(() => {});
+					// Erst das Dokument, das es nennt, dann die Ablage: Dazwischen darf die Seite zugehen.
 					if (id) void this.sichern();
-				} else if (a === 'netz') void this.sichern().then((ok) => ok && this.#ohne_netz());
+					else this.merken();
+					void this.#ablage.foto_loeschen(id).catch(() => {});
+				} else if (a.art !== 'abgelehnt') {
+					this.#foto_grund = a;
+					await this.#nacheinander(async () => this.#gescheitert(a));
+					break;
+				}
 			}
 		})().finally(() => (this.#laedt_hoch = null));
 		return this.#laedt_hoch;

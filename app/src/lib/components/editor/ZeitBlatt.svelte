@@ -56,25 +56,30 @@
 		<button type="button" class="kopfknopf fett" onclick={onschliessen}>Fertig</button>
 	{/snippet}
 	{#if s}
-		<Zahlfeld wert={zahl} beschriftung="Dauer" weiter={zeit_weiter(einheit)} onwert={(w) => setzen(w)}>
-			<select
-				class="einheit"
-				aria-label="Einheit"
-				value={einheit}
-				onchange={(e) => {
-					// Die Zahl bleibt stehen, „45 Min.“ wird „45 Sek.“
-					const w = zahl;
-					einheit = e.currentTarget.value as typeof einheit;
-					setzen(w, einheit);
-				}}
-			>
-				<option value="s">Sekunden</option>
-				<option value="min">Minuten</option>
-				<option value="std">Stunden</option>
-			</select>
-		</Zahlfeld>
+		<!-- Ein anderes Rezept bringt Zeit und Platz selbst mit. -->
+		{#if !s.unterrezept}
+			<Zahlfeld wert={zahl} beschriftung="Dauer" weiter={zeit_weiter(einheit)} onwert={(w) => setzen(w)}>
+				<select
+					class="einheit"
+					aria-label="Einheit"
+					value={einheit}
+					onchange={(e) => {
+						// Die Zahl bleibt stehen, „45 Min.“ wird „45 Sek.“
+						const w = zahl;
+						einheit = e.currentTarget.value as typeof einheit;
+						setzen(w, einheit);
+					}}
+				>
+					<option value="s">Sekunden</option>
+					<option value="min">Minuten</option>
+					<option value="std">Stunden</option>
+				</select>
+			</Zahlfeld>
+		{/if}
 		<div class="ed-schalter">
-			<Schalter text="Läuft von allein" bind:checked={() => s.laeuft_allein, (an) => editor.aendern((d) => schritt_aendern(d, s.id, { laeuft_allein: an }))} />
+			{#if !s.unterrezept}
+				<Schalter text="Läuft von allein" bind:checked={() => s.laeuft_allein, (an) => editor.aendern((d) => schritt_aendern(d, s.id, { laeuft_allein: an }))} />
+			{/if}
 			{#if plan && stelle > 0}
 				<Schalter
 					text="Gleichzeitig mit dem vorigen"
@@ -82,7 +87,7 @@
 				/>
 			{/if}
 		</div>
-		{#if plan}
+		{#if plan && !s.unterrezept}
 			<label class="ed-zeile">
 				<span>Platz</span>
 				<select
@@ -93,7 +98,7 @@
 				</select>
 			</label>
 		{/if}
-		{#if s.dauer_s !== null}
+		{#if s.dauer_s !== null && !s.unterrezept}
 			<button
 				type="button"
 				class="ed-zeile ed-rot"

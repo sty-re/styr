@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { tick } from 'svelte';
+
 	/**
 	 * Großer Text, den man direkt ändert: der Satz eines Schritts und der
 	 * Name des Rezepts. Wächst mit dem Inhalt; dafür trägt ein unsichtbarer
@@ -67,6 +69,8 @@
 			const t = e.currentTarget.value.replace(/\s*\n\s*/g, ' ');
 			if (t !== e.currentTarget.value) e.currentTarget.value = t;
 			oninput(t);
+			// Hat der Empfänger gekürzt, zeigt das Feld, was gilt.
+			void tick().then(() => feld && feld.value !== wert && (feld.value = wert));
 		}}
 		onfocus={() => onbeginn?.()}
 		onblur={() => onverlassen?.()}

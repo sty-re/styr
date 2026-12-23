@@ -31,12 +31,14 @@
 		schritt_verdoppeln,
 		schritt_verschieben,
 		stelle_von,
-		verbindbar
+		verbindbar,
+		zwei_fotos
 	} from '#lib/rezept_bearbeiten';
 	import { HOECHSTENS, neuer_schritt } from '#lib/rezept_dokument';
 	import { RezeptEditor, type Stand } from '#lib/rezept_editor.svelte';
-	import { ablage_fuer, gemerkt_lesen, leitung_fuer, offene } from '#lib/rezept_leitung';
+	import { ablage_fuer, festhalten, leitung_fuer, nachholen } from '#lib/rezept_leitung';
 	import { Waagenblick } from '#lib/waage.svelte';
+	import type { Ablaufschritt } from '#lib/zeitplan';
 	import Aktionsblatt from '../Aktionsblatt.svelte';
 	import Eingabedialog from '../Eingabedialog.svelte';
 	import Kontextmenue, { type Eintrag } from '../Kontextmenue.svelte';
@@ -60,6 +62,7 @@
 		wer,
 		hatBild,
 		rezepte,
+		ablaeufe,
 		nicht_einfuegen,
 		bekannte,
 		verben,
@@ -71,6 +74,7 @@
 		wer: string;
 		hatBild: boolean;
 		rezepte: Rezeptkurz[];
+		ablaeufe: Record<string, Ablaufschritt[]>;
 		nicht_einfuegen: string[];
 		bekannte: Bekanntes[];
 		verben: string[];
@@ -78,15 +82,9 @@
 	} = $props();
 
 	/* Der Editor wird einmal je Rezept gebaut; die Seite setzt bei einem anderen neu an ({#key}). */
-	const editor = untrack(
-		() =>
-			new RezeptEditor(stand, {
-				leitung: leitung_fuer(id),
-				ablage: ablage_fuer(id, wer),
-				gemerkt: gemerkt_lesen(id, wer),
-				sagen: (text) => hinweis_zeigen({ text }, 7000)
-			})
-	);
+	const sagen = (text: string) => hinweis_zeigen({ text }, 7000);
+	const bearbeitung = untrack(() => ({ wer, rezept: id, id: crypto.randomUUID() }));
+	const editor = untrack(() => new RezeptEditor(stand, { leitung: leitung_fuer(id, wer), ablage: ablage_fuer(bearbeitung), sagen }));
 	const blick = untrack(() => (waage ? new Waagenblick() : null));
 	const dok = $derived(editor.dok);
 
@@ -203,6 +201,46 @@
 		void gehen({ art: 'schritt', id: neu.id, stelle: w.stelle });
 	}
 
+	/* Ein gerade eingesetztes Rezept bringt seine Zeiten nach. Ohne sie zählt es wie jeder Schritt ohne Zeit. */
+	let nachgeladen = $state.raw<Record<string, Ablaufschritt[]>>({});
+	const alle_ablaeufe = $derived({ ...ablaeufe, ...nachgeladen });
+	$effect(() => {
+		if (!plan) return;
+		for (const r of new Set(dok.schritte.flatMap((s) => s.unterrezept?.id ?? []))) if (!untrack(() => alle_ablaeufe)[r]) void ablauf_holen(r);
+	});
+	async function ablauf_holen(r: string) {
+		try {
+			const a = await fetch(pfad(`/rezepte/${r}/ablauf`), { headers: { accept: 'application/json' } });
+			if (a.ok) nachgeladen = { ...nachgeladen, [r]: await a.json() };
+		} catch {
+			// Beim nächsten Öffnen des Zeitplans wieder.
+		}
+	}
+
+	/* --- Verbinden ----------------------------------------------------- */
+	/** Zwei Schritte mit je einem Foto sollen einer werden. */
+	let zwei = $state<{ schritt: string; cursor: boolean } | null>(null);
+	/** Hängt einen Schritt an den davor. `cursor`: Es geht im Satz weiter, wo der zweite beginnt. */
+	function verbinden(sid: string, cursor: boolean, foto?: 'vorn' | 'hinten'): boolean {
+		if (!verbindbar(editor.dok, sid)) return false;
+		if (!foto && zwei_fotos(editor.dok, sid)) {
+			zwei = { schritt: sid, cursor };
+			return true;
+		}
+		const v = schritt_verbinden(editor.dok, sid, foto);
+		if (!v) return false;
+		editor.gruppe_beenden();
+		editor.aendern(v.dokument);
+		void gehen({ art: 'schritt', id: v.id, stelle: stelle_von(v.dokument, v.id) }, cursor ? { cursor: v.stelle } : {});
+		return true;
+	}
+	const zwei_stelle = $derived(zwei ? stelle_von(dok, zwei.schritt) : -1);
+	function foto_behalten(foto: 'vorn' | 'hinten') {
+		const z = zwei!;
+		zwei = null;
+		verbinden(z.schritt, z.cursor, foto);
+	}
+
 	/** Wo sich ein Satz sinnvoll teilen lässt: am Cursor, sonst am ersten Satzende, Komma oder „und“. */
 	function teilstelle(sid: string): number | null {
 		const s = editor.dok.schritte.find((x) => x.id === sid);
@@ -268,10 +306,8 @@
 						{
 							text: 'Mit dem vorigen verbinden',
 							tun: zu(() => {
-								const v = schritt_verbinden(editor.dok, sid);
-								if (!v) return;
-								editor.aendern(v.dokument);
-								void gehen({ art: 'schritt', id: v.id, stelle: i - 1 });
+								schrittseite?.uebernehmen();
+								verbinden(sid, false);
 							})
 						}
 					]
@@ -305,24 +341,8 @@
 	const plan_zu = () => (plan = false);
 
 	/* --- Titelbild ----------------------------------------------------- */
-	let bild_da = $state(untrack(() => hatBild));
-	let bild_nr = $state(0);
-	const titelbild = $derived(editor.foto(null)?.url ?? (bild_da ? pfad(`/rezepte/${id}/bild${bild_nr ? `?${bild_nr}` : ''}`) : null));
-	const bild_setzen = (daten: Blob) => editor.titelbild_setzen(daten);
-	async function bild_weg() {
-		editor.titelbild_vergessen();
-		if (!bild_da && !editor.foto(null)) return;
-		bild_da = false;
-		try {
-			const a = await fetch(pfad(`/rezepte/${id}/bild`), { method: 'DELETE' });
-			if (!a.ok) throw new Error(String(a.status));
-		} catch (f) {
-			bild_da = true;
-			bild_nr++;
-			if (am_netz(f)) keine_verbindung('Das Titelbild');
-			else hinweis_zeigen({ text: 'Das hat nicht geklappt.' });
-		}
-	}
+	const lokales_bild = $derived(editor.foto(null));
+	const titelbild = $derived(lokales_bild ? lokales_bild.url : hatBild ? pfad(`/rezepte/${id}/bild`) : null);
 
 	/* Einfügen und Hineinziehen, am Rechner. */
 	let darueber = $state(false);
@@ -340,22 +360,30 @@
 	}
 
 	/* --- Kommen und Gehen ---------------------------------------------- */
+	/** Statt eines Namens ein Link zu einem Rezept im Netz. Er ist kein Name und kommt nicht ins Dokument. */
+	let link = $state<string | null>(null);
+	/** Von wo es gerade geholt wird. */
 	let holt = $state<string | null>(null);
+	let abgebaut = false;
 
-	/** Statt eines Namens ein Link: das Rezept von dort holen. */
+	function name_tippen(t: string) {
+		link = editor.entwurf && ist_link(t) && rezept_leer({ ...editor.dok, titel: '' }) ? t : null;
+		editor.aendern((d) => ({ ...d, titel: link === null ? t.slice(0, HOECHSTENS.titel) : '' }), 'titel');
+	}
 	async function name_verlassen() {
 		editor.gruppe_beenden();
-		const link = editor.dok.titel.trim();
-		if (!editor.entwurf || holt || !ist_link(link) || !rezept_leer({ ...editor.dok, titel: '' })) return;
-		holt = host(link);
+		if (link === null || holt || !rezept_leer(editor.dok)) return;
+		holt = host(link.trim());
 		const a = await rezept_holen(link);
+		const von = holt;
 		holt = null;
-		if ('fehler' in a) {
-			hinweis_zeigen({ text: a.fehler }, 5000);
-			return;
+		if ('fehler' in a) hinweis_zeigen({ text: a.fehler }, 5000);
+		// Wer inzwischen woanders ist, bleibt dort.
+		else if (abgebaut) hinweis_zeigen({ text: `Das Rezept von ${von} ist da.` }, 5000);
+		else {
+			link = null;
+			await verlassen(a.weg);
 		}
-		editor.aendern((d) => ({ ...d, titel: '' }));
-		await verlassen(a.weg);
 	}
 
 	let geht = false;
@@ -370,16 +398,17 @@
 		geht = false;
 	}
 	async function aufraeumen() {
-		if (editor.entwurf && rezept_leer(editor.dok) && !editor.foto(null) && !bild_da) {
-			await editor.sichern();
-			await fetch(pfad(`/rezepte/${id}/dokument?leer`), { method: 'DELETE', keepalive: true }).catch(() => {});
-		} else await editor.sichern();
+		const leer = editor.entwurf && rezept_leer(editor.dok) && !titelbild;
+		if ((await editor.sichern()) && leer) await fetch(pfad(`/rezepte/${id}/dokument?leer`), { method: 'DELETE', keepalive: true }).catch(() => {});
 	}
 	const zurueck_weg = $derived(editor.entwurf ? '/rezepte' : `/rezepte/${id}`);
 
 	async function fertig() {
 		schrittseite?.uebernehmen();
-		if (editor.entwurf && rezept_leer(editor.dok)) return verlassen('/rezepte');
+		// Der Link im Namensfeld wird gerade geholt, oder jetzt.
+		if (holt) return;
+		if (link !== null) return name_verlassen();
+		if (editor.entwurf && rezept_leer(editor.dok) && !titelbild) return verlassen('/rezepte');
 		if (offener && ist_leer(offener)) editor.aendern((d) => schritt_entfernen(d, offener.id));
 		if (!editor.dok.titel.trim()) {
 			hinweis_zeigen({ text: 'Wie heißt das Rezept?' });
@@ -391,10 +420,11 @@
 		if (await editor.sichern(true)) return verlassen(`/rezepte/${id}`);
 		if (editor.zustand === 'ohne_netz') hinweis_zeigen({ text: 'Ohne Verbindung. Alles bleibt auf diesem Gerät und geht hoch, sobald sie wieder da ist.' }, 6000);
 		else if (editor.fehler) hinweis_zeigen({ text: editor.fehler }, 6000);
+		// Sonst steht schon da, warum: abgemeldet, oder jemand anderes hat dasselbe geändert.
 	}
 
 	async function variante() {
-		if (!(await editor.sichern())) return keine_verbindung('Das Rezept');
+		if (!(await editor.alles_oben())) return keine_verbindung('Das Rezept');
 		try {
 			const a = await fetch(pfad(`/rezepte/${id}/variante`), { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
 			if (!a.ok) throw new Error(String(a.status));
@@ -432,13 +462,13 @@
 	});
 
 	onMount(() => {
-		offene.add(id);
+		const los = festhalten(bearbeitung);
 		const zeit_da = () => {
 			if (document.visibilityState === 'hidden') {
 				schrittseite?.uebernehmen();
 				editor.merken();
 				void editor.sichern();
-			} else if (editor.zustand === 'ohne_netz') void editor.wieder_da();
+			} else if (editor.zustand === 'ohne_netz' || editor.zustand === 'abgemeldet') void editor.wieder_da();
 			else void editor.holen();
 		};
 		const wieder_da = () => void editor.wieder_da();
@@ -446,8 +476,14 @@
 		document.addEventListener('visibilitychange', zeit_da);
 		window.addEventListener('online', wieder_da);
 		window.addEventListener('pagehide', weg);
-		void editor.fotos_nachholen().then(async () => {
-			if (editor.zustand === 'offen') await editor.aufholen();
+		// Vom letzten Mal lag vielleicht noch etwas im Gerät. Es geht hoch und kommt wie von einem anderen Gerät hier an.
+		void nachholen(wer, sagen).then(async () => {
+			if (abgebaut) return;
+			const unberuehrt = rezept_leer(editor.dok) && !editor.kann_zurueck;
+			await editor.holen();
+			if (!unberuehrt || editor.kann_zurueck || editor.dok.schritte.length === 0) return;
+			seite = erste();
+			anfang = false;
 		});
 		if (blick) void blick.holen();
 
@@ -463,9 +499,18 @@
 			document.removeEventListener('visibilitychange', zeit_da);
 			window.removeEventListener('online', wieder_da);
 			window.removeEventListener('pagehide', weg);
-			offene.delete(id);
-			if (geloescht) return;
-			void editor.sichern().finally(() => editor.schliessen());
+			abgebaut = true;
+			if (geloescht) {
+				editor.verwerfen();
+				los();
+				return;
+			}
+			void editor.alles_oben().finally(() => {
+				const offen = !editor.sauber;
+				editor.schliessen();
+				los();
+				if (offen) void nachholen(wer, sagen);
+			});
 		};
 	});
 
@@ -495,8 +540,8 @@
 	const meldung = $derived(
 		holt
 			? `Rezept wird von ${holt} geholt …`
-			: editor.zustand === 'ohne_netz'
-				? 'Ohne Verbindung. Dein Stand bleibt auf diesem Gerät.'
+			: editor.zustand === 'ohne_netz' || editor.zustand === 'abgemeldet'
+				? `${editor.zustand === 'ohne_netz' ? 'Ohne Verbindung' : 'Du bist nicht mehr angemeldet'}. ${editor.gemerkt ? 'Dein Stand bleibt auf diesem Gerät.' : 'Dein Stand steht nur auf dieser Seite, lass sie offen.'}`
 				: editor.zustand === 'abgelehnt' || editor.zustand === 'fehlt'
 					? (editor.fehler ?? '')
 					: ''
@@ -564,7 +609,12 @@
 
 	<div class="rolle" bind:this={rolle}>
 		{#if !plan}<h1 class="nur-vorlesen">{dok.titel || 'Neues Rezept'} bearbeiten</h1>{/if}
-		<p class="meldung" role="status">{meldung}</p>
+		<p class="meldung" role="status">
+			{meldung}
+			{#if editor.zustand === 'abgemeldet'}
+				<a href={pfad(`/anmelden?weiter=${encodeURIComponent(`/rezepte/${id}/bearbeiten`)}`)} data-sveltekit-reload target={editor.gemerkt ? undefined : '_blank'}>Anmelden</a>
+			{/if}
+		</p>
 		<div class="inhalt">
 			{#snippet schritt()}
 				{#if seite.art === 'schritt'}
@@ -585,6 +635,7 @@
 						onrezept={() => (rezeptwahl = { stelle: Math.max(0, stelle), statt: schritt_id })}
 						onmenue={(s, anker) => (menue = { schritt: s, anker })}
 						onweiter={weiter_tippen}
+						onverbinden={(s) => verbinden(s, true)}
 						onsprung={(s, cursor) => gehen({ art: 'schritt', id: s, stelle: stelle_von(editor.dok, s) }, { cursor })}
 					/>
 				{/if}
@@ -594,11 +645,11 @@
 					<Satzfeld
 						bind:this={namensfeld}
 						gross
-						wert={dok.titel}
+						wert={link ?? dok.titel}
 						beschriftung="Name des Rezepts"
 						platzhalter="Name oder Link"
-						hoechstens={HOECHSTENS.titel}
-						oninput={(titel) => editor.aendern((d) => ({ ...d, titel }), 'titel')}
+						hoechstens={HOECHSTENS.text}
+						oninput={name_tippen}
 						onverlassen={name_verlassen}
 						onenter={() => schrittseite?.fokus()}
 					/>
@@ -609,13 +660,14 @@
 					{editor}
 					gewaehlt={schritt_id}
 					{titel_von}
+					ablaeufe={alle_ablaeufe}
 					onwahl={(s) => (s === schritt_id ? (zeit = s) : (seite = { art: 'schritt', id: s, stelle: stelle_von(dok, s) }))}
 					onzeit={(s) => (zeit = s)}
 					onansage={ansagen}
 					detail={schritt}
 				/>
 			{:else if seite.art === 'titel'}
-				<Titelseite bind:this={titelseite} {editor} {titelbild} onbild={bild_setzen} onbildweg={bild_weg} onzutat={(w) => (zutat = w)} onweiter={() => zu_schritt(0)} />
+				<Titelseite bind:this={titelseite} {editor} {titelbild} onbild={(daten) => editor.titelbild_setzen(daten)} onbildweg={() => editor.titelbild_setzen(null)} onzutat={(w) => (zutat = w)} onweiter={() => zu_schritt(0)} />
 			{:else}
 				{@render schritt()}
 			{/if}
@@ -686,6 +738,15 @@
 	onschliessen={() => (ueberschrift = null)}
 />
 <Kontextmenue offen={menue !== null} anker={menue?.anker ?? null} titel={menue?.schritt ? `Schritt ${stelle_von(dok, menue.schritt) + 1}` : undefined} {eintraege} onschliessen={() => (menue = null)} />
+<Aktionsblatt
+	offen={zwei !== null}
+	nachricht="Ein Schritt hat nur ein Foto. Welches bleibt?"
+	aktionen={[
+		{ text: `Das von Schritt ${zwei_stelle}`, tun: () => foto_behalten('vorn') },
+		{ text: `Das von Schritt ${zwei_stelle + 1}`, tun: () => foto_behalten('hinten') }
+	]}
+	onabbrechen={() => (zwei = null)}
+/>
 <Aktionsblatt
 	offen={loeschen}
 	nachricht={dok.titel ? `„${dok.titel}“ löschen? Das lässt sich nicht zurücknehmen.` : 'Entwurf löschen? Das lässt sich nicht zurücknehmen.'}
@@ -800,6 +861,11 @@
 
 	.inhalt {
 		container-type: inline-size;
+	}
+
+	.meldung a {
+		color: var(--akzent);
+		font-weight: 600;
 	}
 
 	.meldung:not(:empty) {

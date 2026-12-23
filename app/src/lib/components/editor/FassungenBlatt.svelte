@@ -75,7 +75,8 @@
 		if (!gewaehlt || holt) return;
 		holt = true;
 		try {
-			if (!(await editor.sichern())) return keine_verbindung();
+			// Auch die Fotos: Das Zurückholen ersetzt den Stand, zu dem sie gehören.
+			if (!(await editor.alles_oben())) return keine_verbindung();
 			const a = await fragen(`/${gewaehlt.id}`, json('POST', { version: editor.version }));
 			if (!a) return;
 			const stand = (await a.json()) as Stand;

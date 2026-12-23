@@ -4,7 +4,10 @@
 	import { AKZENTE, STANDARD_AKZENT } from '#lib/akzente';
 	import { einstellungs_aktion, rahmen_holen, type EinstellungenDaten } from '#lib/einstellungen';
 	import { geraet_austragen } from '#lib/push';
+	import { hinweis_zeigen } from '#lib/hinweis.svelte';
 	import { ohne_basis, pfad } from '#lib/pfad';
+	import { nachholen, ungesichert, vergessen } from '#lib/rezept_leitung';
+	import Aktionsblatt from './Aktionsblatt.svelte';
 	import Plakette from './Plakette.svelte';
 	import Schalter from './Schalter.svelte';
 	import Symbol from './Symbol.svelte';
@@ -74,11 +77,26 @@
 	 * styr-intern #51): im Browser hier, bei Styr über das Feld `endpunkt`. Ohne
 	 * JavaScript geht das Formular trotzdem ab, nur ohne Endpunkt.
 	 */
+	let abmelde_form: HTMLFormElement | undefined = $state();
+	/** Liegen Rezeptänderungen nur in diesem Gerät? Mit dem Abmelden gehen sie, also vorher fragen. */
+	let ungesichert_da = $state(false);
+	let meldet_ab = $state(false);
 	async function abmelden_absenden(e: SubmitEvent) {
 		e.preventDefault();
-		const form = e.currentTarget as HTMLFormElement;
-		const knopf = form.querySelector('button');
-		if (knopf) knopf.disabled = true;
+		if (!benutzer || meldet_ab) return;
+		meldet_ab = true;
+		// Vielleicht geht noch alles hoch. Ein Server, der nicht antwortet, hält das Abmelden nicht auf.
+		await Promise.race([nachholen(benutzer.id, (text) => hinweis_zeigen({ text }, 5000)), new Promise((r) => setTimeout(r, 4000))]);
+		if (await ungesichert(benutzer.id)) {
+			ungesichert_da = true;
+			meldet_ab = false;
+		} else await wirklich_abmelden();
+	}
+	async function wirklich_abmelden() {
+		const form = abmelde_form!;
+		meldet_ab = true;
+		ungesichert_da = false;
+		if (benutzer) await vergessen(benutzer.id);
 		const endpunkt = await geraet_austragen();
 		(form.elements.namedItem('endpunkt') as HTMLInputElement).value = endpunkt ?? '';
 		form.submit();
@@ -264,15 +282,22 @@
 	{/if}
 
 	<section>
-		<form method="POST" action={pfad('/abmelden')} onsubmit={abmelden_absenden}>
+		<form method="POST" action={pfad('/abmelden')} onsubmit={abmelden_absenden} bind:this={abmelde_form}>
 			<input type="hidden" name="endpunkt" value="" />
-			<button type="submit" class="abmelden">Abmelden</button>
+			<button type="submit" class="abmelden" disabled={meldet_ab}>Abmelden</button>
 		</form>
 		<p class="fussnote erklaerung">
 			Danach ist auf diesem Gerät eine neue Anmeldung nötig.{#if daten.push} Mitteilungen kommen hier dann nicht mehr an.{/if}
 		</p>
 	</section>
 </div>
+
+<Aktionsblatt
+	offen={ungesichert_da}
+	nachricht="Änderungen an einem Rezept liegen nur auf diesem Gerät. Mit dem Abmelden sind sie weg."
+	aktionen={[{ text: 'Trotzdem abmelden', zerstoerend: true, tun: wirklich_abmelden }]}
+	onabbrechen={() => (ungesichert_da = false)}
+/>
 
 <style>
 	section {

@@ -89,8 +89,37 @@ function listen<T extends MitId>(
 	return ids.map((id) => bleibt.get(id)!);
 }
 
+const zutaten_von = (d: Rezeptdokument) => [...d.schritte.flatMap((s) => s.zutaten), ...d.zutaten];
+
+/**
+ * Hängt eine Zutat nur an einem anderen Lebensmittel als vorher (jemand hat
+ * zwei zusammengeführt oder sie umbenannt), gilt das ohne Streit: Es ändert
+ * nichts an dem, was ich gerade im selben Schritt schreibe.
+ */
+function umgehaengtes_uebernehmen(basis: Rezeptdokument, meins: Rezeptdokument, fremd: Rezeptdokument): [Rezeptdokument, Rezeptdokument] {
+	const neue = new Map(zutaten_von(fremd).map((z) => [z.id, z]));
+	const anders = new Map<string, { alt: Zutatzeile; neu: Zutatzeile }>();
+	for (const alt of zutaten_von(basis)) {
+		const neu = neue.get(alt.id);
+		if (neu && alt.lebensmittelId && neu.lebensmittelId && alt.lebensmittelId !== neu.lebensmittelId && gleich({ ...alt, lebensmittelId: null, name: '' }, { ...neu, lebensmittelId: null, name: '' }))
+			anders.set(alt.id, { alt, neu });
+	}
+	if (anders.size === 0) return [basis, meins];
+	const zutat = (z: Zutatzeile): Zutatzeile => {
+		const a = anders.get(z.id);
+		return a && z.lebensmittelId === a.alt.lebensmittelId ? { ...z, lebensmittelId: a.neu.lebensmittelId, name: a.neu.name } : z;
+	};
+	const dokument = (d: Rezeptdokument): Rezeptdokument => ({
+		...d,
+		schritte: d.schritte.map((s) => (s.zutaten.some((z) => anders.has(z.id)) ? { ...s, zutaten: s.zutaten.map(zutat) } : s)),
+		zutaten: d.zutaten.map(zutat)
+	});
+	return [dokument(basis), dokument(meins)];
+}
+
 export function zusammenfuehren(basis: Rezeptdokument, meins: Rezeptdokument, fremd: Rezeptdokument): { dokument: Rezeptdokument; streit: boolean } {
 	if (meins === basis) return { dokument: fremd, streit: false };
+	[basis, meins] = umgehaengtes_uebernehmen(basis, meins, fremd);
 	const streit: Streit = { ja: false };
 	const zutaten = (b: readonly Zutatzeile[] = [], m: readonly Zutatzeile[], f: readonly Zutatzeile[]) =>
 		listen(b, m, f, streit, (x, y, z) => felder(x, y, z, streit));

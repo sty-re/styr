@@ -18,7 +18,6 @@
 		schritt_einfuegen,
 		schritt_entfernen,
 		schritt_teilen,
-		schritt_verbinden,
 		stelle_von,
 		verb_setzen
 	} from '#lib/rezept_bearbeiten';
@@ -49,7 +48,8 @@
 		onrezept,
 		onmenue,
 		onweiter,
-		onsprung
+		onsprung,
+		onverbinden
 	}: {
 		editor: RezeptEditor;
 		rezeptId: string;
@@ -73,6 +73,8 @@
 		onweiter: () => void;
 		/** Zu einem anderen Schritt, mit dem Cursor an dieser Stelle. */
 		onsprung: (id: string, cursor: number) => void;
+		/** An den Schritt davor hängen. false: Das geht hier nicht. */
+		onverbinden: (id: string) => boolean;
 	} = $props();
 
 	const leer = $derived(neuer_schritt({ id }));
@@ -88,26 +90,34 @@
 	/* --- Satz ---------------------------------------------------------- */
 	let feld: Satzfeld | undefined = $state();
 	let wahl: Fotowahl | undefined = $state();
-	/** Der Satz beim Betreten des Felds. */
-	let vorher = '';
+	/**
+	 * Der Satz, bevor jemand darin getippt hat, null: Es hat niemand getippt.
+	 * Nur wirklich Eingegebenes wird ausgewertet. Was schon dastand, ist
+	 * gelesen, oder jemand hat es mit Absicht so gelassen.
+	 */
+	let vorher: string | null = null;
 
 	export function fokus(cursor?: number) {
 		feld?.fokus(cursor);
-		// Bleibt das Feld dasselbe (Enter), kommt kein `focus`.
-		vorher = schritt.text;
+		vorher = null;
 		feld_beginnt(document.activeElement);
 	}
 	export const cursor = () => feld?.cursor() ?? null;
 	/** Rückgängig hat den Satz getauscht: Er ist nicht neu getippt. */
-	export const getauscht = () => (vorher = schritt.text);
+	export const getauscht = () => (vorher = null);
 	export const foto_waehlen = (knopf: Element) => wahl?.oeffnen(knopf);
 	export const foto_nehmen = (datei: Blob) => wahl?.nehmen(datei);
 
 	/** Das Feld ist verlassen: Mengen, Zeit und Hitze im Satz werden Zeilen. */
 	export function uebernehmen() {
 		editor.gruppe_beenden();
-		if (da && da.text !== vorher) editor.aendern((d) => satz_uebernehmen(d, id, vorher));
-		vorher = editor.dok.schritte.find((s) => s.id === id)?.text ?? '';
+		const alt = vorher;
+		vorher = null;
+		if (da && alt !== null) editor.aendern((d) => satz_uebernehmen(d, id, alt));
+	}
+	function tippen(text: string) {
+		vorher ??= schritt.text;
+		editor.aendern((d) => mit(d, (s) => ({ ...s, text })), `text:${id}`);
 	}
 
 	function enter(cursor: number) {
@@ -121,7 +131,9 @@
 		const t = schritt_teilen(editor.dok, id, cursor);
 		if (!t) return;
 		editor.gruppe_beenden();
-		editor.aendern(satz_uebernehmen(satz_uebernehmen(t.dokument, id, vorher), t.id, ''));
+		const alt = vorher;
+		vorher = null;
+		editor.aendern(alt === null ? t.dokument : satz_uebernehmen(satz_uebernehmen(t.dokument, id, alt), t.id, alt));
 		onsprung(t.id, 0);
 	}
 
@@ -134,12 +146,9 @@
 			onsprung(davor.id, davor.text.length);
 			return true;
 		}
-		const v = da && schritt_verbinden(editor.dok, id);
-		if (!v) return false;
-		editor.gruppe_beenden();
-		editor.aendern(v.dokument);
-		onsprung(v.id, v.stelle);
-		return true;
+		if (!da) return false;
+		uebernehmen();
+		return onverbinden(id);
 	}
 
 	/* --- Verben -------------------------------------------------------- */
@@ -153,7 +162,7 @@
 	const gezeigt = $derived(alle ? angebot : angebot.slice(0, VORN));
 	function verb_nehmen(v: Verb) {
 		editor.aendern((d) => mit(d, (s) => verb_setzen(s, v)));
-		vorher = editor.dok.schritte.find((s) => s.id === id)?.text ?? '';
+		vorher = null;
 	}
 
 	/* --- Foto ---------------------------------------------------------- */
@@ -197,8 +206,8 @@
 					beschriftung="Schritt {nr}"
 					platzhalter="Was passiert als Nächstes?"
 					hoechstens={HOECHSTENS.text}
-					onbeginn={() => (vorher = schritt.text)}
-					oninput={(text) => editor.aendern((d) => mit(d, (s) => ({ ...s, text })), `text:${id}`)}
+					onbeginn={() => (vorher = null)}
+					oninput={tippen}
 					onverlassen={uebernehmen}
 					onenter={enter}
 					onanfang={anfang}
