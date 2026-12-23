@@ -60,6 +60,7 @@
 		id,
 		stand,
 		wer,
+		aufnahme,
 		hatBild,
 		rezepte,
 		ablaeufe,
@@ -72,6 +73,8 @@
 		stand: Stand;
 		/** Wer angemeldet ist: Was im Gerät liegt, gehört dieser Person. */
 		wer: string;
+		/** Der Entwurf gehört zu einer Aufnahme beim Kochen: Von dort kommt man, dorthin geht es zurück. */
+		aufnahme: boolean;
 		hatBild: boolean;
 		rezepte: Rezeptkurz[];
 		ablaeufe: Record<string, Ablaufschritt[]>;
@@ -279,6 +282,7 @@
 		if (sid === null)
 			return [
 				...(dok.schritte.length > 0 ? [{ text: plan ? 'Schritte' : 'Zeitplan', tun: zu(plan ? plan_zu : plan_auf) }] : []),
+				...(!aufnahme && !unberuehrt && (editor.entwurf || dok.schritte.length > 0) ? [{ text: 'Beim Kochen aufnehmen', tun: zu(() => void aufnehmen()) }] : []),
 				{ text: 'Fassungen', tun: zu(() => (fassungen = true)) },
 				{ text: 'Als Variante sichern', tun: zu(() => void variante()) },
 				{ text: 'Quelle und Beschreibung', tun: zu(() => (quelle = true)) },
@@ -401,13 +405,31 @@
 		const leer = editor.entwurf && rezept_leer(editor.dok) && !titelbild;
 		if ((await editor.sichern()) && leer) await fetch(pfad(`/rezepte/${id}/dokument?leer`), { method: 'DELETE', keepalive: true }).catch(() => {});
 	}
-	const zurueck_weg = $derived(editor.entwurf ? '/rezepte' : `/rezepte/${id}`);
+	const zurueck_weg = $derived(aufnahme ? `/rezepte/${id}/aufnehmen` : editor.entwurf ? '/rezepte' : `/rezepte/${id}`);
+
+	/** Noch nichts geschrieben: Dann steht „Aufnehmen“ gleich oben. */
+	const unberuehrt = $derived(editor.entwurf && !aufnahme && rezept_leer(dok) && !titelbild);
+	/** Beim Kochen aufnehmen: ein Entwurf wächst dabei weiter, ein fertiges Rezept wird nachgekocht. */
+	async function aufnehmen() {
+		if (geht) return;
+		schrittseite?.uebernehmen();
+		if (offener && ist_leer(offener)) editor.aendern((d) => schritt_entfernen(d, offener.id));
+		// Der leere Entwurf wird gleich gebraucht. Beim Hinausgehen räumt ihn sonst jemand weg.
+		geht = true;
+		if (await editor.alles_oben()) await goto(pfad(`/rezepte/aufnehmen?rezept=${id}`));
+		else if (editor.zustand === 'ohne_netz') keine_verbindung();
+		geht = false;
+	}
 
 	async function fertig() {
 		schrittseite?.uebernehmen();
 		// Der Link im Namensfeld wird gerade geholt, oder jetzt.
 		if (holt) return;
 		if (link !== null) return name_verlassen();
+		if (aufnahme) {
+			if (await editor.sichern()) return verlassen(zurueck_weg);
+			return nicht_gesichert();
+		}
 		if (editor.entwurf && rezept_leer(editor.dok) && !titelbild) return verlassen('/rezepte');
 		if (offener && ist_leer(offener)) editor.aendern((d) => schritt_entfernen(d, offener.id));
 		if (!editor.dok.titel.trim()) {
@@ -418,6 +440,9 @@
 			return;
 		}
 		if (await editor.sichern(true)) return verlassen(`/rezepte/${id}`);
+		nicht_gesichert();
+	}
+	function nicht_gesichert() {
 		if (editor.zustand === 'ohne_netz') hinweis_zeigen({ text: 'Ohne Verbindung. Alles bleibt auf diesem Gerät und geht hoch, sobald sie wieder da ist.' }, 6000);
 		else if (editor.fehler) hinweis_zeigen({ text: editor.fehler }, 6000);
 		// Sonst steht schon da, warum: abgemeldet, oder jemand anderes hat dasselbe geändert.
@@ -595,14 +620,19 @@
 		<button type="button" class="kopfknopf zurueck" onclick={() => (plan ? plan_zu() : verlassen(zurueck_weg))}>
 			<Symbol name="winkel-links" groesse="1.35em" />
 			<span class="nur-vorlesen">Zurück:</span>
-			<span class="wohin">{plan ? 'Schritte' : editor.entwurf ? 'Rezepte' : dok.titel || 'Rezept'}</span>
+			<span class="wohin">{plan ? 'Schritte' : aufnahme ? 'Aufnahme' : editor.entwurf ? 'Rezepte' : dok.titel || 'Rezept'}</span>
 		</button>
 		<div class="rechts">
-			<button type="button" class="kopfknopf" onclick={() => blaettern('zurueck')} disabled={!editor.kann_zurueck} aria-label="Rückgängig"><Symbol name="zurueck" groesse="1.45em" /></button>
+			{#if !unberuehrt || editor.kann_zurueck}
+				<button type="button" class="kopfknopf" onclick={() => blaettern('zurueck')} disabled={!editor.kann_zurueck} aria-label="Rückgängig"><Symbol name="zurueck" groesse="1.45em" /></button>
+			{/if}
 			{#if editor.kann_vor}
 				<button type="button" class="kopfknopf" onclick={() => blaettern('vor')} aria-label="Wiederholen"><Symbol name="vor" groesse="1.45em" /></button>
 			{/if}
 			<button type="button" class="kopfknopf" onclick={(e) => (menue = { schritt: null, anker: e.currentTarget.getBoundingClientRect() })} aria-label="Mehr"><Symbol name="mehr" groesse="1.45em" /></button>
+			{#if unberuehrt}
+				<button type="button" class="kopfknopf aufnehmen" onclick={aufnehmen}>Aufnehmen</button>
+			{/if}
 			<button type="button" class="kopfknopf fett" onclick={fertig}>Fertig</button>
 		</div>
 	</header>
@@ -819,6 +849,20 @@
 	.kopfknopf.fett {
 		padding: 0 var(--raum-2);
 		font-weight: 700;
+	}
+
+	.aufnehmen {
+		gap: var(--raum-2);
+		padding: 0 var(--raum-2);
+	}
+
+	/* Der rote Punkt einer Aufnahme. */
+	.aufnehmen::before {
+		content: '';
+		width: 11px;
+		height: 11px;
+		border-radius: 50%;
+		background: var(--signal-leer-flaeche);
 	}
 
 	.kopfknopf:active:not(:disabled) {

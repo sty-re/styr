@@ -2,6 +2,26 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2026-12-23: **Aufnehmen und Editor greifen ineinander.** Aus dem leeren
+  Rezept führt „Aufnehmen“ zur Aufnahme, aus der Aufnahme „Bearbeiten“ in
+  den Editor und zurück. Beide dürfen zugleich am selben Entwurf arbeiten.
+  Dazu aus der Prüfung des Editors, was auch hier zutraf:
+  - Was ohne Netz wartet, liegt je Person und Tab getrennt im Gerät, mit
+    Fotos, und wird genau einmal nachgeholt. Eine abgelaufene Sitzung gilt
+    nicht mehr als Netzfehler, und Abmelden fragt vorher.
+  - Rückgängig nimmt nur zurück, was die Handlung geändert hat. Vorher
+    gingen nach zwei Schritten zurück Änderungen aus dem Editor verloren.
+  - Nachkochen dreht nichts zurück, was inzwischen jemand am Rezept
+    geändert hat. Übernehmen geht ganz oder gar nicht.
+  - Was erst nach dem Beenden ankommt, gehört noch dazu, nach „Fertig“
+    liegt es unter Fassungen.
+  - Zweimal Rückgängig hintereinander nannte der Waage das falsche
+    Gewicht.
+
+  Migration `0036_aufnahme` ist neu erzeugt, geprüft auf leerer Datenbank
+  und ab Stand 0033 mit alten Rezepten samt Umzug
+  ([aufnehmen.md](aufnehmen.md) › Zu mehreren und ohne Netz).
+
 - 2026-12-23: **Beim Kochen aufnehmen.** Jemand kocht nach Gefühl, und ein
   Rezept entsteht: Zutaten wiegen oder tippen, ein Verb beginnt den Schritt
   und startet die Uhr, das Telefon macht Fotos. Danach schlägt Styr glatte
@@ -10,8 +30,8 @@ Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
   verworfen. Es geht ohne Waage und ohne Netz, zu mehreren zugleich und
   über einen Neustart hinweg (`lib/aufnahme.ts`, `lib/server/aufnahme.ts`,
   Migration `0036_aufnahme`). Für die Küchenwaage trägt der Stand das Feld
-  `aufnahme`, dazu Meldungen `aufnahme_…` und `GET /waage/v1/namen`; die
-  Firmware dafür fehlt noch, eine ältere merkt nichts. Dazu Befehle
+  `aufnahme`, dazu Meldungen `aufnahme_…` und `GET /waage/v1/namen`; eine
+  ältere Firmware merkt nichts. Dazu Befehle
   `aufnahme.…`. Geprüft mit gespielter Waage und Telefon am Dev-Server,
   ohne Netz samt geschlossenem Tab, in Playwright auf iPhone, iPad und Mac
   ([aufnehmen.md](aufnehmen.md)).

@@ -17,11 +17,12 @@ vor. Es geht mit der Küchenwaage und genauso ohne, auch bei `WAAGEN=aus`.
 | Woraus geraten wird | `app/src/lib/server/aufnahme_wissen.ts` |
 | Nachrichten vom Telefon prüfen | `app/src/lib/server/aufnahme_weg.ts` |
 | Feld `aufnahme` im Stand der Waage, Meldungen `aufnahme_…` | `app/src/lib/server/waage_aufnahme.ts` |
-| Tabellen `aufnahme`, `aufnahme_handlung` | Migrationen 0034 und 0035 |
+| Tabellen `aufnahme`, `aufnahme_handlung` | Migrationen 0034 und 0036 |
 | Seite, Blätter | `app/src/routes/rezepte/[id]/aufnehmen/`, `app/src/lib/components/aufnahme/` |
-| Seite des Browsers, Schlange ohne Netz | `app/src/lib/aufnahme.svelte.ts`, `aufnahme_schlange.ts` |
+| Eine Aufnahme am Telefon | `app/src/lib/aufnahme.svelte.ts` |
+| Schlange ohne Netz | `app/src/lib/aufnahme_schlange.ts`, gemeinsam mit dem Editor `geraet.ts` und `rezept_leitung.ts` |
 | Befehle | `app/src/lib/server/befehle/aufnahme.ts` |
-| Tests | `tests/aufnahme_kern`, `tests/aufnahme`, `tests/befehle_aufnahme`, `tests-e2e/aufnehmen` |
+| Tests | `tests/aufnahme_kern`, `tests/aufnahme`, `tests/aufnahme_gleichzeitig`, `tests/aufnahme_leitung`, `tests/befehle_aufnahme`, `tests-e2e/aufnehmen` |
 
 Die Seiten und das Protokoll der Waage stehen in `docs/schnittstelle.md`
 › Aufnehmen im Repo `styr-waage`. Wer dort etwas ändert, ändert zuerst
@@ -31,7 +32,7 @@ diese Vorlage.
 
 | Weg | Was |
 |---|---|
-| `/rezepte/aufnehmen` | beginnt und leitet weiter, mit `?rezept=` das Nachkochen. Läuft schon eine Aufnahme, fragt die Seite, ob man dort mitmacht |
+| `/rezepte/aufnehmen` | beginnt und leitet weiter, mit `?rezept=` das Nachkochen, oder das Aufnehmen in diesem Entwurf. Läuft schon eine Aufnahme, fragt die Seite, ob man dort mitmacht |
 | `POST /rezepte/aufnehmen` | `{ id, rezept? }` → `{ rezept }`, die Id des Entwurfs |
 | `/rezepte/<id>/aufnehmen` | die Seite, beim Kochen und zum Durchsehen |
 | `GET`, `POST …/aufnehmen/stand` | den Stand holen, eine Handlung schicken |
@@ -54,8 +55,12 @@ diese Vorlage.
   auf Telefon und Server.
 - **Rückgängig nimmt den letzten Handgriff zurück, gleich von wem.** In der
   Küche ist das der, den man gerade gesehen hat. Bis zu 40 nacheinander,
-  auch das Beenden. Hat inzwischen jemand im Editor geschrieben, gibt es
-  kein Rückgängig mehr für das davor: Sonst ginge dessen Arbeit verloren.
+  auch das Beenden. Zurück geht nur der Unterschied, den genau diese
+  Handlung gemacht hat. Hat daran inzwischen jemand etwas geändert, im
+  Editor zum Beispiel, bleibt es, und Rückgängig ist grau. Das Telefon
+  nennt dabei die Handlung, die es meint: Kam gerade noch eine von jemand
+  anderem dazu, geschieht nichts, und es steht da. Der Waage sagt `tara.g`
+  das Gewicht der zurückgenommenen Zutat, es steht an der Handlung.
 - **Was allein läuft, läuft daneben weiter.** Köcheln, Backen und Ruhen
   halten niemanden auf: Die nächste Zutat oder das nächste Verb beginnt
   einen Schritt daneben, außer jemand sagt „dazu“. Worauf ein Schritt
@@ -75,9 +80,13 @@ diese Vorlage.
   einer Fassung davor. Verglichen wird mit dem Rezept, wie es dann ist.
   5 % mehr oder weniger, eine Minute oder 10 % der Zeit gelten nicht als
   anders. Andere Portionen rechnet Styr zurück.
+  Hat inzwischen jemand das Rezept geändert, gilt das weiter: Verglichen
+  wird mit der Kopie von damals (`vorlage`), und nur was beim Kochen anders
+  war, kommt dazu. Was jemand am Entwurf im Editor ändert, kommt mit.
 - **Gesichert wird im Namen dessen, der begonnen hat.** Wechseln Waage und
   Telefon sich ab, entstünde sonst jedes Mal eine Fassung. Zwischenstände
-  einer Aufnahme werden mit „Fertig“ gelöscht.
+  einer Aufnahme werden mit „Fertig“ gelöscht, was unter „Nicht
+  übernommen“ liegt oder einen Namen hat, bleibt.
 - **Namen raten** nach vier Dingen, in dieser Reihenfolge: übliche Mengen
   dieses Lebensmittels in Rezepten, was mit den schon genannten zusammen
   vorkommt, was in g oder kg da ist, was in den letzten Tagen gekauft oder
@@ -88,10 +97,37 @@ diese Vorlage.
   Waagen, deren Firmware `aufnahme` nicht kennt.
 - **Gemeldet wird `aufnahme` nur an `/live`**, nicht an
   `/api/v1/ereignisse`.
-- **Ohne Netz** liegen Handlungen und Fotos in IndexedDB und gehen der
-  Reihe nach hoch, mit der Zeit, zu der sie geschahen, auch wenn die Seite
-  längst zu ist (`hooks.client.ts`). Beginnen, Fertig und Übernehmen
-  brauchen Netz.
+
+## Zu mehreren und ohne Netz
+
+- **Eine offene Seite ist eine Bearbeitung**, wie im Rezepteditor
+  ([oberflaeche-rezepteditor.md](oberflaeche-rezepteditor.md) › Sichern):
+  Person, Rezept, eigene Kennung. Was sie noch nicht losgeworden ist,
+  liegt darunter in IndexedDB, Fotos eingeschlossen. Zwei Tabs und zwei
+  Personen am selben Gerät schicken nur Eigenes.
+- **Der Reihe nach, mit der Zeit von damals.** Angekommen ist eine
+  Handlung erst, wenn der Server den Stand der Aufnahme zurückgibt. Was
+  ein geschlossener oder abgestürzter Tab zurückließ, holt `nachholen()`
+  zusammen mit dem Editor nach. Beginnen, Fertig und Übernehmen brauchen
+  Netz.
+- **Sitzung abgelaufen:** Die Seite sagt es, behält alles und führt zur
+  Anmeldung und zurück. Meldet sich jemand anderes an, bleibt es liegen,
+  bis die Person wieder da ist. **Abmelden** fragt, wenn noch etwas
+  wartet, und löscht es dann.
+- **Der Editor am selben Entwurf** darf mitschreiben. Beides bleibt, und
+  Waage und Telefon zeigen es sofort. Eine dort eingetragene Menge oder
+  Zeit rundet das Beenden nicht. Fertig wird der Entwurf nur in der
+  Aufnahme.
+- **Fertig, Übernehmen, Verwerfen und das Wegräumen leerer Aufnahmen**
+  prüfen und ändern in einer Transaktion mit Sperre auf dem Entwurf. Was
+  bis dahin gesichert war, ist dabei. „Abbrechen“ in einer leeren Aufnahme
+  verwirft nur, wenn am Server auch nichts steht.
+- **Nachzügler:** Was nach dem Beenden ankommt, gehört noch dazu. Kommt es
+  nach „Fertig“, ändert sich das Rezept nicht mehr, und es liegt als
+  „Nicht übernommen“ unter Fassungen, eine je Bearbeitung. Nach
+  „Verwerfen“ ist es weg, das sagt die Seite.
+- **Zusammengeführte Lebensmittel** werden auch in dem ersetzt, was
+  Rückgängig zurückholen könnte, und fallen aus den Vorschlägen.
 
 ## Die Seite
 
@@ -101,6 +137,13 @@ entsteht, jeder Name zum Antippen. Unten Schritt fertig, die Kamera und
 „+“. Ab 900 px steht der Text links, die Zahl mit den Knöpfen rechts. Die
 Seite füllt den Bildschirm ohne Tab-Leiste und Rezeptspalte
 (`+page@.svelte`), das Display bleibt an (`lib/wach.ts`).
+
+**Zum Editor und zurück:** Beim Durchsehen steht oben „Bearbeiten“, beim
+Kochen steht „Im Editor öffnen“ unter „Abbrechen“. Der Editor führt von
+dort mit „Zurück“ und „Fertig“ wieder hierher. In einem neuen, leeren
+Rezept steht oben „Aufnehmen“ mit rotem Punkt, sonst unter „…“ „Beim Kochen
+aufnehmen“. Ein Entwurf wächst dabei weiter, was darin steht, gilt als
+getan. Ein fertiges Rezept wird nachgekocht.
 
 Der Text besteht aus `<span role="button">` statt `<button>`: Ein Knopf
 bricht nicht mit der Zeile um.

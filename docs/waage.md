@@ -169,7 +169,10 @@ Faust: Ohne Auftrag bleibt ein Gewicht ein Angebot.
   Laufzeiten gehen als `gelaufen_ms`, nie als Uhrzeit. Nach jeder
   gewogenen Zutat zählt `tara.nr` hoch, und die Waage geht auf null; das
   letzte Gewicht gilt bis dahin nicht mehr, sonst wöge man dasselbe
-  zweimal. Alles Weitere in [aufnehmen.md](aufnehmen.md).
+  zweimal. Beim Zurücknehmen einer gewogenen Zutat zählt sie auch hoch,
+  `tara.g` ist dann deren Gewicht, negativ. Beim Durchsehen ist `nr` die
+  Zahl der Schritte und `zutaten` leer: Die Waage zeigt dort nur den
+  Namen. Alles Weitere in [aufnehmen.md](aufnehmen.md).
 - **Schrittfotos ohne neue Abhängigkeit.** sharp brächte libvips als
   native Bibliothek ins Abbild. `lib/server/jpeg.ts` liest Baseline-JPEG
   (das schreibt der Browser beim Hochladen, `lib/bild.ts`), verkleinert

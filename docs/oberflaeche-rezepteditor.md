@@ -14,6 +14,7 @@ Fassungen, Varianten, Quelle und Löschen stehen deshalb hinter „…“.
 |---|---|
 | `lib/rezept_editor.svelte.ts` | Zustand: Dokument, Verlauf, Sichern, Fotos. Ohne Browser prüfbar, `Leitung` und `Ablage` kommen hinein |
 | `lib/rezept_leitung.ts` | Beide für den Browser: Anfragen, localStorage, IndexedDB, Nachholen beim Start |
+| `lib/geraet.ts` | Anfragen, Ablage und Sperre je Bearbeitung, gemeinsam mit dem Aufnehmen |
 | `lib/rezept_abgleich.ts` | Zwei Stände zusammenführen |
 | `lib/rezept_bearbeiten.ts` | Handgriffe am Dokument: teilen, verbinden, sortieren, gleichzeitig, Satz lesen |
 | `lib/rezept_unterschied.ts` | Was eine Fassung von heute unterscheidet |
@@ -25,7 +26,9 @@ Fassungen, Varianten, Quelle und Löschen stehen deshalb hinter „…“.
 - **Neu:** „+“ legt einen leeren Entwurf an und öffnet gleich den Editor.
   Vorher fragte ein Dialog nach „Name oder Link“. Das Namensfeld nimmt
   beides, ein Link holt das Rezept von dort. Ein Entwurf, in den nichts
-  kam, verschwindet beim Verlassen.
+  kam, verschwindet beim Verlassen. Solange er leer ist, steht oben
+  „Aufnehmen“, danach unter „…“ ([aufnehmen.md](aufnehmen.md)). Wird ein
+  Entwurf gerade aufgenommen, führen „Zurück“ und „Fertig“ dorthin.
 - **„Was passiert als Nächstes?“** ist das Textfeld selbst, grau, solange
   es leer ist. Darunter stehen die Verben. „oder schreiben“ unten setzt
   nur den Cursor hinein. Verben, mit denen in diesem Haushalt mindestens

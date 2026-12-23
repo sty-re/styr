@@ -106,7 +106,7 @@ Läuft in Styr der Kochmodus, zeigt die Waage den Schritt mit Text, Foto und Tim
 
 ## Rezepte aufnehmen
 
-Geplant ist, dass die Waage beim Kochen mitschreibt: auflegen, den vorgeschlagenen Namen mit dem Knopf nehmen, ein Verb wählen, und die Uhr läuft. In Styr ist das fertig und geht am Telefon schon ohne Waage, siehe [Rezepte beim Kochen aufnehmen](/rezepte-aufnehmen/). Die Firmware kann es noch nicht.
+Geplant ist, dass die Waage beim Kochen mitschreibt: auflegen, den vorgeschlagenen Namen mit dem Knopf nehmen, ein Verb wählen, und die Uhr läuft. In Styr ist das fertig und geht am Telefon schon ohne Waage, siehe [Rezepte beim Kochen aufnehmen](/rezepte-aufnehmen/). Die Firmware kann es auch.
 
 ## Aktualisieren
 

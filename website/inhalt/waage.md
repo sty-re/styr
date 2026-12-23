@@ -35,7 +35,7 @@ Die Waage verbindet sich über WLAN direkt mit deinem Styr-Server. Es gibt keine
 
 - **Entdecken:** Die Rezepte aus Styr lassen sich an der Waage durchblättern und ansehen, mit Foto, Zutaten und Schritten. **Kochen** startet das Rezept, **Beenden** schließt es in Styr wieder. Das geht auch ohne Telefon in der Hand, etwa für Kinder.
 - **Kochen:** Hat ein Schritt Zutaten in Gramm, zeigt die Waage Ziel und Stand. Weiter und Zurück blättern das Rezept in Styr auf allen Geräten.
-- **Aufnehmen, geplant:** Nach Gefühl kochen, und ein Rezept entsteht. Auflegen, den vorgeschlagenen Namen mit dem Knopf nehmen, sagen, was damit passiert. Styr kann das schon, am Telefon auch ganz ohne Waage. In der Firmware fehlt es noch.
+- **Aufnehmen, geplant:** Nach Gefühl kochen, und ein Rezept entsteht. Auflegen, den vorgeschlagenen Namen mit dem Knopf nehmen, sagen, was damit passiert. Styr kann das schon, am Telefon auch ganz ohne Waage. Die Firmware kann es auch.
 - **Vorrat:** Am Telefon tippt man bei einer Zeile auf **Mit der Waage wiegen** und legt die Packung auf. Gebucht wird erst, wenn jemand das Gewicht übernimmt. Die Waage selbst bucht nichts.
 - **Aktualisieren:** Neue Firmware kommt von deinem Styr-Server, nachts oder auf einen Tipp. Läuft die neue Fassung nicht sauber an, startet wieder die alte.
 

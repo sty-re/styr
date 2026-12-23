@@ -22,7 +22,9 @@ Du kochst nach Gefühl, und Styr schreibt mit. Am Ende steht ein Rezept mit Meng
 
 Köchelt etwas allein, beginnt mit der nächsten Zutat oder dem nächsten Verb ein Schritt daneben, und beide Uhren laufen. Gehört eine Zutat noch in den Topf, unter **+** den Haken bei **Zu „Köcheln“** setzen.
 
-Alles im Text lässt sich antippen und berichtigen. Der Pfeil oben nimmt den letzten Handgriff zurück, auch mehrmals.
+Alles im Text lässt sich antippen und berichtigen. Der Pfeil oben nimmt den letzten Handgriff zurück, auch mehrmals. Für mehr geht es in den Editor: beim Kochen unter **Abbrechen** und **Im Editor öffnen**, beim Durchsehen mit **Bearbeiten**. **Fertig** führt von dort zurück zur Aufnahme.
+
+Ein neues, leeres Rezept hat oben **Aufnehmen**. Steht schon etwas darin, liegt es unter **…** als **Beim Kochen aufnehmen**.
 
 Mehrere Leute können an derselben Aufnahme arbeiten, jeder am eigenen Gerät. Ohne Netz geht es weiter: Zutaten, Schritte und Fotos bleiben im Gerät und gehen hoch, sobald Styr wieder erreichbar ist.
 
@@ -41,7 +43,7 @@ Vorher ändert sich am Rezept nichts.
 
 ## Mit der Styr-Waage
 
-Die [Styr-Waage](/waage/) ist ein Entwurf, gebaut ist noch keine. Styr kann ihre Seite des Aufnehmens schon, die Firmware der Waage noch nicht. So ist es gedacht: Etwas auflegen, die Waage zeigt das Gewicht und schlägt vor, was es sein könnte, ein Druck auf den Knopf nimmt den ersten Namen. Die Waage geht danach auf null, für die nächste Zutat in derselben Schüssel. Das Telefon zeigt live dasselbe und macht die Fotos.
+Die [Styr-Waage](/waage/) ist ein Entwurf, gebaut ist noch keine. Styr und die Firmware können das Aufnehmen schon. So ist es gedacht: Etwas auflegen, die Waage zeigt das Gewicht und schlägt vor, was es sein könnte, ein Druck auf den Knopf nimmt den ersten Namen. Die Waage geht danach auf null, für die nächste Zutat in derselben Schüssel. Das Telefon zeigt live dasselbe und macht die Fotos.
 
 ## Im Terminal
 
