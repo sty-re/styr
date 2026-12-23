@@ -13,6 +13,7 @@
 	import { Aufnahmeleitung } from '#lib/aufnahme.svelte';
 	import type { Handlungen } from '#lib/aufnahme_schlange';
 	import { hinweis_zeigen } from '#lib/hinweis.svelte';
+	import { Hinweise } from '#lib/ki_hinweise.svelte';
 	import { keine_verbindung } from '#lib/netz';
 	import { ablage_fuer, aufnahme_behalten, aufnahmewege_fuer, bei_abmeldung, festhalten, lesewege_fuer, nachholen, uebernehmen, verbindung_meldung } from '#lib/rezept_leitung';
 	import { neue_id } from '#lib/uuid';
@@ -40,7 +41,8 @@
 	const bearbeitung = untrack(() => ({ wer, rezept: data.sicht.rezeptId, id: neue_id() }));
 	const weiter = (rezept: string | null) => void goto(pfad(rezept ? `/rezepte/${rezept}` : '/rezepte'), { replace: true, refreshAll: true });
 	const wege = untrack(() => aufnahmewege_fuer(bearbeitung));
-	const lesewege = untrack(() => lesewege_fuer(bearbeitung.rezept, wer));
+	const hinweise = untrack(() => new Hinweise(data.ki));
+	const lesewege = untrack(() => lesewege_fuer(bearbeitung.rezept, wer, hinweise));
 	const leitung = untrack(() => new Aufnahmeleitung(data.sicht, { wege, ablage: ablage_fuer<Handlungen>(bearbeitung), sagen, weiter }));
 	let liegengeblieben: Liegengeblieben | undefined = $state();
 	const blick = new Waagenblick();
@@ -195,9 +197,9 @@
 		return e;
 	}} />
 	{#if durchsehen}
-		<Durchsehen {leitung} {titel} wege={lesewege} lesen={data.lesen} bind:benennen onzutat={(id) => (zutat_id = id)} onschritt={(id) => (schritt_id = id)} />
+		<Durchsehen {leitung} {titel} wege={lesewege} {hinweise} lesen={data.ki.lesen !== null} bind:benennen onzutat={(id) => (zutat_id = id)} onschritt={(id) => (schritt_id = id)} />
 	{:else}
-		<Kueche {leitung} suchen={wege.namen} wege={lesewege} sprache={data.sprache} lesen={data.lesen} {titel} {blick} waage={data.waage} bekannte={data.bekannte} onzutat={(id) => (zutat_id = id)} onschritt={(id) => (schritt_id = id)} />
+		<Kueche {leitung} suchen={wege.namen} wege={lesewege} {hinweise} sprache={data.ki.sprache !== null} lesen={data.ki.lesen !== null} {titel} {blick} waage={data.waage} bekannte={data.bekannte} onzutat={(id) => (zutat_id = id)} onschritt={(id) => (schritt_id = id)} />
 	{/if}
 </div>
 {/if}

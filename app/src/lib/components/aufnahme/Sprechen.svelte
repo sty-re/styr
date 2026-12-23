@@ -9,18 +9,17 @@
 	import type { Aufnahmeleitung } from '#lib/aufnahme.svelte';
 	import { gesprochenes_deuten } from '#lib/gesprochen_deuten';
 	import { hinweis_zeigen } from '#lib/hinweis.svelte';
+	import type { Hinweise } from '#lib/ki_hinweise.svelte';
 	import { Mikrofon } from '#lib/mikrofon.svelte';
 	import type { Scheitern } from '#lib/rezept_editor.svelte';
 	import type { Lesewege } from '#lib/rezept_leitung';
 	import Aktionsblatt from '../Aktionsblatt.svelte';
 	import Sprechleiste from '../editor/Sprechleiste.svelte';
 
-	export type Wohin = { wohin: string | null; neu: boolean } | null;
-
 	let {
 		leitung,
 		wege,
-		sprache,
+		hinweise,
 		lesen,
 		bekannte,
 		liegt,
@@ -29,9 +28,9 @@
 	}: {
 		leitung: Aufnahmeleitung;
 		wege: Pick<Lesewege, 'verstehen' | 'zerlegen'>;
-		/** Wohin das Gesprochene geht, und wohin sein Text, wenn ihn ein Modell zerlegt. */
-		sprache: Wohin;
-		lesen: Wohin;
+		hinweise: Hinweise;
+		/** Ein Modell kann zerlegen, was der eigene Leser nicht versteht. */
+		lesen: boolean;
 		bekannte: readonly string[];
 		/** Was gerade ruhig auf der Waage liegt, in g. */
 		liegt: number | null;
@@ -42,30 +41,30 @@
 	} = $props();
 
 	const sagen = (text: string) => hinweis_zeigen({ text }, 5000);
-	const mikrofon = new Mikrofon(() => void fertig());
+	const mikrofon = new Mikrofon(() => sagen('Die Aufnahme endete, weil Styr nicht mehr zu sehen war.'));
 	let schreibt = $state.raw<AbortController | null>(null);
-	let fragt = $state(false);
-	// svelte-ignore state_referenced_locally
-	let gesagt = !sprache?.neu && !lesen?.neu;
+	/** Wohin es geht, und was danach geschieht. */
+	let frage = $state.raw<{ knopf: string; tun: () => void } | null>(null);
 	$effect(() => {
 		aktiv = mikrofon.zustand !== 'aus' || schreibt !== null;
 	});
 
-	const nachricht = $derived.by(() => {
-		if (!sprache?.wohin && !lesen?.wohin) return 'Was du sprichst, bleibt in deinem Netz.';
-		const erst = sprache?.wohin ? `Was du sprichst, geht zum Aufschreiben an ${sprache.wohin}.` : 'Aufgeschrieben wird in deinem Netz.';
-		return lesen?.wohin && lesen.wohin !== sprache?.wohin ? `${erst} Versteht Styr es nicht, geht der Text an ${lesen.wohin}.` : erst;
-	});
-
 	export async function beginnen() {
-		if (!gesagt) return void (fragt = true);
+		if (schreibt) return sagen('Das Letzte wird noch aufgeschrieben.');
+		if (hinweise.muss('sprache')) return void (frage = { knopf: 'Sprechen', tun: () => void beginnen() });
 		const f = await mikrofon.beginnen();
 		if (f) sagen(f);
 	}
-	/** Der Finger ist weg. `lange`: Er lag so lange auf dem Knopf, dass Loslassen „Fertig“ heißt. */
-	export function losgelassen(lange: boolean) {
-		mikrofon.losgelassen();
-		if (lange && mikrofon.zustand === 'hoert' && mikrofon.sekunden >= 1) void fertig();
+	/** Das System hat den Finger übernommen. Am Telefon tut das auch die Frage nach der Erlaubnis, dann sagt `loslassen`, wie es weitergeht. */
+	export function weggenommen() {
+		if (mikrofon.zustand === 'fragt') mikrofon.loslassen();
+		else mikrofon.abbrechen();
+	}
+	/** Der Finger ist vom Knopf. Das Mikrofon ist danach immer aus. */
+	export function loslassen() {
+		const e = mikrofon.loslassen();
+		if (e === 'da') void fertig();
+		else if (e === 'zu_kurz') sagen('Zum Sprechen gedrückt halten, bis du fertig bist.');
 	}
 
 	const warum = (a: Scheitern) =>
@@ -75,11 +74,17 @@
 		// Was jetzt auf der Waage liegt, ist gemeint, nicht was nach dem Aufschreiben dort liegt.
 		const gewicht = liegt;
 		const ton = await mikrofon.fertig();
-		if (!ton) return sagen('Darauf war nichts zu hören.');
+		if (ton === 'weg') return;
+		if (ton === 'stumm') return sagen('Darauf war nichts zu hören.');
+		await aufschreiben(ton, gewicht);
+	}
+	async function aufschreiben(ton: Blob, gewicht: number | null) {
 		const weg = (schreibt = new AbortController());
 		try {
 			const a = await wege.verstehen(ton, weg.signal);
 			if (weg.signal.aborted) return;
+			// Das Gesprochene ist noch hier und geht erst, wenn die Person die neuen Empfänger kennt.
+			if (a.art === 'hinweis') return void (frage = { knopf: 'Aufschreiben', tun: () => void aufschreiben(ton, gewicht) });
 			if (a.art !== 'da') return sagen(warum(a));
 			const deuten = (was: string | string[]) => gesprochenes_deuten(was, leitung.gezeigt, { liegt: gewicht, bekannte });
 			let e = deuten(a.text);
@@ -113,17 +118,18 @@
 	<Sprechleiste {mikrofon} buendig onfertig={fertig} onabbrechen={abbrechen} />
 {/if}
 <Aktionsblatt
-	offen={fragt}
-	{nachricht}
+	offen={frage !== null}
+	nachricht={hinweise.sprechen_satz()}
 	aktionen={[
 		{
-			text: 'Sprechen',
+			text: frage?.knopf ?? '',
 			tun: () => {
-				fragt = false;
-				gesagt = true;
-				void beginnen();
+				const f = frage;
+				frage = null;
+				hinweise.gesagt('sprache');
+				f?.tun();
 			}
 		}
 	]}
-	onabbrechen={() => (fragt = false)}
+	onabbrechen={() => (frage = null)}
 />

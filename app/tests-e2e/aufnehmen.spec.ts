@@ -147,6 +147,36 @@ test('Sprechen statt tippen, danach Sätze glätten', async ({ page }) => {
 	await loeschen(page, id);
 });
 
+test('Schlecht Lesbares im Entwurf: „Fertig“ in der Aufnahme weist einmal darauf hin', async ({ page }) => {
+	await oeffnen(page, '/rezepte');
+	const id = crypto.randomUUID();
+	const zutat = crypto.randomUUID();
+	const [anlegen, sichern] = await page.evaluate(
+		async ([rezept, z]) => {
+			const senden = (weg: string, method: string, koerper: object) => fetch(weg, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(koerper) });
+			const a = await senden('/rezepte/neu', 'POST', { id: rezept });
+			const { version, dokument } = await (await fetch(`/rezepte/${rezept}/dokument`)).json();
+			const schritte = [{ id: crypto.randomUUID(), text: 'Kümmel rösten.', zutaten: [{ id: z, name: 'Kümmel', menge: 1, einheit: 'TL' }] }];
+			return [a.status, (await senden(`/rezepte/${rezept}/dokument`, 'PUT', { version, dokument: { ...dokument, schritte, fraglich: [z] } })).status];
+		},
+		[id, zutat]
+	);
+	expect([anlegen, sichern]).toEqual([201, 200]);
+	await page.goto(`/rezepte/aufnehmen?rezept=${id}`);
+	await page.waitForURL(/\/rezepte\/[0-9a-f-]+\/aufnehmen$/);
+	await bereit(page);
+	const knopf = (name: string) => page.getByRole('button', { name, exact: true });
+	await knopf('Beenden').click();
+	await knopf('Weiter').click();
+	await page.getByRole('textbox', { name: 'Name' }).fill('Kümmel e2e');
+	await knopf('Fertig').click();
+	await expect(page.getByText('Schlecht zu lesen war: Kümmel.')).toBeVisible();
+	await knopf('Fertig').click();
+	await page.waitForURL(/\/rezepte\/[0-9a-f-]+$/);
+	await bereit(page);
+	await loeschen(page, id);
+});
+
 test('Nachkochen löschen lässt das Rezept, wie es war', async ({ page }) => {
 	await oeffnen(page, '/rezepte');
 	await page.getByRole('link', { name: /^Pfannkuchen\b/ }).first().click();

@@ -12,7 +12,7 @@ import { gelesenes_einsetzen } from '#lib/gelesen';
 import { gesagtes_zerlegen, gesprochen_bremse_leeren, GESAGTES_HOECHSTENS } from '#lib/server/gesprochen';
 import { saetze_glaetten } from '#lib/server/saetze_glaetten';
 import { ki_bremse_leeren, ki_bremsen, schlange } from '#lib/server/ki';
-import { angebot } from '#lib/server/ki_hinweis';
+import { angebot, angebote } from '#lib/server/ki_hinweis';
 import { ki_beschreiben, ki_bilden, ki_setzen, wohin, type Lesekonfig } from '#lib/server/ki_konfig';
 import { REZEPT_SCHEMA, abschrift_lesen, rezept_aus_text, rezept_von_fotos } from '#lib/server/ki_rezept';
 import { langsame_antwort } from '#lib/server/langsam';
@@ -106,6 +106,15 @@ describe.each(ARTEN)('Mit %s', (art) => {
 	])('gibt %s einen Satz statt eines Absturzes', async (_, was, satz) => {
 		antwortet(art, was);
 		await expect(rezept_von_fotos([FOTO])).rejects.toThrow(satz);
+	});
+
+	it('schreibt nie ins Log, was in der Fehlermeldung steht', async () => {
+		const geheim = 'Omas geheime Pfannkuchen';
+		a.macht((_, r) => json(r, { error: { type: 'invalid_request_error', code: `echo_${geheim}`, message: `Unverständlich: ${geheim}` } }, 400));
+		const f = await rezept_aus_text(`${geheim}: 3 Eier`).catch((x: Error) => x);
+		expect((f as Error).message).toMatch(/nicht angenommen \(400 invalid_request_error\)/);
+		expect(log.join('\n')).toMatch(/antwortet mit 400 invalid_request_error, pappe-1/);
+		expect(log.join('\n') + (f as Error).message).not.toMatch(/Omas|geheim/);
 	});
 
 	it('sagt, wenn der Anbieter ablehnt oder mittendrin aufhört', async () => {
@@ -320,10 +329,14 @@ describe('Einrichten', () => {
 	const K = 'x-key';
 	it('ist ohne Angaben aus', () => expect(ki_bilden({})).toEqual({ lesen: null, sprache: null }));
 
+	it('mit „aus“ darf der Rest stehen bleiben', () => expect(ki_bilden({ KI_ANBIETER: 'aus', KI_SCHLUESSEL: K, KI_ADRESSE: 'http://x/v1' }).lesen).toBeNull());
+
 	it.each([
 		[{ KI_ANBIETER: 'claude' }, /braucht KI_SCHLUESSEL/],
 		[{ KI_ANBIETER: 'openai', KI_SCHLUESSEL: K, KI_ADRESSE: 'http://x/v1' }, /KI_ADRESSE gilt nur mit/],
 		[{ KI_ANBIETER: 'kompatibel' }, /braucht KI_ADRESSE/],
+		[{ KI_ADRESSE: 'http://ollama:11434/v1' }, /KI_ADRESSE ist gesetzt, aber KI_ANBIETER fehlt/],
+		[{ KI_SCHLUESSEL: K }, /KI_ANBIETER fehlt/],
 		[{ KI_SPRACHE_MODELL: 'whisper-1' }, /KI_SPRACHE_ADRESSE fehlt/],
 		[{ KI_SPRACHE_ADRESSE: 'https://api.openai.com/v1' }, /fehlt KI_SPRACHE_SCHLUESSEL/],
 		[{ KI_ANBIETER: 'claude', KI_SCHLUESSEL: K, KI_SPRACHE_ADRESSE: 'https://api.openai.com' }, /fehlt KI_SPRACHE_SCHLUESSEL/]
@@ -341,10 +354,15 @@ describe('Einrichten', () => {
 	it('nennt den Anbieter beim Namen, und den Server im eigenen Netz erkennt es', async () => {
 		const dns = (ip: string) => (async () => [{ address: ip, family: 4 }]) as never;
 		expect(await wohin('https://api.anthropic.com/v1')).toBe('Anthropic');
-		expect(await wohin('http://ollama:11434/v1')).toBeNull();
+		expect(await wohin('http://ollama:11434/v1', dns('172.18.0.3'))).toBeNull();
 		expect(await wohin('http://192.168.1.5:11434/v1')).toBeNull();
 		expect(await wohin('https://ki.example.com/v1', dns('10.0.0.5'))).toBeNull();
 		expect(await wohin('https://ki.example.com/v1', dns('93.184.216.34'))).toBe('ki.example.com');
+		// Führt der Name auch nur zu einer öffentlichen Adresse, ist es nicht das eigene Netz.
+		const gemischt = (async () => [{ address: '10.0.0.5', family: 4 }, { address: '93.184.216.34', family: 4 }]) as never;
+		expect(await wohin('https://ki.example.com/v1', gemischt)).toBe('ki.example.com');
+		expect(await wohin('http://[2606:4700:4700::1111]:8000/v1')).toBe('[2606:4700:4700::1111]:8000');
+		expect(await wohin('http://[fd00::5]:8000/v1')).toBeNull();
 		// Lässt es sich nicht feststellen, steht lieber der Name da.
 		expect(await wohin('https://ki.example.com/v1', (async () => Promise.reject(new Error('ENOTFOUND'))) as never)).toBe('ki.example.com');
 	});
@@ -356,8 +374,13 @@ describe('Die Wege des Editors', () => {
 		await leeren();
 		anna = await person('anna');
 	});
-	const rufen = async (weg: (e: never) => unknown, init: RequestInit, wer: Benutzer | null = anna) =>
-		(await weg({ request: new Request('http://styr.test/x', { method: 'POST', ...init }), locals: wer ? { benutzer: wer } : {} } as never)) as Response;
+	/** `gezeigt`: das Ziel, das die Seite der Person genannt hat. Ohne Angabe das heutige. */
+	const rufen = async (weg: (e: never) => unknown, init: RequestInit, wer: Benutzer | null = anna, gezeigt?: string) => {
+		const a = wer && (await angebote(wer));
+		const ziel = gezeigt ?? (weg === sprache_weg || weg === zerlegen_weg ? a?.sprache : a?.lesen)?.ziel ?? '';
+		const headers = { ...(init.headers as Record<string, string>), 'x-styr-ziel': ziel };
+		return (await weg({ request: new Request('http://styr.test/x', { method: 'POST', ...init, headers }), locals: wer ? { benutzer: wer } : {} } as never)) as Response;
+	};
 	const text = (t: string): RequestInit => ({ headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: t }) });
 
 	it('nicht eingerichtet: 404 und kein Angebot, nicht angemeldet: 401', async () => {
@@ -371,7 +394,7 @@ describe('Die Wege des Editors', () => {
 	it('liest Fotos aus einem Formular, und den Satz, wohin sie gehen, sagt es nur einmal', async () => {
 		ki_setzen(a.konfig('claude'));
 		antwortet('claude', PFANNKUCHEN);
-		expect(await angebot('lesen', anna)).toEqual({ wohin: null, neu: true });
+		expect(await angebot('lesen', anna)).toEqual({ wohin: null, neu: true, ziel: expect.any(String) });
 		const f = new FormData();
 		f.append('foto', new Blob([PNG], { type: 'image/jpeg' }), 'a.jpg');
 		const r = await rufen(lesen_weg, { body: f });
@@ -384,7 +407,42 @@ describe('Die Wege des Editors', () => {
 		expect(await angebot('sprache', danach)).toMatchObject({ neu: true });
 		const woanders = a.konfig('claude');
 		ki_setzen({ ...woanders, lesen: { ...woanders.lesen!, adresse: 'https://api.openai.com/v1' } });
-		expect(await angebot('lesen', danach)).toEqual({ wohin: 'OpenAI', neu: true });
+		expect(await angebot('lesen', danach)).toMatchObject({ wohin: 'OpenAI', neu: true });
+	});
+
+	it('was jemand spricht, nennt beide Empfänger, auch wenn das Lesen schon bekannt ist', async () => {
+		const hier = a.konfig('claude');
+		ki_setzen({ ...hier, lesen: { ...hier.lesen!, adresse: 'https://api.anthropic.com/v1' } });
+		const kennt_lesen = { ...anna, kiHinweise: ['lesen:api.anthropic.com'] };
+		expect(await angebot('lesen', kennt_lesen)).toMatchObject({ neu: false });
+		expect(await angebot('sprache', kennt_lesen)).toMatchObject({ wohin: null, danach: 'Anthropic', neu: true });
+		ki_setzen({ ...hier, lesen: null });
+		expect(await angebot('sprache', kennt_lesen)).not.toHaveProperty('danach');
+	});
+
+	it('ein Tab von gestern schickt nichts an einen neuen Anbieter: Erst muss die Person ihn kennen', async () => {
+		const woanders = a.konfig('claude');
+		ki_setzen({ ...woanders, lesen: { ...woanders.lesen!, adresse: 'http://10.1.2.3/v1' }, sprache: { ...woanders.sprache!, adresse: 'http://10.1.2.3/v1' } });
+		const gestern = await angebote(anna);
+		ki_setzen(woanders);
+		const d = { ...neues_dokument('X'), schritte: [neuer_schritt({ text: 'Salzen.' })] };
+		const ton: RequestInit = { headers: { 'content-type': 'audio/webm' }, body: new Uint8Array([0x1a, 0x45, 0xdf, 0xa3]) };
+		const fotos = new FormData();
+		fotos.append('foto', new Blob([PNG]), 'a.jpg');
+		for (const gezeigt of [gestern.lesen!.ziel, gestern.sprache!.ziel, ''])
+			for (const [weg, init] of [[lesen_weg, text('Mehl')], [lesen_weg, { body: fotos }], [glaetten_weg, { ...text(''), body: JSON.stringify({ dokument: d }) }], [sprache_weg, ton], [zerlegen_weg, text('Salz')]] as const) {
+				const r = await rufen(weg, init, anna, gezeigt);
+				expect(r.status).toBe(409);
+				expect(await r.json()).toEqual({ hinweis: await angebote(anna) });
+			}
+		expect(a.angekommen).toHaveLength(0);
+		const [danach] = await db.select().from(benutzer).where(eq(benutzer.id, anna.id));
+		expect(danach.kiHinweise).toEqual([]);
+		// Gesprochenes darf als Text zum Lesen, eine Aufnahme nicht mit dem Hinweis fürs Lesen.
+		const heute = await angebote(anna);
+		expect((await rufen(sprache_weg, ton, anna, heute.lesen!.ziel)).status).toBe(409);
+		antwortet('claude', PFANNKUCHEN);
+		expect((await rufen(lesen_weg, text('Mehl'), anna, heute.sprache!.ziel)).status).toBe(200);
 	});
 
 	it('Fehler kommen als Satz im Körper, Unbekanntes ohne Einzelheiten', async () => {

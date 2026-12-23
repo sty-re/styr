@@ -17,7 +17,9 @@
 	import Symbol from '../Symbol.svelte';
 	import type { Lesewege } from '#lib/rezept_leitung';
 	import DazuBlatt from './DazuBlatt.svelte';
-	import Sprechen, { type Wohin } from './Sprechen.svelte';
+	import { halten } from '#lib/halten';
+	import type { Hinweise } from '#lib/ki_hinweise.svelte';
+	import Sprechen from './Sprechen.svelte';
 
 	let {
 		leitung,
@@ -27,6 +29,7 @@
 		bekannte,
 		suchen,
 		wege,
+		hinweise,
 		sprache,
 		lesen,
 		onzutat,
@@ -39,9 +42,10 @@
 		bekannte: readonly Bekanntes[];
 		suchen: Aufnahmewege['namen'];
 		wege: Lesewege;
-		/** null: nicht eingerichtet, dann gibt es kein Mikrofon (docs/ki.md). */
-		sprache: Wohin;
-		lesen: Wohin;
+		hinweise: Hinweise;
+		/** Eingerichtet? Ohne Sprache gibt es kein Mikrofon (docs/ki.md). */
+		sprache: boolean;
+		lesen: boolean;
 		onzutat: (id: string) => void;
 		onschritt: (id: string) => void;
 	} = $props();
@@ -76,28 +80,24 @@
 	/* --- Sprechen ------------------------------------------------------ */
 	let sprechen: Sprechen | undefined = $state();
 	let spricht = $state(false);
+	/** Der Finger liegt auf „+“. Der Knopf bleibt dann da (lib/halten.ts). */
+	let haelt = $state(false);
 	/** „+“ gedrückt halten spricht gleich, ohne das Blatt. Loslassen heißt dann „Fertig“. */
-	const HALTEN_MS = 450;
-	let halten: ReturnType<typeof setTimeout> | undefined;
-	let seit = 0;
-	let gehalten = false;
-	function plus_gedrueckt(e: PointerEvent) {
-		gehalten = false;
-		if (!sprache || e.button !== 0) return;
-		halten = setTimeout(() => {
-			gehalten = true;
-			seit = Date.now();
+	const am_plus = halten({
+		gilt: () => sprache,
+		beginnen: () => {
+			haelt = true;
 			void sprechen?.beginnen();
-		}, HALTEN_MS);
-	}
-	function losgelassen() {
-		clearTimeout(halten);
-		if (!seit) return;
-		const lange = Date.now() - seit > 1000;
-		seit = 0;
-		sprechen?.losgelassen(lange);
-	}
-	onMount(() => () => clearTimeout(halten));
+		},
+		loslassen: () => {
+			haelt = false;
+			sprechen?.loslassen();
+		},
+		abbrechen: () => {
+			haelt = false;
+			sprechen?.weggenommen();
+		}
+	});
 
 	/* --- Kamera -------------------------------------------------------- */
 	let kamera: HTMLInputElement | undefined = $state();
@@ -139,8 +139,6 @@
 		laeuft && !nachkochen && d.schritte.find((s) => s.id === laeuft.schritt)?.laeuft_allein ? { id: laeuft.schritt, verb: verb(laeuft.schritt) } : topf
 	);
 </script>
-
-<svelte:window onpointerup={losgelassen} onpointercancel={losgelassen} />
 
 <!-- Ein <button> bricht nicht mit der Zeile um, deshalb hier Text mit der Rolle eines Knopfs. -->
 {#snippet wort(text: string, zutat: string | null, schritt: string)}
@@ -195,7 +193,7 @@
 
 	<div class="knoepfe" class:spricht>
 		{#if sprache}
-			<Sprechen bind:this={sprechen} bind:aktiv={spricht} {leitung} {wege} {sprache} {lesen} bekannte={bekannte.map((b) => b.name)} liegt={liegt?.stabil ? liegt.g : null} ongewogen={gewogen} />
+			<Sprechen bind:this={sprechen} bind:aktiv={spricht} {leitung} {wege} {hinweise} {lesen} bekannte={bekannte.map((b) => b.name)} liegt={liegt?.stabil ? liegt.g : null} ongewogen={gewogen} />
 		{/if}
 		{#if !spricht}
 		<button type="button" class="rund" aria-label="Schritt fertig" title="Schritt fertig" disabled={!vorn && !l.jetzt} onclick={() => leitung.tun({ art: 'schritt_fertig' })}>
@@ -204,18 +202,16 @@
 		<button type="button" class="rund kamera" aria-label="Foto machen" title="Foto machen" disabled={verarbeitet} onclick={() => kamera?.click()}>
 			<Symbol name="foto" groesse="2.3em" />
 		</button>
+		{/if}
+		{#if !spricht || haelt}
 		<button
 			type="button"
 			class="rund plus"
+			class:unterm-finger={spricht}
 			aria-label="Zutat oder Schritt dazu"
 			title="Zutat oder Schritt dazu"
-			onpointerdown={plus_gedrueckt}
-			oncontextmenu={(e) => sprache && e.preventDefault()}
-			onclick={(e) => {
-				// Mit der Tastatur (detail 0) wird nie gehalten.
-				if (!gehalten || e.detail === 0) dazu = true;
-				gehalten = false;
-			}}
+			use:am_plus
+			onclick={() => (dazu = true)}
 		>
 			<Symbol name="plus" groesse="1.7em" />
 		</button>
@@ -402,6 +398,12 @@
 	.knoepfe.spricht {
 		display: block;
 		padding-block: calc(var(--raum-3) + 24px) calc(var(--raum-5) + 24px + env(safe-area-inset-bottom));
+	}
+
+	/* Solange der Finger darauf liegt, bleibt der Knopf, nur nicht zu sehen. */
+	.unterm-finger {
+		position: absolute;
+		opacity: 0;
 	}
 
 	.plus {

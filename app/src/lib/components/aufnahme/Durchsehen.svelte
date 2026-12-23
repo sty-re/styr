@@ -10,17 +10,19 @@
 	import { HOECHSTENS } from '#lib/rezept_dokument';
 	import { dauer_text } from '#lib/schritt_details';
 	import { uhr } from '#lib/uhr';
+	import { fragliches_in_worten } from '#lib/fraglich';
 	import { hinweis_zeigen } from '#lib/hinweis.svelte';
+	import type { Hinweise } from '#lib/ki_hinweise.svelte';
 	import type { Lesewege } from '#lib/rezept_leitung';
 	import { glaettbar } from '#lib/saetze_glaetten';
 	import GlaettenBlatt from '../editor/GlaettenBlatt.svelte';
 	import Symbol from '../Symbol.svelte';
-	import type { Wohin } from './Sprechen.svelte';
 
 	let {
 		leitung,
 		titel,
 		wege,
+		hinweise,
 		lesen,
 		benennen = $bindable(),
 		onzutat,
@@ -29,8 +31,9 @@
 		leitung: Aufnahmeleitung;
 		titel: string;
 		wege: Lesewege;
-		/** null: nicht eingerichtet, dann gibt es kein „Sätze glätten“ (docs/ki.md). */
-		lesen: Wohin;
+		hinweise: Hinweise;
+		/** Eingerichtet? Sonst gibt es kein „Sätze glätten“ (docs/ki.md). */
+		lesen: boolean;
 		/** Zweite Seite: Name und Portionen. */
 		benennen: boolean;
 		onzutat: (id: string) => void;
@@ -61,6 +64,16 @@
 		benennen = true;
 	}
 
+	/** Auf Fragliches weist „Fertig“ einmal hin, wie im Editor, dann gilt es. */
+	let nachgesehen = false;
+	function fertig() {
+		const offen = nachgesehen ? [] : fragliches_in_worten(d);
+		nachgesehen = true;
+		if (offen.length === 0) return void schluss({ art: 'fertig', titel: name.trim() || vorschlag, portionen });
+		const was = offen.length > 3 ? `${offen.slice(0, 2).join(', ')} und ${offen.length - 2} mehr` : offen.join(', ');
+		hinweis_zeigen({ text: `Schlecht zu lesen war: ${was}. Stimmt alles, tippe noch einmal auf „Fertig“.` }, 7000);
+	}
+
 	/* --- Sätze glätten --------------------------------------------------- */
 	let glaetten = $state(false);
 	/** Was in diesem Blatt übernommen wurde. Rückgängig gibt es dafür einmal, wenn es zu ist: Davor läge der Hinweis darunter. */
@@ -72,9 +85,6 @@
 		if (saetze.length > 0)
 			hinweis_zeigen({ text: saetze.length === 1 ? 'Satz geglättet' : `${saetze.length} Sätze geglättet`, rueckgaengig: () => void leitung.tun({ art: 'saetze', saetze }) });
 	}
-	// svelte-ignore state_referenced_locally
-	let gesagt = $state(!lesen?.neu);
-	const hinweis = $derived(gesagt ? null : lesen?.wohin ? `Die Sätze gehen zum Lesen an ${lesen.wohin}.` : 'Die Sätze bleiben in deinem Netz.');
 
 	/* --- Nachgekocht ---------------------------------------------------- */
 	const anders = $derived(leitung.sicht.abweichungen);
@@ -115,7 +125,7 @@
 			class="name"
 			onsubmit={(e) => {
 				e.preventDefault();
-				void schluss({ art: 'fertig', titel: name.trim() || vorschlag, portionen });
+				fertig();
 			}}
 		>
 			<div class="liste">
@@ -160,9 +170,9 @@
 		dokument={d}
 		{wege}
 		offen={glaetten}
-		{hinweis}
+		hinweis={hinweise.muss('lesen') ? hinweise.lesen_satz('Die Sätze') : null}
 		warum={(a) => (a.art === 'netz' ? 'Keine Verbindung. Später noch einmal versuchen.' : a.art === 'abgemeldet' ? 'Du bist nicht mehr angemeldet.' : a.art === 'fehlt' ? 'Dieses Rezept gibt es nicht mehr.' : a.fehler)}
-		ongesehen={() => (gesagt = true)}
+		ongesehen={() => hinweise.gesagt('lesen')}
 		onnehmen={(v) => {
 			const saetze = v.map((x) => ({ schritt: x.id, alt: x.alt, neu: x.neu }));
 			if (leitung.tun({ art: 'saetze', saetze })) geglaettet.push(...saetze);

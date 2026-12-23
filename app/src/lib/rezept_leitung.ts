@@ -26,6 +26,7 @@
  */
 import { als_gemerkt, Schlange, ZU_SPAET, type Aufnahmewege, type Ergebnis, type Handlungen } from './aufnahme_schlange';
 import type { Gelesen } from './gelesen';
+import type { Art, Hinweise } from './ki_hinweise.svelte';
 import type { Vorschlag } from './saetze_glaetten';
 import { am_netz, offline } from './netz';
 import { pfad } from './pfad';
@@ -61,16 +62,20 @@ export interface Editorleitung extends Leitung, Lesewege {
 	/** Holt ein Rezept von einer Webseite. `neu`: Es kam eben dazu. */
 	importieren(link: string): Promise<Mit<{ id: string; neu: boolean }>>;
 }
-/** Lesen lassen und Sprechen (docs/ki.md), für Editor und Aufnahme. Gesichert wird dabei nichts. */
+/** `hinweis`: Es ging nichts hinaus. Eingerichtet sind andere Empfänger, als die Person kennt (lib/ki_hinweise.svelte.ts). */
+export type Gelesenes<T> = Mit<T> | { art: 'hinweis' };
+/** Lesen lassen und Sprechen (docs/ki.md), für Editor und Aufnahme. */
 export interface Lesewege {
-	/** Lässt Fotos oder Text lesen. `signal` bricht ab, auch beim Anbieter. */
-	vorlesen(was: { fotos: Blob[] } | { text: string }, signal: AbortSignal): Promise<Mit<{ rezept: Gelesen }>>;
+	/** Lässt Fotos oder Text lesen. `signal` bricht ab, auch beim Anbieter. `gesprochen`: Der Text kommt vom Mikrofon. */
+	vorlesen(was: { fotos: Blob[] } | { text: string; gesprochen?: boolean }, signal: AbortSignal): Promise<Gelesenes<{ rezept: Gelesen }>>;
 	/** Vorschläge für klarere Sätze. */
-	glaetten(dokument: Rezeptdokument, signal: AbortSignal): Promise<Mit<{ vorschlaege: Vorschlag[] }>>;
+	glaetten(dokument: Rezeptdokument, signal: AbortSignal): Promise<Gelesenes<{ vorschlaege: Vorschlag[] }>>;
+	/** Hält den Stand vor dem Glätten als Fassung fest. */
+	festhalten(dokument: Rezeptdokument): Promise<Mit<object>>;
 	/** Schreibt eine Aufnahme auf. */
-	verstehen(aufnahme: Blob, signal: AbortSignal): Promise<Mit<{ text: string }>>;
+	verstehen(aufnahme: Blob, signal: AbortSignal): Promise<Gelesenes<{ text: string }>>;
 	/** Zerlegt beim Aufnehmen Gesagtes in kurze Stücke, wo der eigene Leser unsicher ist. */
-	zerlegen(text: string, signal: AbortSignal): Promise<Mit<{ teile: string[] }>>;
+	zerlegen(text: string, signal: AbortSignal): Promise<Gelesenes<{ teile: string[] }>>;
 }
 
 export type Bearbeitung = { wer: string; rezept: string; id: string };
@@ -151,36 +156,50 @@ export function seite_im(browser: Browser) {
 	};
 
 	/** Lesen lassen und Sprechen, für den Editor und die Aufnahme. */
-	function lesewege_fuer(id: string, wer: string): Lesewege {
+	function lesewege_fuer(id: string, wer: string, hinweise?: Hinweise): Lesewege {
 		const fragen = fragen_fuer(wer, id);
 		/** Was lange dauert, antwortet immer mit 200 und sagt im Körper, wenn es nicht ging (lib/server/langsam.ts). */
-		const langsam = async (weg: string, init: RequestInit) => {
-			const a = await fragen(weg, { method: 'POST', ...init }, { geduld: LESEN_GEDULD_MS });
-			return !('art' in a) && typeof a.inhalt?.fehler === 'string' ? ({ art: 'abgelehnt', fehler: a.inhalt.fehler } as const) : a;
+		const langsam = async <T extends object>(art: Art, weg: string, init: RequestInit, wie: (x: any) => T | null): Promise<Gelesenes<T>> => {
+			for (let noch = 1; ; noch--) {
+				const headers = { ...(init.headers as Record<string, string>), 'x-styr-ziel': hinweise?.ziel(art) ?? '' };
+				const a = await fragen(weg, { method: 'POST', ...init, headers }, { geduld: LESEN_GEDULD_MS });
+				if ('art' in a) return a;
+				if (a.status === 409 && a.inhalt?.hinweis) {
+					hinweise?.neue(a.inhalt.hinweis);
+					// Kennt die Person die neuen Empfänger schon, muss sie niemand noch einmal fragen.
+					if (hinweise && noch > 0 && hinweise.ziel(art) && !hinweise.muss(art)) continue;
+					return { art: 'hinweis' };
+				}
+				return typeof a.inhalt?.fehler === 'string' ? { art: 'abgelehnt', fehler: a.inhalt.fehler } : nur_wenn(a, wie);
+			}
 		};
 		return {
 			async vorlesen(was, signal) {
 				let init: RequestInit;
-				if ('text' in was) init = mit('POST', was);
+				if ('text' in was) init = mit('POST', { text: was.text });
 				else {
 					const formular = new FormData();
 					was.fotos.forEach((f, i) => formular.append('foto', f, `seite-${i + 1}.jpg`));
 					init = { body: formular };
 				}
-				return nur_wenn(await langsam('/rezepte/lesen', { ...init, signal }), (x) => (Array.isArray(x?.rezept?.schritte) && Array.isArray(x.rezept.zutaten) ? { rezept: x.rezept } : null));
+				return langsam('text' in was && was.gesprochen ? 'sprache' : 'lesen', '/rezepte/lesen', { ...init, signal }, (x) =>
+					Array.isArray(x?.rezept?.schritte) && Array.isArray(x.rezept.zutaten) ? { rezept: x.rezept } : null
+				);
 			},
-			glaetten: async (dokument, signal) =>
-				nur_wenn(await langsam('/rezepte/glaetten', { ...mit('POST', { dokument }), signal }), (x) => (Array.isArray(x?.vorschlaege) ? { vorschlaege: x.vorschlaege } : null)),
-			verstehen: async (aufnahme, signal) =>
-				nur_wenn(await langsam('/rezepte/sprache', { headers: { 'content-type': aufnahme.type || 'audio/webm' }, body: aufnahme, signal }), (x) => (typeof x?.text === 'string' ? { text: x.text } : null)),
-			zerlegen: async (text, signal) =>
-				nur_wenn(await langsam('/rezepte/sprache/zerlegen', { ...mit('POST', { text }), signal }), (x) =>
+			glaetten: (dokument, signal) =>
+				langsam('lesen', '/rezepte/glaetten', { ...mit('POST', { dokument }), signal }, (x) => (Array.isArray(x?.vorschlaege) ? { vorschlaege: x.vorschlaege } : null)),
+			festhalten: async (dokument) =>
+				nur_wenn(await fragen(`/rezepte/${id}/fassungen`, mit('POST', { id: neue_id(), dokument, grund: 'glaetten' }), { offen: true }), (x) => (x?.erfolg === true ? {} : null)),
+			verstehen: (aufnahme, signal) =>
+				langsam('sprache', '/rezepte/sprache', { headers: { 'content-type': aufnahme.type || 'audio/webm' }, body: aufnahme, signal }, (x) => (typeof x?.text === 'string' ? { text: x.text } : null)),
+			zerlegen: (text, signal) =>
+				langsam('sprache', '/rezepte/sprache/zerlegen', { ...mit('POST', { text }), signal }, (x) =>
 					Array.isArray(x?.teile) && x.teile.every((t: unknown) => typeof t === 'string') ? { teile: x.teile } : null
 				)
 		};
 	}
 
-	function leitung_fuer(id: string, wer: string): Editorleitung {
+	function leitung_fuer(id: string, wer: string, hinweise?: Hinweise): Editorleitung {
 		const fragen = fragen_fuer(wer, id);
 		const hier = (weg: string) => `/rezepte/${id}${weg}`;
 		const kern = { offen: true };
@@ -213,7 +232,7 @@ export function seite_im(browser: Browser) {
 			ablauf: async (rezept) => nur_wenn(await fragen(`/rezepte/${rezept}/ablauf`), (x) => (Array.isArray(x) ? { schritte: x } : null)),
 			importieren: async (link) =>
 				nur_wenn(await fragen('/rezepte/neu', mit('POST', { link }), { geduld: IMPORT_GEDULD_MS }), (x) => (typeof x?.id === 'string' ? { id: x.id, neu: x.neu === true } : null)),
-			...lesewege_fuer(id, wer)
+			...lesewege_fuer(id, wer, hinweise)
 		};
 	}
 

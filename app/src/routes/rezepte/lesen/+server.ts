@@ -7,7 +7,7 @@
 import { error, json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { ki_bremsen } from '#lib/server/ki';
-import { hinweis_gesehen } from '#lib/server/ki_hinweis';
+import { hinweis_pruefen } from '#lib/server/ki_hinweis';
 import { lesen_an } from '#lib/server/ki_konfig';
 import { FOTOS_HOECHSTENS, fotos_pruefen, rezept_aus_text, rezept_von_fotos } from '#lib/server/ki_rezept';
 import { langsame_antwort } from '#lib/server/langsam';
@@ -17,6 +17,9 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 	if (!wer) error(401, 'Bitte anmelden.');
 	if (!lesen_an()) return json({ fehler: 'Das ist in diesem Styr nicht eingerichtet.' }, { status: 404 });
 	const art = request.headers.get('content-type') ?? '';
+	// Gesprochenes in mehreren Sätzen kommt hier als Text an.
+	const anders = await hinweis_pruefen(request, art.startsWith('application/json') ? ['lesen', 'sprache'] : ['lesen'], wer);
+	if (anders) return anders;
 	let text: string | null = null;
 	let roh: Uint8Array[] = [];
 	if (art.startsWith('multipart/form-data')) {
@@ -30,7 +33,6 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 	return langsame_antwort(request, async (signal) => {
 		const fotos = text === null ? fotos_pruefen(roh) : [];
 		ki_bremsen(wer.id);
-		await hinweis_gesehen('lesen', wer);
 		const { rezept } = text === null ? await rezept_von_fotos(fotos, signal) : await rezept_aus_text(text, signal);
 		return { rezept };
 	});

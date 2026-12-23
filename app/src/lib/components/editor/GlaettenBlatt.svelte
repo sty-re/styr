@@ -5,6 +5,7 @@
 	 * nur der Klang ändert, hat der Server geprüft (lib/saetze_glaetten.ts).
 	 */
 	import './editor.css';
+	import { untrack } from 'svelte';
 	import type { Vorschlag } from '#lib/saetze_glaetten';
 	import { stelle_von } from '#lib/rezept_bearbeiten';
 	import type { Rezeptdokument } from '#lib/rezept_dokument';
@@ -24,7 +25,7 @@
 		onschliessen
 	}: {
 		dokument: Rezeptdokument;
-		wege: Pick<Lesewege, 'glaetten'>;
+		wege: Pick<Lesewege, 'glaetten' | 'festhalten'>;
 		offen: boolean;
 		/** Wohin die Sätze gehen, nur beim ersten Mal. Dann fragt das Blatt erst. */
 		hinweis: string | null;
@@ -40,22 +41,35 @@
 	let fehler = $state<string | null>(null);
 	let laeuft = $state.raw<AbortController | null>(null);
 
+	/** Hält die erste Übernahme in diesem Blatt den Stand davor fest? */
+	let festgehalten = false;
+	let nimmt = $state(false);
+
+	// Gefragt wird beim Öffnen, einmal. Danach ändern sich Hinweis und Rezept, und das fragt nichts noch einmal.
 	$effect(() => {
 		if (!offen) return;
-		vorschlaege = null;
-		fehler = null;
-		if (hinweis === null) void fragen();
-		return () => laeuft?.abort();
+		untrack(() => {
+			vorschlaege = null;
+			fehler = null;
+			festgehalten = false;
+			if (hinweis === null) void fragen();
+		});
+		return () => {
+			untrack(() => laeuft)?.abort();
+			laeuft = null;
+		};
 	});
 
 	async function fragen() {
+		if (laeuft) return;
 		const weg = (laeuft = new AbortController());
 		fehler = null;
 		const a = await wege.glaetten(dokument, weg.signal);
 		if (weg.signal.aborted) return;
 		laeuft = null;
 		if (a.art === 'da') vorschlaege = a.vorschlaege;
-		else fehler = warum(a);
+		// Bei einem neuen Empfänger steht der Hinweis wieder da.
+		else if (a.art !== 'hinweis') fehler = warum(a);
 	}
 	/** Nur, was zum Satz passt, wie er jetzt dasteht: Vielleicht hat ihn inzwischen jemand geändert. */
 	const gezeigt = $derived((vorschlaege ?? []).filter((v) => dokument.schritte.some((s) => s.id === v.id && s.text === v.alt)));
@@ -63,7 +77,16 @@
 	/** Der Punkt am Ende zählt nicht als Unterschied, sonst stünde das letzte Wort zweimal da. */
 	const mit_ende = (v: Vorschlag) => (/[.!?]$/.test(v.alt) ? v.alt : v.alt + (v.neu.match(/[.!?]$/)?.[0] ?? ''));
 
-	function nehmen(welche: Vorschlag[]) {
+	async function nehmen(welche: Vorschlag[]) {
+		if (nimmt) return;
+		if (!festgehalten) {
+			nimmt = true;
+			const a = await wege.festhalten(dokument);
+			nimmt = false;
+			if (!offen) return;
+			if (a.art !== 'da') return void (fehler = warum(a));
+			festgehalten = true;
+		}
 		onnehmen(welche);
 		const ids = new Set(welche.map((v) => v.id));
 		vorschlaege = (vorschlaege ?? []).filter((v) => !ids.has(v.id));
@@ -80,15 +103,15 @@
 		<p class="lage" role="status">Sätze werden gelesen …</p>
 	{:else if fehler}
 		<p class="lage" role="status">{fehler}</p>
-		<button type="button" class="ed-aktion" onclick={fragen}>Noch einmal</button>
+		<button type="button" class="ed-aktion" onclick={() => (vorschlaege ? (fehler = null) : fragen())}>Noch einmal</button>
 	{:else if vorschlaege === null && hinweis}
 		<p class="lage">{hinweis}</p>
 		<button
 			type="button"
 			class="ed-voll"
 			onclick={() => {
-				void fragen();
 				ongesehen();
+				void fragen();
 			}}>Vorschläge holen</button
 		>
 	{:else if vorschlaege && gezeigt.length === 0}

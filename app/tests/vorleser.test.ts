@@ -75,7 +75,7 @@ describe('Ging es nicht', () => {
 	});
 
 	it('mit Text teilt ihn Styr selbst auf', async () => {
-		const lauf = vorleser.text(TEXT, null, false);
+		const lauf = vorleser.text(TEXT, null);
 		antworten({ art: 'netz' });
 		await lauf;
 		expect([editor.dok.titel, texte()]).toEqual(['Rührei', ['Eier verquirlen.', 'Stocken lassen.']]);
@@ -87,7 +87,7 @@ it('Abbrechen: Fotos kommen nicht mehr, Text teilt Styr selbst auf, beides ohne 
 	const fotos = vorleser.fotos([new Blob(['x'])]);
 	vorleser.abbrechen();
 	expect([await fotos, vorleser.laeuft, rezept_leer(editor.dok)]).toEqual([null, false, true]);
-	const text = vorleser.text(TEXT, null, false);
+	const text = vorleser.text(TEXT, null);
 	vorleser.abbrechen();
 	await text;
 	expect(editor.dok.titel).toBe('Rührei');
@@ -97,6 +97,16 @@ it('Abbrechen: Fotos kommen nicht mehr, Text teilt Styr selbst auf, beides ohne 
 it('ohne Modell fragt niemand, und der Text kommt hinter den Schritt, an dem man ist', async () => {
 	const [a, b] = [neuer_schritt({ text: 'Eins.' }), neuer_schritt({ text: 'Zwei.' })];
 	editor.aendern((d) => ({ ...d, titel: 'Da', schritte: [a, b] }));
-	await vorleser.text('Drei.\nVier.\nFünf.', a.id, true);
+	await vorleser.text('Drei.\nVier.\nFünf.', a.id, { selbst: true });
 	expect([texte(), editor.dok.titel, gefragt]).toEqual([['Eins.', 'Drei.', 'Vier.', 'Fünf.', 'Zwei.'], 'Da', []]);
+});
+
+it('verlangt der Server einen neuen Hinweis, ändert sich nichts, und niemand teilt den Text heimlich selbst auf', async () => {
+	const foto = vorleser.fotos([new Blob(['x'])]);
+	antworten({ art: 'hinweis' });
+	const text = foto.then((e) => (expect(e).toBe('hinweis'), vorleser.text(TEXT, null, { gesprochen: true })));
+	await new Promise((f) => setTimeout(f));
+	antworten({ art: 'hinweis' });
+	expect(await text).toBe('hinweis');
+	expect([rezept_leer(editor.dok), gesagt, vorleser.laeuft]).toEqual([true, [], false]);
 });

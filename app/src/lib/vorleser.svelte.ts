@@ -52,10 +52,11 @@ export class Vorleser {
 		this.#laeuft?.abort();
 	}
 
-	/** null: abgebrochen, oder es ging nicht. Dann steht schon da, warum. */
-	async fotos(fotos: Blob[]): Promise<Eingesetzt | null> {
+	/** null: abgebrochen, oder es ging nicht. Dann steht schon da, warum. `hinweis`: Erst muss die Person hören, wohin es geht. */
+	async fotos(fotos: Blob[]): Promise<Eingesetzt | 'hinweis' | null> {
 		const beginn = this.#editor.dok;
 		const g = await this.#lassen({ fotos });
+		if (g === 'hinweis') return g;
 		if (g === null || 'art' in g) {
 			if (g) this.#sagen(`${this.#warum(g)} Die Fotos sind noch da.`);
 			return null;
@@ -63,24 +64,25 @@ export class Vorleser {
 		return this.#einsetzen(g, undefined, beginn);
 	}
 
-	/** `hinter`: nach welchem Schritt es kommt, null ist ganz vorn. `selbst`: ohne Modell. */
-	async text(text: string, hinter: string | null, selbst: boolean): Promise<Eingesetzt> {
+	/** `hinter`: nach welchem Schritt es kommt, null ist ganz vorn. `selbst`: ohne Modell. `gesprochen`: vom Mikrofon. */
+	async text(text: string, hinter: string | null, { selbst = false, gesprochen = false } = {}): Promise<Eingesetzt | 'hinweis'> {
 		const beginn = this.#editor.dok;
 		if (!selbst) {
-			const g = await this.#lassen({ text });
+			const g = await this.#lassen({ text, gesprochen });
+			if (g === 'hinweis') return g;
 			if (g && !('art' in g)) return this.#einsetzen(g, hinter, beginn);
 			if (g) this.#sagen(`${this.#warum(g)} Styr hat den Text selbst aufgeteilt.`);
 		}
 		return this.#einsetzen(text_lesen(text), hinter, beginn);
 	}
 
-	async #lassen(was: { fotos: Blob[] } | { text: string }): Promise<Gelesen | Scheitern | null> {
+	async #lassen(was: { fotos: Blob[] } | { text: string; gesprochen: boolean }): Promise<Gelesen | Scheitern | 'hinweis' | null> {
 		this.#laeuft?.abort();
 		const weg = (this.#laeuft = new AbortController());
 		this.#melden();
 		try {
 			const a = await this.#leitung.vorlesen(was, weg.signal);
-			return weg.signal.aborted ? null : a.art === 'da' ? a.rezept : a;
+			return weg.signal.aborted ? null : a.art === 'da' ? a.rezept : a.art === 'hinweis' ? a.art : a;
 		} finally {
 			if (this.#laeuft === weg) this.#laeuft = null;
 			this.#melden();

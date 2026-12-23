@@ -10,9 +10,9 @@
 
 <footer aria-label="Aufnahme" class:buendig>
 	<button type="button" class="ed-aktion" onclick={onabbrechen}>Abbrechen</button>
-	{#if mikrofon.zustand === 'hoert'}
+	{#if mikrofon.zustand === 'hoert' || mikrofon.zustand === 'voll'}
 		<span class="pegel" aria-hidden="true">{#each mikrofon.pegel as p, i (i)}<i style:height="{Math.max(8, p * 100)}%"></i>{/each}</span>
-		<span class="zeit" role="timer" aria-label="Aufnahme läuft">{zeit}</span>
+		<span class="zeit" role="timer" aria-label={mikrofon.zustand === 'voll' ? 'Aufnahme voll' : 'Aufnahme läuft'}>{zeit}</span>
 		<button type="button" class="ed-voll" onclick={onfertig}>Fertig</button>
 	{:else}
 		<span class="schreibt" role="status">{mikrofon.zustand === 'fragt' ? '' : 'Wird aufgeschrieben …'}</span>

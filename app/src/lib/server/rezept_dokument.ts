@@ -645,6 +645,9 @@ export async function fassung_behalten(rezeptId: string, id: string, dokument: u
 	});
 }
 
+/** So heißt der Stand, bevor „Sätze glätten“ etwas ändert. Den hält Styr immer fest, auch in derselben Bearbeitung. */
+export const VOR_DEM_GLAETTEN = 'Vor dem Glätten';
+
 /** Gibt einer Fassung einen Namen, leer nimmt ihn weg. false, wenn es sie nicht gibt. */
 export async function fassung_benennen(rezeptId: string, fassungId: string, name: string | null): Promise<boolean> {
 	if (!ist_uuid(rezeptId) || !ist_uuid(fassungId)) return false;
@@ -702,7 +705,7 @@ export async function fassung_zurueckholen(
 	const schritte = inhalt.schritte.map((s) =>
 		s.unterrezept && !da.includes(s.unterrezept.id) ? { ...s, unterrezept: null, text: s.text || 'Gelöschtes Rezept' } : s
 	);
-	return dokument_sichern(rezeptId, { ...inhalt, schritte }, version, wer, 'zurueckgeholt', { jetzt, wie: inhalt });
+	return dokument_sichern(rezeptId, { ...inhalt, schritte, fraglich: inhalt.fraglich ?? [] }, version, wer, 'zurueckgeholt', { jetzt, wie: inhalt });
 }
 
 /** Eine Kopie zum Abwandeln. null, wenn es das Rezept nicht gibt. */

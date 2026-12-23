@@ -109,7 +109,7 @@ export const benutzer = pgTable(
 		/**
 		 * Wohin diese Person weiß, dass ihre Fotos, Texte und Aufnahmen gehen,
 		 * wenn Styr sie lesen lässt (lib/server/ki_hinweis.ts), etwa
-		 * `lesen:Anthropic`. Was hier steht, sagt der Editor nicht noch einmal.
+		 * `lesen:api.anthropic.com`. Was hier steht, sagt der Editor nicht noch einmal.
 		 */
 		kiHinweise: jsonb('ki_hinweise').$type<string[]>().notNull().default([]),
 		/** Kachel „Pflege“ auf Heute, wenn Pleje verbunden ist. Nicht jede Person im Haushalt kümmert sich darum. */

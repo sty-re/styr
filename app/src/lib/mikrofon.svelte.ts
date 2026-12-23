@@ -1,20 +1,31 @@
 /**
- * Das Mikrofon im Rezepteditor: aufnehmen, Pegel zeigen, abbrechen. Was
- * aus der Aufnahme wird, entscheidet der Editor. Im Gerät bleibt nichts
- * davon.
+ * Das Mikrofon im Rezepteditor und beim Aufnehmen: aufnehmen, Pegel
+ * zeigen, abbrechen. Was aus der Aufnahme wird, entscheidet der Aufrufer.
+ * Im Gerät bleibt nichts davon.
+ *
+ * **Es hört nur zu, solange jemand spricht und die Seite zu sehen ist.**
+ * Loslassen, „Fertig“, Abbrechen, eine ausgeblendete oder gesperrte Seite
+ * und ein Seitenwechsel geben das Mikrofon sofort frei. Eine Erlaubnis, die
+ * erst danach kommt, beginnt nichts mehr. Zurück kommt eine Aufnahme nur aus
+ * `fertig()`, nie von selbst: Nach der Höchstdauer hält es an und wartet.
  *
  * Über http gibt der Browser kein Mikrofon her, dann sagt es das.
  */
 
-/** Danach ist von selbst Schluss. Länger erzählt niemand am Stück, und der Anbieter nimmt es nicht. */
+/** Danach hält es an. Länger erzählt niemand am Stück, und der Anbieter nimmt es nicht. */
 export const HOECHSTENS_S = 300;
+/** Kürzer als ein Wort: Da hat jemand nur zu früh losgelassen. */
+const KURZ_MS = 300;
+/** So leise ist es nur ohne Ton, auch in einer stillen Küche rauscht ein Mikrofon lauter. */
+const STUMM = 0.002;
 const BALKEN = 28;
 const TAKT_MS = 90;
 const FORMATE = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'];
+const GEHT_NICHT = 'Das Mikrofon lässt sich gerade nicht benutzen.';
 
 export class Mikrofon {
-	/** `fragt`: Der Browser fragt nach der Erlaubnis. */
-	zustand = $state<'aus' | 'fragt' | 'hoert'>('aus');
+	/** `fragt`: Der Browser fragt nach der Erlaubnis. `voll`: Die Höchstdauer ist erreicht, es hört nicht mehr zu. */
+	zustand = $state<'aus' | 'fragt' | 'hoert' | 'voll'>('aus');
 	sekunden = $state(0);
 	/** Die letzten Lautstärken, 0 bis 1, die neueste hinten. */
 	pegel = $state<number[]>(Array(BALKEN).fill(0));
@@ -23,12 +34,19 @@ export class Mikrofon {
 	#recorder: MediaRecorder | null = null;
 	#ton: AudioContext | null = null;
 	#uhr: ReturnType<typeof setInterval> | undefined;
+	#beginn = 0;
+	/** Das Lauteste bisher. null: Es ließ sich nichts messen. */
+	#lautestes: number | null = null;
+	#aufnahme: Promise<Blob | null> | null = null;
+	/** Jede Aufnahme hat ihre Nummer. Was mit einer alten zurückkommt, gilt nicht mehr. */
 	#lauf = 0;
-	#von_selbst: () => void;
+	/** Wer während der Frage nach der Erlaubnis losließ. */
+	#losgelassen = -1;
+	#unterbrochen: () => void;
 
-	/** `von_selbst` läuft, wenn die Höchstdauer erreicht ist. */
-	constructor(von_selbst: () => void) {
-		this.#von_selbst = von_selbst;
+	/** `unterbrochen` läuft, wenn die Seite verschwand oder das System das Mikrofon nahm. */
+	constructor(unterbrochen: () => void = () => {}) {
+		this.#unterbrochen = unterbrochen;
 	}
 
 	/** Beginnt. Gibt einen Satz zurück, wenn es nicht geht. */
@@ -38,87 +56,122 @@ export class Mikrofon {
 			return isSecureContext ? 'Dieser Browser kann kein Mikrofon benutzen.' : 'Das Mikrofon gibt der Browser nur über https frei.';
 		const lauf = ++this.#lauf;
 		this.zustand = 'fragt';
+		document.addEventListener('visibilitychange', this.#verdeckt);
+		window.addEventListener('pagehide', this.#unterbrechen);
 		let strom: MediaStream;
 		try {
 			strom = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
 		} catch (f) {
-			if (lauf === this.#lauf) this.zustand = 'aus';
+			if (lauf !== this.#lauf) return null;
+			this.abbrechen();
 			const art = f instanceof DOMException ? f.name : '';
-			return art === 'NotAllowedError' ? 'Styr darf das Mikrofon nicht benutzen. Das lässt sich in den Einstellungen des Browsers ändern.' : art === 'NotFoundError' ? 'Hier ist kein Mikrofon.' : 'Das Mikrofon lässt sich gerade nicht benutzen.';
+			return art === 'NotAllowedError' ? 'Styr darf das Mikrofon nicht benutzen. Das lässt sich in den Einstellungen des Browsers ändern.' : art === 'NotFoundError' ? 'Hier ist kein Mikrofon.' : GEHT_NICHT;
 		}
-		// Inzwischen abgebrochen.
+		// Inzwischen losgelassen, abgebrochen oder verdeckt.
 		if (lauf !== this.#lauf) {
 			strom.getTracks().forEach((t) => t.stop());
-			return null;
+			return lauf === this.#losgelassen ? 'Das Mikrofon ist jetzt erlaubt. Zum Sprechen noch einmal gedrückt halten.' : null;
 		}
 		this.#strom = strom;
-		const mimeType = FORMATE.find((f) => MediaRecorder.isTypeSupported(f));
-		this.#recorder = new MediaRecorder(strom, { ...(mimeType ? { mimeType } : {}), audioBitsPerSecond: 48_000 });
-		this.#recorder.start();
+		try {
+			const mimeType = FORMATE.find((f) => MediaRecorder.isTypeSupported(f));
+			const r = (this.#recorder = new MediaRecorder(strom, { ...(mimeType ? { mimeType } : {}), audioBitsPerSecond: 48_000 }));
+			const teile: Blob[] = [];
+			r.ondataavailable = (e) => void (e.data.size > 0 && teile.push(e.data));
+			this.#aufnahme = new Promise((fertig) => {
+				r.onstop = () => fertig(teile.length > 0 ? new Blob(teile, { type: r.mimeType || teile[0].type || 'audio/webm' }) : null);
+			});
+			r.start();
+		} catch {
+			this.abbrechen();
+			return GEHT_NICHT;
+		}
+		for (const t of strom.getTracks()) t.addEventListener('ended', () => void (lauf === this.#lauf && this.zustand === 'hoert' && this.#unterbrechen()));
 		this.sekunden = 0;
 		this.pegel = Array(BALKEN).fill(0);
+		this.#beginn = Date.now();
+		this.#lautestes = null;
 		this.zustand = 'hoert';
 		this.#mitmessen(strom);
 		return null;
 	}
 
 	#mitmessen(strom: MediaStream) {
-		const beginn = Date.now();
-		let messen = () => 0;
+		let messen = (): number | null => null;
 		try {
 			const ton = (this.#ton = new AudioContext());
 			const analyse = ton.createAnalyser();
 			analyse.fftSize = 512;
 			ton.createMediaStreamSource(strom).connect(analyse);
-			const werte = new Uint8Array(analyse.fftSize);
+			const werte = new Float32Array(analyse.fftSize);
 			messen = () => {
-				analyse.getByteTimeDomainData(werte);
-				const mittel = Math.sqrt(werte.reduce((s, w) => s + ((w - 128) / 128) ** 2, 0) / werte.length);
-				return Math.min(1, mittel * 5);
+				// Manche Browser lassen die Messung erst nach einem Klick zu. Bis dahin ist null nicht still.
+				if (ton.state !== 'running') return null;
+				analyse.getFloatTimeDomainData(werte);
+				return Math.sqrt(werte.reduce((s, w) => s + w ** 2, 0) / werte.length);
 			};
 		} catch {
 			// Ohne Pegel geht es auch.
 		}
 		this.#uhr = setInterval(() => {
-			this.sekunden = Math.floor((Date.now() - beginn) / 1000);
-			this.pegel = [...this.pegel.slice(1), messen()];
-			if (this.sekunden >= HOECHSTENS_S) this.#von_selbst();
+			this.sekunden = Math.min(HOECHSTENS_S, Math.floor((Date.now() - this.#beginn) / 1000));
+			const laut = messen();
+			if (laut !== null) this.#lautestes = Math.max(this.#lautestes ?? 0, laut);
+			this.pegel = [...this.pegel.slice(1), Math.min(1, (laut ?? 0) * 5)];
+			if (this.sekunden < HOECHSTENS_S) return;
+			this.#mikrofon_aus();
+			this.zustand = 'voll';
 		}, TAKT_MS);
 	}
 
-	/** Manche Browser lassen die Messung erst nach dem Loslassen zu. */
-	losgelassen() {
-		void this.#ton?.resume().catch(() => {});
+	/** Wer den Knopf gedrückt hielt, lässt los. `da`: `fertig()` holt die Aufnahme. Sonst ist das Mikrofon schon aus. */
+	loslassen(): 'da' | 'zu_kurz' | 'nichts' {
+		if (this.zustand === 'voll' || (this.zustand === 'hoert' && Date.now() - this.#beginn >= KURZ_MS)) return 'da';
+		const war = this.zustand;
+		if (war === 'fragt') this.#losgelassen = this.#lauf;
+		this.abbrechen();
+		return war === 'hoert' ? 'zu_kurz' : 'nichts';
 	}
 
-	/** Hört auf und gibt die Aufnahme zurück, null, wenn nichts darauf ist. */
-	async fertig(): Promise<Blob | null> {
-		const r = this.#recorder;
-		if (this.zustand !== 'hoert' || !r) {
+	/** Hört auf und gibt die Aufnahme zurück. `stumm`: nichts zu hören. `weg`: inzwischen abgebrochen, oder es lief keine. */
+	async fertig(): Promise<Blob | 'stumm' | 'weg'> {
+		const lauf = this.#lauf;
+		if (!this.#aufnahme) {
 			this.abbrechen();
-			return null;
+			return 'weg';
 		}
-		const teile: Blob[] = [];
-		const zu = new Promise<void>((f) => (r.onstop = () => f()));
-		r.ondataavailable = (e) => void (e.data.size > 0 && teile.push(e.data));
-		if (r.state !== 'inactive') r.stop();
-		else r.onstop?.(new Event('stop'));
-		await zu;
-		this.#aufraeumen();
-		return teile.length > 0 ? new Blob(teile, { type: r.mimeType || teile[0].type || 'audio/webm' }) : null;
+		this.#mikrofon_aus();
+		const stumm = this.#lautestes !== null && this.#lautestes < STUMM;
+		const ton = await this.#aufnahme;
+		if (lauf !== this.#lauf) return 'weg';
+		this.abbrechen();
+		return !ton || stumm ? 'stumm' : ton;
 	}
 
+	/** Beendet alles, die Aufnahme ist weg. */
 	abbrechen() {
-		if (this.#recorder && this.#recorder.state !== 'inactive') this.#recorder.stop();
-		this.#aufraeumen();
-	}
-
-	#aufraeumen() {
 		this.#lauf++;
-		clearInterval(this.#uhr);
-		this.#strom?.getTracks().forEach((t) => t.stop());
-		void this.#ton?.close().catch(() => {});
-		this.#strom = this.#recorder = this.#ton = null;
+		this.#mikrofon_aus();
+		this.#recorder = this.#aufnahme = null;
+		document.removeEventListener('visibilitychange', this.#verdeckt);
+		window.removeEventListener('pagehide', this.#unterbrechen);
 		this.zustand = 'aus';
 	}
+
+	/** Gibt das Mikrofon frei. Was aufgenommen ist, kommt noch als `#aufnahme`. */
+	#mikrofon_aus() {
+		clearInterval(this.#uhr);
+		if (this.#recorder && this.#recorder.state !== 'inactive') this.#recorder.stop();
+		this.#strom?.getTracks().forEach((t) => t.stop());
+		void this.#ton?.close().catch(() => {});
+		this.#strom = this.#ton = null;
+	}
+
+	#verdeckt = () => void (document.visibilityState === 'hidden' && this.#unterbrechen());
+	#unterbrechen = () => {
+		// Nach der Höchstdauer hört niemand mehr zu, dann darf sie auf „Fertig“ warten.
+		if (this.zustand !== 'fragt' && this.zustand !== 'hoert') return;
+		this.abbrechen();
+		this.#unterbrochen();
+	};
 }

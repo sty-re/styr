@@ -6,7 +6,7 @@ import { lebensmittel, rezept, rezeptSchritt } from '#lib/server/db/schema';
 import { dokument_lesen, enthalten_in } from '#lib/server/rezept_dokument';
 import { aufnahme_lesen } from '#lib/server/aufnahme';
 import { ablauf_von } from '#lib/server/rezept_entfalten';
-import { angebot } from '#lib/server/ki_hinweis';
+import { angebote } from '#lib/server/ki_hinweis';
 import { gekoppelte_waagen } from '#lib/server/waage_geraet';
 import { eigene_verben } from '#lib/verben';
 
@@ -44,7 +44,6 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		verben: eigene_verben(texte.map((t) => t.text)),
 		waage: (await gekoppelte_waagen()) > 0,
 		/** Rezepte von Fotos lesen lassen und Sprechen, null: nicht eingerichtet (docs/ki.md). */
-		lesen: locals.benutzer ? await angebot('lesen', locals.benutzer) : null,
-		sprache: locals.benutzer ? await angebot('sprache', locals.benutzer) : null
+		ki: await angebote(locals.benutzer)
 	};
 };

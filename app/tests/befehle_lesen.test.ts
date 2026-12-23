@@ -67,6 +67,9 @@ it('glättet erst mit „uebernehmen“', async () => {
 	expect((await texte())[0]).toBe('Die Tomaten dann dazu tun, 45 Minuten köcheln');
 	await geht(t, 'rezepte.glaetten', { rezept: 'Soße', uebernehmen: true });
 	expect(await texte()).toEqual(['Tomaten dazugeben, 45 Minuten köcheln.', 'Umrühren']);
+	// Eben erst angelegt, und doch gibt es den Stand davor.
+	const { fassungen } = await geht(t, 'rezepte.fassungen', { rezept: 'Soße' });
+	expect(fassungen).toMatchObject([{ name: 'Vor dem Glätten' }]);
 });
 
 it('schreibt eine Aufnahme auf, und ein Fehler des Anbieters kommt als Satz an', async () => {
@@ -78,6 +81,7 @@ it('schreibt eine Aufnahme auf, und ein Fehler des Anbieters kommt als Satz an',
 });
 
 it('aufnahme.sagen: Eindeutiges ohne Modell, Erzähltes mit, und ohne Antwort gilt der eigene Leser', async () => {
+	expect(befehle_fuer({ bereich: 'alles', benutzer: anna }).find((b) => b.name === 'aufnahme.sagen')).toMatchObject({ aussenwelt: true });
 	aufnahme_vergessen();
 	await geht(t, 'aufnahme.beginnen');
 	await geht(t, 'aufnahme.sagen', { gesagt: 'Zwei Esslöffel Olivenöl. Jetzt anbraten.' });
