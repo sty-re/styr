@@ -22,6 +22,7 @@ export function optionen_trennen(argv) {
 			break;
 		}
 		if (w === '--json') optionen.json = true;
+		else if (w === '--ids') optionen.ids = true;
 		else if (w === '--ja') optionen.ja = true;
 		else if (w === '--hilfe' || w === '--help' || w === '-h') optionen.hilfe = true;
 		else if (w === '--ausgabe' || w.startsWith('--ausgabe=')) {

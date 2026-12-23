@@ -17,7 +17,8 @@ export function hilfe(befehle) {
 		['styr hilfe <bereich> [befehl]', 'Mehr dazu']
 	]);
 	const optionen = paare([
-		['--json', 'Antwort als JSON'],
+		['--json', 'Antwort als JSON, mit allem, was Styr dazu weiß'],
+		['--ids', 'IDs dazu anzeigen, für Namen, die nicht eindeutig sind'],
 		['--ja', 'Vor dem Löschen nicht nachfragen'],
 		['--ausgabe <datei>', 'Bild in eine Datei schreiben, - für die Standardausgabe']
 	]);

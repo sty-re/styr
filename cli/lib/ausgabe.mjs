@@ -1,4 +1,4 @@
-/** Ergebnisse für Menschen: Werte als Zeilen, Listen als schlichte Tabelle. */
+/** Der Weg ins Terminal: ohne Steuerzeichen, in der Breite des Fensters. Was dasteht, baut der Server. */
 
 /**
  * Steuerzeichen und Zeichen, die die Leserichtung drehen. Ein Posten auf der
@@ -17,47 +17,32 @@ export const melden = (t, ende = '\n') => void process.stderr.write(`${sauber(t)
 export const als_json = (x, einzug = 2) =>
 	JSON.stringify(x, null, einzug).replace(STEUER, (z) => (z === '\t' ? z : `\\u${z.charCodeAt(0).toString(16).padStart(4, '0')}`));
 
-const ist_objekt = (x) => typeof x === 'object' && x !== null && !Array.isArray(x);
-const ist_bild = (x) => ist_objekt(x) && typeof x.base64 === 'string';
-const leer = (x) => x === null || x === undefined || x === '';
-/** Passt in eine Zeile oder Zelle: Text, Zahl oder eine Liste davon. */
-const ist_wert = (x) => (Array.isArray(x) ? x.every((y) => typeof y !== 'object') : typeof x !== 'object');
-const titel = (k) => sauber(k).replace(/\s*\n\s*/g, ' ').replaceAll('_', ' ').replace(/([a-zäöü])([A-Z])/g, (_, a, b) => `${a} ${b.toLowerCase()}`);
-
-function wert(x) {
-	if (leer(x)) return '';
-	if (Array.isArray(x)) return x.map(wert).join(', ');
-	if (typeof x === 'boolean') return x ? 'ja' : 'nein';
-	if (typeof x === 'number') return String(x).replace('.', ',');
-	// Zeitpunkte in der Zeitzone des Terminals, Tage bleiben Tage.
-	if (typeof x === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d/.test(x)) {
-		const d = new Date(x);
-		const zwei = (n) => String(n).padStart(2, '0');
-		return x.endsWith('T00:00:00.000Z') ? x.slice(0, 10) : `${d.getFullYear()}-${zwei(d.getMonth() + 1)}-${zwei(d.getDate())} ${zwei(d.getHours())}:${zwei(d.getMinutes())}`;
+/** Eine Zeile in die Breite des Fensters gesetzt. Der Umbruch rückt so weit ein wie die Zeile selbst, hinter „3.  “ auch. */
+function umbrechen(zeile_roh, breite) {
+	if ([...zeile_roh].length <= breite) return zeile_roh;
+	const einzug = zeile_roh.match(/^\s*(?:\d+\.\s+)?/)[0].length;
+	const zeilen = [zeile_roh.slice(0, einzug)];
+	for (const wort of zeile_roh.slice(einzug).split(' ')) {
+		const letzte = zeilen.at(-1);
+		const leer = zeilen.length === 1 ? letzte.length === einzug : letzte.trim() === '';
+		if (leer) zeilen[zeilen.length - 1] += wort;
+		else if ([...letzte].length + 1 + [...wort].length <= breite) zeilen[zeilen.length - 1] += ` ${wort}`;
+		else zeilen.push(' '.repeat(einzug) + wort);
 	}
-	return sauber(x);
+	return zeilen.join('\n');
 }
 
-function spalten_waehlen(zeilen, wunsch) {
-	const gefuellt = (k) => zeilen.some((z) => !leer(z[k]) && z[k].length !== 0 && ist_wert(z[k]));
-	const passend = (wunsch ?? []).filter((k) => zeilen.some((z) => k in z));
-	if (passend.length > 1) return passend.filter(gefuellt);
-	const alle = [...new Set(zeilen.flatMap((z) => Object.keys(z)))].filter(gefuellt);
-	const id = alle.filter((k) => k === 'id');
-	return [...alle.filter((k) => k !== 'id' && !/(_id|Id|_url)$/.test(k)), ...id];
-}
-
-export function tabelle(zeilen, wunsch, breite = process.stdout.isTTY ? process.stdout.columns : Infinity) {
-	const spalten = spalten_waehlen(zeilen, wunsch);
-	if (spalten.length === 0) return zeilen.map(() => '…').join('\n');
-	const werte = zeilen.map((z) => spalten.map((k) => wert(z[k]).replace(/\s*\n\s*/g, ' ')));
-	const kopf = spalten.map(titel);
-	const breiten = kopf.map((k, i) => Math.max(k.length, ...werte.map((w) => [...w[i]].length)));
+function tabelle({ spalten, zeilen }, ids, breite) {
+	const mit_ids = ids && zeilen.some((z) => z.id);
+	const eine_zeile = (t) => sauber(t).replace(/\s*\n\s*/g, ' ');
+	const alle = [[...spalten, ...(mit_ids ? ['ID'] : [])], ...zeilen.map((z) => [...z.werte, ...(mit_ids ? [z.id ?? ''] : [])])].map((z) => z.map(eine_zeile));
+	const breiten = alle[0].map((_, i) => Math.max(...alle.map((z) => [...z[i]].length)));
 	// Zu breit fürs Fenster: Die längste Spalte gibt nach, eine ID nie, die braucht man ganz.
-	let zu_viel = breiten.reduce((a, b) => a + b + 2, -2) - (breite ?? Infinity);
+	const kuerzbar = mit_ids ? breiten.length - 1 : breiten.length;
+	let zu_viel = breiten.reduce((a, b) => a + b + 2, -2) - breite;
 	while (zu_viel > 0) {
-		const i = breiten.reduce((m, b, j) => (!/id$/i.test(spalten[j]) && b > (breiten[m] ?? 0) ? j : m), -1);
-		if (i < 0 || breiten[i] <= 12) break;
+		const i = breiten.slice(0, kuerzbar).reduce((m, b, j, a) => (b > a[m] ? j : m), 0);
+		if (kuerzbar === 0 || breiten[i] <= 12) break;
 		const kuerzer = Math.min(zu_viel, breiten[i] - 12);
 		breiten[i] -= kuerzer;
 		zu_viel -= kuerzer;
@@ -66,30 +51,20 @@ export function tabelle(zeilen, wunsch, breite = process.stdout.isTTY ? process.
 		const z = [...t];
 		return z.length > breiten[i] ? `${z.slice(0, breiten[i] - 1).join('')}…` : t + ' '.repeat(breiten[i] - z.length);
 	};
-	return [kopf, ...werte].map((z) => z.map(zelle).join('  ').trimEnd()).join('\n');
+	return alle.map((z) => z.map(zelle).join('  ').trimEnd()).join('\n');
 }
 
-export function ergebnis_zeigen(ergebnis, spalten) {
-	const bloecke = [];
-	const gehen = (o, vor) => {
-		const name = (k) => (vor ? `${vor} ${titel(k)}` : titel(k));
-		const da = Object.entries(o).filter(([, x]) => !leer(x));
-		const zeilig = ([, x]) => ist_bild(x) || (ist_wert(x) && !(typeof x === 'string' && x.includes('\n')));
-		// Erst die kurzen Angaben, dann Tabellen, Untergeordnetes und lange Texte.
-		const zeilen = da.filter(zeilig).map(([k, x]) => {
-			if (ist_bild(x)) return `${name(k)}: ${x.typ}, ${Math.ceil(x.groesse / 1024)} kB, speichern mit --ausgabe <datei>`;
-			return `${name(k)}: ${Array.isArray(x) && x.length === 0 ? '–' : wert(x)}`;
-		});
-		if (zeilen.length > 0) bloecke.push(zeilen.join('\n'));
-		for (const [k, x] of da.filter((e) => !zeilig(e))) {
-			if (Array.isArray(x)) bloecke.push(`${name(k)}\n${tabelle(x, spalten)}`);
-			else if (typeof x === 'string') bloecke.push(`${name(k)}\n${sauber(x.trimEnd())}`);
-			// Ein einzelnes Ding, das alle Spalten hat, ist eine Tabelle mit einer Zeile.
-			else if (spalten?.every((s) => s in x)) bloecke.push(tabelle([x], spalten));
-			// Steht es allein da, braucht es seinen Namen nicht vor jeder Zeile.
-			else gehen(x, da.length === 1 ? '' : name(k));
-		}
-	};
-	gehen(ergebnis, '');
-	return bloecke.join('\n\n') || 'Nichts da.';
+/**
+ * Was der Server für Menschen zurückgibt (`anzeige`): Sätze und Tabellen,
+ * eine Leerzeile dazwischen. IDs stehen nur mit `ids` da.
+ */
+export function anzeige_zeigen(bloecke, { ids = false, breite = process.stdout.isTTY ? process.stdout.columns : Infinity } = {}) {
+	const lesbar = Math.min(breite, 100);
+	return bloecke
+		.map((b) => {
+			if (b.spalten) return tabelle(b, ids, breite);
+			const text = sauber(b.text).split('\n').map((z) => umbrechen(z, breite === Infinity ? breite : lesbar)).join('\n');
+			return ids && b.id ? `${text}\nID ${sauber(b.id)}` : text;
+		})
+		.join('\n\n');
 }

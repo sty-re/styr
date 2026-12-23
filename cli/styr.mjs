@@ -8,7 +8,7 @@ import { writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline/promises';
 import { abmelden, anmelden, status } from './lib/anmelden.mjs';
 import { befehl_finden, eingabe_lesen, optionen_trennen } from './lib/argumente.mjs';
-import { als_json, ergebnis_zeigen, melden, sauber, zeile } from './lib/ausgabe.mjs';
+import { als_json, anzeige_zeigen, melden, sauber, zeile } from './lib/ausgabe.mjs';
 import { Abbruch, AUFRUF } from './lib/fehler.mjs';
 import { befehl_hilfe, gruppe_hilfe, hilfe } from './lib/hilfe.mjs';
 import { mcp } from './lib/mcp.mjs';
@@ -61,7 +61,7 @@ async function hauptprogramm(argv) {
 	}
 	const eingabe = await eingabe_lesen(befehl, uebrig);
 	if (!(await bestaetigt(befehl, optionen))) throw new Abbruch('Abgebrochen.', 1);
-	const { ergebnis } = await aufrufen(zugang, `/api/v1/befehle/${befehl.name}`, eingabe);
+	const { ergebnis, anzeige } = await aufrufen(zugang, `/api/v1/befehle/${befehl.name}?anzeige=1`, eingabe);
 
 	if (optionen.ausgabe !== undefined) {
 		const bild = Object.values(ergebnis).find((w) => w && typeof w.base64 === 'string');
@@ -71,7 +71,7 @@ async function hauptprogramm(argv) {
 		writeFileSync(optionen.ausgabe, bytes);
 		return melden(`${optionen.ausgabe} (${bild.typ}, ${bytes.length} Bytes)`);
 	}
-	zeile(optionen.json ? als_json(ergebnis) : ergebnis_zeigen(ergebnis, befehl.spalten));
+	zeile(optionen.json ? als_json(ergebnis) : anzeige_zeigen(anzeige, { ids: optionen.ids }) || 'Erledigt.');
 }
 
 // `styr … | head` schließt die Leitung früh; das ist kein Fehler.
