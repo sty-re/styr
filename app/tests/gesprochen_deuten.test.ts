@@ -138,7 +138,22 @@ describe('Freie Sätze', () => {
 		const a = ['Zwei Zwiebeln', 'anbraten'];
 		expect(steht([...a, 'Mit Deckel drauf, ganz vorsichtig.'])).toEqual(['2 Zwiebeln anbraten. Mit Deckel drauf, ganz vorsichtig.']);
 		expect(steht([...a, 'Die Zwiebeln langsam anbraten.'])).toEqual(['Die 2 Zwiebeln langsam anbraten.']);
+		expect(steht([...a, 'In der Pfanne bei schwacher Hitze anbraten.'])).toEqual(['In der Pfanne bei schwacher Hitze anbraten. + 2 Zwiebeln']);
 		expect(steht([...a, 'Mit Wasser ablöschen.'])).toEqual(['2 Zwiebeln anbraten.', 'Mit Wasser ablöschen.']);
+	});
+
+	it('ersetzt nie einen Satz, den jemand selbst gesagt oder geschrieben hat, und keine andere Zutat', () => {
+		const eigener = 'Die Zwiebeln bei schwacher Hitze in Öl anbraten.';
+		expect(steht([eigener, 'Den Knoblauch kurz anbraten.'])).toEqual([eigener, 'Den Knoblauch kurz anbraten.']);
+		expect(steht([eigener, 'Die Zwiebeln langsam anbraten.'])).toEqual([eigener, 'Die Zwiebeln langsam anbraten.']);
+		expect(steht(['Zwei Zwiebeln', 'anbraten', 'Den Knoblauch kurz anbraten.'])).toEqual(['2 Zwiebeln anbraten.', 'Den Knoblauch kurz anbraten.']);
+	});
+
+	it('hat inzwischen jemand anderes den Satz geschrieben, bleibt er', () => {
+		const a = nach(neu(), { art: 'zutat_dazu', name: 'Zwiebeln', menge: 2 }, { art: 'verb', verb: 'Anbraten' });
+		const [{ id, handlung }] = deuten('Die Zwiebeln langsam anbraten.', a).handlungen;
+		const anders = nach(a, { art: 'text', schritt: a.dokument.schritte[0].id, text: 'Mein Satz.' });
+		expect(() => anwenden(anders, handlung, id, 0)).toThrow(/inzwischen/);
 	});
 
 	it('Erzähltes und übrige Zahlen sind unsicher: Dann kann ein Modell helfen', () => {

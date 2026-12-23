@@ -64,6 +64,7 @@ export function handlung_lesen(n: Roh): Handlung {
 				art: n.art,
 				text: text(n.text, HOECHSTENS.text),
 				...(wo.schritt ? { schritt: wo.schritt } : {}),
+				alt: oder(n.alt, (x) => text(x, HOECHSTENS.text)),
 				zutaten: liste(n.zutaten, 20).map((z) => ({ name: name(z.name), menge: leer_oder(z.menge, menge), einheit: leer_oder(z.einheit, einheit) })),
 				sekunden: oder(n.sekunden, (x) => zahl(x, 1, 30 * 86_400))
 			};

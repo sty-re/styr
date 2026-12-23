@@ -17,9 +17,9 @@ import { teilschritte } from './kochschritte';
 import { namensvarianten } from './mehrzahl';
 import { alle_zutaten, type Rezeptschritt, type Zutatzeile } from './rezept_dokument';
 import { satz_lesen } from './satz_lesen';
-import { angaben_aus_text, ohne_zeiten } from './schritt_details';
+import { angaben_aus_text, ohne_zeiten, schritt_details } from './schritt_details';
 import { neue_id } from './uuid';
-import { kennt_verb, kurz_verb, VERBEN } from './verben';
+import { kennt_verb, kurz_verb, VERBEN, verb_des_satzes } from './verben';
 import { zahlen_aus_worten } from './zahlworte';
 
 export type Umgebung = {
@@ -167,11 +167,26 @@ function deuten(roh: string, a: Aufnahme, k: Umgebung, bekannte: ReadonlySet<str
 	const sicher = !ERZAEHLT.test(t) && t.split(' ').length <= LANG && !/\d/.test(uebrig);
 	const ziel = l.jetzt?.beginn != null ? jetzt : (laeuft[0] ?? (jetzt ? undefined : zuletzt_fertig));
 	if (ziel?.text) {
-		// Dasselbe noch einmal, nur genauer: Es ist der Satz dieses Schritts.
-		if (hat_verb(t) && laeuft.includes(ziel) && falten(kurz_verb(t)) === falten(kurz_verb(ziel.text))) return { handlungen: [{ art: 'satz', schritt: ziel.id, ...satz }], sicher };
-		if (!hat_verb(t)) return { handlungen: [{ art: 'satz', schritt: ziel.id, ...satz, text: `${als_satz(ziel.text)} ${satz.text}` }], sicher };
+		if (hat_verb(t) && laeuft.includes(ziel) && !l.herkunft[ziel.id] && nur_genauer(g.text, ziel)) return { handlungen: [{ art: 'satz', schritt: ziel.id, alt: ziel.text, ...satz }], sicher };
+		if (!hat_verb(t)) return { handlungen: [{ art: 'satz', schritt: ziel.id, alt: ziel.text, ...satz, text: `${als_satz(ziel.text)} ${satz.text}` }], sicher };
 	}
 	return { handlungen: [{ art: 'satz', ...satz, ...(dauer_s === null ? {} : { sekunden: dauer_s }) }], sicher };
+}
+
+/** Hauptwörter, die nichts Neues in den Topf bringen. */
+const DRUMHERUM = /^(?:(?:Back)?Ofen|Herd|Pfanne|Topf|Schüssel|Hitze|Stufe|Umluft|Deckel|Grad|Minuten?|Stunden?|Sekunden?|Farbe)$/u;
+
+/**
+ * Dasselbe Verb noch einmal: Ist es der Satz dieses Schritts, nur genauer?
+ * Dann ersetzt es ihn. Das geht allein, wenn Styr den Satz gebaut hat und
+ * nichts anderes darin vorkommt. Was jemand selbst geschrieben oder gesagt
+ * hat, ersetzt niemand mit dem nächsten Satz.
+ */
+function nur_genauer(text: string, s: Rezeptschritt): boolean {
+	if (!verb_des_satzes(s.text, s.zutaten.map((z) => z.name)) || falten(kurz_verb(text)) !== falten(kurz_verb(s.text))) return false;
+	const { teile } = schritt_details(text, s.zutaten.map((z) => ({ id: z.id, bezeichnung: z.name, menge: null, einheit: null })));
+	const uebrig = teile.filter((x) => !x.zutat).map((x) => x.text).join(' ');
+	return !(uebrig.match(/(?<!^)\p{Lu}[\p{L}-]+/gu) ?? []).some((w) => !DRUMHERUM.test(w) && !kennt_verb(w));
 }
 
 /** Ist dieser Schritt gemeint? „Die Zwiebeln sind fertig“, „Köcheln fertig“. */

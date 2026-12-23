@@ -69,9 +69,10 @@ export type Handlung =
 	/**
 	 * Gesagt statt angetippt: ein Satz oder ein Verb, mit den Zutaten und der
 	 * Zeit, die darin vorkamen. Beginnt einen Schritt wie `verb`. Mit
-	 * `schritt` ist es der neue Satz dieses Schritts.
+	 * `schritt` ist es der neue Satz dieses Schritts, wenn dort noch `alt`
+	 * steht. Sonst hat ihn inzwischen jemand geschrieben, und das bleibt.
 	 */
-	| { art: 'satz'; text: string; schritt?: string; zutaten?: { name: string; menge: number | null; einheit: string | null }[]; sekunden?: number }
+	| { art: 'satz'; text: string; schritt?: string; alt?: string; zutaten?: { name: string; menge: number | null; einheit: string | null }[]; sekunden?: number }
 	| { art: 'text'; schritt: string; text: string }
 	/** Mehrere Sätze auf einmal, nach „Sätze glätten“. Wer inzwischen einen anderen schrieb, behält ihn. */
 	| { art: 'saetze'; saetze: { schritt: string; alt: string; neu: string }[] }
@@ -484,7 +485,9 @@ export function anwenden(vorher: Aufnahme, h: Handlung, id: string, t: number): 
 		case 'satz': {
 			const text = h.text.replace(/\s+/g, ' ').trim().slice(0, HOECHSTENS.text);
 			if (!text) geht_nicht('Was wird getan?');
-			let s = h.schritt ? schritt(h.schritt) : l.jetzt?.beginn === null && l.phase === 'laeuft' ? schritt_von(d, l.jetzt.schritt) : undefined;
+			const ziel = h.schritt ? schritt(h.schritt) : undefined;
+			if (ziel && h.alt !== undefined && ziel.text !== h.alt) geht_nicht('Diesen Satz hat inzwischen jemand geändert.');
+			let s = ziel ?? (l.jetzt?.beginn === null && l.phase === 'laeuft' ? schritt_von(d, l.jetzt.schritt) : undefined);
 			if (!s) {
 				if (l.phase === 'durchsehen') s = fertiger_schritt(a, schritt_id(id));
 				else {
