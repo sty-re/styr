@@ -41,11 +41,13 @@ export function satz_lesen(eingabe: string, vorher = ''): GelesenerSatz {
 	const schon = new Set(vorher ? satz_lesen(vorher).zutaten.map((z) => falten(z.name)) : []);
 	const roh = eingabe.trim().replace(/\s+/g, ' ');
 	const zutaten: GeleseneZutat[] = [];
-	const text = roh.replace(STELLE, (ganz, zahl: string, folgt: string) => {
+	const text = roh.replace(STELLE, (ganz, zahl: string, folgt: string, wo: number) => {
 		const menge = zahl_lesen(zahl);
 		const worte = folgt.split(/(\s+)/);
 		const einheit = einheit_lesen(worte[0]);
 		if (einheit) worte.splice(0, 2);
+		// „In 3 Stränge teilen“, „in 2 Formen füllen“: so viele Teile, keine Zutat. „In 2 EL Öl“ ist eine.
+		else if (/(?<!\p{L})in\s$/iu.test(roh.slice(0, wo))) return ganz;
 		// Danach die Eigenschaft, falls eine da ist, und das Hauptwort.
 		const laenge = HAUPTWORT.test(worte[0] ?? '') ? 1 : 3;
 		const teile = worte.slice(0, laenge);

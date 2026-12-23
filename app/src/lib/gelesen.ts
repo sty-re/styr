@@ -25,12 +25,21 @@ export type Abschrift = {
 	fraglich?: ('titel' | 'portionen')[];
 };
 
+/** Beginnt mit einer Menge, oder ist nur ein Name („Salz“). */
+const EIGENE_ZUTAT = /^(?:(?:\d|[½¼¾⅓⅔⅛]|(?:eine?n?|etwas|ca\.|etwa)\s).*\p{Lu}|\p{Lu}[\p{L}-]*$)/u;
+
+/** „500 g Mehl, 1 Würfel Hefe“ und „Salz, Pfeffer“ sind je zwei Zutaten, „1 Zwiebel, fein gewürfelt“ ist eine. */
+export function zeile_teilen(zeile: string): string[] {
+	const teile = zeile.split(/,(?!\d)|\s\+\s/).map((t) => t.trim()).filter(Boolean);
+	return teile.length > 1 && teile.every((t) => EIGENE_ZUTAT.test(t)) ? teile : [zeile];
+}
+
 /** `portionen` null: steht nicht da. */
 export type Gelesen = Omit<Rezeptdokument, 'portionen' | 'bildId'> & { portionen: number | null };
 
 export function abschrift_auswerten(a: Abschrift): Gelesen {
 	const fraglich: string[] = [...(a.fraglich ?? [])];
-	const zeilen = a.zutaten.slice(0, HOECHSTENS.zutaten);
+	const zeilen = a.zutaten.flatMap((z) => zeile_teilen(z.zeile).map((zeile) => ({ ...z, zeile }))).slice(0, HOECHSTENS.zutaten);
 	const gelesen = zutaten_lesen(zeilen.map((z) => z.zeile));
 	const je_schritt = new Map<number, Zutatzeile[]>();
 	let lose: Zutatzeile[] = [];

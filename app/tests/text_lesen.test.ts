@@ -59,6 +59,26 @@ Zubereitung:
 		});
 	});
 
+	it('mehrere Zutaten in einer Zeile bleiben alle', () => {
+		expect(kurz('Zutaten:\n500 g Mehl, 1,5 TL Backpulver\nSalz, Pfeffer\n1 Ei + 1 Eigelb\n1 Zwiebel, fein gewürfelt').zutaten).toEqual([
+			['Mehl', 500, 'g'],
+			['Backpulver', 1.5, 'TL'],
+			['Salz', null, null],
+			['Pfeffer', null, null],
+			['Ei', 1, null],
+			['Eigelb', 1, null],
+			['Zwiebel', 1, null]
+		]);
+	});
+
+	it('„In 3 Stränge teilen“ nennt keine Zutat, „in 2 EL Öl“ schon', () => {
+		expect(kurz('Den Teig in 3 Stränge teilen.\nIn 2 EL Öl anbraten.\nServieren.').schritte).toEqual([
+			['Den Teig in 3 Stränge teilen.', []],
+			['In Öl anbraten.', [['Öl', 2, 'EL']]],
+			['Servieren.', []]
+		]);
+	});
+
 	it('verliert nichts, was es nicht einordnen kann', () => {
 		const text = 'Hallo Anna, hier das Rezept von Oma.\nSie nahm immer Schmalz.\nViele Grüße';
 		expect(text_lesen(text).schritte.map((s) => s.text).join('\n')).toBe(text);

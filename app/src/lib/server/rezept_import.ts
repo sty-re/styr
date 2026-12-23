@@ -20,6 +20,7 @@ import { Fachfehler } from './fehler';
 import { bildtyp } from './bildtyp';
 import { AbrufFehler, holen as abrufen } from './abruf';
 import { anleitung_lesen } from '#lib/anleitung';
+import { zeile_teilen } from '#lib/gelesen';
 import { rezept_aus_html, zutaten_lesen, type GelesenesRezept } from '#lib/rezept_lesen';
 import { rezept_anlegen } from './rezept_dokument';
 
@@ -116,7 +117,7 @@ export async function rezept_uebernehmen(
 		)
 	).filter((b) => b !== null);
 
-	const { schritte, zutaten, fotos_ohne } = anleitung_lesen(gelesen.anleitung, zutaten_lesen(gelesen.zutaten), fotos);
+	const { schritte, zutaten, fotos_ohne } = anleitung_lesen(gelesen.anleitung, zutaten_lesen(gelesen.zutaten.flatMap(zeile_teilen)), fotos);
 	const id = await rezept_anlegen(
 		{
 			titel: gelesen.titel,
