@@ -103,6 +103,14 @@ diese Vorlage.
   der Null, auf die es sich bezieht. Hat inzwischen jemand eingetragen, ist
   sie eine andere: 409 „Das ist schon eingetragen.“ Ohne das Feld wird
   eingetragen wie bisher.
+- **Was am Telefon danach geschah, bleibt.** Ohne Netz hat das Telefon mit
+  dem doppelten Gewicht vielleicht schon einen Schritt begonnen. In der
+  Schüssel ist es einmal, also kommen Text, Zeit, Foto und Name an den
+  Schritt und die Zutat, wo es schon steht (`statt` in der Lage,
+  `doppeltes_gewicht()`). Dasselbe Verb an beiden Geräten ist ein Schritt.
+  Ein anderes Verb wird ein eigener Schritt ohne die Zutat, ebenso alles am
+  Telefon, wenn jemand den anderen Schritt inzwischen weggenommen hat. Die
+  Absage bringt den Stand gleich mit.
 - **Die Waage beginnt nur Neues oder ein fertiges Rezept.** Einen Entwurf
   aus dem Editor macht sie nicht zur Aufnahme (409). Läuft in ihm schon
   eine, steigt sie ein, löschen kann sie ihn nicht (`aus_entwurf`).

@@ -13,12 +13,14 @@
  *   noch im Gerät, außer jemand hat sie weggenommen oder bewusst abgewählt.
  * - Was beim Übernehmen fehlt, stand in einer Zeile, die nicht gewählt war.
  * - „Fertig“ ohne Abweichung verwirft nur, wenn nichts anders war.
- * - Kein Gewicht zählt doppelt.
+ * - Kein Gewicht zählt doppelt. Hatte ein Telefon mit einem doppelten schon
+ *   einen Schritt begonnen, bleibt stehen, was jemand daran geschrieben,
+ *   gestoppt und fotografiert hat.
  *
  * `LAUF=123` spielt nur diese Folge nach, `AB=1000 LAEUFE=800` sucht weiter.
  */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { neue_lage, OHNE_INHALT, type Handlung } from '#lib/aufnahme';
+import { neue_lage, OHNE_INHALT, schritt_id, type Handlung } from '#lib/aufnahme';
 import { Aufnahmeleitung } from '#lib/aufnahme.svelte';
 import { mit_wartendem, type Handlungen } from '#lib/aufnahme_schlange';
 import { abweichungen_uebernehmen, vergleichen } from '#lib/aufnahme_vergleich';
@@ -103,6 +105,10 @@ async function lauf(saat: number) {
 	const darf_fehlen = new Set<string>();
 	const fehler: string[] = [];
 	let nr = 0;
+	/** Schritte, die ein Telefon mit einem Gewicht begonnen hat, das schon dastand. Was an ihnen geschah, darf nie abgelehnt werden. */
+	const doppelte = new Set<string>();
+	const am_schritt = new Map<string, string>();
+	const an_doppeltem = (id: string) => doppelte.has(am_schritt.get(id) ?? '');
 
 	const verloren_zwischen = (vorher: Rezeptdokument, nachher: Rezeptdokument) => {
 		const da = spuren(nachher);
@@ -138,7 +144,7 @@ async function lauf(saat: number) {
 		const sagen = (satz: string) => {
 			if (!/gibt es nicht mehr|schon eingetragen/.test(satz)) return;
 			const [sieht, wartet] = [spuren(l.dokument), new Set(l.wartet.map((w) => w.id))];
-			for (const [id, s] of k.getan) if (!oben(id) && !wartet.has(id)) for (const x of s) if (!sieht.has(x)) darf_fehlen.add(x);
+			for (const [id, s] of k.getan) if (!oben(id) && !wartet.has(id) && !an_doppeltem(id)) for (const x of s) if (!sieht.has(x)) darf_fehlen.add(x);
 		};
 		const l = new Aufnahmeleitung(server.sicht(), { wege: tab.seite.aufnahmewege_fuer(b), ablage: tab.seite.ablage_fuer<Handlungen>(b), sagen, weiter: () => kuechen.includes(k) && zu(k) });
 		const k: Kueche = { g, tab, wer: b.wer, id: b.id, l, los: tab.seite.festhalten(b, () => l.neu_ablegen()), getan: new Map(), blick: null };
@@ -201,6 +207,8 @@ async function lauf(saat: number) {
 		if (a.status !== 409 || !weg.includes('/aufnehmen/') || typeof init.body !== 'string') return a;
 		const n = JSON.parse(init.body);
 		if (n.art === 'uebernehmen') return a;
+		if (n.art === 'wiegen') doppelte.add(schritt_id(n.id));
+		else if (an_doppeltem(n.id)) fehler.push(`${n.art} am Schritt eines doppelten Gewichts abgelehnt`);
 		void a.clone().json().then(({ fehler: f }) => /^(?:Das ist schon eingetragen|Diese[nr]? (?:Schritt|Zutat) gibt es nicht mehr)\.$/.test(f) || fehler.push(`abgelehnt: ${f}`));
 		for (const k of alle_kuechen) for (const s of k.getan.get(n.id) ?? []) darf_fehlen.add(s);
 		return a;
@@ -223,13 +231,13 @@ async function lauf(saat: number) {
 		verfasst.add(`${name}:${g}`);
 		return [`${name}:${g}`, ...(/^Z/.test(name) ? [name] : [])];
 	};
+	const waage_schickt = (h: Handlung) =>
+		server.annehmen(`/rezepte/${KOPIE}/aufnehmen/stand`, { method: 'POST', body: JSON.stringify({ id: crypto.randomUUID().replaceAll('-', '').slice(0, 16), her_ms: 0, ...h }) }, 'waage');
 	/** Die Waage bestätigt selbst, mit dem Stand, den sie zuletzt sah. */
 	const waage_bestaetigt = () => {
 		const w = liegt;
 		if (!w || !server.aufnahme) return;
-		const id = crypto.randomUUID().replaceAll('-', '').slice(0, 16);
-		const h = { art: 'wiegen', g: w.g, name: w.name, tara_nr: w.tara_nr };
-		const antwort = server.annehmen(`/rezepte/${KOPIE}/aufnehmen/stand`, { method: 'POST', body: JSON.stringify({ id, her_ms: 0, ...h }) }, 'waage');
+		const antwort = waage_schickt({ art: 'wiegen', g: w.g, name: w.name, tara_nr: w.tara_nr });
 		if (antwort.status === 200) eintragen(w.name, w.g);
 		else if (w.tara_nr === server.aufnahme.tara.nr) fehler.push('die Waage durfte nicht');
 	};
@@ -242,6 +250,15 @@ async function lauf(saat: number) {
 		if (!w || vorher.includes(w)) return;
 		for (const x of s) verfasst.add(x);
 		k.getan.set(w.id, s);
+		if (w.handlung.art === 'text' || w.handlung.art === 'zeit') am_schritt.set(w.id, w.handlung.schritt);
+	};
+	const fotografieren = (k: Kueche, dauert: number) => {
+		void k.l.foto(new Blob([`foto ${++nr}`]), async (x) => (await new Promise((r) => setTimeout(r, dauert)), x));
+		const w = k.l.wartet.at(-1);
+		if (w?.handlung.art !== 'foto' || k.getan.has(w.id)) return;
+		verfasst.add(w.id);
+		k.getan.set(w.id, [w.id]);
+		if (w.handlung.schritt) am_schritt.set(w.id, w.handlung.schritt);
 	};
 	const handeln = (k: Kueche) => {
 		const { l } = k;
@@ -265,13 +282,7 @@ async function lauf(saat: number) {
 			zeiten.add(sekunden);
 			tun(k, { art: 'zeit', schritt: s.id, sekunden }, `T${sekunden}`);
 		} else if (was < 0.6) {
-			const dauert = bis(2500);
-			void l.foto(new Blob([`foto ${++nr}`]), async (x) => (await new Promise((r) => setTimeout(r, dauert)), x));
-			const w = l.wartet.at(-1);
-			if (w?.handlung.art === 'foto' && !k.getan.has(w.id)) {
-				verfasst.add(w.id);
-				k.getan.set(w.id, [w.id]);
-			}
+			fotografieren(k, bis(2500));
 		} else if (was < 0.66) {
 			const id = l.lage.jetzt?.schritt ?? l.lage.nebenbei.at(-1)?.schritt;
 			if (id) tun(k, { art: 'schritt_fertig', schritt: id });
@@ -296,6 +307,28 @@ async function lauf(saat: number) {
 		else schluss(k);
 		k.tab.hin = bis(2) * bis(1500);
 		k.tab.zurueck = bis(2) * bis(2500);
+	};
+	/** Beide bestätigen dasselbe Gewicht, das Telefon ohne Netz, und dort geht es gleich weiter. */
+	const doppelt_wiegen = (k: Kueche) => {
+		const { l } = k;
+		legen();
+		const b = gilt();
+		if (!b || l.verbindung !== 'gesichert' || l.wartet.length > 0 || l.lage.tara.nr !== b.tara_nr) return;
+		k.tab.netz = false;
+		tun(k, { art: 'wiegen', g: b.g, name: b.name, tara_nr: b.tara_nr }, ...eintragen(b.name, b.g));
+		const mein = l.dokument.schritte.find((s) => s.zutaten.some((z) => z.name === b.name));
+		waage_bestaetigt();
+		if (zufall() < 0.4) waage_schickt({ art: 'verb', verb: eins_von(['Schneiden', 'Mischen']) });
+		for (let i = 1 + bis(4); i > 0 && mein; i--) {
+			const n = ++nr;
+			const was = bis(4);
+			if (was === 0) tun(k, { art: 'verb', verb: eins_von(['Schneiden', 'Köcheln', 'Mischen']) });
+			else if (was === 1) tun(k, { art: 'text', schritt: mein.id, text: `${b.name} w${n}` }, `w${n}`);
+			else if (was === 2) {
+				zeiten.add(7200 + n);
+				tun(k, { art: 'zeit', schritt: mein.id, sekunden: 7200 + n }, `T${7200 + n}`);
+			} else fotografieren(k, 0);
+		}
 	};
 	const schluss = (k: Kueche) => {
 		const { l } = k;
@@ -336,7 +369,8 @@ async function lauf(saat: number) {
 	for (let n = 0; n < SCHRITTE; n++) {
 		if (kuechen.length < 2 && zufall() < 0.2) auf(eins_von(geraete));
 		const was = zufall();
-		if (was < 0.14) legen();
+		if (saat % 8 >= 4 && saat % 2 === 0 && n % 12 === 5 && kuechen.length > 0) doppelt_wiegen(eins_von(kuechen));
+		else if (was < 0.14) legen();
 		else if (was < 0.2) waage_bestaetigt();
 		else if (was < 0.26) editor();
 		else if (kuechen.length > 0) handeln(eins_von(kuechen));

@@ -9,7 +9,7 @@
  * Dann erfährt er nichts mehr, was nicht abgeschlossen ist, geht verloren,
  * und seine Sperren fallen.
  */
-import { abschluss, anwenden, AufnahmeFehler, lage_richten, neue_lage, OHNE_INHALT, SCHON_EINGETRAGEN, type Aufnahme, type Aufnahmelage, type Handlung } from '#lib/aufnahme';
+import { abschluss, anwenden, AufnahmeFehler, doppeltes_gewicht, lage_richten, neue_lage, OHNE_INHALT, SCHON_EINGETRAGEN, type Aufnahme, type Aufnahmelage, type Handlung } from '#lib/aufnahme';
 import { nachtrag_einfuegen } from '#lib/aufnahme_schlange';
 import { abweichungen_uebernehmen, gemessenes_einsetzen, vergleich_stand, vergleichen, type Vorlage } from '#lib/aufnahme_vergleich';
 import { zusammenfuehren } from '#lib/rezept_abgleich';
@@ -229,7 +229,7 @@ export class Server implements Annahme {
 	/** Läuft an diesem Entwurf eine Aufnahme beim Kochen? */
 	aufnahme: Aufnahmelage | null = null;
 	/** Jede Handlung, die zählte, in dieser Reihenfolge. Ohne `vorher` lässt sie sich nicht (mehr) zurücknehmen. */
-	handlungen: { id: string; was: string; vorher?: Aufnahme; nachher?: Rezeptdokument }[] = [];
+	handlungen: { id: string; was: string; gewogen?: number; vorher?: Aufnahme; nachher?: Rezeptdokument }[] = [];
 	/** Dieselben von früher, als es das Rezept schon einmal gab. */
 	fruehere: Server['handlungen'][] = [];
 	/** Rückgängig, zu dem es nichts mehr zurückzunehmen gab, und „Beenden“ nach dem Ende. */
@@ -319,16 +319,19 @@ export class Server implements Annahme {
 				return { was: null };
 			}
 			this.handlungen.push({ id: n.id, was: h.was });
-			this.#aufnahme_sichern({ dokument: e.dokument, lage: h.vorher!.lage }, wer);
+			this.#aufnahme_sichern({ dokument: e.dokument, lage: { ...h.vorher!.lage, tara: h.gewogen ? { nr: a.lage.tara.nr + 1, g: -h.gewogen } : a.lage.tara, gewogen: a.lage.gewogen, statt: a.lage.statt } }, wer);
 			delete h.vorher;
 			return { was: h.was };
 		}
 		const { id, her_ms: _, ...h } = n;
 		if (this.aufnahme) {
-			if (h.art === 'wiegen' && h.tara_nr !== undefined && h.tara_nr !== a.lage.tara.nr) throw new AufnahmeFehler(SCHON_EINGETRAGEN);
+			if (h.art === 'wiegen' && h.tara_nr !== undefined && h.tara_nr !== a.lage.tara.nr) {
+				this.aufnahme = doppeltes_gewicht(a, h, id).lage;
+				throw new AufnahmeFehler(SCHON_EINGETRAGEN);
+			}
 			const neu = anwenden(a, h as Handlung, id, wann);
 			this.#aufnahme_sichern(neu, wer);
-			this.handlungen.push({ id, was: neu.was, vorher: kopie(a), nachher: kopie(this.stand.dokument) });
+			this.handlungen.push({ id, was: neu.was, gewogen: h.art === 'wiegen' ? h.g : undefined, vorher: kopie(a), nachher: kopie(this.stand.dokument) });
 			return {};
 		}
 		(OHNE_INHALT.includes(h.art) ? this.ohne_wirkung : this.danach).add(id);
@@ -397,7 +400,7 @@ export class Server implements Annahme {
 			try {
 				mehr = this.#handeln(n, wer);
 			} catch (f) {
-				if (f instanceof AufnahmeFehler) return json({ fehler: f.message }, 409);
+				if (f instanceof AufnahmeFehler) return json({ fehler: f.message, ...(f.message === SCHON_EINGETRAGEN && this.aufnahme ? { sicht: this.sicht() } : {}) }, 409);
 				throw f;
 			}
 		}

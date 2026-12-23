@@ -34,6 +34,7 @@ import {
 	lage_richten,
 	neue_lage,
 	noch_offen,
+	doppeltes_gewicht,
 	SCHON_EINGETRAGEN,
 	schritt_id,
 	titel_vorschlag,
@@ -388,14 +389,16 @@ async function mit_bekanntem_namen(h: Handlung): Promise<Handlung> {
 /** Eine Handlung vom Gerät. `jetzt` ist, wann sie geschah, bei nachgeholten also früher. */
 export async function aufnahme_handeln(rezeptId: string, roh: Handlung, id: string, jetzt = Date.now()): Promise<Stand> {
 	const h = await mit_bekanntem_namen(roh);
-	return aendern(rezeptId, jetzt, async (a) => {
+	let doppelt = false;
+	const stand = await aendern(rezeptId, jetzt, async (a) => {
 		const [schon] = await db
 			.select({ nr: aufnahmeHandlung.nr })
 			.from(aufnahmeHandlung)
 			.where(and(eq(aufnahmeHandlung.rezeptId, a.rezeptId), eq(aufnahmeHandlung.handlung, id)));
 		if (schon) return null;
-		// Dasselbe Gewicht, vom Telefon und an der Waage bestätigt: Eins davon zählt.
-		if (h.art === 'wiegen' && h.tara_nr !== undefined && h.tara_nr !== a.lage.tara.nr) throw new Fachfehler(SCHON_EINGETRAGEN, 409);
+		// Dasselbe Gewicht, vom Telefon und an der Waage bestätigt: Eins davon zählt. Gemerkt wird, wo es steht.
+		doppelt = h.art === 'wiegen' && h.tara_nr !== undefined && h.tara_nr !== a.lage.tara.nr;
+		if (doppelt) return { neu: doppeltes_gewicht(a, h as Extract<Handlung, { art: 'wiegen' }>, id), dazu: async () => {} };
 		let e: ReturnType<typeof anwenden>;
 		try {
 			e = anwenden(a, h, id, jetzt);
@@ -436,6 +439,8 @@ export async function aufnahme_handeln(rezeptId: string, roh: Handlung, id: stri
 			}
 		};
 	});
+	if (doppelt) throw new Fachfehler(SCHON_EINGETRAGEN, 409);
+	return stand;
 }
 
 /**
@@ -461,7 +466,7 @@ export async function aufnahme_zurueck(rezeptId: string, id: string, jetzt = Dat
 		// Der Zähler läuft weiter, sonst übersähe die Waage die nächste Zutat. Ihre Null geht um genau dieses Gewicht zurück.
 		const tara = h.gewogen === null ? a.lage.tara : { nr: a.lage.tara.nr + 1, g: -h.gewogen };
 		return {
-			neu: { dokument: h.dokument, lage: { ...vorher.lage, tara } },
+			neu: { dokument: h.dokument, lage: { ...vorher.lage, tara, gewogen: a.lage.gewogen, statt: a.lage.statt } },
 			dazu: async (tx) => {
 				await tx.update(aufnahmeHandlung).set({ vorher: null, nachher: null }).where(eq(aufnahmeHandlung.nr, h.nr));
 				await tx.insert(aufnahmeHandlung).values({ rezeptId: a.rezeptId, handlung: id, was: h.was });

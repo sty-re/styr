@@ -21,7 +21,7 @@
  * **Ist das Rezept gelöscht,** bleibt alles liegen. Mit dem Stand, auf dem
  * die Handlungen aufbauen, wird daraus wieder ein Rezept (`als_gemerkt()`).
  */
-import { abschluss, anwenden, AufnahmeFehler, OHNE_INHALT, type Aufnahme, type Handlung } from './aufnahme';
+import { abschluss, anwenden, AufnahmeFehler, OHNE_INHALT, SchonEingetragen, type Aufnahme, type Handlung } from './aufnahme';
 import { falten } from './eingabe';
 import { menge_glaetten } from './glaetten';
 import { gleiche_einheit } from './menge';
@@ -50,7 +50,8 @@ export type Handlungen = { handlungen: readonly Wartend[]; abgelehnt: readonly A
 /** Alles, was nach dem Ende noch wartet, als ein Stand. `fassung` ist dieselbe, wenn es noch einmal kommt. */
 export type Nachtrag = { dokument: Rezeptdokument; basis: Rezeptdokument; ids: string[]; fassung: string };
 
-export type Ergebnis = { art: 'da'; antwort: Aufnahmeantwort } | Scheitern;
+/** Beim Ablehnen eines Gewichts, das schon dasteht, kommt der Stand mit. */
+export type Ergebnis = { art: 'da'; antwort: Aufnahmeantwort } | (Scheitern & { antwort?: Aufnahmeantwort });
 /** Was eine Aufnahme den Server fragt. */
 export interface Aufnahmewege {
 	lesen(): Promise<Ergebnis>;
@@ -96,6 +97,7 @@ export function mit_wartendem({ handlungen, abgelehnt, basis }: Handlungen, geht
 			a = anwenden(a, w.handlung as Handlung, w.id, w.wann);
 		} catch (f) {
 			if (!(f instanceof AufnahmeFehler)) throw f;
+			if (f instanceof SchonEingetragen) a = f.danach;
 			geht_nicht(f.message);
 		}
 	}
@@ -346,7 +348,7 @@ export class Schlange {
 			w.versucht = true;
 			const e = await this.#wege.senden(w, this.#fotos.get(w.id));
 			if (this.#zu) return null;
-			if (e.art === 'da' && 'ende' in e.antwort && hat_inhalt({ handlungen: this.#wartet, abgelehnt: [] })) {
+			if (e.antwort && 'ende' in e.antwort && hat_inhalt({ handlungen: this.#wartet, abgelehnt: [] })) {
 				const f = await this.#nachtragen(e.antwort, w);
 				if (f) return f;
 			} else if (e.art === 'da') {
@@ -354,6 +356,8 @@ export class Schlange {
 				this.weg(w);
 				this.#angekommen(e.antwort, w);
 			} else if (e.art === 'abgelehnt') {
+				// Das Gewicht steht schon da. Was danach kam, bezieht sich darauf.
+				if (e.antwort) this.#anfang?.angekommen.push(w);
 				const danach = this.#wartet[1];
 				const zurueck = danach?.handlung.art === 'zurueck' && danach.handlung.ziel === w.id;
 				// Dann hat auch das Zurücknehmen danach nichts zu tun.
@@ -363,6 +367,7 @@ export class Schlange {
 					this.weg(w);
 					this.#sagen(e.fehler);
 				}
+				if (e.antwort) this.#angekommen(e.antwort, w);
 			} else return e;
 		}
 		await this.#vermerkt();
