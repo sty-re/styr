@@ -29,7 +29,8 @@ export type AbrufOptionen = {
 	kennung: string;
 };
 
-function privat(ip: string): boolean {
+/** Steht diese Adresse im eigenen Netz? */
+export function privat(ip: string): boolean {
 	if (isIP(ip) === 6) {
 		const k = ip.toLowerCase();
 		if (k.startsWith('::ffff:')) return privat(k.slice(7));

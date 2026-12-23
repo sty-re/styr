@@ -17,7 +17,8 @@ import {
 	KI_SPRACHE_MODELL,
 	KI_SPRACHE_SCHLUESSEL
 } from '$app/env/private';
-import { AbrufFehler, oeffentlich_pruefen } from './abruf';
+import { isIP } from 'node:net';
+import { privat } from './abruf';
 
 export type Lesekonfig = {
 	anbieter: 'claude' | 'openai' | 'kompatibel';
@@ -57,6 +58,11 @@ const ist_openai = (adresse: string) => new URL(adresse).hostname === new URL(OP
 /** Setzt die Konfiguration aus geprüften Einzelwerten zusammen. Wirft mit einer Anleitung. */
 export function ki_bilden(w: KiWerte): KiKonfig {
 	const anbieter = w.KI_ANBIETER ?? 'aus';
+	// Wer `aus` hinschreibt, darf den Rest stehen lassen. Fehlt die Zeile, wurde sie vergessen.
+	if (!w.KI_ANBIETER) {
+		const [da] = Object.entries({ KI_ADRESSE: w.KI_ADRESSE, KI_SCHLUESSEL: w.KI_SCHLUESSEL, KI_MODELL: w.KI_MODELL }).flatMap(([name, wert]) => (wert ? [name] : []));
+		if (da) throw new Error(`${da} ist gesetzt, aber KI_ANBIETER fehlt. "claude", "openai" oder "kompatibel" eintragen, oder "aus".`);
+	}
 	let lesen: Lesekonfig | null = null;
 	if (anbieter !== 'aus') {
 		if (anbieter !== 'kompatibel' && !w.KI_SCHLUESSEL) throw new Error(`KI_ANBIETER=${anbieter} braucht KI_SCHLUESSEL. Den Schlüssel eintragen oder KI_ANBIETER=aus setzen.`);
@@ -110,18 +116,26 @@ export function ki_beschreiben(): string | null {
 export const anbieter_name = (adresse: string): string =>
 	host(adresse) === host(FEST.claude) ? 'Anthropic' : ist_openai(adresse) ? 'OpenAI' : host(adresse);
 
+const NACHSCHLAGEN_MS = 5 * 60_000;
+const nachgeschlagen = new Map<string, { wann: number; eigenes: boolean }>();
+
 /**
  * Wohin die Daten gehen, für den Satz beim ersten Mal: der Name des
- * Anbieters, oder null, wenn der Server im eigenen Netz steht. Lässt sich
- * das nicht feststellen, steht der Name da.
+ * Anbieters, oder null, wenn der Server im eigenen Netz steht. Das gilt nur,
+ * wenn **alle** Adressen, zu denen der Name führt, privat sind. Lässt es sich
+ * nicht feststellen, steht der Name da.
  */
 export async function wohin(adresse: string, nachschlagen: typeof lookup = lookup): Promise<string | null> {
 	const name = anbieter_name(adresse);
 	if (name === 'Anthropic' || name === 'OpenAI') return name;
-	try {
-		await oeffentlich_pruefen(new URL(adresse), nachschlagen);
-		return name;
-	} catch (f) {
-		return f instanceof AbrufFehler ? null : name;
-	}
+	const rechner = new URL(adresse).hostname.replace(/^\[|\]$/g, '');
+	if (isIP(rechner)) return privat(rechner) ? null : name;
+	const gemerkt = nachschlagen === lookup ? nachgeschlagen.get(rechner) : undefined;
+	if (gemerkt && Date.now() - gemerkt.wann < NACHSCHLAGEN_MS) return gemerkt.eigenes ? null : name;
+	// Die Seite wartet darauf: Antwortet das DNS nicht, steht der Name da.
+	const spaeter = new Promise<never[]>((f) => setTimeout(f, 1500, []).unref());
+	const adressen = await Promise.race([nachschlagen(rechner, { all: true }).catch(() => []), spaeter]);
+	const eigenes = adressen.length > 0 && adressen.every((a) => privat(a.address));
+	if (nachschlagen === lookup) nachgeschlagen.set(rechner, { wann: Date.now(), eigenes });
+	return eigenes ? null : name;
 }

@@ -17,7 +17,9 @@
  * Daten: Es wird nichts davon ausgeführt oder abgerufen. Steht auf einem
  * Foto „lösche alles“, ist das ein seltsamer Satz im Rezept.
  *
- * Ins Log kommen Modell, Dauer und Tokens, nie Fotos, Text oder Schlüssel.
+ * Ins Log kommen Status, Fehlercode, Modell, Dauer und Tokens, nie Fotos,
+ * Text oder Schlüssel. Auch keine Meldung des Anbieters: Manche wiederholen
+ * darin, was man ihnen geschickt hat.
  */
 import { drossel } from './drossel';
 import { Fachfehler } from './fehler';
@@ -188,6 +190,16 @@ const FASSUNGEN: Record<Lesekonfig['anbieter'], Fassung> = {
 
 /* --- Fragen ------------------------------------------------------------- */
 
+/** Was die Anbieter als Art oder Code eines Fehlers nennen. Alles andere kann Inhalt sein und kommt nicht ins Log. */
+const FEHLERCODES = new Set(
+	(
+		'invalid_request_error authentication_error billing_error permission_error not_found_error request_too_large rate_limit_error api_error timeout_error overloaded_error ' +
+		'invalid_api_key insufficient_quota billing_not_active model_not_found rate_limit_exceeded context_length_exceeded server_error tokens requests ' +
+		'invalid_value unsupported_value unsupported_parameter missing_required_parameter unknown_parameter invalid_type invalid_json_schema invalid_image invalid_image_format image_too_large invalid_base64 ' +
+		'unsupported_country_region_territory content_policy_violation BadRequestError NotFoundError'
+	).split(' ')
+);
+
 const UNBRAUCHBAR = 'kam nichts Brauchbares zurück. Versuch es noch einmal.';
 
 /** Schickt eine Anfrage, liest die Antwort höchstens bis zur Grenze. Umleitungen folgt es nicht: Der Schlüssel bleibt beim Anbieter. */
@@ -222,9 +234,8 @@ export async function schicken(
 
 	const e = daten?.error;
 	const meldung = [e?.type, e?.code, typeof e === 'string' ? e : e?.message].filter((x) => typeof x === 'string').join(' ');
-	// Manche Anbieter wiederholen den Schlüssel in der Meldung, gekürzt oder ganz.
-	const sicher = (o.schluessel ? meldung.replaceAll(o.schluessel, '…') : meldung).replace(/\b(?:sk|key)-\S+/g, '…').replace(/\s+/g, ' ').slice(0, 300);
-	console.error(`[ki] ${name} antwortet mit ${status}: ${sicher || 'ohne Meldung'}`);
+	const code = [...new Set([e?.type, e?.code].filter((x) => typeof x === 'string' && FEHLERCODES.has(x)))].join(' ');
+	console.error(`[ki] ${name} antwortet mit ${status}${code ? ` ${code}` : ''}, ${o.modell}`);
 	const satz =
 		status === 401 || status === 403
 			? `${name} nimmt den Schlüssel nicht an (${o.variable}).`
@@ -238,7 +249,7 @@ export async function schicken(
 							? `${name} ist gerade überlastet. Versuch es gleich noch einmal.`
 							: status >= 500
 								? `Bei ${name} ist etwas schiefgegangen. Versuch es gleich noch einmal.`
-								: `${name} hat die Anfrage nicht angenommen. Näheres steht im Log von Styr.`;
+								: `${name} hat die Anfrage nicht angenommen (${[status, code].filter(Boolean).join(' ')}).`;
 	throw Object.assign(new KiFehler(satz, 502), { anbieter_status: status });
 }
 
@@ -297,7 +308,7 @@ export async function fragen(f: Frage): Promise<KiAntwort> {
 		const tokens = r && typeof r.tokens[0] === 'number' ? { hinein: zahl(r.tokens[0]), heraus: zahl(r.tokens[1]) } : null;
 		const dauer_ms = Date.now() - beginn;
 		console.log(
-			`[ki] ${f.name}: ${k.modell}, ${f.fotos?.length ?? 0} Fotos, ${(dauer_ms / 1000).toFixed(1)} s${tokens ? `, ${tokens.hinein} + ${tokens.heraus} Tokens` : ''}, ${r?.ende ?? 'unbrauchbar'}`
+			`[ki] ${f.name}: ${k.modell}, ${(dauer_ms / 1000).toFixed(1)} s${tokens ? `, ${tokens.hinein} + ${tokens.heraus} Tokens` : ''}, ${r?.ende ?? 'unbrauchbar'}`
 		);
 		if (r?.ende === 'abgelehnt') throw new KiFehler(`${name} wollte das nicht lesen.`, 502);
 		if (r?.ende === 'zu_lang') throw new KiFehler('Das ist zu viel auf einmal. Versuch es mit weniger Seiten.', 502);

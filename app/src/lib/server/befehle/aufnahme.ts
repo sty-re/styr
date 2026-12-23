@@ -230,8 +230,9 @@ export const befehle = [
 	befehl({
 		name: 'aufnahme.sagen',
 		beschreibung:
-			'Nimmt auf, was jemand beim Kochen sagt: „zwei Esslöffel Olivenöl“, „jetzt anbraten“, „fertig“, „das waren 300 Gramm Linsen“ oder ein freier Satz. Liegt etwas auf der Waage, genügt der Name. Löschen, Zurücknehmen und Beenden geht damit nicht, dafür gibt es eigene Befehle.',
+			'Nimmt auf, was jemand beim Kochen sagt: „zwei Esslöffel Olivenöl“, „jetzt anbraten“, „fertig“, „das waren 300 Gramm Linsen“ oder ein freier Satz. Liegt etwas auf der Waage, genügt der Name. Löschen, Zurücknehmen und Beenden geht damit nicht, dafür gibt es eigene Befehle. Was Styr nicht selbst versteht, geht an den Dienst, den die Instanz zum Lesen eingerichtet hat, sonst nirgendwohin.',
 		art: 'schreibend',
+		aussenwelt: true,
 		felder: { aufnahme: AUFNAHME, gesagt: text('Was gesagt wurde', { hoechstens: GESAGTES_HOECHSTENS }) },
 		deckt: ['POST /rezepte/sprache/zerlegen'],
 		tun: async (e, z) => {

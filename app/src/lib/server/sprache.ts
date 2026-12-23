@@ -55,7 +55,7 @@ export async function verstehen(aufnahme: Uint8Array, signal?: AbortSignal): Pro
 			{ zeit_ms: k.zeit_ms, signal, schluessel: k.schluessel, variable: 'KI_SPRACHE_SCHLUESSEL', modell: k.modell }
 		);
 		const dauer_ms = Date.now() - beginn;
-		console.log(`[ki] sprache: ${k.modell}, ${Math.round(aufnahme.byteLength / 1024)} KB, ${(dauer_ms / 1000).toFixed(1)} s`);
+		console.log(`[ki] sprache: ${k.modell}, ${(dauer_ms / 1000).toFixed(1)} s`);
 		if (typeof daten?.text !== 'string') throw new KiFehler(`Von ${anbieter_name(k.adresse)} kam nichts Brauchbares zurück. Versuch es noch einmal.`, 502);
 		const text = daten.text.replace(/\s+/g, ' ').trim().slice(0, TEXT_HOECHSTENS);
 		if (!text) throw new KiFehler('Darauf war nichts zu verstehen.', 422);

@@ -191,7 +191,7 @@ export const variables = defineEnvVars({
 	KI_ANBIETER: {
 		description:
 			'Wer Rezepte von Fotos und aus Text liest und Sätze glättet: "claude", "openai" oder "kompatibel" (ein Server mit der Schnittstelle von OpenAI, etwa Ollama im eigenen Netz). Hinaus gehen dabei die Fotos oder der Text, die jemand lesen lässt. Standard: aus; dann ist davon nirgends etwas zu sehen.',
-		schema: auswahl('KI_ANBIETER', ['aus', 'claude', 'openai', 'kompatibel'] as const, 'aus')
+		schema: auswahl('KI_ANBIETER', ['aus', 'claude', 'openai', 'kompatibel'] as const)
 	},
 	KI_SCHLUESSEL: {
 		description: 'Eigener Schlüssel beim Anbieter. Pflicht bei "claude" und "openai", bei "kompatibel" nur, wenn der Server einen verlangt.',
