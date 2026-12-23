@@ -23,6 +23,7 @@
  * Seit Teil 2 trägt die Sitzung auch, wer welchen Schritt übernimmt. Wer
  * das ist, sagt die Anmeldung, nie das Gerät. Seit 2026-12-23 trägt sie
  * auch die Portionen: Alle Geräte und die Waage zeigen dieselben Mengen.
+ * Ebenso die Essenszeit, nach der die Telefone zeigen, was wann kommt.
  * Timer und Übernommenes hängen an der Id des Schritts, wie ihn
  * `rezept_entfalten()` ausgibt.
  *
@@ -61,6 +62,8 @@ type Sitzung = {
 	version: number;
 	/** Für so viele wird gekocht. null: wie im Rezept. */
 	portionen: number | null;
+	/** Wann gegessen wird. null: niemand hat eine Zeit gewählt. */
+	essen: number | null;
 	seite: number;
 	haken: string[];
 	timer: Timer[];
@@ -101,6 +104,7 @@ const nach_aussen = (s: Sitzung, jetzt: number): Kochstand => ({
 	sitzung: s.id,
 	version: s.version,
 	portionen: s.portionen,
+	essen_ms: s.essen === null ? null : s.essen - jetzt,
 	seite: s.seite,
 	haken: [...s.haken],
 	timer: s.timer.map(({ ende, rest_ms, gemeldet: _, ...t }) => ({
@@ -117,7 +121,12 @@ const ganz = (x: unknown, hoechstens: number): x is number =>
 	typeof x === 'number' && Number.isInteger(x) && x >= 0 && x <= hoechstens;
 const kurz = (x: unknown): x is string => typeof x === 'string' && x.length > 0 && x.length <= 64;
 
-const portionen_lesen = (x: unknown) => (ganz(x, 99) && x > 0 ? x : null);
+/** Auch „5,84“: Nach einer Zutat gerechnet geht es selten auf. */
+export const portionen_lesen = (x: unknown): number | null =>
+	typeof x === 'number' && Number.isFinite(x) && x >= 0.1 && x <= 99 ? Math.round(x * 1000) / 1000 : null;
+const TAG_MS = 86_400_000;
+/** Wie lange noch bis zum Essen. Auch schon vorbei darf es sein. */
+const essen_lesen = (x: unknown, jetzt: number) => (typeof x === 'number' && Number.isFinite(x) && Math.abs(x) <= TAG_MS ? jetzt + x : null);
 const seite_lesen = (x: unknown) => (ganz(x, 999) ? x : null);
 const haken_lesen = (x: unknown) => (Array.isArray(x) ? [...new Set(x.filter(kurz))].slice(0, 200) : []);
 /** So nah am Ende gilt ein gemeldeter Timer noch als derselbe: Die Uhr eines Geräts hängt etwas nach. */
@@ -244,7 +253,8 @@ function verarbeiten(rezeptId: string, wer: Koch, n: Record<string, unknown>, je
 		const eigener = () => ({
 			seite: seite_lesen(n.seite) ?? 0,
 			haken: haken_lesen(n.haken),
-			timer: timerliste(n.timer, jetzt, s?.timer)
+			timer: timerliste(n.timer, jetzt, s?.timer),
+			essen: essen_lesen(n.essen_ms, jetzt)
 		});
 		const eigene_schritte = (x: Sitzung) => {
 			for (const schritt of [...x.uebernommen.keys()]) nehmen(x, schritt, wer, false);
@@ -309,6 +319,8 @@ function verarbeiten(rezeptId: string, wer: Koch, n: Record<string, unknown>, je
 		const portionen = portionen_lesen(n.portionen);
 		if (portionen === null) return null;
 		s.portionen = portionen;
+	} else if (n.art === 'essen') {
+		s.essen = essen_lesen(n.essen_ms, jetzt);
 	} else if (n.art === 'nehmen') {
 		const schritt = schritt_lesen(n.schritt);
 		if (!schritt || (n.an === true && !s.uebernommen.has(schritt) && s.uebernommen.size >= 500)) return null;
@@ -372,7 +384,7 @@ export function geraet_beginnen(rezeptId: string, portionen: number | null = nul
 	aufraeumen(jetzt);
 	let s = sitzungen.get(rezeptId);
 	if (!s) {
-		s = { id: crypto.randomUUID(), rezeptId, version: 1, portionen, seite: 0, haken: [], timer: [], geraete: new Map(), leute: new Set(), uebernommen: new Map(), zuletzt: jetzt, geaendert: jetzt, waage: true };
+		s = { id: crypto.randomUUID(), rezeptId, version: 1, portionen, essen: null, seite: 0, haken: [], timer: [], geraete: new Map(), leute: new Set(), uebernommen: new Map(), zuletzt: jetzt, geaendert: jetzt, waage: true };
 		sitzungen.set(rezeptId, s);
 	}
 	s.waage = true;

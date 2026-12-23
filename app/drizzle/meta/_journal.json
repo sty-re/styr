@@ -239,6 +239,13 @@
       "when": 1797985737050,
       "tag": "0033_rezeptschritte",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1797989163083,
+      "tag": "0034_gekocht_portionen",
+      "breakpoints": true
     }
   ]
 }

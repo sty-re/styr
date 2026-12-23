@@ -34,6 +34,11 @@
 	 * es. Der Ton braucht einmal einen Fingertipp (Browser spielen sonst
 	 * nichts ab) – das ist der Tipp auf den Ring selbst.
 	 *
+	 * Seit 2026-12-23 steht unter dem Schritt, was gerade läuft und was
+	 * wann kommt (lib/kochablauf.ts), gerechnet auf die Essenszeit, die man
+	 * bei den Zutaten wählt. Beides nur, wenn im Rezept etwas nebeneinander
+	 * läuft oder ein Timer an ist. Die Timer stehen dann dort statt oben.
+	 *
 	 * Gestaltet ist das ohne Kästen und Flächen, alles in einer Spalte
 	 * mittig: ein Satz, darunter die Mengen als Zeilen, darunter die
 	 * Uhr. Ein einziger gefüllter Knopf („Weiter“). Nichts ist kleiner
@@ -51,6 +56,10 @@
 	import { mitkochen, type Handlung, type Koch, type Kochstand, type KochTimer } from '#lib/mitkochen';
 	import { uhr } from '#lib/uhr';
 	import { zutat_teile } from '#lib/schritt_details';
+	import { essenszeit_lesen, essenszeit_merken, ist_uhrzeit, sekunden_am_tag } from '#lib/essenszeit';
+	import { hat_nebeneinander, kochablauf } from '#lib/kochablauf';
+	import { kurz_text } from '#lib/verben';
+	import { zeitplan } from '#lib/zeitplan';
 	import Plakette from './Plakette.svelte';
 	import Symbol from './Symbol.svelte';
 
@@ -127,17 +136,19 @@
 			seite = Math.min(Math.max(0, Number(g?.seite) || 0), seiten - 1);
 			haken = Array.isArray(g?.haken) ? g.haken.filter((x: unknown) => typeof x === 'string') : [];
 			timer = Array.isArray(g?.timer) ? g.timer.filter(ist_timer) : [];
+			essen = typeof g?.essen === 'number' && Math.abs(g.essen - Date.now()) < 86_400_000 ? g.essen : null;
 		} catch {
 			seite = 0;
 			haken = [];
 			timer = [];
+			essen = null;
 		}
-		jetzt = Date.now();
+		jetzt = seit = Date.now();
 		geladen = true;
 	}
 	$effect(() => {
 		if (!offen || !geladen) return;
-		const stand = JSON.stringify({ seite, haken, timer });
+		const stand = JSON.stringify({ seite, haken, timer, essen });
 		try {
 			sessionStorage.setItem(schluessel, stand);
 		} catch {
@@ -310,10 +321,41 @@
 	/** Die Seite, auf der ein Timer steht, gezählt wie in „Schritt 3 von 9“. */
 	const timer_seite = (t: Timer) => schritte.findIndex((s) => s.id === t.schritt);
 
-	/** Oben stehen nur Timer, die auf der Seite darunter nicht selbst stehen. */
-	const timer_oben = $derived(
+	/** Timer, die auf der Seite darunter nicht selbst stehen. */
+	const timer_woanders = $derived(
 		timer.filter((t) => ist_zutatenseite || !schritt || t.schritt !== schritt.id)
 	);
+
+	/* --- Was läuft, was kommt (2026-12-23) ---------------------------- */
+	const plan = $derived(zeitplan(schritte));
+	/** Nur dann gibt es bei den Zutaten „Essen um“. */
+	const planbar = $derived(schritte.length > 1 && hat_nebeneinander(plan));
+	/** Wann gegessen wird, als Zeitpunkt. null: nicht gewählt. */
+	let essen = $state<number | null>(null);
+	/** Seit wann dieser Schritt auf dem Schirm steht. */
+	let seit = $state(Date.now());
+	const ablauf = $derived(ist_zutatenseite || !schritt ? [] : kochablauf({ schritte, plan, stelle: seite - versatz, seit, essen, timer }));
+	/** Oben bleibt, was Aufmerksamkeit braucht oder unten nicht steht: abgelaufen, angehalten. */
+	const timer_oben = $derived(ablauf.length === 0 ? timer_woanders : timer_woanders.filter((t) => t.fertig || t.ende === null));
+
+	const uhr_format = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+	const um = (t: number) => uhr_format.format(t);
+	const kurzname = (id: string) => kurz_text(schritte.find((s) => s.id === id)?.text ?? '');
+	const zu_schritt = (id: string) => blaettern(Math.max(0, schritte.findIndex((s) => s.id === id)) + versatz);
+	const uhr_des_tages = (t: number) => {
+		const d = new Date(t);
+		return d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds();
+	};
+	/** Die nächste Gelegenheit dieser Uhrzeit. Knapp vorbei zählt noch als heute. */
+	function essen_waehlen(text: string) {
+		if (!ist_uhrzeit(text)) return;
+		essenszeit_merken(text);
+		const nun = Date.now();
+		let s = sekunden_am_tag(text) - uhr_des_tages(nun);
+		if (s < -3 * 3600) s += 86_400;
+		essen = nun + s * 1000;
+		verbindung?.tun({ art: 'essen', essen_ms: essen - nun });
+	}
 	const angaben = $derived(
 		details ? inhalt_seite.zutaten.length + details.hitze.length : 0
 	);
@@ -400,6 +442,7 @@
 		const neu = Math.min(Math.max(0, nach), seiten - 1);
 		if (neu === seite) return;
 		seite = neu;
+		seit = Date.now();
 		verbindung?.tun({ art: 'seite', seite });
 	}
 	const weiter = () => (letzte ? fertig(true) : blaettern(seite + 1));
@@ -510,7 +553,9 @@
 		uebernommen = s.uebernommen;
 		// Die Mengen rechnet der Server; er kennt die Portionen der Sitzung.
 		if (s.portionen !== null && s.portionen !== rezept.portionen) void invalidateAll();
+		if (s.seite !== seite) seit = nun;
 		seite = Math.min(s.seite, seiten - 1);
+		essen = s.essen_ms === null ? null : nun + s.essen_ms;
 		haken = s.haken;
 		timer = s.timer.map((t) => {
 			const eigener = timer.find((x) => x.id === t.id);
@@ -539,7 +584,7 @@
 			schluss = false;
 			return mitkochen({
 				rezeptId: id,
-				lesen: () => ({ portionen: rezept.portionen, seite, haken: $state.snapshot(haken), timer: timer.map(timer_hinaus), meine: meine_schritte() }),
+				lesen: () => ({ portionen: rezept.portionen, seite, haken: $state.snapshot(haken), timer: timer.map(timer_hinaus), essen_ms: essen === null ? null : essen - Date.now(), meine: meine_schritte() }),
 				zeigen,
 				beendet: (name) => {
 					if (!bild) hinweis_zeigen({ text: `${name} hat das Kochen beendet.` });
@@ -655,6 +700,16 @@
 			>
 				{#if ist_zutatenseite}
 					<div class="zutatenseite" class:zweispaltig>
+						{#if planbar}
+							<label class="essen">
+								<span>Essen um</span>
+								{#if essen === null}
+									<button type="button" onclick={() => essen_waehlen(essenszeit_lesen())}>wählen</button>
+								{:else}
+									<input type="time" required value={um(essen)} onchange={(e) => essen_waehlen(e.currentTarget.value)} />
+								{/if}
+							</label>
+						{/if}
 						<p class="schrittzahl">Zuerst bereitstellen</p>
 						{#if waage_gewicht}{@render waage_zahl(waage_gewicht)}{/if}
 						<ul class="zutaten" style:--zeilen={zeilen}>
@@ -820,6 +875,23 @@
 				</button>
 			{/if}
 		</div>
+
+		{#if ablauf.length > 0}
+			<ul class="ablauf" aria-label="Ablauf">
+				{#each ablauf as a (a.art + a.id)}
+					<li class={a.art}>
+						{#if a.art === 'essen'}
+							<span class="was">Essen</span><span class="um">um {um(a.um)}</span>
+						{:else}
+							<button type="button" onclick={() => zu_schritt(a.id)}>
+								<span class="was">{kurzname(a.id)}</span>
+								<span class="um">{a.art === 'laeuft' ? `bis ${um(a.um)}` : `um ${um(a.um)}`}</span>
+							</button>
+						{/if}
+					</li>
+				{/each}
+			</ul>
+		{/if}
 
 		<footer>
 			<div class="knoepfe">
@@ -1703,6 +1775,95 @@
 
 	.da .menge {
 		color: var(--text-zweit);
+	}
+
+	/* --- Was läuft, was kommt ----------------------------------------- *
+	 * Zeilen zwischen Schritt und Knöpfen, immer zu sehen.                */
+	.ablauf {
+		list-style: none;
+		width: 100%;
+		max-width: calc(var(--k-spalte) + 2 * var(--seitenrand));
+		margin: 0 auto;
+		padding: 0 var(--seitenrand);
+	}
+
+	.ablauf li,
+	.ablauf button {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--raum-4);
+		width: 100%;
+		min-height: 48px;
+		font-size: var(--k-klein);
+	}
+
+	.ablauf li {
+		border-top: 0.5px solid var(--linie-stark);
+	}
+
+	.ablauf button {
+		padding: 0;
+		border: none;
+		background: none;
+		color: inherit;
+		font: inherit;
+		text-align: left;
+		cursor: pointer;
+	}
+
+	.ablauf .was {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.ablauf .um {
+		flex: none;
+		font-family: var(--schrift-menge);
+		font-weight: 700;
+		font-variant-numeric: tabular-nums;
+	}
+
+	.ablauf .laeuft .um {
+		color: var(--akzent);
+	}
+
+	.essen {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: var(--raum-4);
+		margin-bottom: var(--raum-4);
+		font-size: 1.45rem;
+	}
+
+	.essen button {
+		min-height: 52px;
+		padding: 0;
+		border: none;
+		background: none;
+		color: var(--akzent);
+		font: inherit;
+		font-weight: 600;
+		cursor: pointer;
+	}
+
+	.essen input {
+		min-height: 52px;
+		padding: 0;
+		border: none;
+		background: none;
+		color: var(--akzent);
+		font-family: var(--schrift-menge);
+		font-size: 1.9rem;
+		font-weight: 700;
+		text-align: right;
+	}
+
+	.essen input::-webkit-calendar-picker-indicator {
+		display: none;
 	}
 
 	footer {
