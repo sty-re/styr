@@ -357,9 +357,8 @@ test.describe('Unter schlechten Umständen', () => {
 		test.slow();
 		await page.addInitScript(() => {
 			delete (Crypto.prototype as any).randomUUID;
-			for (const was of ['locks', 'clipboard', 'serviceWorker', 'mediaDevices', 'wakeLock', 'share', 'storage'])
-				Object.defineProperty(Navigator.prototype, was, { configurable: true, get: () => undefined });
-			(window as any).caches = undefined;
+			for (const was of ['locks', 'clipboard', 'serviceWorker', 'mediaDevices', 'wakeLock', 'share', 'storage']) delete (Navigator.prototype as any)[was];
+			delete (window as any).caches;
 		});
 		const id = await neues_rezept(page);
 		const titel = testname('Heimnetz');
@@ -397,6 +396,25 @@ test.describe('Unter schlechten Umständen', () => {
 		expect(dokument.bildId).toEqual(expect.any(String));
 		expect(dokument.schritte.map((s) => !!s.bildId)).toEqual([true, false]);
 		await loeschen(page, id);
+	});
+
+	test('Wer schließt, bevor die letzte Eingabe irgendwo bestätigt ist, wird gefragt', async ({ page }) => {
+		await langsame_fotos(page);
+		const id = await rezept(page, testname('Schließen'), [{ text: 'Eins.' }]);
+		const fragen: string[] = [];
+		page.on('dialog', (d) => {
+			fragen.push(d.type());
+			void d.dismiss();
+		});
+		// Browser fragen nur, wo jemand etwas getan hat.
+		await satz(page, 1).click();
+		await page.locator('input[data-mediathek]').first().setInputFiles(FOTO);
+		await page.close({ runBeforeUnload: true });
+		await expect.poll(() => fragen).toEqual(['beforeunload']);
+		// Ist das Foto oben, geht es ohne Frage.
+		await expect.poll(async () => (await lesen(page, id)).dokument.schritte[0].bildId, { timeout: 15_000 }).toEqual(expect.any(String));
+		await loeschen(page, id);
+		expect(fragen).toHaveLength(1);
 	});
 
 	test('Ein anderer Tab räumt den leeren Entwurf weg, während hier ohne Netz geschrieben wird: Alles ist wieder da', async ({ page, context, erwartete_fehler }) => {
