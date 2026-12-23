@@ -2,6 +2,20 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2026-12-23: **Beim Kochen aufnehmen.** Jemand kocht nach Gefühl, und ein
+  Rezept entsteht: Zutaten wiegen oder tippen, ein Verb beginnt den Schritt
+  und startet die Uhr, das Telefon macht Fotos. Danach schlägt Styr glatte
+  Werte vor, je Zeile umkehrbar. Ein vorhandenes Rezept lässt sich
+  nachkochen; was anders war, wird übernommen, als Variante gesichert oder
+  verworfen. Es geht ohne Waage und ohne Netz, zu mehreren zugleich und
+  über einen Neustart hinweg (`lib/aufnahme.ts`, `lib/server/aufnahme.ts`,
+  Migration `0035_aufnahme`). Für die Küchenwaage trägt der Stand das Feld
+  `aufnahme`, dazu Meldungen `aufnahme_…` und `GET /waage/v1/namen`; die
+  Firmware dafür fehlt noch, eine ältere merkt nichts. Dazu Befehle
+  `aufnahme.…`. Geprüft mit gespielter Waage und Telefon am Dev-Server,
+  ohne Netz samt geschlossenem Tab, in Playwright auf iPhone, iPad und Mac
+  ([aufnehmen.md](aufnehmen.md)).
+
 - 2026-12-23: **Gleichzeitig dasselbe neue Lebensmittel.** Trugen zwei
   Geräte oder zwei Befehle im selben Moment dasselbe neue Lebensmittel ein,
   scheiterte einer der beiden. Jetzt gilt für beide dasselbe

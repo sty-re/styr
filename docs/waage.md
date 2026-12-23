@@ -26,6 +26,7 @@ wieder.
 | Handlungen der Waage in der Kochsitzung | `geraet_handlung()` in `app/src/lib/server/kochen.ts` |
 | Schrittfotos verkleinern | `app/src/lib/server/jpeg.ts` |
 | Fotos für die Waage ausliefern (Schritt und Rezept) | `app/src/lib/server/waage_bild.ts` |
+| Aufnehmen: Feld `aufnahme`, Meldungen, Namenssuche ([aufnehmen.md](aufnehmen.md)) | `app/src/lib/server/waage_aufnahme.ts` |
 | „Entdecken“: Rezeptliste und Rezept | `app/src/lib/server/waage_rezepte.ts` |
 | Kochen an der Waage beginnen und beenden | `geraet_beginnen()`, `geraet_beenden()` in `app/src/lib/server/kochen.ts` |
 | Einlass unter `/waage/v1/` | `waage_einlass()` in `app/src/hooks.server.ts` |
@@ -43,7 +44,8 @@ wieder.
 | `POST /waage/v1/koppeln` | offen, fünf Versuche je Minute und Absender | Code gegen Schlüssel `styrw_…` |
 | `GET /waage/v1/ca` | offen | Wurzelzertifikat der CA des Tors als PEM, 404 ohne `WAAGE_CA_DATEI` |
 | `GET /waage/v1/live` | Waage | Server-Sent Events: `stand` beim Verbinden und nach jeder Änderung, `: da` alle 20 s |
-| `POST /waage/v1/melden` | Waage | `gewicht`, `weiter`, `zurueck`, `gewogen`, `kochen`, `beenden`, `angebot`, `zustand`; Antwort `{ nr }` |
+| `POST /waage/v1/melden` | Waage | `gewicht`, `weiter`, `zurueck`, `gewogen`, `kochen`, `beenden`, `angebot`, `zustand`, `aufnahme_…`; Antwort `{ nr }` |
+| `GET /waage/v1/namen?q=mil` | Waage | Namen für die Bildschirmtastatur beim Aufnehmen, höchstens acht |
 | `GET /waage/v1/firmware/<platine>` | Waage | Fassung, Größe, SHA-256 der Firmware für diese Platine |
 | `GET /waage/v1/firmware/<platine>/<fassung>.bin` | Waage | das Abbild, mit `Range` |
 | `GET /waage/v1/bild/schritt/<id>?b=800&h=480` | Waage | Schrittfoto als Baseline-JPEG, höchstens 150 kB |
@@ -76,9 +78,11 @@ Stations-Cookie gibt es den **Geräteschlüssel der Waage**:
 
 Die Waage darf damit: den Stand lesen, blättern und Zutaten abhaken,
 Gewichte melden, ein Gewicht für einen Auftrag vom Telefon übernehmen
-lassen, die Firmware und Fotos holen, Rezepte lesen und das Kochen
-eines Rezepts beginnen und beenden. Ändern oder löschen kann sie kein
-Rezept. Sie bucht nie auf eigene
+lassen, die Firmware und Fotos holen, Rezepte lesen, das Kochen
+eines Rezepts beginnen und beenden und ein Rezept aufnehmen: Dabei
+schreibt sie in den Entwurf der laufenden Aufnahme und kann ihn
+fertigstellen oder verwerfen. Ein vorhandenes Rezept ändern oder löschen
+kann sie nicht, auch beim Nachkochen nicht. Sie bucht nie auf eigene
 Faust: Ohne Auftrag bleibt ein Gewicht ein Angebot.
 
 ## Entscheidungen
@@ -158,6 +162,14 @@ Faust: Ohne Auftrag bleibt ein Gewicht ein Angebot.
   das Gewicht fünf Minuten oben auf der Vorratsseite („Auf der Waage:
   412 g“). Antippen zeigt die Zeilen in g und kg; nach der Wahl geht es
   weiter wie mit Auftrag. Verwerfen geht im selben Blatt.
+- **Aufnehmen geht dem Kochen vor** (2026-12-23). Läuft eine Aufnahme,
+  steht sie unter `aufnahme` im Stand. `kochen` bleibt daneben, damit
+  eine ältere Firmware nichts merkt; neben einer Aufnahme kürzt Styr es
+  nur, wenn der Stand sonst nicht in ihren Puffer passte (8192 Byte).
+  Laufzeiten gehen als `gelaufen_ms`, nie als Uhrzeit. Nach jeder
+  gewogenen Zutat zählt `tara.nr` hoch, und die Waage geht auf null; das
+  letzte Gewicht gilt bis dahin nicht mehr, sonst wöge man dasselbe
+  zweimal. Alles Weitere in [aufnehmen.md](aufnehmen.md).
 - **Schrittfotos ohne neue Abhängigkeit.** sharp brächte libvips als
   native Bibliothek ins Abbild. `lib/server/jpeg.ts` liest Baseline-JPEG
   (das schreibt der Browser beim Hochladen, `lib/bild.ts`), verkleinert
@@ -291,6 +303,9 @@ node werkzeuge/waage-spielen.mjs ca                 # Fingerabdruck wie an der W
 node werkzeuge/waage-spielen.mjs abbild 1.0.2       # Probeabbild zum Hochladen
 node werkzeuge/waage-spielen.mjs firmware           # Auskunft, Abbild in Teilen mit Range
 ```
+
+Eine ganze Aufnahme spielt `aufnehmen` durch, siehe
+[aufnehmen.md](aufnehmen.md) › Ausprobieren.
 
 Die Platine wählt `STYR_PLATINE` (Standard `testboard`). Den
 Download mit dem Kern der Firmware prüft `firmware/pc/ota_holen` im
