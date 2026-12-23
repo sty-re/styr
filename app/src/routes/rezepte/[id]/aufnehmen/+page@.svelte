@@ -7,9 +7,15 @@
 	 *
 	 * `@` im Dateinamen: ohne die Rezeptspalte aus rezepte/+layout.svelte.
 	 */
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import { Aufnahmeleitung } from '#lib/aufnahme.svelte';
+	import { leitung_fuer, schlange_fuer } from '#lib/aufnahme_schlange';
+	import { festhalten } from '#lib/geraet';
+	import { hinweis_zeigen } from '#lib/hinweis.svelte';
+	import { keine_verbindung } from '#lib/netz';
+	import { nachholen } from '#lib/rezept_leitung';
 	import { alle_zutaten } from '#lib/rezept_dokument';
 	import { schritt_von } from '#lib/aufnahme';
 	import { pfad } from '#lib/pfad';
@@ -27,16 +33,56 @@
 	let { data }: { data: PageData } = $props();
 
 	// Ab hier führt die Leitung, nicht mehr die Seitendaten.
-	// svelte-ignore state_referenced_locally
-	const leitung = new Aufnahmeleitung(data.sicht);
+	const wer = untrack(() => page.data.benutzer?.id ?? '');
+	const sagen = (text: string) => hinweis_zeigen({ text }, 6000);
+	const bearbeitung = untrack(() => ({ wer, rezept: data.sicht.rezeptId, id: crypto.randomUUID() }));
+	const weiter = (rezept: string | null) => void goto(pfad(rezept ? `/rezepte/${rezept}` : '/rezepte'), { replace: true, refreshAll: true });
+	const leitung = untrack(() => new Aufnahmeleitung(data.sicht, { leitung: leitung_fuer(bearbeitung), schlange: schlange_fuer(bearbeitung), sagen, weiter }));
 	const blick = new Waagenblick();
+
 	onMount(() => {
-		if (data.waage) void blick.holen();
-		const ende = leitung.oeffnen(data.waage ? () => void blick.holen() : undefined);
+		const los = festhalten(bearbeitung);
 		const schlafen = wach_halten();
+		const wiegt = () => data.waage && void blick.holen();
+		let quelle: EventSource | null = null;
+		const kanal = () => {
+			if (quelle || typeof EventSource === 'undefined') return;
+			quelle = new EventSource(pfad('/live'));
+			quelle.addEventListener('open', () => {
+				leitung.holen();
+				wiegt();
+			});
+			quelle.addEventListener('aufnahme', () => leitung.holen());
+			// Am selben Entwurf schreibt vielleicht jemand im Editor.
+			quelle.addEventListener('rezepte', () => leitung.holen());
+			quelle.addEventListener('waage', wiegt);
+		};
+		// iOS kappt den Kanal im Hintergrund ohnehin, wie in lib/live.ts.
+		const sichtbar = () => {
+			if (document.visibilityState === 'hidden') {
+				quelle?.close();
+				quelle = null;
+				return;
+			}
+			kanal();
+			leitung.wieder_da();
+		};
+		const online = () => leitung.wieder_da();
+		kanal();
+		wiegt();
+		// Vom letzten Mal lag vielleicht noch etwas im Gerät. Es kommt wie von einem anderen Gerät hier an.
+		void nachholen(wer, sagen);
+		document.addEventListener('visibilitychange', sichtbar);
+		window.addEventListener('online', online);
 		return () => {
-			ende();
+			quelle?.close();
 			schlafen();
+			document.removeEventListener('visibilitychange', sichtbar);
+			window.removeEventListener('online', online);
+			void leitung.schliessen().then((offen) => {
+				los();
+				if (offen) void nachholen(wer, sagen);
+			});
 		};
 	});
 
@@ -56,11 +102,17 @@
 	async function verwerfen() {
 		frage = false;
 		beendet = true;
-		beendet = await leitung.abschliessen({ art: 'verwerfen' });
+		beendet = await leitung.abschliessen({ art: 'verwerfen', ...(leer ? { nur_leer: true } : {}) });
+	}
+	/** Im Editor geht es mit demselben Entwurf weiter, und von dort zurück hierher. */
+	async function bearbeiten() {
+		frage = false;
+		if (await leitung.alles_oben()) await goto(pfad(`/rezepte/${leitung.rezeptId}/bearbeiten`));
+		else if (leitung.verbindung !== 'abgemeldet') keine_verbindung();
 	}
 	const spaeter = () => goto(pfad('/rezepte'));
 	/** Wo noch nichts steht, gibt es nichts zu fragen. */
-	const abbrechen = () => (leer && leitung.verbunden && !leitung.lage.herkunft[d.schritte[0]?.id] ? void verwerfen() : (frage = true));
+	const abbrechen = () => (leer && leitung.lage.art === 'neu' && leitung.verbindung === 'da' ? void verwerfen() : (frage = true));
 </script>
 
 <svelte:head><title>{titel} aufnehmen – Styr</title></svelte:head>
@@ -71,17 +123,28 @@
 			<Symbol name="winkel-links" groesse="1.4em" /><span>{durchsehen && benennen ? 'Zurück' : 'Abbrechen'}</span>
 		</button>
 		<span class="rechts">
-			{#if !leitung.verbunden}<span class="ohne" role="status" aria-label="Ohne Verbindung"><Symbol name="ohne-netz" groesse="1.35em" /></span>{/if}
+			{#if leitung.verbindung === 'ohne_netz' && leitung.gemerkt}<span class="ohne" role="status" aria-label="Ohne Verbindung"><Symbol name="ohne-netz" groesse="1.35em" /></span>{/if}
 			{#if !(durchsehen && benennen)}
 				<button type="button" class="kopf" aria-label="Rückgängig" title="Rückgängig" disabled={!leitung.zurueck} onclick={() => leitung.nimm_zurueck()}>
 					<Symbol name="zurueck" groesse="1.5em" />
 				</button>
 			{/if}
-			{#if !durchsehen}
+			{#if durchsehen && !benennen}
+				<button type="button" class="kopf" onclick={bearbeiten}>Bearbeiten</button>
+			{:else if !durchsehen}
 				<button type="button" class="kopf fett" disabled={leer} onclick={() => leitung.tun({ art: 'beenden' })}>Beenden</button>
 			{/if}
 		</span>
 	</header>
+	{#if leitung.verbindung === 'abgemeldet' || !leitung.gemerkt}
+		<p class="meldung" role="status">
+			{leitung.verbindung === 'abgemeldet' ? 'Du bist nicht mehr angemeldet.' : ''}
+			{leitung.gemerkt ? 'Alles bleibt auf diesem Gerät.' : 'Was noch nicht gesichert ist, steht nur auf dieser Seite. Lass sie offen.'}
+			{#if leitung.verbindung === 'abgemeldet'}
+				<a href={pfad(`/anmelden?weiter=${encodeURIComponent(`/rezepte/${leitung.rezeptId}/aufnehmen`)}`)} data-sveltekit-reload target={leitung.gemerkt ? undefined : '_blank'}>Anmelden</a>
+			{/if}
+		</p>
+	{/if}
 	{#if durchsehen}
 		<Durchsehen {leitung} {titel} bind:benennen onzutat={(id) => (zutat_id = id)} onschritt={(id) => (schritt_id = id)} />
 	{:else}
@@ -102,6 +165,7 @@
 	offen={frage}
 	aktionen={[
 		{ text: 'Aufnahme löschen', zerstoerend: true, tun: verwerfen },
+		...(durchsehen ? [] : [{ text: 'Im Editor öffnen', tun: () => void bearbeiten() }]),
 		{ text: 'Später weiter', tun: spaeter }
 	]}
 	abbrechen_text="Hier bleiben"
@@ -165,6 +229,16 @@
 	.kopf:disabled {
 		color: var(--text-dritt);
 		cursor: default;
+	}
+
+	.meldung {
+		padding: var(--raum-2) 0;
+		font-size: 1.1rem;
+	}
+
+	.meldung a {
+		color: var(--akzent);
+		font-weight: 600;
 	}
 
 	.ohne {

@@ -92,11 +92,25 @@ const liegt = () => {
 const merken = (x) => writeFileSync(LIEGT, JSON.stringify(x));
 const gewicht = (g, stabil = true) => melden({ art: 'gewicht', g, stabil, ueberlast: false });
 
-/** Folgt der Tara aus dem Stand: Mit einer neuen Nummer geht die Null um `g` weiter. */
+/**
+ * Folgt der Tara aus dem Stand: Mit einer neuen Nummer geht die Null um `g`
+ * weiter, beim Zurücknehmen um so viel zurück, wenn sie dafür tariert hat.
+ */
 async function tarieren(a) {
 	const l = liegt();
-	if (l.tara !== null && l.tara.id === a.id && a.tara.nr === l.tara.nr + 1 && Math.abs(a.tara.g > 0 ? l.g - a.tara.g : 0) <= 5) l.g -= a.tara.g;
-	l.tara = { id: a.id, nr: a.tara.nr };
+	const { nr, g } = a.tara;
+	const hier = l.tara?.id === a.id;
+	const taras = hier ? (l.tara.taras ?? []) : [];
+	if (hier && nr === l.tara.nr + 1) {
+		if (g > 0 && Math.abs(l.g - g) <= 5) {
+			l.g -= g;
+			taras.push(g);
+		} else if (g < 0 && taras.includes(-g)) {
+			l.g -= g;
+			taras.splice(taras.lastIndexOf(-g), 1);
+		}
+	}
+	l.tara = { id: a.id, nr, taras: taras.slice(-8) };
 	merken(l);
 	await gewicht(l.g);
 	return l.g;
@@ -112,14 +126,20 @@ function seite(a, g) {
 	const fuss = (texte, knopf) => zeile([...(a.zurueck ? ['Rückgängig'] : []), ...texte].join('   ').slice(0, 40), `[ ${knopf} ]`);
 	if (a.ansicht === 'durchsehen')
 		return a.art === 'neu'
-			? [zeile(a.titel, 'zum Durchsehen'), '', fuss(['Genau lassen'], 'Alles runden')]
+			? [zeile('Durchsehen', `${a.nr} ${a.nr === 1 ? 'Schritt' : 'Schritte'}`), '', `        ${a.titel}`, '', fuss(['Genau lassen'], 'Alles runden')]
 			: [zeile(a.titel, `${a.anders} anders`), '', '        Weiter am Telefon', '', fuss([], 'Fertig')];
-	const neben = a.nebenbei.map((x) => `        ${x.verb} ${uhr(x.gelaufen_ms)}`);
-	if (g >= 2) return [zeile('Was ist das?', `Schritt ${a.nr + (a.schritt?.laeuft && a.schritt.allein && a.art === 'neu' ? 1 : 0)}`), '', `        ${g} g`, ...neben, '', fuss([...a.vorschlaege.slice(1, 4), 'Andere'], a.vorschlaege[0] ?? 'Später')];
-	if (a.ansicht === 'verb') return [zeile('Und jetzt?', letzte ? menge(letzte) : `Schritt ${a.nr}`), '', `  ${a.verben.slice(0, 6).join('   ')}`, ...neben, '', fuss(['Zutat dazu'], a.verben[0])];
-	if (a.ansicht === 'uhr')
-		return [zeile(a.schritt.verb, a.schritt.dauer_ms ? `von ${uhr(a.schritt.dauer_ms)}` : 'läuft mit'), '', `        ${uhr(a.schritt.gelaufen_ms)}`, ...a.zutaten.map((z) => `        ${menge(z)}`), ...neben, '', fuss(['Zutat dazu'], 'Schritt fertig')];
-	return [zeile(a.titel || 'Neues Rezept', `Schritt ${a.nr}`), '', `        ${g} g`, ...neben, '', fuss(['Verb', 'Zutat dazu'], 'Beenden')];
+	const neben = a.nebenbei.slice(-2).map((x) => `        ${x.verb} ${uhr(x.gelaufen_ms)}`);
+	const [zweiter, dritter] = a.vorschlaege.slice(1);
+	if (g >= 2) return [zeile('Was ist das?', `Schritt ${a.nr + (a.schritt?.laeuft && a.schritt.allein && a.art === 'neu' ? 1 : 0)}`), '', ...(zweiter ? [`        ${[zweiter, dritter].filter(Boolean).join('   ')}`] : []), `        ${g} g`, '', fuss(['Andere'], a.vorschlaege[0] ?? 'Später')];
+	if (a.ansicht === 'verb') return [zeile('Und jetzt?', letzte ? menge(letzte) : `Schritt ${a.nr}`), '', ...neben, `  ${a.verben.slice(0, 6).join('   ')}`, '', fuss(['Zutat dazu'], a.verben[0])];
+	if (a.ansicht === 'uhr') {
+		const { verb, text, dauer_ms, gelaufen_ms, allein } = a.schritt;
+		const offen = a.art === 'nachkochen' ? a.zutaten.find((z) => !z.gemessen) : undefined;
+		const titel = a.art === 'neu' ? verb : offen ? menge(offen) : `Schritt ${a.nr}`;
+		const rechts = dauer_ms ? `von ${uhr(dauer_ms)}` : allein ? 'läuft allein' : 'läuft mit';
+		return [zeile(titel, rechts), '', ...(a.art === 'neu' ? neben : [`        ${text}`]), `        ${uhr(gelaufen_ms)}`, '', allein ? fuss(['Zutat dazu', 'Weiter'], 'Fertig') : fuss(['Zutat dazu'], 'Schritt fertig')];
+	}
+	return [zeile(a.titel || 'Neues Rezept', `Schritt ${a.nr}`), '', ...neben, `        ${g} g`, '', fuss(['Verb', 'Zutat dazu'], 'Beenden')];
 }
 async function zeigen() {
 	const { aufnahme: a } = await stand_holen();
@@ -143,7 +163,7 @@ async function legen(g) {
 		await gewicht(Math.round(von + ((g - von) * i) / 5), false);
 		await warten(120);
 	}
-	merken({ ...l, g, tara: a ? { id: a.id, nr: a.tara.nr } : l.tara });
+	merken({ ...l, g, tara: a && l.tara?.id !== a.id ? { id: a.id, nr: a.tara.nr } : l.tara });
 	await gewicht(g);
 	return a ? zeigen() : undefined;
 }
@@ -213,7 +233,9 @@ if (befehl === 'koppeln') {
 		if (a.ansicht === 'durchsehen') await aufnahme_melden(a.art === 'neu' ? 'fertig' : 'zurueck');
 		else if (da >= 2) await aufnahme_melden('wiegen', { g: da, name: a.vorschlaege[0] });
 		else if (a.ansicht === 'verb') await aufnahme_melden('verb', { verb: a.verben[0] });
-		else await aufnahme_melden(a.ansicht === 'uhr' ? 'schritt_fertig' : 'beenden');
+		else if (a.ansicht === 'uhr') await aufnahme_melden('schritt_fertig');
+		// Noch nichts aufgenommen: Zum Durchsehen gäbe es nichts.
+		else await aufnahme_melden(a.nr === 1 && !a.zurueck ? 'verwerfen' : 'beenden');
 	} else if (s.vorrat) console.log(await melden({ art: 'angebot', id: id(), g, auftrag: s.vorrat.auftrag }));
 	else if (s.kochen) console.log(await melden({ art: 'weiter', id: id(), seite: s.kochen.seite }));
 	else console.log(await melden({ art: 'angebot', id: id(), g }));

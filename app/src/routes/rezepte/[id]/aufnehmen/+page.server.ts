@@ -8,6 +8,6 @@ export const load: PageServerLoad = async ({ params, depends }) => {
 	depends('styr:aufnahme');
 	const sicht = await aufnahme_sicht(params.id);
 	// Schon zu Ende: dahin, wo das Rezept jetzt steht.
-	if (!sicht) redirect(303, `/rezepte/${ziel_nach(params.id) ?? ''}`);
+	if (!sicht) redirect(303, `/rezepte/${(await ziel_nach(params.id)) ?? ''}`);
 	return { sicht, bekannte: await bekannte_lebensmittel(), waage: (await gekoppelte_waagen()) > 0 };
 };

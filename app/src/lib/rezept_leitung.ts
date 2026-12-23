@@ -10,20 +10,20 @@
  * fassen die des anderen nicht an, zwei Personen an einem Gerät ebenso.
  *
  * **Nachgeholt** (`nachholen()`) wird, was eine Bearbeitung zurückließ, die
- * es nicht mehr gibt. Ob es sie noch gibt, sagt eine Sperre des Browsers
- * (Web Locks), die ein offener Editor hält: Sie fällt auch, wenn der Tab
- * abstürzt.
+ * es nicht mehr gibt (lib/geraet.ts). Dasselbe gilt für Aufnahmen beim
+ * Kochen: Was davon im Gerät liegt, steht in lib/aufnahme_schlange.ts,
+ * nachgeholt und beim Abmelden gelöscht wird beides hier.
  *
  * **Beim Abmelden** geht alles von dieser Person (`vergessen()`), wie der
  * Zwischenspeicher der Einkaufsliste. Vorher fragt die Seite, wenn noch
  * etwas offen ist. Ein Editor, der in einem anderen Tab noch offen steht,
  * legt danach nichts mehr ab.
  */
-import { am_netz, offline } from './netz';
-import { pfad } from './pfad';
+import { offene_aufnahmen, eine_aufnahme_nachholen, aufnahme_vergessen } from './aufnahme_schlange';
+import { abgemeldet_seit, abmelden_merken, anfragen_fuer, fach, verwaist, type Bearbeitung } from './geraet';
+import { offline } from './netz';
 import { RezeptEditor, type Ablage, type Antwort, type Gemerkt, type Leitung, type Scheitern, type Stand } from './rezept_editor.svelte';
 
-const GEDULD_MS = 15_000;
 const FOTO_GEDULD_MS = 60_000;
 
 const ist_stand = (x: unknown): x is Stand => {
@@ -33,36 +33,7 @@ const ist_stand = (x: unknown): x is Stand => {
 
 /** `wer` geht mit: Ist inzwischen jemand anderes angemeldet, nimmt der Server nichts an. */
 export function leitung_fuer(id: string, wer: string): Leitung {
-	const adresse = pfad(`/rezepte/${id}`);
-	/**
-	 * Eine Anfrage und ihre Antwort als JSON. Zählt nur, wenn sie von Styr
-	 * selbst kommt: Eine Umleitung zur Anmeldung, die Seite eines Proxys oder
-	 * sonst etwas mit Status 200 bestätigt nichts.
-	 */
-	const fragen = async (weg: string, init: RequestInit = {}, geduld = GEDULD_MS): Promise<{ status: number; inhalt: unknown } | Scheitern> => {
-		if (offline()) return { art: 'netz' };
-		try {
-			const a = await fetch(`${adresse}${weg}`, {
-				signal: AbortSignal.timeout(geduld),
-				...init,
-				headers: { accept: 'application/json', 'x-styr-person': wer, ...init.headers }
-			});
-			const ist_json = a.headers.get('content-type')?.startsWith('application/json') ?? false;
-			if (a.status === 401 || (a.redirected && !ist_json)) return { art: 'abgemeldet' };
-			if (a.status === 404) return { art: 'fehlt' };
-			if (a.status === 413) return { art: 'abgelehnt', fehler: 'Das ist zu groß.' };
-			// Ein Server, der gerade neu startet, oder etwas dazwischen, das nicht Styr ist.
-			if (a.status >= 500 || !ist_json) return { art: 'netz' };
-			const inhalt = await a.json();
-			if (a.ok || a.status === 409) return { status: a.status, inhalt };
-			const satz = inhalt?.fehler ?? inhalt?.message;
-			return { art: 'abgelehnt', fehler: typeof satz === 'string' ? satz : 'Das ließ sich nicht sichern.' };
-		} catch (f) {
-			// Abgebrochen, zu langsam oder eine halbe Antwort: Es ist offen, ob es ankam. Noch einmal schadet nie.
-			if (am_netz(f) || f instanceof SyntaxError || f instanceof DOMException) return { art: 'netz' };
-			throw f;
-		}
-	};
+	const fragen = anfragen_fuer(wer, `/rezepte/${id}`);
 	const senden = (methode: string, koerper: object): RequestInit => ({
 		method: methode,
 		headers: { 'content-type': 'application/json' },
@@ -97,41 +68,12 @@ export function leitung_fuer(id: string, wer: string): Leitung {
 
 const VORSATZ = 'styr-editor';
 const eintrag = (...teile: string[]) => [VORSATZ, ...teile].join('/');
+/** Fotos liegen in IndexedDB, der Text in localStorage: Der geht auch beim Schließen der Seite noch. */
+const { tun: fotos_tun, darunter } = fach(VORSATZ, 'fotos');
 
-let datenbank: Promise<IDBDatabase> | null = null;
-const oeffnen = () =>
-	(datenbank ??= new Promise<IDBDatabase>((fertig, fehler) => {
-		const a = indexedDB.open(VORSATZ, 1);
-		a.onupgradeneeded = () => a.result.createObjectStore('fotos');
-		a.onsuccess = () => fertig(a.result);
-		a.onerror = () => fehler(a.error);
-	}).catch((f) => {
-		datenbank = null;
-		throw f;
-	}));
-async function fotos_tun<T>(art: IDBTransactionMode, tun: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-	const s = (await oeffnen()).transaction('fotos', art).objectStore('fotos');
-	return new Promise((fertig, fehler) => {
-		const a = tun(s);
-		a.onsuccess = () => fertig(a.result);
-		a.onerror = () => fehler(a.error);
-	});
-}
-/** Alle Schlüssel, die mit diesem Weg beginnen. */
-const darunter = (weg: string) => IDBKeyRange.bound(`${weg}/`, `${weg}/\uffff`);
 type Abgelegt = { bytes: ArrayBuffer | null; typ: string };
 
-export type Bearbeitung = { wer: string; rezept: string; id: string };
-
-/** Wann sich diese Person hier zuletzt abgemeldet hat. */
-const abgemeldet_marke = (wer: string) => `${VORSATZ}-abgemeldet/${wer}`;
-function abgemeldet_seit(wer: string, seit: number): boolean {
-	try {
-		return Number(localStorage.getItem(abgemeldet_marke(wer)) ?? 0) >= seit;
-	} catch {
-		return false;
-	}
-}
+export { festhalten, type Bearbeitung } from './geraet';
 
 export function ablage_fuer({ wer, rezept, id }: Bearbeitung): Ablage {
 	const weg = eintrag(wer, rezept, id);
@@ -207,50 +149,6 @@ async function offene(wer: string): Promise<Bearbeitung[]> {
 	return [...je.values()];
 }
 
-/* --- Wem gehört eine Bearbeitung? -------------------------------------- */
-
-/** In diesem Tab offen, für Browser ohne Web Locks. */
-const hier_offen = new Set<string>();
-const sperren = () => (typeof navigator === 'undefined' ? undefined : navigator.locks);
-
-/** Hält die Bearbeitung für diesen Tab fest, bis zum Aufruf der Antwort. */
-export function festhalten({ id }: Bearbeitung): () => void {
-	hier_offen.add(id);
-	let los = () => {};
-	const zu_ende = new Promise<void>((fertig) => (los = fertig));
-	void sperren()?.request(eintrag(id), () => zu_ende);
-	return () => {
-		hier_offen.delete(id);
-		los();
-	};
-}
-
-/** Auf diese Bearbeitungen in anderen Tabs wartet dieser schon. */
-const wartet = new Set<string>();
-
-/**
- * Tut etwas mit einer Bearbeitung, die niemand mehr offen hat. Hat ein
- * anderer Tab sie noch, kommt `spaeter`, sobald er zugeht: Beim Neuladen
- * hält die alte Seite ihre Sperre noch einen Moment.
- */
-async function verwaist({ id }: Bearbeitung, tun: () => Promise<void>, spaeter: () => void) {
-	if (hier_offen.has(id)) return;
-	hier_offen.add(id);
-	try {
-		const s = sperren();
-		if (!s) return await tun();
-		const frei = await s.request(eintrag(id), { ifAvailable: true }, async (sperre) => {
-			if (sperre) await tun();
-			return !!sperre;
-		});
-		if (frei || wartet.has(id)) return;
-		wartet.add(id);
-		void s.request(eintrag(id), () => void wartet.delete(id)).then(spaeter);
-	} finally {
-		hier_offen.delete(id);
-	}
-}
-
 /* --- Nachholen --------------------------------------------------------- */
 
 const NOCHMAL_MS = 30_000;
@@ -273,6 +171,12 @@ export function nachholen(wer: string, sagen: (text: string) => void): Promise<v
 				await verwaist(
 					b,
 					async () => void (nochmal = (await eine_nachholen(b, sagen)) || nochmal),
+					() => void nachholen(wer, sagen)
+				);
+			for (const b of await offene_aufnahmen(wer))
+				await verwaist(
+					b,
+					async () => void (nochmal = (await eine_aufnahme_nachholen(b, sagen)) || nochmal),
 					() => void nachholen(wer, sagen)
 				);
 			clearTimeout(uhr);
@@ -327,14 +231,11 @@ async function aufraeumen(ablage: Ablage) {
 /* --- Abmelden ----------------------------------------------------------- */
 
 /** Liegt von dieser Person noch etwas im Gerät, das nicht oben ist? */
-export const ungesichert = async (wer: string): Promise<boolean> => (await offene(wer)).length > 0;
+export const ungesichert = async (wer: string): Promise<boolean> => (await offene(wer)).length + (await offene_aufnahmen(wer)).length > 0;
 
 /** Löscht alles von dieser Person aus dem Gerät. */
 export async function vergessen(wer: string): Promise<void> {
-	try {
-		localStorage.setItem(abgemeldet_marke(wer), String(Date.now()));
-	} catch {
-		// kein Speicher
-	}
+	abmelden_merken(wer);
 	for (const b of await offene(wer)) await aufraeumen(ablage_fuer(b));
+	for (const b of await offene_aufnahmen(wer)) await aufnahme_vergessen(b);
 }

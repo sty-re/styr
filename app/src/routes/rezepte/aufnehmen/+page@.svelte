@@ -4,30 +4,33 @@
 	 * neue, mit ihm das Nachkochen. Läuft schon eine, fragt die Seite erst.
 	 */
 	import { afterNavigate, goto } from '$app/navigation';
-	import { pfad } from '#lib/pfad';
+	import { page } from '$app/state';
+	import { anfragen_fuer } from '#lib/geraet';
+	import { ohne_basis, pfad } from '#lib/pfad';
 	import '#lib/components/aufnahme/aufnahme.css';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
 
 	let fehler = $state<string | null>(null);
+	let abgemeldet = $state(false);
 	/** Bleibt beim zweiten Versuch dieselbe: Kam nur die Antwort nicht an, entsteht nichts doppelt. */
 	const id = crypto.randomUUID();
 	const oeffnen = (rezept: string) => goto(pfad(`/rezepte/${rezept}/aufnehmen`), { replace: true });
 
 	async function beginnen() {
 		fehler = null;
-		try {
-			const a = await fetch(pfad('/rezepte/aufnehmen'), {
-				method: 'POST',
-				headers: { 'content-type': 'application/json', accept: 'application/json' },
-				body: JSON.stringify({ id, ...(data.rezept ? { rezept: data.rezept } : {}) })
-			});
-			const k = (await a.json()) as { rezept?: string; fehler?: string };
-			if (a.ok && k.rezept) return void oeffnen(k.rezept);
+		const a = await anfragen_fuer(page.data.benutzer?.id ?? '', '/rezepte/aufnehmen')('', {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ id, ...(data.rezept ? { rezept: data.rezept } : {}) })
+		});
+		abgemeldet = 'art' in a && a.art === 'abgemeldet';
+		if ('art' in a) fehler = { netz: 'Keine Verbindung.', abgemeldet: 'Du bist nicht mehr angemeldet.', fehlt: 'Dieses Rezept gibt es nicht mehr.', abgelehnt: '' }[a.art] || (a as { fehler: string }).fehler;
+		else {
+			const k = a.inhalt as { rezept?: string; fehler?: string };
+			if (k.rezept) return void oeffnen(k.rezept);
 			fehler = k.fehler ?? 'Das hat nicht geklappt.';
-		} catch {
-			fehler = 'Keine Verbindung.';
 		}
 	}
 	// Erst, wenn diese Seite steht: Ein Seitenwechsel mitten im Seitenwechsel verträgt nicht jeder Browser.
@@ -41,7 +44,9 @@
 {#if fehler || data.laeuft}
 	<div class="beginn">
 		<h1>{fehler ?? 'Es wird gerade aufgenommen.'}</h1>
-		{#if fehler}
+		{#if abgemeldet}
+			<a class="auf-text" href={pfad(`/anmelden?weiter=${encodeURIComponent(ohne_basis(page.url.pathname) + page.url.search)}`)} data-sveltekit-reload>Anmelden</a>
+		{:else if fehler}
 			<button type="button" class="auf-voll" onclick={beginnen}>Noch einmal</button>
 			<a class="auf-text" href={pfad('/rezepte')}>Zurück</a>
 		{:else if data.laeuft}

@@ -17,7 +17,7 @@
  *   anderen Anlass hatte. So gibt es eine je Bearbeitung und nicht eine
  *   je Tastendruck.
  */
-import { and, asc, desc, eq, getTableColumns, inArray, isNotNull, ne, notInArray, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, getTableColumns, inArray, isNotNull, ne, notInArray, sql, type AnyColumn, type SQL } from 'drizzle-orm';
 import type { PgTable } from 'drizzle-orm/pg-core';
 import { isDeepStrictEqual } from 'node:util';
 import {
@@ -37,7 +37,7 @@ import { ist_freitext } from '#lib/rezept_lesen';
 import { rezept_leer } from '#lib/rezept_bearbeiten';
 import { ist_uuid } from '#lib/uuid';
 import { db } from './db';
-import { benutzer, lebensmittel, rezept, rezeptBild, rezeptFassung, rezeptSchritt, rezeptSchrittBild, rezeptZutat } from './db/schema';
+import { aufnahme, aufnahmeHandlung, benutzer, lebensmittel, rezept, rezeptBild, rezeptFassung, rezeptSchritt, rezeptSchrittBild, rezeptZutat } from './db/schema';
 import { lebensmittel_finden } from './lebensmittel';
 import { melden } from './live';
 import { fotos_aufraeumen } from './schrittbilder';
@@ -395,6 +395,10 @@ export async function dokument_sichern(
 		}
 		await unterrezepte_pruefen(tx, id, neu, bisher.dokument);
 
+		// Wer im Editor „Fertig“ sagt, beendete sonst die Aufnahme, an der gerade jemand kocht.
+		if (fertig && bisher.entwurf && anlass !== 'aufnahme' && (await wird_aufgenommen(tx, id)))
+			throw new DokumentFehler('Dieses Rezept wird gerade aufgenommen. Fertig wird es dort.');
+
 		await fassung_festhalten(tx, bisher, wer, anlass, jetzt);
 		await zeilen_schreiben(tx, id, neu);
 		await tx
@@ -414,6 +418,7 @@ export async function dokument_sichern(
  * Legt ein Rezept an, auch leer als Entwurf. `dazu` läuft in derselben
  * Transaktion vor den Schritten, für Fotos, auf die sie zeigen. `vorlage`
  * ist das Rezept, von dem dieses eine Kopie ist: Was dort ging, geht auch hier.
+ * `danach` läuft zum Schluss, ebenfalls darin.
  */
 export async function rezept_anlegen(
 	dokument: unknown,
@@ -422,7 +427,9 @@ export async function rezept_anlegen(
 		entwurf?: boolean;
 		varianteVon?: string;
 		vorlage?: Rezeptdokument;
+		anlass?: Anlass;
 		dazu?: (tx: Abfrage, id: string) => Promise<void>;
+		danach?: (tx: Abfrage, id: string) => Promise<void>;
 	}
 ): Promise<string> {
 	const geprueft = dokument_pruefen(dokument, grenzen_fuer(o.vorlage ?? null));
@@ -437,7 +444,7 @@ export async function rezept_anlegen(
 				varianteVon: o.varianteVon,
 				angelegtVon: o.wer,
 				geaendertVon: o.wer,
-				geaendertAnlass: 'bearbeitet'
+				geaendertAnlass: o.anlass ?? 'bearbeitet'
 			})
 			.returning({ id: rezept.id });
 		await o.dazu?.(tx, r.id);
@@ -445,6 +452,7 @@ export async function rezept_anlegen(
 		const d = await fotos_pruefen(tx, r.id, zugeordnet);
 		await unterrezepte_pruefen(tx, r.id, d, o.vorlage ?? null);
 		await zeilen_schreiben(tx, r.id, d);
+		await o.danach?.(tx, r.id);
 		return r.id;
 	});
 	melden('rezepte');
@@ -461,7 +469,10 @@ export async function rezept_loeschen(id: string): Promise<void> {
 	melden('rezepte');
 }
 
-async function zeilen_loeschen(tx: Abfrage, id: string) {
+const wird_aufgenommen = async (tx: Abfrage, id: string) => (await tx.select({ id: aufnahme.id }).from(aufnahme).where(eq(aufnahme.rezeptId, id))).length > 0;
+
+/** In einer Transaktion des Aufrufers, der danach `rezepte` meldet. */
+export async function zeilen_loeschen(tx: Abfrage, id: string) {
 	const [r] = await tx.select({ titel: rezept.titel }).from(rezept).where(eq(rezept.id, id)).for('update');
 	if (!r) return;
 	const darin = await tx.selectDistinct({ id: rezeptSchritt.rezeptId }).from(rezeptSchritt).where(eq(rezeptSchritt.unterrezeptId, id));
@@ -478,13 +489,18 @@ async function zeilen_loeschen(tx: Abfrage, id: string) {
 	await tx.delete(rezept).where(eq(rezept.id, id));
 }
 
-/** Räumt einen Entwurf weg, in den nie etwas kam. Prüft und löscht in einem Zug: Ein anderer Tab kann gerade sichern. */
-export async function leeren_entwurf_loeschen(id: string): Promise<void> {
-	if (!ist_uuid(id)) return;
+/**
+ * Räumt einen Entwurf weg, in den nie etwas kam. Prüft und löscht in einem
+ * Zug: Ein anderer Tab kann gerade sichern. Einer, der gerade aufgenommen
+ * wird, geht nur mit `auch_aufnahme`. Gibt zurück, ob er weg ist.
+ */
+export async function leeren_entwurf_loeschen(id: string, auch_aufnahme = false): Promise<boolean> {
+	if (!ist_uuid(id)) return false;
 	const weg = await db.transaction(async (tx) => {
 		await tx.select({ id: rezept.id }).from(rezept).where(eq(rezept.id, id)).for('update');
 		const stand = await dokument_lesen(id, tx);
 		if (!stand?.entwurf || !rezept_leer(stand.dokument)) return false;
+		if (!auch_aufnahme && (await wird_aufgenommen(tx, id))) return false;
 		// Ein Foto kann schon da sein, bevor sein Schritt gesichert ist, und eine Fassung, obwohl der Stand leer ist.
 		for (const t of [rezeptBild, rezeptSchrittBild, rezeptFassung]) {
 			if ((await tx.select({ id: t.id }).from(t).where(eq(t.rezeptId, id)).limit(1)).length > 0) return false;
@@ -493,6 +509,7 @@ export async function leeren_entwurf_loeschen(id: string): Promise<void> {
 		return true;
 	});
 	if (weg) melden('rezepte');
+	return weg;
 }
 
 /* --- Fassungen und Varianten ------------------------------------------ */
@@ -644,7 +661,7 @@ export async function variante_anlegen(rezeptId: string, wer: string | null, tit
 export async function kopie_anlegen(
 	rezeptId: string,
 	d: Rezeptdokument,
-	o: { wer: string | null; entwurf?: boolean }
+	o: { wer: string | null; entwurf?: boolean; anlass?: Anlass; danach?: (tx: Abfrage, id: string, ids: Map<string, string>) => Promise<void> }
 ): Promise<{ id: string; ids: Map<string, string> }> {
 	const neu = new Map<string, string>();
 	const andere = (id: string) => {
@@ -667,6 +684,7 @@ export async function kopie_anlegen(
 		},
 		{
 			...o,
+			danach: (tx, id) => o.danach?.(tx, id, neu) ?? Promise.resolve(),
 			varianteVon: rezeptId,
 			vorlage: d,
 			dazu: async (tx, id) => {
@@ -682,12 +700,19 @@ export async function kopie_anlegen(
 }
 
 /**
- * Beim Zusammenführen zweier Lebensmittel: Auch frühere Fassungen nennen
- * danach das neue. Ids kommen nur einmal vor, deshalb genügt der Text.
+ * Beim Zusammenführen zweier Lebensmittel: Auch frühere Fassungen und die
+ * Stände, zu denen eine Aufnahme zurückkann, nennen danach das neue. Ids
+ * kommen nur einmal vor, deshalb genügt der Text.
  */
 export async function lebensmittel_in_fassungen_ersetzen(quelleId: string, zielId: string, q: Abfrage): Promise<void> {
 	await q
 		.update(rezeptFassung)
 		.set({ inhalt: sql`replace(${rezeptFassung.inhalt}::text, ${quelleId}, ${zielId})::jsonb` })
 		.where(sql`strpos(${rezeptFassung.inhalt}::text, ${quelleId}) > 0`);
+	const ersetzt = (spalte: AnyColumn) => sql`replace(${spalte}::text, ${quelleId}, ${zielId})::jsonb`;
+	await q.update(aufnahme).set({ vorlage: ersetzt(aufnahme.vorlage) }).where(isNotNull(aufnahme.vorlage));
+	await q
+		.update(aufnahmeHandlung)
+		.set({ vorher: ersetzt(aufnahmeHandlung.vorher), nachher: ersetzt(aufnahmeHandlung.nachher) })
+		.where(isNotNull(aufnahmeHandlung.vorher));
 }

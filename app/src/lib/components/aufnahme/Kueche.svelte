@@ -6,10 +6,11 @@
 	 */
 	import { onMount } from 'svelte';
 	import type { Aufnahmeleitung } from '#lib/aufnahme.svelte';
-	import { naechster_schritt, satz_mit_mengen } from '#lib/aufnahme';
+	import { naechster_schritt, satz_mit_mengen, schritt_name } from '#lib/aufnahme';
 	import { bild_verkleinern } from '#lib/bild';
 	import type { Bekanntes } from '#lib/eingabe';
 	import { hinweis_zeigen } from '#lib/hinweis.svelte';
+	import { pfad } from '#lib/pfad';
 	import { uhr } from '#lib/uhr';
 	import type { Waagenblick } from '#lib/waage.svelte';
 	import Symbol from '../Symbol.svelte';
@@ -44,7 +45,7 @@
 		return () => clearInterval(takt);
 	});
 	const gelaufen = (beginn: number) => uhr(Math.max(0, Math.floor((jetzt - beginn) / 1000)));
-	const verb = (id: string) => l.saetze[id]?.verb ?? d.schritte.find((s) => s.id === id)?.text.replace(/\.$/, '') ?? '';
+	const verb = (id: string) => schritt_name(d.schritte.find((s) => s.id === id));
 	const laeuft = $derived(l.jetzt?.beginn != null ? { schritt: l.jetzt.schritt, beginn: l.jetzt.beginn } : null);
 	/** Ohne etwas in den Händen ist die Uhr die von dem, was köchelt. */
 	const vorn = $derived(laeuft ?? (l.jetzt ? null : (l.nebenbei.at(-1) ?? null)));
@@ -123,7 +124,7 @@
 				<p>
 					{#each satz.teile as t, i (i)}{@render wort(t.text, t.zutat, s.id)}{/each}{#each satz.dazu as t, i (t.zutat)}{i > 0 ? ', ' : satz.teile.length > 0 ? ' ' : ''}{@render wort(t.text, t.zutat, s.id)}{/each}
 				</p>
-				{#if s.bildId}<button type="button" class="foto" aria-label="Schritt mit Foto" onclick={() => onschritt(s.id)}><img src={leitung.bild(s.bildId)} alt="" /></button>{/if}
+				{#if s.bildId}<button type="button" class="foto" aria-label="Schritt mit Foto" onclick={() => onschritt(s.id)}><img src={leitung.bild(s.bildId) ?? pfad(`/rezepte/${leitung.rezeptId}/schrittbild/${s.bildId}`)} alt="" /></button>{/if}
 			</div>
 		{/each}
 	</div>

@@ -93,7 +93,7 @@ export function wissen(jetzt = Date.now()): Promise<Wissen> {
 	return gemerkt.wissen;
 }
 
-/** Nach dem Benennen und für die Tests: beim nächsten Mal neu lesen. */
+/** Ein neuer Name, umbenannte oder zusammengeführte Lebensmittel: beim nächsten Mal neu lesen. */
 export const wissen_vergessen = () => {
 	gemerkt = null;
 };

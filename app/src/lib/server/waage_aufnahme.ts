@@ -6,7 +6,7 @@
  * Die Waage liest einen Stand nur bis 8192 Byte und 768 JSON-Marken. Die
  * Grenzen unten halten das Feld klein, auch neben einem Kochschritt.
  */
-import { hineingekommen, titel_vorschlag, type Handlung } from '#lib/aufnahme';
+import { hineingekommen, schritt_name, titel_vorschlag, type Handlung } from '#lib/aufnahme';
 import { einheit_lesen, falten, name_aufraeumen } from '#lib/eingabe';
 import { namen_suchen } from '#lib/namensvorschlag';
 import type { Zutatzeile } from '#lib/rezept_dokument';
@@ -45,7 +45,7 @@ export type Aufnahmestand = {
 	titel: string;
 	/** Was die Waage zeigt, solange nichts Neues auf ihr liegt. */
 	ansicht: 'wiegen' | 'verb' | 'uhr' | 'durchsehen';
-	/** Der Schritt, an dem gearbeitet wird, ab 1. */
+	/** Der Schritt, an dem gearbeitet wird, ab 1. Bei `durchsehen` die Zahl der Schritte. */
 	nr: number;
 	schritt: { id: string; verb: string; text: string; laeuft: boolean; gelaufen_ms: number; dauer_ms?: number; allein: boolean } | null;
 	zutaten: Aufnahmezutat[];
@@ -96,16 +96,17 @@ export async function aufnahme_bauen(g: number | null, jetzt: number): Promise<A
 	if (!a) return undefined;
 	const { dokument: d, lage: l } = a;
 	const lauf = laufzeiten(a, jetzt);
-	const verb_von = (id: string) => kuerzen(l.saetze[id]?.verb ?? d.schritte.find((s) => s.id === id)?.text ?? '', 60);
-	const s = d.schritte.find((x) => x.id === l.jetzt?.schritt);
-	const ansicht = l.phase === 'durchsehen' ? 'durchsehen' : lauf.has(s?.id ?? '') ? 'uhr' : s?.zutaten.length ? 'verb' : 'wiegen';
+	const verb_von = (id: string) => kuerzen(schritt_name(d.schritte.find((s) => s.id === id)), 60);
+	const durchsehen = l.phase === 'durchsehen';
+	const s = durchsehen ? undefined : d.schritte.find((x) => x.id === l.jetzt?.schritt);
+	const ansicht = durchsehen ? 'durchsehen' : lauf.has(s?.id ?? '') ? 'uhr' : s?.zutaten.length ? 'verb' : 'wiegen';
 	return {
 		id: a.id,
 		rezept: a.rezeptId,
 		art: l.art,
-		titel: kuerzen(d.titel || (l.phase === 'durchsehen' ? titel_vorschlag(d) : ''), NAME_BYTES),
+		titel: kuerzen(d.titel || (durchsehen ? titel_vorschlag(d) : ''), NAME_BYTES),
 		ansicht,
-		nr: s ? d.schritte.indexOf(s) + 1 : d.schritte.length + (l.phase === 'durchsehen' ? 0 : 1),
+		nr: durchsehen ? d.schritte.length : s ? d.schritte.indexOf(s) + 1 : d.schritte.length + 1,
 		schritt: s
 			? {
 					id: s.id,
@@ -125,11 +126,11 @@ export async function aufnahme_bauen(g: number | null, jetzt: number): Promise<A
 		})),
 		nebenbei: l.nebenbei.slice(-NEBENBEI).map((x) => ({ id: x.schritt, verb: verb_von(x.schritt), gelaufen_ms: lauf.get(x.schritt) ?? 0 })),
 		zuletzt: l.zuletzt,
-		vorschlaege: l.phase === 'laeuft' ? (await vorschlaege(a, g, jetzt)).map((n) => kuerzen(n, NAME_BYTES)) : [],
-		verben: l.phase === 'laeuft' ? (await verbvorschlaege(a, jetzt)).slice(0, VERBEN) : [],
+		vorschlaege: durchsehen ? [] : (await vorschlaege(a, g, jetzt)).map((n) => kuerzen(n, NAME_BYTES)),
+		verben: durchsehen ? [] : (await verbvorschlaege(a, jetzt)).slice(0, VERBEN),
 		zurueck: await kann_zurueck(a),
 		tara: l.tara,
-		...(l.phase === 'durchsehen' && l.art === 'nachkochen' ? { anders: (await abweichungen(a)).length } : {})
+		...(durchsehen && l.art === 'nachkochen' ? { anders: (await abweichungen(a)).length } : {})
 	};
 }
 
@@ -205,7 +206,7 @@ export async function aufnahme_melden(n: Record<string, unknown>, id: string, je
 		const a: Stand | null = await laufende_aufnahme(jetzt);
 		if (!a || a.id !== n.aufnahme) return fehler(409, 'Diese Aufnahme läuft nicht mehr.');
 		if (n.art === 'aufnahme_zurueck') await aufnahme_zurueck(a.rezeptId, id, jetzt);
-		else if (n.art === 'aufnahme_verwerfen') await aufnahme_verwerfen(a.rezeptId, jetzt);
+		else if (n.art === 'aufnahme_verwerfen') await aufnahme_verwerfen(a.rezeptId, { jetzt });
 		else if (n.art === 'aufnahme_fertig') {
 			if (a.lage.art === 'nachkochen') return fehler(409, 'Was davon ins Rezept soll, wird am Telefon gewählt.');
 			await aufnahme_fertig(a.rezeptId, { runden: n.runden !== false, titel: text(n.titel) }, jetzt);

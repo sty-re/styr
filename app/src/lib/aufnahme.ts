@@ -11,11 +11,14 @@
  * - Zutaten während eines Schritts gehören zu ihm. Läuft er allein
  *   (köcheln), beginnt mit der nächsten Zutat oder dem nächsten Verb ein
  *   Schritt daneben, außer jemand sagt „dazu“.
- * - Solange niemand den Satz geändert hat, wächst er mit den Zutaten mit.
+ * - Solange niemand den Satz geändert hat, wächst er mit den Zutaten mit,
+ *   wie im Editor (`verb_des_satzes()`).
  * - Neue Einträge bekommen ihre Id aus der Id der Handlung, auf dem
  *   Telefon also dieselbe wie auf dem Server.
  * - Beim Nachkochen steht das Rezept schon da: Gewogenes und Zeiten stehen
  *   nur in `gemessen` und `dauer_gemessen_s`, die Werte des Rezepts bleiben.
+ * - Was erst nach dem Beenden ankommt, weil ein Gerät kein Netz hatte,
+ *   gehört trotzdem dazu.
  */
 import { falten, name_aufraeumen } from './eingabe';
 import { gleiche_einheit, menge_zeigen } from './menge';
@@ -31,7 +34,8 @@ import {
 	type Zutatzeile
 } from './rezept_dokument';
 import { dauer_text, schritt_details } from './schritt_details';
-import { satz_bauen, verb_finden, type Verb } from './verben';
+import { schritt_entfernen } from './rezept_bearbeiten';
+import { eigenes_verb, satz_bauen, verb_des_satzes, verb_finden, type Verb } from './verben';
 
 export type Art = 'neu' | 'nachkochen';
 export type Lauf = { schritt: string; beginn: number };
@@ -42,8 +46,6 @@ export type Aufnahmelage = {
 	jetzt: { schritt: string; beginn: number | null } | null;
 	/** Was allein weiterläuft. */
 	nebenbei: Lauf[];
-	/** Sätze, die Styr gebaut hat: Nur die wachsen mit. */
-	saetze: Record<string, { verb: string; text: string }>;
 	/** Die zuletzt eingetragene Zutat. */
 	zuletzt: string | null;
 	/** Mit jeder gewogenen Zutat hat die Waage um `g` neu auf null zu gehen, Rückgängig nimmt es mit negativem `g` zurück. */
@@ -86,7 +88,6 @@ export const neue_lage = (art: Art, herkunft: Record<string, string> = {}): Aufn
 	phase: 'laeuft',
 	jetzt: null,
 	nebenbei: [],
-	saetze: {},
 	zuletzt: null,
 	tara: { nr: 0, g: 0 },
 	herkunft
@@ -107,6 +108,17 @@ export function schritt_id(handlung: string): string {
 }
 
 /* --- Lesen ------------------------------------------------------------ */
+
+/** Was in einem Schritt getan wird, kurz: das Verb, wenn Styr den Satz gebaut hat, sonst der Satz. */
+export const schritt_name = (s: Pick<Rezeptschritt, 'text' | 'zutaten'> | undefined): string =>
+	s ? (verb_des_satzes(s.text, namen(s))?.name ?? s.text.replace(/\.$/, '')) : '';
+const namen = (s: Pick<Rezeptschritt, 'zutaten'>) => s.zutaten.map((z) => z.name);
+
+/** Nach einer Änderung am Dokument, die nicht von hier kam: Schritte, die es nicht mehr gibt, haben keine Uhr. */
+export function lage_richten(d: Rezeptdokument, l: Aufnahmelage): Aufnahmelage {
+	const da = new Set(d.schritte.map((s) => s.id));
+	return { ...l, jetzt: l.jetzt && da.has(l.jetzt.schritt) ? l.jetzt : null, nebenbei: l.nebenbei.filter((x) => da.has(x.schritt)) };
+}
 
 export const ohne_namen = (name: string) => name === '' || /^Zutat \d+$/.test(name);
 export const naechster_name = (d: Rezeptdokument) =>
@@ -183,22 +195,21 @@ export const menge_im_satz = (z: Pick<Zutatzeile, 'menge' | 'einheit'>) => menge
 const verb_lesen = (name: string): Verb => {
 	const n = name_aufraeumen(name.replace(/\s+/g, ' ')).slice(0, HOECHSTENS.kurz);
 	if (!n) geht_nicht('Was wird getan?');
-	return verb_finden(n) ?? { name: n, satz: n.toLocaleLowerCase('de'), platz: null, laeuft_allein: false };
+	return verb_finden(n) ?? eigenes_verb(n);
 };
 
-/** Baut den Satz neu, wenn er noch von Styr ist. */
-function satz_nachziehen({ lage }: Aufnahme, s: Rezeptschritt) {
-	const von = lage.saetze[s.id];
-	if (!von || von.text !== s.text) return;
-	von.text = s.text = satz_bauen(verb_lesen(von.verb), s.zutaten.map((z) => z.name));
+/** Ändert Zutaten eines Schritts. War der Satz von Styr, nennt er danach die neuen. Die des nachgekochten Rezepts bleiben, wie sie sind. */
+function mit_satz({ lage }: Aufnahme, s: Rezeptschritt | null, tun: () => void) {
+	const verb = s && !lage.herkunft[s.id] ? verb_des_satzes(s.text, namen(s)) : null;
+	tun();
+	if (s && verb) s.text = satz_bauen(verb, namen(s));
 }
 
-function verb_setzen({ lage }: Aufnahme, s: Rezeptschritt, name: string) {
+function verb_setzen(s: Rezeptschritt, name: string) {
 	const v = verb_lesen(name);
-	s.text = satz_bauen(v, s.zutaten.map((z) => z.name));
+	s.text = satz_bauen(v, namen(s));
 	s.platz = v.platz;
 	s.laeuft_allein = v.laeuft_allein;
-	lage.saetze[s.id] = { verb: v.name, text: s.text };
 }
 
 /**
@@ -228,7 +239,7 @@ function abschliessen(a: Aufnahme, id: string, t: number) {
 		return;
 	}
 	if (!s.text && !s.unterrezept) {
-		verb_setzen(a, s, s.zutaten.length > 0 ? 'Dazugeben' : 'Anrichten');
+		verb_setzen(s, s.zutaten.length > 0 ? 'Dazugeben' : 'Anrichten');
 		if (beginn == null) s.platz = null;
 		if (l.art === 'neu') s.nach = wartet_auf(d, s.id);
 	}
@@ -262,6 +273,14 @@ function anlegen(a: Aufnahme, id: string): Rezeptschritt {
 	return s;
 }
 
+/** Ein Schritt, der erst nach dem Beenden dazukommt: ohne Uhr. */
+function fertiger_schritt(a: Aufnahme, id: string): Rezeptschritt {
+	const s = anlegen(a, id);
+	s.dauer_gemessen_s = 0;
+	a.lage.jetzt = null;
+	return s;
+}
+
 function beginnen(a: Aufnahme, s: Rezeptschritt, t: number) {
 	a.lage.jetzt = { schritt: s.id, beginn: t };
 	if (a.lage.art === 'neu') s.nach = wartet_auf(a.dokument, s.id);
@@ -289,6 +308,7 @@ function zutat_suchen(d: Rezeptdokument, id: string): { z: Zutatzeile; s: Rezept
 function wohin(a: Aufnahme, h: Wohin, neu: string, t: number): Rezeptschritt {
 	const { dokument: d, lage: l } = a;
 	if (h.schritt) return schritt_von(d, h.schritt) ?? geht_nicht('Diesen Schritt gibt es nicht mehr.');
+	if (l.phase === 'durchsehen') return d.schritte.findLast(fertig) ?? d.schritte.at(-1) ?? fertiger_schritt(a, neu);
 	const jetzt = schritt_von(d, l.jetzt?.schritt);
 	if (jetzt && (h.dazu || !jetzt.laeuft_allein || l.jetzt!.beginn === null || l.art === 'nachkochen')) return jetzt;
 	if (!jetzt && (h.dazu || l.art === 'nachkochen')) {
@@ -330,15 +350,16 @@ function zutat_eintragen(a: Aufnahme, id: string, neu: Zutatzeile, h: Wohin, t: 
 	}
 	const s = wohin(a, h, schritt_id(id), t);
 	// Zweimal Mehl in dieselbe Schüssel ist eine Zeile.
-	const da = s.zutaten.find(
+	const da = l.phase === 'laeuft' && s.zutaten.find(
 		(z) => falten(z.name) === falten(neu.name) && z.menge !== null && neu.menge !== null && gleiche_einheit(z.einheit, neu.einheit) && !l.herkunft[z.id]
 	);
 	if (da) {
 		da.gemessen = da.gemessen === null || neu.gemessen === null ? null : da.gemessen + neu.gemessen;
 		da.menge = Number((da.menge! + neu.menge!).toFixed(3));
-	} else s.zutaten.push(neu);
-	l.zuletzt = da?.id ?? neu.id;
-	satz_nachziehen(a, s);
+	} else mit_satz(a, s, () => s.zutaten.push(neu));
+	l.zuletzt = (da || neu).id;
+	// Alles andere ist schon geglättet.
+	if (l.phase === 'durchsehen' && l.art === 'neu' && neu.gemessen !== null) neu.menge = menge_glaetten(neu.gemessen);
 }
 
 /* --- Eine Handlung ---------------------------------------------------- */
@@ -353,8 +374,6 @@ const zutat_text = (z: Zutatzeile) => [menge_im_satz(z), z.name].filter(Boolean)
 export function anwenden(vorher: Aufnahme, h: Handlung, id: string, t: number): Aufnahme & { was: string } {
 	const a: Aufnahme = structuredClone(vorher);
 	const { dokument: d, lage: l } = a;
-	if (l.phase === 'durchsehen' && ['wiegen', 'zutat_dazu', 'schritt_beginnen', 'schritt_fertig', 'beenden'].includes(h.art))
-		geht_nicht('Diese Aufnahme ist schon beendet.');
 	const schritt = (x: string) => schritt_von(d, x) ?? geht_nicht('Diesen Schritt gibt es nicht mehr.');
 	let was = '';
 
@@ -380,12 +399,13 @@ export function anwenden(vorher: Aufnahme, h: Handlung, id: string, t: number): 
 			if (!name) geht_nicht('Bitte einen Namen eintragen.');
 			was = `Name ${name}`;
 			// Gewogen und danach benannt, und das Rezept nennt es schon: dann gehört das Gewicht dorthin.
-			if (!l.herkunft[z.id] && im_rezept(a, name, z.menge, z.einheit)) liste.splice(liste.indexOf(z), 1);
-			else if (z.name !== name) {
-				z.name = name;
-				z.lebensmittelId = null;
-			}
-			if (s) satz_nachziehen(a, s);
+			mit_satz(a, s, () => {
+				if (!l.herkunft[z.id] && im_rezept(a, name, z.menge, z.einheit)) liste.splice(liste.indexOf(z), 1);
+				else if (z.name !== name) {
+					z.name = name;
+					z.lebensmittelId = null;
+				}
+			});
 			break;
 		}
 		case 'menge_aendern': {
@@ -405,10 +425,9 @@ export function anwenden(vorher: Aufnahme, h: Handlung, id: string, t: number): 
 		case 'zutat_weg': {
 			const { z, s, liste } = zutat_suchen(d, h.zutat);
 			was = zutat_text(z);
-			liste.splice(liste.indexOf(z), 1);
+			mit_satz(a, s, () => liste.splice(liste.indexOf(z), 1));
 			if (l.zuletzt === z.id) l.zuletzt = null;
 			if (!s) break;
-			satz_nachziehen(a, s);
 			// Ein Schritt, der nur aus ihr bestand, war noch keiner.
 			if (schritt_leer(s) && l.jetzt?.schritt === s.id && l.jetzt.beginn === null) {
 				d.schritte = d.schritte.filter((x) => x !== s);
@@ -419,23 +438,25 @@ export function anwenden(vorher: Aufnahme, h: Handlung, id: string, t: number): 
 		case 'verb': {
 			was = verb_lesen(h.verb).name;
 			if (h.schritt) {
-				verb_setzen(a, schritt(h.schritt), h.verb);
+				verb_setzen(schritt(h.schritt), h.verb);
 				break;
 			}
-			if (l.phase !== 'laeuft') geht_nicht('Diese Aufnahme ist schon beendet.');
+			if (l.phase === 'durchsehen') {
+				verb_setzen(fertiger_schritt(a, schritt_id(id)), h.verb);
+				break;
+			}
 			let s = l.jetzt?.beginn === null ? schritt_von(d, l.jetzt.schritt) : undefined;
 			if (!s) {
 				beiseite(a, t);
 				s = anlegen(a, schritt_id(id));
 			}
-			verb_setzen(a, s, h.verb);
+			verb_setzen(s, h.verb);
 			beginnen(a, s, t);
 			break;
 		}
 		case 'text': {
 			const s = schritt(h.schritt);
 			s.text = h.text.trim().slice(0, HOECHSTENS.text);
-			delete l.saetze[s.id];
 			was = 'Text';
 			break;
 		}
@@ -454,7 +475,7 @@ export function anwenden(vorher: Aufnahme, h: Handlung, id: string, t: number): 
 		case 'schritt_beginnen': {
 			const s = schritt(h.schritt);
 			was = 'Schritt begonnen';
-			if (laeufe(l).some((x) => x.schritt === s.id)) break;
+			if (l.phase === 'durchsehen' || laeufe(l).some((x) => x.schritt === s.id)) break;
 			beiseite(a, t);
 			s.dauer_gemessen_s = null;
 			beginnen(a, s, t);
@@ -474,30 +495,25 @@ export function anwenden(vorher: Aufnahme, h: Handlung, id: string, t: number): 
 			break;
 		}
 		case 'schritt_weg': {
-			const i = d.schritte.findIndex((s) => s.id === h.schritt);
-			if (i < 0) geht_nicht('Diesen Schritt gibt es nicht mehr.');
+			schritt(h.schritt);
 			was = 'Schritt gelöscht';
-			const davor = vorgaenger(d.schritte)[i].map((j) => d.schritte[j].id);
-			const danach = d.schritte[i + 1];
-			if (d.schritte[i].nach !== null && danach?.nach === null) danach.nach = davor;
-			for (const s of d.schritte) if (s.nach?.includes(h.schritt)) s.nach = [...new Set(s.nach.flatMap((n) => (n === h.schritt ? davor : [n])))];
-			d.schritte.splice(i, 1);
-			delete l.saetze[h.schritt];
-			if (l.jetzt?.schritt === h.schritt) l.jetzt = null;
-			l.nebenbei = l.nebenbei.filter((x) => x.schritt !== h.schritt);
+			a.dokument = schritt_entfernen(d, h.schritt);
+			a.lage = lage_richten(a.dokument, l);
 			break;
 		}
 		case 'foto': {
 			// Ohne Angabe gehört es zu dem, was gerade geschieht oder eben fertig wurde.
 			const s = h.schritt
 				? schritt(h.schritt)
-				: (schritt_von(d, l.jetzt?.schritt) ?? d.schritte.findLast(fertig) ?? schritt_von(d, l.nebenbei.at(-1)?.schritt) ?? anlegen(a, schritt_id(id)));
+				: (schritt_von(d, l.jetzt?.schritt) ?? d.schritte.findLast(fertig) ?? schritt_von(d, l.nebenbei.at(-1)?.schritt) ?? (l.phase === 'durchsehen' ? d.schritte.at(-1) : undefined) ?? anlegen(a, schritt_id(id)));
 			s.bildId = h.bild;
 			was = 'Foto';
 			break;
 		}
 		case 'beenden': {
 			was = 'Beendet';
+			// Zwei drücken zugleich.
+			if (l.phase === 'durchsehen') break;
 			for (const x of [...l.nebenbei, ...(l.jetzt ? [l.jetzt] : [])]) abschliessen(a, x.schritt, t);
 			if (l.art === 'neu') runden(d, true);
 			l.phase = 'durchsehen';
@@ -514,13 +530,22 @@ export function anwenden(vorher: Aufnahme, h: Handlung, id: string, t: number): 
 
 /* --- Durchsehen ------------------------------------------------------- */
 
+/** Das Gemessene, solange es noch gilt. null, wenn im Editor jemand etwas anderes eingetragen hat: Das bleibt dann. */
+const messwert = (z: Zutatzeile) =>
+	z.gemessen !== null && gleiche_einheit(z.einheit, 'g') && (z.menge === z.gemessen || z.menge === menge_glaetten(z.gemessen)) ? z.gemessen : null;
+const messzeit = (s: Rezeptschritt) =>
+	s.dauer_gemessen_s && s.dauer_s !== null && (s.dauer_s === s.dauer_gemessen_s || s.dauer_s === zeit_glaetten(s.dauer_gemessen_s)) ? s.dauer_gemessen_s : null;
+
 /** Setzt gemessene Werte geglättet oder genau ein, alle oder den einen Eintrag. */
 function runden(d: Rezeptdokument, rund: boolean, eintrag?: string) {
-	for (const s of d.schritte)
-		if (s.dauer_gemessen_s && s.dauer_s !== null && (!eintrag || eintrag === s.id))
-			s.dauer_s = rund ? zeit_glaetten(s.dauer_gemessen_s) : s.dauer_gemessen_s;
-	for (const z of alle_zutaten(d))
-		if (z.gemessen !== null && gleiche_einheit(z.einheit, 'g') && (!eintrag || eintrag === z.id)) z.menge = rund ? menge_glaetten(z.gemessen) : z.gemessen;
+	for (const s of d.schritte) {
+		const zeit = messzeit(s);
+		if (zeit !== null && (!eintrag || eintrag === s.id)) s.dauer_s = rund ? zeit_glaetten(zeit) : zeit;
+	}
+	for (const z of alle_zutaten(d)) {
+		const g = messwert(z);
+		if (g !== null && (!eintrag || eintrag === z.id)) z.menge = rund ? menge_glaetten(g) : g;
+	}
 }
 
 type Zeile = { id: string; art: 'zutat' | 'zeit'; name: string };
@@ -535,14 +560,16 @@ export function pruefliste(d: Rezeptdokument): Pruefschritt[] {
 	return d.schritte.map((s) => {
 		const zeilen = s.zutaten.map((z): Pruefzeile => {
 			const kopf = { id: z.id, art: 'zutat' as const, name: z.name };
-			if (z.gemessen === null || z.menge === null) return { ...kopf, genau: null, wert: menge_im_satz(z) };
-			const rund = menge_glaetten(z.gemessen);
-			return { ...kopf, genau: z.gemessen, rund, gerundet: z.menge === rund };
+			const genau = messwert(z);
+			if (genau === null) return { ...kopf, genau: null, wert: menge_im_satz(z) };
+			const rund = menge_glaetten(genau);
+			return { ...kopf, genau, rund, gerundet: z.menge === rund };
 		});
 		const kopf = { id: s.id, art: 'zeit' as const, name: 'Zeit' };
-		const rund = s.dauer_gemessen_s ? zeit_glaetten(s.dauer_gemessen_s) : null;
+		const genau = messzeit(s);
+		const rund = genau === null ? null : zeit_glaetten(genau);
 		if (s.dauer_s !== null)
-			zeilen.push(rund === null ? { ...kopf, genau: null, wert: dauer_text(s.dauer_s) } : { ...kopf, genau: s.dauer_gemessen_s!, rund, gerundet: s.dauer_s === rund });
+			zeilen.push(rund === null ? { ...kopf, genau: null, wert: dauer_text(s.dauer_s) } : { ...kopf, genau: genau!, rund, gerundet: s.dauer_s === rund });
 		return { schritt: s.id, titel: s.text.replace(/\.$/, ''), zeilen };
 	});
 }

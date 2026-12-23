@@ -34,17 +34,11 @@
 import { createSubscriber } from 'svelte/reactivity';
 import { geputzt, gleich, zusammenfuehren } from './rezept_abgleich';
 import { saetze_nachziehen, schritt_aendern } from './rezept_bearbeiten';
+import type { Scheitern } from './geraet';
 import type { Rezeptdokument } from './rezept_dokument';
 
 export type Stand = { version: number; entwurf: boolean; dokument: Rezeptdokument; /** Wer diesen Stand gesichert hat, wenn es jemand anderes war. */ von?: string | null };
-/** Warum etwas nicht hinauskam. `abgemeldet`: Die Sitzung gilt nicht mehr. */
-export type Scheitern =
-	| { art: 'netz' }
-	| { art: 'abgemeldet' }
-	/** Das Rezept gibt es nicht mehr. */
-	| { art: 'fehlt' }
-	/** Der Server nimmt es so nicht, mit einem Satz dazu. */
-	| { art: 'abgelehnt'; fehler: string };
+export type { Scheitern };
 export type Antwort = { art: 'gesichert'; stand: Stand } | { art: 'veraltet'; stand: Stand } | Scheitern;
 
 export interface Leitung {

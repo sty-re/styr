@@ -247,6 +247,35 @@ describe('Verlässlich', () => {
 		expect((await waage('zurueck')).status).toBe(200);
 	});
 
+	it('nennt der Waage beim Zurücknehmen das Gewicht genau dieser Zutat', async () => {
+		await neu();
+		await waage('wiegen', { g: 503, name: 'Mehl' });
+		await waage('verb', { verb: 'Kneten' });
+		await waage('wiegen', { g: 100, name: 'Butter' });
+		const tara = async () => {
+			await waage('zurueck');
+			return (await stand()).aufnahme!.tara;
+		};
+		expect(await tara()).toEqual({ nr: 3, g: -100 });
+		// Das Verb hat nichts gewogen: Die Waage bleibt, wo sie ist.
+		expect(await tara()).toEqual({ nr: 3, g: -100 });
+		expect(await tara()).toEqual({ nr: 4, g: -503 });
+	});
+
+	it('zählt beim Durchsehen die Schritte, auch wenn danach noch etwas nachkommt', async () => {
+		const id = await neu();
+		await waage('verb', { verb: 'Schneiden' });
+		await waage('verb', { verb: 'Anbraten' });
+		await waage('wiegen', { g: 300, name: 'Reis' });
+		await waage('beenden');
+		const s = (await stand()).aufnahme!;
+		const { schritte } = (await dokument_lesen(id))!.dokument;
+		expect(s).toMatchObject({ ansicht: 'durchsehen', nr: schritte.length, schritt: null, zutaten: [] });
+		expect(s.titel).not.toBe('');
+		await telefon(id, { art: 'verb', verb: 'Servieren' });
+		expect((await stand()).aufnahme).toMatchObject({ ansicht: 'durchsehen', nr: schritte.length + 1, schritt: null });
+	});
+
 	it('nimmt nichts zurück, was inzwischen jemand im Editor geschrieben hat', async () => {
 		const id = await neu();
 		await telefon(id, { art: 'verb', verb: 'Kneten' });

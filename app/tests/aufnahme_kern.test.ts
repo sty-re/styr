@@ -225,11 +225,11 @@ describe('Nachkochen', () => {
 	const beginnen = () => {
 		const r = rezept();
 		const ids = Object.fromEntries(r.schritte.flatMap((s) => [s.id, ...s.zutaten.map((z) => z.id)]).map((id) => [id, id]));
-		return { r, start: { dokument: structuredClone(r), lage: neue_lage('nachkochen', ids) } as Aufnahme };
+		return { r, start: { dokument: structuredClone(r), lage: neue_lage('nachkochen', ids) } as Aufnahme, vorlage: { faktor: 1, dokument: structuredClone(r) } };
 	};
 
 	it('misst neben dem Rezept, geht von selbst weiter und vergleicht danach', () => {
-		const { r, start } = beginnen();
+		const { r, start, vorlage } = beginnen();
 		const { a, d } = spielen(
 			[
 				[0, { art: 'schritt_beginnen', schritt: r.schritte[0].id }],
@@ -247,7 +247,7 @@ describe('Nachkochen', () => {
 		// Die Werte des Rezepts stehen unverändert da.
 		expect(d.schritte[0].zutaten[0]).toMatchObject({ menge: 0.5, einheit: 'kg', gemessen: 607 });
 		expect(d.schritte[0].dauer_s).toBe(600);
-		const v = vergleichen(r, a);
+		const v = vergleichen(r, a, vorlage);
 		expect(v.map((x) => [x.art, x.name, x.alt, x.neu])).toEqual([
 			['menge', 'Mehl', '0,5 kg', '0,6 kg'],
 			['zutat_neu', 'Salz', '', '12 g'],
@@ -255,10 +255,10 @@ describe('Nachkochen', () => {
 			['menge', 'Tomate', '3', '4'],
 			['zeit', 'Zeit', '', '5 Min.']
 		]);
-		const neu = abweichungen_uebernehmen(r, a, new Set([v[4].id, v[3].id]));
+		const neu = abweichungen_uebernehmen(r, a, vorlage, new Set([v[4].id, v[3].id]));
 		expect(neu.schritte[0]).toMatchObject({ dauer_s: 900, zutaten: [{ menge: 0.6 }, { menge: 7 }, { name: 'Salz', menge: 12, gemessen: null }] });
 		expect(neu.schritte[2]).toMatchObject({ dauer_s: null, zutaten: [{ menge: 3 }] });
-		expect(abweichungen_uebernehmen(r, a, new Set(v.map((x) => x.id)))).toEqual(r);
+		expect(abweichungen_uebernehmen(r, a, vorlage, new Set(v.map((x) => x.id)))).toEqual(r);
 	});
 
 	it('rechnet auf die Portionen des Rezepts zurück und fügt neue Schritte an ihrer Stelle ein', () => {
@@ -266,6 +266,7 @@ describe('Nachkochen', () => {
 		// Aufgenommen für acht, das Rezept ist für vier.
 		start.dokument.portionen = 8;
 		for (const s of start.dokument.schritte) for (const z of s.zutaten) z.menge = z.menge! * 2;
+		const vorlage = { faktor: 2, dokument: structuredClone(start.dokument) };
 		const { a } = spielen(
 			[
 				[0, { art: 'schritt_beginnen', schritt: r.schritte[0].id }],
@@ -276,7 +277,7 @@ describe('Nachkochen', () => {
 			],
 			start
 		);
-		const neu = abweichungen_uebernehmen(r, a, new Set());
+		const neu = abweichungen_uebernehmen(r, a, vorlage, new Set());
 		expect(neu.schritte.map((s) => s.text)).toEqual(['Mehl und Hefe kneten.', 'Zucker mischen.', 'Teig ruhen lassen.', 'Tomaten schneiden.']);
 		expect(neu.schritte[0].zutaten[0].menge).toBe(0.6);
 		expect(neu.schritte[1].zutaten[0].menge).toBe(20);

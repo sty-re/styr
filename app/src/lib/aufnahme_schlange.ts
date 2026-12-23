@@ -1,136 +1,157 @@
 /**
  * Was am Telefon beim Aufnehmen geschah und noch nicht am Server ist,
- * Fotos eingeschlossen. Liegt in IndexedDB: Ein geschlossener Tab oder ein
- * leerer Akku kostet nichts. Geschickt wird in der Reihenfolge, in der es
- * geschah, jede Handlung mit ihrer Id und wie lange sie her ist; kommt sie
- * zweimal an, zählt sie einmal (lib/server/aufnahme.ts).
+ * Fotos eingeschlossen. Liegt in IndexedDB, je Bearbeitung ein eigenes
+ * Fach (lib/geraet.ts): Ein geschlossener Tab, ein leerer Akku oder jemand
+ * anderes am selben Gerät kostet nichts und bringt nichts durcheinander.
+ *
+ * Geschickt wird in der Reihenfolge, in der es geschah, jede Handlung mit
+ * ihrer Id und wie lange sie her ist. Bestätigt ist sie erst, wenn der
+ * Server den Stand der Aufnahme zurückgibt oder sagt, dass sie zu Ende ist.
+ * Kommt sie zweimal an, zählt sie einmal (lib/server/aufnahme.ts).
+ *
+ * Nachgeholt und beim Abmelden gelöscht wird es zusammen mit dem Editor
+ * (`nachholen()`, `ungesichert()`, `vergessen()` in lib/rezept_leitung.ts).
  */
 import type { Handlung } from './aufnahme';
+import { abgemeldet_seit, anfragen_fuer, fach, type Bearbeitung, type Scheitern } from './geraet';
 import type { Aufnahmeantwort } from './server/aufnahme_weg';
-import { pfad } from './pfad';
 
 export type Wartend = {
-	nr?: number;
-	rezeptId: string;
 	id: string;
 	/** Zeitpunkt nach der Uhr dieses Geräts. */
 	wann: number;
-	handlung: Handlung | { art: 'zurueck' };
+	/** Rückgängig nennt die Handlung, die es meint. */
+	handlung: Handlung | { art: 'zurueck'; ziel: string };
 	foto?: { daten: ArrayBuffer; typ: string };
 	/** Schon einmal losgeschickt: Vielleicht kam es an, nur die Antwort nicht. */
 	versucht?: boolean;
 };
 
-/* --- Im Gerät --------------------------------------------------------- */
-
-const LADEN = 'schlange';
-let offen: Promise<IDBDatabase> | null = null;
-/** Ohne IndexedDB (privates Fenster) bleibt es im Speicher der Seite. */
-let ersatz: Wartend[] = [];
-let ersatz_nr = 0;
-
-function datenbank(): Promise<IDBDatabase> {
-	offen ??= new Promise<IDBDatabase>((gut, schlecht) => {
-		const a = indexedDB.open('styr-aufnahme', 1);
-		a.onupgradeneeded = () => a.result.createObjectStore(LADEN, { keyPath: 'nr', autoIncrement: true });
-		a.onsuccess = () => gut(a.result);
-		a.onerror = () => schlecht(a.error);
-	}).catch((f) => {
-		offen = null;
-		throw f;
-	});
-	return offen;
-}
-
-async function im_laden<T>(art: IDBTransactionMode, tun: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-	const s = (await datenbank()).transaction(LADEN, art).objectStore(LADEN);
-	return new Promise((gut, schlecht) => {
-		const a = tun(s);
-		a.onsuccess = () => gut(a.result);
-		a.onerror = () => schlecht(a.error);
-	});
-}
-
-/** Alles Wartende, der Reihe nach. */
-export async function wartende(rezeptId?: string): Promise<Wartend[]> {
-	let alle = ersatz;
-	try {
-		alle = [...((await im_laden('readonly', (s) => s.getAll())) as Wartend[]), ...ersatz];
-	} catch {
-		/* nur der Speicher */
-	}
-	return rezeptId ? alle.filter((w) => w.rezeptId === rezeptId) : alle;
-}
-
-export async function merken(w: Wartend): Promise<Wartend> {
-	try {
-		return { ...w, nr: (await im_laden('readwrite', (s) => s.add(w))) as number };
-	} catch {
-		const da = { ...w, nr: --ersatz_nr };
-		ersatz.push(da);
-		return da;
-	}
-}
-
-export async function vergessen(w: Wartend): Promise<void> {
-	ersatz = ersatz.filter((x) => x.nr !== w.nr);
-	if (w.nr === undefined || w.nr < 0) return;
-	await im_laden('readwrite', (s) => s.delete(w.nr!)).catch(() => {});
-}
-
 /* --- Zum Server ------------------------------------------------------- */
 
-/** `netz`: später noch einmal. `nein`: Der Server will es nicht, es noch einmal zu schicken hilft nicht. */
-export type Ergebnis = { art: 'gut'; antwort: Aufnahmeantwort } | { art: 'netz' } | { art: 'nein'; satz: string };
+export type Ergebnis = { art: 'gut'; antwort: Aufnahmeantwort } | Scheitern;
+export interface Aufnahmeleitung_ {
+	lesen(): Promise<Ergebnis>;
+	senden(w: Wartend): Promise<Ergebnis>;
+	/** Etwas, das nur mit Netz geht: fertig, übernehmen, verwerfen. */
+	abschliessen(was: Record<string, unknown>): Promise<Ergebnis>;
+}
+
 const GEDULD_MS = 10_000;
 /** Ein Foto über schwaches WLAN braucht länger. */
 const GEDULD_FOTO_MS = 60_000;
 
-export async function anfragen(weg: string, init: RequestInit = {}, geduld = GEDULD_MS): Promise<Ergebnis> {
-	try {
-		const a = await fetch(pfad(weg), { ...init, headers: { accept: 'application/json', ...init.headers }, signal: AbortSignal.timeout(geduld) });
-		// Umgeleitet heißt abgemeldet. Bis zur nächsten Anmeldung bleibt es liegen.
-		if (a.redirected || a.status === 401 || a.status === 429 || a.status >= 500) return { art: 'netz' };
-		const k = (await a.json()) as Aufnahmeantwort & { fehler?: string; message?: string };
-		return a.ok ? { art: 'gut', antwort: k } : { art: 'nein', satz: k.fehler ?? k.message ?? 'Das hat nicht geklappt.' };
-	} catch {
-		return { art: 'netz' };
-	}
+const ist_antwort = (x: unknown): x is Aufnahmeantwort => {
+	const a = x as { ende?: unknown; sicht?: { dokument?: { schritte?: unknown } } } | null;
+	return !!a && (Array.isArray(a.sicht?.dokument?.schritte) || a.ende === null || typeof a.ende === 'string');
+};
+
+export function leitung_fuer({ wer, rezept, id: von }: Bearbeitung): Aufnahmeleitung_ {
+	const fragen = anfragen_fuer(wer, `/rezepte/${rezept}/aufnehmen`);
+	const lesen = async (weg: string, init?: RequestInit, geduld = GEDULD_MS): Promise<Ergebnis> => {
+		const a = await fragen(weg, init, geduld);
+		if ('art' in a) return a;
+		if (ist_antwort(a.inhalt)) return { art: 'gut', antwort: a.inhalt };
+		const fehler = (a.inhalt as { fehler?: unknown } | null)?.fehler;
+		return a.status === 409 && typeof fehler === 'string' ? { art: 'abgelehnt', fehler } : { art: 'netz' };
+	};
+	const post = (n: object) => lesen('/stand', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ von, ...n }) });
+	return {
+		lesen: () => lesen('/stand'),
+		senden(w) {
+			const her_ms = Math.max(0, Date.now() - w.wann);
+			if (!w.foto || w.handlung.art !== 'foto') return post({ id: w.id, her_ms, ...w.handlung });
+			const q = new URLSearchParams({ id: w.id, von, her_ms: String(her_ms), ...(w.handlung.schritt ? { schritt: w.handlung.schritt } : {}) });
+			return lesen(`/foto?${q}`, { method: 'POST', headers: { 'content-type': w.foto.typ }, body: w.foto.daten }, GEDULD_FOTO_MS);
+		},
+		abschliessen: (was) => post({ id: crypto.randomUUID(), ...was })
+	};
 }
 
-const JSON_KOPF = { 'content-type': 'application/json' };
-export const stand_weg = (rezeptId: string) => `/rezepte/${rezeptId}/aufnehmen/stand`;
+/* --- Im Gerät --------------------------------------------------------- */
 
-export function senden(w: Wartend): Promise<Ergebnis> {
-	const her_ms = Math.max(0, Date.now() - w.wann);
-	if (w.foto && w.handlung.art === 'foto') {
-		const q = new URLSearchParams({ id: w.id, her_ms: String(her_ms), ...(w.handlung.schritt ? { schritt: w.handlung.schritt } : {}) });
-		return anfragen(`/rezepte/${w.rezeptId}/aufnehmen/foto?${q}`, { method: 'POST', headers: { 'content-type': w.foto.typ }, body: w.foto.daten }, GEDULD_FOTO_MS);
-	}
-	return anfragen(stand_weg(w.rezeptId), { method: 'POST', headers: JSON_KOPF, body: JSON.stringify({ id: w.id, her_ms, ...w.handlung }) });
+const VORSATZ = 'styr-aufnahme';
+const { tun: im_fach, darunter } = fach(VORSATZ, 'schlange');
+const weg_von = ({ wer, rezept, id }: Bearbeitung) => [VORSATZ, wer, rezept, id].join('/');
+
+export interface Schlange {
+	/** false: kein Platz oder gesperrt. Dann hängt es an der offenen Seite. */
+	merken(w: Wartend): Promise<boolean>;
+	vergessen(w: Wartend): Promise<void>;
 }
 
-/** Etwas, das nur mit Netz geht: fertig, übernehmen, verwerfen. */
-export const abschliessen = (rezeptId: string, was: Record<string, unknown>): Promise<Ergebnis> =>
-	anfragen(stand_weg(rezeptId), { method: 'POST', headers: JSON_KOPF, body: JSON.stringify({ id: crypto.randomUUID(), ...was }) });
-
-/* --- Nachholen ohne offene Seite --------------------------------------- */
-
-/** Aufnahmen, die gerade offen sind: Um die kümmert sich ihre Seite. */
-export const offene_aufnahmen = new Set<string>();
-let laeuft = false;
-
-/** Beim Start und wenn das Netz wiederkommt: alles, was ein früherer Besuch im Gerät gelassen hat. */
-export async function aufnahmen_nachholen(): Promise<void> {
-	if (laeuft || typeof indexedDB === 'undefined') return;
-	laeuft = true;
-	try {
-		for (const w of await wartende()) {
-			if (offene_aufnahmen.has(w.rezeptId)) continue;
-			if ((await senden(w)).art === 'netz') return;
-			await vergessen(w);
+/** Die Schlange **einer** Bearbeitung. */
+export function schlange_fuer(b: Bearbeitung): Schlange {
+	const seit = Date.now();
+	const wege = new Map<string, string>();
+	let nr = 0;
+	return {
+		async merken(w) {
+			if (abgemeldet_seit(b.wer, seit)) return false;
+			const weg = `${weg_von(b)}/${String(nr++).padStart(6, '0')}`;
+			try {
+				const { versucht: _, ...wert } = w;
+				await im_fach('readwrite', (s) => s.put(wert, weg));
+				wege.set(w.id, weg);
+				return true;
+			} catch {
+				return false;
+			}
+		},
+		async vergessen(w) {
+			const weg = wege.get(w.id);
+			if (weg) await im_fach('readwrite', (s) => s.delete(weg)).catch(() => {});
+			wege.delete(w.id);
 		}
-	} finally {
-		laeuft = false;
+	};
+}
+
+const schluessel = (weg: string) => im_fach('readonly', (s) => s.getAllKeys(darunter(weg))).then((k) => k.map(String).sort());
+
+/** Alle Bearbeitungen dieser Person, von denen noch etwas im Gerät liegt, die älteste zuerst. */
+export async function offene_aufnahmen(wer: string): Promise<Bearbeitung[]> {
+	const alle = await schluessel(`${VORSATZ}/${wer}`).catch(() => []);
+	const je = new Map<string, { b: Bearbeitung; weg: string }>();
+	for (const weg of alle) {
+		const [, , rezept, id] = weg.split('/');
+		if (!je.has(id)) je.set(id, { b: { wer, rezept, id }, weg });
 	}
+	const mit_zeit = await Promise.all(
+		[...je.values()].map(async ({ b, weg }) => ({ b, wann: (await im_fach('readonly', (s) => s.get(weg) as IDBRequest<Wartend | undefined>).catch(() => undefined))?.wann ?? 0 }))
+	);
+	return mit_zeit.sort((x, y) => x.wann - y.wann).map((x) => x.b);
+}
+
+/** Was eine Bearbeitung zurückließ, die es nicht mehr gibt. true: Es lag an der Verbindung, später noch einmal. */
+export async function eine_aufnahme_nachholen(b: Bearbeitung, sagen: (text: string) => void): Promise<boolean> {
+	const leitung = leitung_fuer(b);
+	let nachgetragen = false;
+	let abgelehnt = false;
+	for (const weg of await schluessel(weg_von(b))) {
+		const w = await im_fach('readonly', (s) => s.get(weg) as IDBRequest<Wartend | undefined>);
+		// Auf eine abgelehnte Handlung folgt, was sie zurücknehmen sollte: Das hat dann nichts zu tun.
+		if (w && !(abgelehnt && w.handlung.art === 'zurueck')) {
+			const e = await leitung.senden(w);
+			if (e.art === 'netz') return true;
+			// Bleibt liegen, bis sich dieselbe Person wieder anmeldet.
+			if (e.art === 'abgemeldet') return false;
+			if (e.art === 'fehlt') {
+				await aufnahme_vergessen(b);
+				sagen('Eine Aufnahme wurde inzwischen gelöscht. Was zuletzt auf diesem Gerät dazukam, ist damit weg.');
+				return false;
+			}
+			if (e.art === 'gut' && 'ende' in e.antwort && e.antwort.spaet) nachgetragen = true;
+			abgelehnt = e.art === 'abgelehnt';
+			if (e.art === 'abgelehnt') sagen(e.fehler);
+		}
+		await im_fach('readwrite', (s) => s.delete(weg));
+	}
+	if (nachgetragen) sagen(ZU_SPAET);
+	return false;
+}
+
+export const ZU_SPAET = 'Die Aufnahme war schon zu Ende. Was danach noch kam, liegt unter Fassungen, wenn es das Rezept gibt.';
+
+export async function aufnahme_vergessen(b: Bearbeitung): Promise<void> {
+	for (const weg of await schluessel(weg_von(b)).catch(() => [])) await im_fach('readwrite', (s) => s.delete(weg)).catch(() => {});
 }

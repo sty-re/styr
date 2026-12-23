@@ -10,6 +10,8 @@ import { ist_uuid } from '#lib/uuid';
 import {
 	aufnahme_fertig,
 	aufnahme_handeln,
+	aufnahme_lesen,
+	aufnahme_nachtragen,
 	aufnahme_sicht,
 	aufnahme_uebernehmen,
 	aufnahme_verwerfen,
@@ -73,18 +75,26 @@ export function handlung_lesen(n: Roh): Handlung {
 	return falsch();
 }
 
-/** `ende`: Die Aufnahme ist vorbei. Weiter geht es beim Rezept mit dieser Id, oder es gibt keins mehr (null). */
-export type Aufnahmeantwort = { sicht: Aufnahmesicht; was?: string | null } | { ende: string | null };
+/**
+ * `ende`: Die Aufnahme ist vorbei. Weiter geht es beim Rezept mit dieser Id,
+ * oder es gibt keins mehr (null). `spaet`: Die Handlung kam danach und steht
+ * nicht im Rezept, höchstens unter seinen Fassungen.
+ */
+export type Aufnahmeantwort = { sicht: Aufnahmesicht; was?: string | null } | { ende: string | null; spaet?: boolean };
 
 /** Was die Seite zeigt, oder dass es vorbei ist. null: Diese Aufnahme gab es nie, oder das ist lange her. */
 export async function aufnahme_holen(rezeptId: string): Promise<Aufnahmeantwort | null> {
 	const sicht = await aufnahme_sicht(rezeptId);
 	if (sicht) return { sicht };
-	const ziel = ziel_nach(rezeptId);
+	const ziel = await ziel_nach(rezeptId);
 	return ziel === undefined ? null : { ende: ziel };
 }
 
-/** Eine Nachricht vom Telefon: `{ id, her_ms, art, … }`. `her_ms`: So lange ist sie her, wenn sie ohne Netz gewartet hat. */
+/**
+ * Eine Nachricht vom Telefon: `{ id, her_ms, von, art, … }`. `her_ms`: So lange
+ * ist sie her, wenn sie ohne Netz gewartet hat. `von` ist die Bearbeitung, zu
+ * der sie gehört, für Nachzügler.
+ */
 export async function aufnahme_nachricht(rezeptId: string, n: unknown, wer: string | null, jetzt = Date.now()): Promise<Aufnahmeantwort | null> {
 	if (!n || typeof n !== 'object' || Array.isArray(n)) return falsch();
 	const r = n as Roh;
@@ -92,7 +102,8 @@ export async function aufnahme_nachricht(rezeptId: string, n: unknown, wer: stri
 	const wann = jetzt - (oder(r.her_ms, (x) => zahl(x, 0, HOECHSTENS_HER_MS)) ?? 0);
 	switch (r.art) {
 		case 'zurueck': {
-			const { was } = await aufnahme_zurueck(rezeptId, r.id, wann);
+			if (!(await aufnahme_lesen(rezeptId))) return aufnahme_holen(rezeptId);
+			const { was } = await aufnahme_zurueck(rezeptId, r.id, wann, handlungs_id(r.ziel) ? r.ziel : undefined);
 			const a = await aufnahme_holen(rezeptId);
 			return a && 'sicht' in a ? { ...a, was } : a;
 		}
@@ -103,8 +114,17 @@ export async function aufnahme_nachricht(rezeptId: string, n: unknown, wer: stri
 		case 'uebernehmen':
 			return { ende: await aufnahme_uebernehmen(rezeptId, Array.isArray(r.ohne) ? r.ohne.filter((x) => typeof x === 'string').slice(0, 1000) : [], wer, wann) };
 		case 'verwerfen':
-			return { ende: await aufnahme_verwerfen(rezeptId, wann) };
+		{
+			const ende = await aufnahme_verwerfen(rezeptId, { jetzt: wann, nur_leer: r.nur_leer === true });
+			return ende === undefined ? aufnahme_holen(rezeptId) : { ende };
+		}
 	}
-	await aufnahme_handeln(rezeptId, handlung_lesen(r), r.id, wann);
+	const h = handlung_lesen(r);
+	if (!(await aufnahme_lesen(rezeptId))) {
+		if (!wer || (await ziel_nach(rezeptId)) === undefined) return null;
+		const { ziel, spaet } = await aufnahme_nachtragen(rezeptId, h, r.id, oder(r.von, id) ?? r.id, wer, wann);
+		return { ende: ziel, ...(spaet ? { spaet } : {}) };
+	}
+	await aufnahme_handeln(rezeptId, h, r.id, wann);
 	return aufnahme_holen(rezeptId);
 }

@@ -1,5 +1,5 @@
 {
-  "id": "ab6000a9-c429-4f25-bf33-9aa536c6687b",
+  "id": "f2a18aa7-57c8-4849-8ef6-26de4e68f033",
   "prevId": "6d6f8a66-f6f0-447e-82ea-122614fda891",
   "version": "7",
   "dialect": "postgresql",
@@ -190,6 +190,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "vorlage": {
+          "name": "vorlage",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
         "zuletzt_am": {
           "name": "zuletzt_am",
           "type": "timestamp with time zone",
@@ -319,17 +325,23 @@
           "primaryKey": false,
           "notNull": true
         },
+        "gewogen": {
+          "name": "gewogen",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
         "vorher": {
           "name": "vorher",
           "type": "jsonb",
           "primaryKey": false,
           "notNull": false
         },
-        "version": {
-          "name": "version",
-          "type": "integer",
+        "nachher": {
+          "name": "nachher",
+          "type": "jsonb",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         }
       },
       "indexes": {

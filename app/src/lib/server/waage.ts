@@ -240,7 +240,8 @@ export function waage_verbinden(w: { id: string; name: string }, schreiben: (tex
 	const kanal: Kanal = { schreiben, nr: 0 };
 	g.kanaele.add(kanal);
 	kochen_abmelden ??= zuhoeren((b) => {
-		if (b === 'kochen' || b === 'aufnahme') void stand_auffrischen();
+		// `rezepte`: Am Entwurf, der aufgenommen wird, schreibt vielleicht jemand im Editor.
+		if (b === 'kochen' || b === 'aufnahme' || (b === 'rezepte' && letzter?.inhalt.aufnahme)) void stand_auffrischen();
 	});
 	void stand_auffrischen().then(() => {
 		if (letzter && g.kanaele.has(kanal) && kanal.nr < letzter.nr) {

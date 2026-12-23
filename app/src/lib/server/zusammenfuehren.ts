@@ -24,6 +24,7 @@ import { name_aufraeumen } from '#lib/eingabe';
 import { gleiche_einheit } from '#lib/menge';
 import { namensvarianten } from '#lib/mehrzahl';
 import { melden } from './live';
+import { wissen_vergessen } from './aufnahme_wissen';
 import { buchen, vorrat_geaendert, type Abfrage } from './vorrat';
 import { angleichen, chargen_laden, merkmale_von } from './chargen';
 import { lebensmittel_in_fassungen_ersetzen } from './rezept_dokument';
@@ -62,6 +63,7 @@ export async function lebensmittel_umbenennen(id: string, roh: string): Promise<
 	await db.update(lebensmittel).set({ name }).where(eq(lebensmittel.id, id));
 	// Die Einkaufsliste und ihr Spiegel in Home Assistant zeigen den Namen.
 	vorrat_geaendert(true);
+	wissen_vergessen();
 	return { art: 'umbenannt', id, name };
 }
 
@@ -133,6 +135,7 @@ export async function lebensmittel_zusammenfuehren(quelleId: string, zielId: str
 		return { name: ziel.name };
 	});
 	vorrat_geaendert(true);
+	wissen_vergessen();
 	melden('rezepte');
 	return ergebnis;
 }
