@@ -16,6 +16,7 @@ import { STATION_COOKIE, station_darf, station_pruefen, stationen_an, stations_c
 import { koppeln_bremsen, waage_pruefen, waagen_an } from '#lib/server/waage_geraet';
 import { akzent_css, akzent_oder_standard } from '#lib/akzente';
 import { db_schliessen } from '#lib/server/db';
+import { ki_beschreiben } from '#lib/server/ki_konfig';
 import { kochen_stoppen } from '#lib/server/kochen';
 import { alle_stroeme_schliessen } from '#lib/server/live';
 import { fuers_log } from '#lib/server/log';
@@ -70,6 +71,9 @@ export const init: ServerInit = async () => {
 	console.log(
 		`Styr: Anmeldung ${[anmeldung.lokal && 'mit lokalen Konten', anmeldung.oidc && `über ${anmeldung.oidc.name} (${anmeldung.oidc.issuer})`, ingress.aktiv && `über Home Assistant Ingress (vertraut: ${ingress.vertraut.join(', ')})`].filter(Boolean).join(' und ')}.`
 	);
+	// Wirft ebenso, wenn dazu etwas fehlt. Schlüssel nennt der Satz nie.
+	const lesen = ki_beschreiben();
+	if (lesen) console.log(`Styr: ${lesen}`);
 	await rezepte_umziehen();
 	metriken_starten();
 	morgen_starten();

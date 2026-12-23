@@ -5,10 +5,11 @@ import { db } from '#lib/server/db';
 import { lebensmittel, rezept, rezeptSchritt } from '#lib/server/db/schema';
 import { dokument_lesen, enthalten_in } from '#lib/server/rezept_dokument';
 import { ablauf_von } from '#lib/server/rezept_entfalten';
+import { angebot } from '#lib/server/ki_hinweis';
 import { gekoppelte_waagen } from '#lib/server/waage_geraet';
 import { eigene_verben } from '#lib/verben';
 
-export const load: PageServerLoad = async ({ params }) => {
+export const load: PageServerLoad = async ({ params, locals }) => {
 	const stand = await dokument_lesen(params.id);
 	if (!stand) error(404, 'Dieses Rezept gibt es nicht.');
 
@@ -38,6 +39,9 @@ export const load: PageServerLoad = async ({ params }) => {
 			.orderBy(asc(lebensmittel.name)),
 		/** Was dieser Haushalt sonst noch tut, über die festen Verben hinaus. */
 		verben: eigene_verben(texte.map((t) => t.text)),
-		waage: (await gekoppelte_waagen()) > 0
+		waage: (await gekoppelte_waagen()) > 0,
+		/** Rezepte von Fotos lesen lassen und Sprechen, null: nicht eingerichtet (docs/ki.md). */
+		lesen: locals.benutzer ? await angebot('lesen', locals.benutzer) : null,
+		sprache: locals.benutzer ? await angebot('sprache', locals.benutzer) : null
 	};
 };

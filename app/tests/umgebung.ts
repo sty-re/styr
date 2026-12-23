@@ -25,6 +25,14 @@ export const HA_TOKEN: string | undefined = undefined;
 export const HA_LISTE = 'todo.einkaufsliste';
 export const OPEN_FOOD_FACTS: 'an' | 'aus' | undefined = 'aus';
 export const OFF_KONTAKT: string | undefined = undefined;
+/* Aus; Tests setzen ihre eigene mit ki_setzen() (lib/server/ki_konfig.ts). */
+export const KI_ANBIETER: 'aus' | 'claude' | 'openai' | 'kompatibel' | undefined = 'aus';
+export const KI_SCHLUESSEL: string | undefined = undefined;
+export const KI_MODELL: string | undefined = undefined;
+export const KI_ADRESSE: string | undefined = undefined;
+export const KI_SPRACHE_ADRESSE: string | undefined = undefined;
+export const KI_SPRACHE_MODELL: string | undefined = undefined;
+export const KI_SPRACHE_SCHLUESSEL: string | undefined = undefined;
 export const HAUSHALT_NAME: string | undefined = undefined;
 export const EIGENE_ADRESSE: string | undefined = undefined;
 export const HA_APP_SLUG: string | undefined = undefined;

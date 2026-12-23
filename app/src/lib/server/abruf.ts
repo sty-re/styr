@@ -48,12 +48,12 @@ function privat(ip: string): boolean {
 	);
 }
 
-export async function oeffentlich_pruefen(url: URL) {
+export async function oeffentlich_pruefen(url: URL, nachschlagen: typeof lookup = lookup) {
 	if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new AbrufFehler('Nur Webadressen.');
 	const host = url.hostname.replace(/^\[|\]$/g, '');
 	if (/\.(ts\.net|local|lan|internal|home\.arpa)$/i.test(host) || !host.includes('.'))
 		throw new AbrufFehler('Diese Adresse ist nicht öffentlich.');
-	const adressen = isIP(host) ? [{ address: host }] : await lookup(host, { all: true });
+	const adressen = isIP(host) ? [{ address: host }] : await nachschlagen(host, { all: true });
 	if (adressen.length === 0 || adressen.some((a) => privat(a.address)))
 		throw new AbrufFehler('Diese Adresse ist nicht öffentlich.');
 }
