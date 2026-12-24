@@ -287,6 +287,13 @@ Der aktive Tab trägt ein gefülltes Symbol („Prefer filled symbols“),
 die übrigen eine Strichfassung. Die Symbole sind `aria-hidden`; die
 Beschriftung steht immer daneben.
 
+**Links nach Pleje** (Kachel auf „Heute“, Einstellungen › Verbindungen)
+bekommen `onclick={nach_safari}` (`lib/nach_safari.ts`): Vom
+Home-Bildschirm aus öffnete iOS sie sonst in einem Fenster innerhalb von
+Styr, ohne die Anmeldung aus Safari. Direkt in eine andere App vom
+Home-Bildschirm führt in iOS kein Link. Rezeptquellen bleiben
+gewöhnliche Links, damit iOS die App der Seite öffnen kann.
+
 Die Symbole kommen seit dem 2026-12-06 aus Framework7 Icons, vorher
 waren sie selbst gezeichnet. Woher, wie ein neues dazukommt und was zur
 Herkunft zu sagen ist, steht in [symbole.md](symbole.md).
