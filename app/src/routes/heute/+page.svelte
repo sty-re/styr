@@ -16,6 +16,7 @@
 	import { live_verbinden } from '#lib/live';
 	import { uhr } from '#lib/uhr';
 	import { nach_tageswechsel_laden } from '#lib/tageswechsel';
+	import { nach_safari } from '#lib/nach_safari';
 	import { pfad } from '#lib/pfad';
 	import Seite from '#lib/components/Seite.svelte';
 	import Seitenkopf from '#lib/components/Seitenkopf.svelte';
@@ -198,6 +199,7 @@
 
 		{#each klein as k, i (k.symbol)}
 			<!-- Ohne Adresse für den Browser zeigt die Kachel von Pleje nur den Stand. -->
+			<!-- svelte-ignore a11y_no_static_element_interactions (nur der Link bekommt einen Klick) -->
 			<svelte:element
 				this={'extern' in k && !k.extern ? 'div' : 'a'}
 				class="kachel"
@@ -205,6 +207,7 @@
 				href={'extern' in k ? k.extern : pfad(k.pfad)}
 				target={'extern' in k && k.extern ? k.target : undefined}
 				rel={'extern' in k && k.extern ? 'noopener external' : undefined}
+				onclick={'extern' in k && k.target === '_blank' ? nach_safari : undefined}
 			>
 				<Symbol name={k.symbol} groesse="1.3em" />
 				{#if k.zahl > 0}

@@ -4,6 +4,7 @@
 	import Schalter from '#lib/components/Schalter.svelte';
 	import Symbol from '#lib/components/Symbol.svelte';
 	import { einstellungs_aktion, rahmen_holen } from '#lib/einstellungen';
+	import { nach_safari } from '#lib/nach_safari';
 	import { pfad } from '#lib/pfad';
 	import type { PageData } from './$types';
 
@@ -103,7 +104,7 @@
 				<span class="wert" class:rot={p.stand === 'fehler'}>{p.stand === 'fehler' ? 'gestört' : 'verbunden'}</span>
 			</div>
 			{#if p.stand === 'verbunden' && p.link}
-				<a class="zeile akzent" href={p.link} target="_blank" rel="noopener noreferrer external">Pleje öffnen</a>
+				<a class="zeile akzent" href={p.link} target="_blank" rel="noopener noreferrer external" onclick={nach_safari}>Pleje öffnen</a>
 			{/if}
 			<button type="button" class="zeile rot knopfzeile" onclick={() => (frage = true)}>Verbindung trennen</button>
 		</div>

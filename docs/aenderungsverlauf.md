@@ -2,6 +2,12 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2026-12-24: **Nach Pleje geht es über Safari.** Vom Home-Bildschirm aus
+  öffnete die Kachel „zu pflegen“ Pleje in einem Fenster innerhalb von
+  Styr, und man war dort nicht angemeldet. Jetzt übernimmt Safari, ab
+  iOS 17 und bei Adressen mit `https`. Im Browser und in Home Assistant
+  ändert sich nichts.
+
 - 2026-12-23: **Home-Assistant-App: Lesen, Sprechen, Waage und Station einschalten.**
   Die App bekommt dafür eigene Optionen (styr-homeassistant, Fassung
   0.2.0.1). Editor, Aufnehmen, Sprechen und Lesen vom Foto sind in der
