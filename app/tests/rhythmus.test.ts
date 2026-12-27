@@ -114,7 +114,7 @@ describe('Abhaken schreibt die Kaufgeschichte', () => {
 		expect(await db.select().from(kauf)).toHaveLength(0);
 
 		await actions.umschalten({ request: formular(butter.id), locals: { benutzer: ben } } as any);
-		await actions.aufraeumen({} as any);
+		await actions.aufraeumen({ request: formular(butter.id) } as any);
 		expect(await db.select().from(einkaufsposten).where(eq(einkaufsposten.id, butter.id))).toHaveLength(0);
 		kaeufe = await db.select().from(kauf);
 		expect(kaeufe).toHaveLength(1);

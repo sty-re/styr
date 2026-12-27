@@ -35,6 +35,9 @@ export async function bild_verkleinern(
 
 	const stift = leinwand.getContext('2d');
 	if (!stift) throw new Error('Der Browser gibt keine Zeichenfläche her.');
+	// JPEG kennt keine Durchsicht: Ohne Grund würde sie schwarz.
+	stift.fillStyle = '#fff';
+	stift.fillRect(0, 0, breite, hoehe);
 	stift.drawImage(bild, 0, 0, breite, hoehe);
 	bild.close();
 

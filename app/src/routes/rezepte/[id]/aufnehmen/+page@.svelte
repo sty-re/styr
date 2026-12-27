@@ -14,6 +14,7 @@
 	import type { Handlungen } from '#lib/aufnahme_schlange';
 	import { hinweis_zeigen } from '#lib/hinweis.svelte';
 	import { Hinweise } from '#lib/ki_hinweise.svelte';
+	import { hoeren } from '#lib/live';
 	import { keine_verbindung } from '#lib/netz';
 	import { ablage_fuer, aufnahme_behalten, aufnahmewege_fuer, bei_abmeldung, festhalten, lesewege_fuer, nachholen, uebernehmen, verbindung_meldung } from '#lib/rezept_leitung';
 	import { neue_id } from '#lib/uuid';
@@ -53,33 +54,24 @@
 		const ohne_abmeldung = bei_abmeldung(wer, () => leitung.beenden());
 		const schlafen = wach_halten();
 		const wiegt = () => data.waage && void blick.holen();
-		let quelle: EventSource | null = null;
-		const kanal = () => {
-			if (quelle || typeof EventSource === 'undefined') return;
-			quelle = new EventSource(pfad('/live'));
-			quelle.addEventListener('open', () => {
-				leitung.holen();
-				wiegt();
-			});
-			quelle.addEventListener('aufnahme', () => leitung.holen());
+		const holen = () => leitung.holen();
+		const auflegen = hoeren({
 			// Am selben Entwurf schreibt vielleicht jemand im Editor.
-			quelle.addEventListener('rezepte', () => leitung.holen());
-			quelle.addEventListener('waage', wiegt);
-		};
-		// iOS kappt den Kanal im Hintergrund ohnehin, wie in lib/live.ts.
+			bereiche: { aufnahme: holen, rezepte: holen, waage: wiegt },
+			verbunden: () => {
+				holen();
+				wiegt();
+			}
+		});
 		const sichtbar = () => {
 			if (document.visibilityState === 'hidden') {
 				leitung.sofort_merken();
-				quelle?.close();
-				quelle = null;
 				return;
 			}
-			kanal();
 			leitung.wieder_da();
 			void liegengeblieben?.nachsehen();
 		};
 		const online = () => leitung.wieder_da();
-		kanal();
 		wiegt();
 		// Vom letzten Mal lag vielleicht noch etwas im Gerät. Es kommt wie von einem anderen Gerät hier an.
 		void nachholen(wer, sagen).then(() => liegengeblieben?.nachsehen());
@@ -88,7 +80,7 @@
 		document.addEventListener('visibilitychange', sichtbar);
 		window.addEventListener('online', online);
 		return () => {
-			quelle?.close();
+			auflegen();
 			ohne_abmeldung();
 			schlafen();
 			document.removeEventListener('visibilitychange', sichtbar);

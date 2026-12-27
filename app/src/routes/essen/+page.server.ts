@@ -4,9 +4,11 @@ import type { Actions, PageServerLoad } from './$types';
 import { db } from '#lib/server/db';
 import { essensplan, rezept } from '#lib/server/db/schema';
 import { ab_heute, abschnitt_anfang, heute_als_text, tag_gueltig, woche_ab } from '#lib/termine';
-import { ablauf_hinweise, bedarf_fuer, fehlendes } from '#lib/server/essensplan';
+import { ablauf_hinweise, bedarf_fuer, fehlt_noch } from '#lib/server/essensplan';
 import { als_fail } from '#lib/server/fehler';
-import { essen_aendern, essen_entfernen, essen_planen, essen_verschieben, fehlendes_eintragen } from '#lib/server/plan';
+import { essen_aendern, essen_entfernen, essen_planen, essen_verschieben, essen_zuruecklegen, fehlendes_eintragen } from '#lib/server/plan';
+import { zeilen_lesen } from '#lib/server/rueckgaengig';
+import { schluessel_lesen } from '#lib/server/scannen';
 import { rezepte_mit_gedaechtnis } from '#lib/server/gedaechtnis';
 import { lange_nicht } from '#lib/gedaechtnis';
 import { ist_uuid } from '#lib/uuid';
@@ -45,7 +47,7 @@ export const load: PageServerLoad = async ({ url }) => {
 
 	// Nur, was noch gekocht wird: Für vergangene Tage kauft niemand ein.
 	const kommend = ab_heute(tage, heute);
-	const bedarf = await bedarf_fuer(kommend);
+	const bedarf = (await bedarf_fuer(kommend)).map((b) => ({ ...b, fehlt_noch: fehlt_noch(b) }));
 
 	return {
 		tage,
@@ -56,7 +58,7 @@ export const load: PageServerLoad = async ({ url }) => {
 		rezepte,
 		lange_nicht: lange_nicht(rezepte, heute),
 		bedarf,
-		fehlt: fehlendes(bedarf).length,
+		fehlt: bedarf.filter((b) => b.fehlt_noch).length,
 		/** „Mozzarella läuft vorher ab · bis So“ je Eintrag (styr-intern #86). */
 		ablauf: await ablauf_hinweise(eintraege)
 	};
@@ -78,7 +80,7 @@ export const actions: Actions = {
 		const freitext = String(daten.get('freitext') ?? '');
 
 		try {
-			await essen_planen({ datum, rezept_id, freitext }, locals.benutzer?.id);
+			await essen_planen({ datum, rezept_id, freitext, id: schluessel_lesen(daten.get('schluessel')) }, locals.benutzer?.id);
 		} catch (f) {
 			return als_fail(f);
 		}
@@ -87,9 +89,19 @@ export const actions: Actions = {
 
 	entfernen: async ({ request }) => {
 		const id = String((await request.formData()).get('id') ?? '');
-		if (!id) return fail(400);
-		await essen_entfernen(id);
-		return { erfolg: true };
+		if (!ist_uuid(id)) return fail(400, { fehler: 'Diesen Eintrag gibt es nicht.' });
+		const weg = await essen_entfernen(id);
+		return { erfolg: true, geloescht: weg ? [weg] : [] };
+	},
+
+	/** „Rückgängig“ nach dem Herausnehmen. */
+	wiederherstellen: async ({ request }) => {
+		try {
+			const n = await essen_zuruecklegen(zeilen_lesen(essensplan, await request.formData()));
+			return n === 0 ? fail(400) : { erfolg: true };
+		} catch (f) {
+			return als_fail(f);
+		}
 	},
 
 	/** Einen Tag frueher oder spaeter (Kontextmenue, 2026-12-05). */

@@ -7,7 +7,7 @@ import { aufzaehlen } from '#lib/aufzaehlen';
 import { zaehler, zaehler_namen } from '#lib/server/zaehler';
 import { heute_als_text, tag_verschieben } from '#lib/termine';
 import { aktion, leeren, titelbild_geben } from './hilfe';
-import { rezepte_anlegen } from './daten';
+import { rezepte_anlegen, vorrat_anlegen } from './daten';
 import { load } from '../src/routes/heute/+page.server';
 import { actions as essen } from '../src/routes/essen/+page.server';
 import { actions as liste } from '../src/routes/liste/+page.server';
@@ -61,6 +61,17 @@ describe('Namen zu den Zahlen', () => {
 			bald_dran: [],
 			namen: { liste: [], vorrat: [] }
 		});
+	});
+});
+
+describe('Was für heute fehlt', () => {
+	it('„da“ heißt es nur, wenn Styr es von jeder Zutat weiß', async () => {
+		await vorrat_anlegen();
+		await rezepte_anlegen();
+		const [r] = await db.select({ id: rezept.id }).from(rezept).where(eq(rezept.titel, 'Pfannkuchen'));
+		await aktion(essen, 'planen', { datum: heute, rezept_id: r.id });
+		// Mehl und Eier reichen, die Milch steht in Litern im Vorrat und in ml im Rezept.
+		expect(await laden()).toMatchObject({ fehlt: [], einkaufsstand: 'offen' });
 	});
 });
 

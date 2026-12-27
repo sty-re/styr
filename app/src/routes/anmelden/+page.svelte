@@ -5,7 +5,7 @@
 	 * kommt niemand hierher: Der Server leitet gleich weiter.
 	 */
 	import { enhance } from '$app/forms';
-	import { am_netz, keine_verbindung } from '#lib/netz';
+	import { gescheitert, uebernehmen } from '#lib/netz';
 	import Anmeldeseite from '#lib/components/Anmeldeseite.svelte';
 	import Feld from '#lib/components/Feld.svelte';
 	import { pfad } from '#lib/pfad';
@@ -29,10 +29,10 @@
 				method="POST"
 				use:enhance={() => {
 					sendet = true;
-					return async ({ result, update }) => {
+					return async (eingang) => {
 						sendet = false;
-						if (result.type === 'error' && am_netz(result.error)) return keine_verbindung();
-						await update({ reset: false });
+						if (gescheitert(eingang.result)) return;
+						await uebernehmen(eingang, { reset: false });
 					};
 				}}
 			>

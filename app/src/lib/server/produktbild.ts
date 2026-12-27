@@ -15,7 +15,7 @@
  *   nach dem Start des Servers nach, unter der Drossel für Open Food
  *   Facts.
  */
-import { and, eq, inArray, isNull, or } from 'drizzle-orm';
+import { and, eq, inArray, isNull, ne, or } from 'drizzle-orm';
 import { db } from './db';
 import { produkt, produktBild } from './db/schema';
 import { holen } from './abruf';
@@ -73,14 +73,19 @@ export async function produktbild_speichern(
 	typ: string,
 	quelle: 'off' | 'eigen'
 ): Promise<ProduktFoto> {
-	return db.transaction(async (tx) => {
-		await tx.delete(produktBild).where(eq(produktBild.produktId, produktId));
-		const [b] = await tx
-			.insert(produktBild)
-			.values({ produktId, daten, typ, groesse: daten.byteLength, quelle })
-			.returning({ id: produktBild.id });
-		return { id: b.id, quelle };
-	});
+	const neu = { daten, typ, groesse: daten.byteLength, quelle };
+	const [b] = await db
+		.insert(produktBild)
+		.values({ produktId, ...neu })
+		.onConflictDoUpdate({
+			target: produktBild.produktId,
+			// Unter der Id merkt sich der Browser das Foto, ein neues braucht eine neue.
+			set: { id: crypto.randomUUID(), ...neu },
+			// Hat inzwischen jemand selbst eins aufgenommen, bleibt das.
+			...(quelle === 'off' ? { setWhere: ne(produktBild.quelle, 'eigen') } : {})
+		})
+		.returning({ id: produktBild.id });
+	return b ? { id: b.id, quelle } : (await foto_von(produktId))!;
 }
 
 /**

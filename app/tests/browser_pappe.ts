@@ -213,6 +213,10 @@ export const seite_html = (status = 200) => new Response('<html>', { status, hea
 /** Ein Rezept auf dem Server. Er prüft Version und Person, kennt nur Fotos, die er hat, und zählt mit, was ankam. */
 export class Server implements Annahme {
 	stand: Required<Stand>;
+	/** Leere Entwürfe, die mit „+“ entstanden sind. */
+	entwuerfe = new Set<string>();
+	/** Unter welcher Id jemand eine Variante wollte, der Reihe nach. */
+	varianten: string[] = [];
 	/** Wer zuletzt gesichert hat. */
 	geaendert_von: string | null = null;
 	fassungen = new Map<string, { dokument: Rezeptdokument; wer: string }>();
@@ -467,7 +471,8 @@ export class Server implements Annahme {
 		this.anfragen.push({ was: `${method} ${was}`, wer });
 		if (was === 'neu') {
 			const { id } = JSON.parse(String(init.body));
-			if (id === undefined) return json({ id: crypto.randomUUID() }, 201);
+			// Ein anderes als seins: ein leerer Entwurf, unter einer Id nur einmal.
+			if (id !== this.rezept) return this.entwuerfe.add(id), json({ version: 1, entwurf: true, dokument: neues_dokument(), von: null, sicherungen: [] }, 201);
 			if (this.geloescht) this.wieder_anlegen();
 			return this.antwort(wer, 201);
 		}
@@ -483,6 +488,11 @@ export class Server implements Annahme {
 			}
 			const n = JSON.parse(String(init.body));
 			return this.antwort(wer, this.sichern(n, wer) === 'veraltet' ? 409 : 200);
+		}
+		if (was === 'variante') {
+			const { id } = JSON.parse(String(init.body));
+			this.varianten.push(id);
+			return json({ id }, 201);
 		}
 		if (was === 'fassungen') {
 			const n = JSON.parse(String(init.body));

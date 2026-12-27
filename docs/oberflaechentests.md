@@ -55,6 +55,7 @@ bricht der Lauf gleich am Anfang ab.
 | `vorrat.spec.ts` | „Braucht Nachschub“, Orte zuklappen, Suche, Mehr/Weniger mit Neuladen, Untergrenze 0, Ändern-Blatt, auf die Liste |
 | `essen.spec.ts` | sieben Tage ab heute, Wochenwechsel, Planen mit Gedächtnis, Eintragen und Herausnehmen, „Noch besorgen“ |
 | `rezepte.spec.ts` | „Alles da“/„Fast alles da“, Rezeptspalte am Mac, Zutatenstatus, Marken im Schritt, Kochmodus, Timer |
+| `kochen.spec.ts` | Kochmodus: Doppeltipp auf „Weiter“, Timer nach „Fertig“, andere Portionen, Zurück-Geste, Pfeiltasten im Feld, Wechsel in ein anderes Rezept, ein zweites Gerät |
 | `editor.spec.ts` | Rezepteditor: neues Rezept mit drei Schritten, Foto, Zeit und Umsortieren bis „Fertig“ und Neuladen, leerer Entwurf, Zeitplan, Fassung zurückholen |
 | `einstellungen.spec.ts` | Akzentfarbe über Seiten und Neuladen, Schalter, Unterseiten |
 | `hig.spec.ts` | axe (WCAG 2.2 AA und Best Practices) hell und dunkel, Tippflächen ≥ 28 pt, keine Überbreite, Grundschrift 17 px und Dynamic Type, große Schrift (28 px), Titel und Überschriften, Viewport, Tastaturfokus am Mac |
@@ -77,6 +78,9 @@ bricht der Lauf gleich am Anfang ab.
   bis keine Anfrage mehr offen ist. Wird erst verzögert gespeichert
   (Abhaken nach dem Halten), vorher mit `waitForResponse` auf die Aktion
   warten.
+- **Zwei Knöpfe an derselben Stelle** nacheinander: dazwischen `absetzen()`.
+  Binnen einer halben Sekunde zählt es als Doppeltipp auf den ersten
+  (`lib/doppelklick.ts`), so schnell ist keine Hand.
 - **Blätter fahren hinaus**, so lange nimmt die Seite dahinter nichts an.
   Nach „Fertig“ erst `toBeHidden()` abwarten, dann tippen.
 - Nach einer Formularaktion nicht sofort mit `page.goto` weg: Das bricht

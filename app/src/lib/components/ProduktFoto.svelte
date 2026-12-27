@@ -52,7 +52,9 @@
 			const antwort = await fetch(pfad(`/produktbild/${produktId}`), {
 				method: 'POST',
 				headers: { 'content-type': 'image/jpeg' },
-				body: blob
+				body: blob,
+				// Hängt die Leitung, drehte sich der Kringel sonst für immer.
+				signal: AbortSignal.timeout(60_000)
 			});
 			if (!antwort.ok) throw new Error();
 			foto = ((await antwort.json()) as { foto: Foto }).foto;

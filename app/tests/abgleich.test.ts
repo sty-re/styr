@@ -70,7 +70,7 @@ function bildserver(antworten: Array<() => Response>) {
 	return { abruf, anfragen };
 }
 
-const als_bild = (daten: Uint8Array, kopf: Record<string, string> = {}) => () =>
+const als_bild = (daten: Uint8Array<ArrayBuffer>, kopf: Record<string, string> = {}) => () =>
 	new Response(daten, { headers: { 'content-type': 'image/png', ...kopf } });
 
 async function ben(bild_url: string | null = BILD) {

@@ -7,7 +7,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Datensatz } from '#lib/rezept_ablage';
 import { schritt_aendern } from '#lib/rezept_bearbeiten';
-import { neuer_schritt, neues_dokument, type Rezeptdokument } from '#lib/rezept_dokument';
+import { neue_zutat, neuer_schritt, neues_dokument, type Rezeptdokument } from '#lib/rezept_dokument';
 import { RezeptEditor, SICHERN_NACH_MS } from '#lib/rezept_editor.svelte';
 import { neue_id } from '#lib/uuid';
 import { seite_im } from '#lib/rezept_leitung';
@@ -153,7 +153,7 @@ describe('Wem gehört, was im Gerät liegt?', () => {
 		await nachholen('ben');
 		a.tab.netz = true;
 		const leitung = a.tab.seite.leitung_fuer(REZEPT, 'anna');
-		for (const f of [leitung.loeschen(), leitung.variante(), leitung.fassungen(), leitung.benennen('x', 'y'), leitung.zurueckholen('x', 1), leitung.importieren('https://example.org/')]) {
+		for (const f of [leitung.loeschen(), leitung.variante(1), leitung.fassungen(), leitung.benennen('x', 'y'), leitung.zurueckholen('x', 1), leitung.importieren('https://example.org/')]) {
 			await warten(10);
 			expect(await f).toEqual({ art: 'abgemeldet' });
 		}
@@ -341,6 +341,62 @@ it('auch ein neues Rezept gehört der Person, der die Seite gehört', async () =
 	expect(await zeit(seite.neues_rezept('anna'))).toEqual({ art: 'da', id: expect.any(String) });
 	g.angemeldet = 'ben';
 	expect(await zeit(seite.neues_rezept('anna'))).toEqual({ art: 'abgemeldet' });
+});
+
+describe('Der Server hat es getan, aber die Antwort kam nicht an', () => {
+	it('„+“ noch einmal legt keinen zweiten Entwurf an', async () => {
+		const { g, server } = welt();
+		const tab = new Tab(g);
+		tab.antwort_weg = true;
+		expect(await zeit(tab.seite.neues_rezept('anna'))).toEqual({ art: 'netz' });
+		tab.antwort_weg = false;
+		const zweites = await zeit(tab.seite.neues_rezept('anna'));
+		expect([...server.entwuerfe]).toEqual([zweites.art === 'da' && zweites.id]);
+		// Danach wieder ein neues.
+		await zeit(tab.seite.neues_rezept('anna'));
+		expect(server.entwuerfe.size).toBe(2);
+	});
+	it('„Als Variante sichern“ noch einmal schickt dieselbe Id, solange sich nichts geändert hat', async () => {
+		const { g, server } = welt();
+		const tab = new Tab(g);
+		const leitung = tab.seite.leitung_fuer(REZEPT, 'anna');
+		tab.antwort_weg = true;
+		await zeit(leitung.variante(3));
+		tab.antwort_weg = false;
+		await zeit(leitung.variante(3));
+		await zeit(leitung.variante(3));
+		const [a, b, c] = server.varianten;
+		expect([a === b, b === c]).toEqual([true, false]);
+		tab.antwort_weg = true;
+		await zeit(leitung.variante(3));
+		await zeit(leitung.variante(4));
+		expect(server.varianten[3]).not.toBe(server.varianten[4]);
+	});
+});
+
+describe('Ein Name, der gerade getippt wird, wenn iOS die App beendet', () => {
+	const mehl = neue_zutat({ name: 'Mehl', menge: 500, einheit: 'g' });
+	it('liegt im Gerät und kommt beim nächsten Öffnen ins Rezept', async () => {
+		const { oeffnen, server, im_geraet, nachholen } = welt();
+		const t = oeffnen();
+		t.editor.sofort_merken({ schritt: t.editor.dok.schritte[0].id, zutat: mehl });
+		await warten();
+		// Der Server erfährt nichts davon, vielleicht ist das Wort halb.
+		expect([server.stand.version, im_geraet().length]).toEqual([1, 1]);
+		t.tab.abstuerzen();
+		await nachholen();
+		expect(server.stand.dokument.schritte[0].zutaten).toMatchObject([{ name: 'Mehl', menge: 500 }]);
+		expect(im_geraet()).toEqual([]);
+	});
+	it('und geht wieder weg, wenn die Person zurückkommt', async () => {
+		const { oeffnen, server, im_geraet } = welt();
+		const t = oeffnen();
+		t.editor.sofort_merken({ schritt: t.editor.dok.schritte[0].id, zutat: mehl });
+		await warten();
+		t.editor.offenes_vergessen();
+		await warten();
+		expect([server.stand.version, im_geraet()]).toEqual([1, []]);
+	});
 });
 
 describe('Ohne Web Locks', () => {

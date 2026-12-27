@@ -2,12 +2,13 @@
  * Ein neues Rezept: `POST` mit `{ titel? }` legt einen leeren Entwurf an.
  * Bis zum „Fertig“ (`../[id]/dokument`) steht er nur in der Übersicht
  * unter „Entwürfe“. Mit `{ link }` kommt das Rezept von dieser Webseite
- * (lib/server/rezept_import.ts), `neu` sagt, ob es eben dazukam. Zurück
- * kommt die Id.
+ * (lib/server/rezept_import.ts), `neu` sagt, ob es eben dazukam, `fehlt`,
+ * was nicht mehr hineinpasste. Zurück kommt die Id.
  *
- * Mit `{ id }` entsteht ein gelöschtes Rezept wieder, leer, für den Editor,
- * der noch Änderungen daran hat (`rezept_wieder_anlegen()`). Zurück kommt
- * sein Stand wie aus `../[id]/dokument`.
+ * Mit `{ id }` entsteht ein leerer Entwurf unter dieser Id, oder es kommt der,
+ * den es schon gibt (`rezept_wieder_anlegen()`): für „+“, damit ein zweiter
+ * Versuch keinen zweiten anlegt, und für den Editor, der noch Änderungen an
+ * einem gelöschten hat. Zurück kommt sein Stand wie aus `../[id]/dokument`.
  */
 import { error, json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
@@ -21,9 +22,9 @@ async function aus_dem_netz(link: string, wer: string) {
 	const adresse = link.length <= 2000 ? ist_adresse(link.trim()) : null;
 	if (!adresse) return json({ fehler: 'Das ist kein Link zu einer Webseite.' }, { status: 400 });
 	try {
-		const { id, neu } = await rezept_uebernehmen(adresse, wer);
+		const { id, neu, fehlt } = await rezept_uebernehmen(adresse, wer);
 		console.log(`[rezeptimport] ${adresse.hostname} ${neu ? 'neu' : 'schon da'}`);
-		return json({ id, neu }, { status: neu ? 201 : 200 });
+		return json({ id, neu, fehlt }, { status: neu ? 201 : 200 });
 	} catch (f) {
 		if (!(f instanceof ImportFehler)) console.error('[rezeptimport]', adresse.hostname, f);
 		return json({ fehler: f instanceof ImportFehler ? f.message : 'Das Rezept ließ sich nicht übernehmen.' }, { status: 400 });

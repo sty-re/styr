@@ -216,3 +216,14 @@ describe('Womit gekocht wurde', () => {
 		expect(new Set(staende).size).toBe(6);
 	});
 });
+
+it('Ein geänderter Satz kommt mit den Zahlen des Rezepts zurück', () => {
+	const r: Rezeptdokument = { ...neues_dokument('Biskuit'), schritte: [neuer_schritt({ text: '3 Eier trennen.', zutaten: [neue_zutat({ name: 'Eier', menge: 3 })] })] };
+	// Gekocht für drei statt vier, gerundet mit 2,5 Eiern.
+	const weniger = (d: Rezeptdokument, text: string) => void Object.assign(d.schritte[0], { text, zutaten: [{ ...d.schritte[0].zutaten[0], menge: 2.5 }] });
+	const { a, vorlage } = nachkochen(r, (d) => weniger(d, '2,5 Eier trennen und salzen.'));
+	weniger(vorlage.dokument, '2,5 Eier trennen.');
+	vorlage.faktor = 0.75;
+	expect(vergleichen(r, a, vorlage)).toMatchObject([{ art: 'text', alt: '3 Eier trennen.', neu: '3 Eier trennen und salzen.' }]);
+	expect(abweichungen_uebernehmen(r, a, vorlage, alle(r, a, vorlage)).schritte[0]).toMatchObject({ text: '3 Eier trennen und salzen.', zutaten: [{ menge: 3 }] });
+});

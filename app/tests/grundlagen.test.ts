@@ -34,7 +34,7 @@ describe('Lebensmittel – die gemeinsame Mitte', () => {
 		const doppelt = await db.execute(
 			sql`select lower(name) as name from lebensmittel group by lower(name) having count(*) > 1`
 		);
-		expect(doppelt.rows).toHaveLength(0);
+		expect((doppelt as unknown as { rows: unknown[] }).rows).toHaveLength(0);
 
 		// "Milch" im Vorrat und in Pfannkuchen/Rührei ist ein einziger Datensatz.
 		const milch = await db.select().from(lebensmittel).where(eq(lebensmittel.name, 'Milch'));

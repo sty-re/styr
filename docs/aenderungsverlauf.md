@@ -2,6 +2,63 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2026-12-27: **Durchgang gegen Fehler.** Styr einmal ganz gelesen und
+  durchgespielt: mit gestörter Leitung, zwei Geräten zugleich, Neustart und
+  Wechsel der Fassung unter der offenen App, um Mitternacht, mit drei Jahren
+  Bestand, mit dem Finger und mit Maus und Tastatur. Rund 150 Fehler sind
+  behoben, das Aussehen ist geblieben. Was ohne Netz geschieht, steht in
+  [stoerungen.md](stoerungen.md).
+  - **Leitung:** Ohne Verbindung bleibt jede Seite stehen, statt einer
+    Fehlerseite zu weichen, und holt den Rest von selbst nach. Nach einem
+    Neustart hört sie wieder mit. Keine Anfrage wartet ewig. Haken, Mengen
+    und Neues zählen genau einmal, auch beim zweiten Versuch. Wer beim
+    Sichern weitertippt, verliert keine Zeichen („Tter“ statt „Butter“).
+  - **Vorrat und Liste:** Ein Datum allein setzt den Bestand nicht mehr
+    zurück. Ein Blatt schickt nur, was jemand geändert hat, eine Menge nur
+    zu dem Stand, den er vor sich hatte. „0.500 kg“ ist ein halbes Kilo.
+    Dieselbe Sache steht nicht mehr zweimal am selben Ort, alte Doppelte
+    lassen sich zusammenführen.
+  - **Station und Kamera:** Wartende Scans gehen nicht mehr verloren, auch
+    der unbekannte Code vor dem nächsten Scan nicht. Eine Einräum-Runde
+    von vorhin gilt Stunden später nicht mehr. Hinter einer offenen Frage
+    bucht die Kamera nichts. Die Nummer eines gelöschten Hauscodes wird nicht
+    neu vergeben.
+  - **Kochen:** Timer überleben „Fertig“ und einen Neustart
+    (Tabelle `kochsitzung`, Migration 0040). Im Kochmodus steht, für wie
+    viele gekocht wird. Ändert jemand das Rezept währenddessen, bleiben alle
+    bei ihrem Schritt. Einmal „Fertig“ heißt einmal abbuchen.
+  - **Rezepte:** „1/2 Stunde“, „180 °C Ober-/Unterhitze (160 °C Umluft)“,
+    „2 gehäufte EL“ und „3–4 Tomaten“ werden richtig gelesen, auch auf der
+    Einkaufsliste. Steht die Zutat schon am Schritt, zählt eine Menge im
+    Satz nicht mehr doppelt, und keine geht verloren, auch nicht beim Teilen
+    und Verbinden von Schritten. „6 Kartoffeln schälen“ macht aus 1 kg keine
+    6 kg. Ältere Rezepte berichtigt Styr beim Lesen (Spalte
+    `rezept.lesart`, Migration 0040). Gezogen wird der Schritt unter dem
+    Finger, auch wenn währenddessen einer dazukommt. Der Import nimmt lange
+    und kaputte Seiten und verbindet sich nur mit der Adresse, die geprüft
+    ist (`abruf.ts`).
+  - **Essen:** Reicht der Posten auf der Liste nicht, wächst er. „×“ hat
+    „Rückgängig“. „Rückgängig“ gilt der Seite, auf der gelöscht wurde. Neuer
+    Befehl `essensplan.wiederherstellen`.
+  - **Mitteilungen:** Kommt eine nicht an, versucht es Styr noch einmal. Ein
+    Tipp öffnet in der laufenden App genau die Sache. Nimmt iOS den Tipp
+    nicht an, zeigt Styr die letzte Meldung mit „Ansehen“ (`/push/zuletzt`).
+  - **Unter dem Finger rückt nichts weg:** Abgehaktes gleitet gemeinsam weg,
+    wenn 2,5 Sekunden niemand mehr tippt. „Braucht Nachschub“ ordnet sich
+    erst, wenn die Tipps auf „+“ vorbei sind, vorher buchte der nächste auf
+    die Ware darunter. Ein Doppelklick gilt nur dem, was der erste traf.
+    „Rückgängig“ bleibt beim Antippen an seiner Stelle, und eine Zahl
+    antippen und neu tippen ersetzt sie auch in Safari
+    ([oberflaeche.md](oberflaeche.md#unter-dem-finger-rückt-nichts-weg-2026-12-27)).
+  - **Am Rechner:** Der erste Klick nach dem Tippen trifft. „Rückgängig“
+    bleibt beim Schritt, und hinter einem offenen Blatt ändert Cmd+Z nichts.
+    Pfeiltasten gehen in den Umschaltern, Cmd+F findet das sichtbare
+    Suchfeld. Ein Rezept lässt sich drucken: ohne Leisten, über die ganze
+    Breite, immer hell. `tests-e2e/rechner.spec.ts` prüft das mit der Maus.
+  - **Zwei zugleich:** Wer etwas einträgt, hält dabei das Lebensmittel fest
+    (`lib/server/sperre.ts`). `tests/zugleich.test.ts` prüft das mit echtem
+    PostgreSQL.
+
 - 2026-12-27: **Anklopfen statt Schlüssel kopieren.** Unterscheiden sich die
   Adressen nur im Namen, findet Styr Pleje selbst (Einstellungen ›
   Verbindungen). „Verbinden“ antippen, in Pleje die Zahl vergleichen und

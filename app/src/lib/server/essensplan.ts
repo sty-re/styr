@@ -16,8 +16,10 @@ import { einheit_grundform, gleiche_einheit } from '#lib/menge';
 import { ablauf_vor } from '#lib/bald';
 import { heute_als_text } from '#lib/termine';
 import { packungen_lesen } from './bald';
-import { einkaufsposten, essensplan, vorrat } from './db/schema';
+import { einkaufsposten, essensplan, lebensmittel, vorrat } from './db/schema';
 import { rezepte_entfalten } from './rezept_entfalten';
+import { lebensmittel_sperren } from './sperre';
+import type { Abfrage } from './vorrat';
 
 export type Zustand = 'da' | 'knapp' | 'fehlt' | 'unklar';
 
@@ -31,20 +33,30 @@ export type Bedarf = {
 	vorhanden: number | null;
 	zustand: Zustand;
 	stehtAufDerListe: boolean;
+	/** So viel steht offen auf der Liste. null: nichts, oder Styr kann es nicht vergleichen. */
+	aufDerListe: number | null;
 	/** In welchen Rezepten es vorkommt. */
 	rezepte: string[];
 };
 
 /**
- * Was am selben Tag gekocht **und abgebucht** ist, braucht nichts mehr.
+ * Was am selben Tag gekocht **und beantwortet** ist, braucht nichts mehr.
  * Sonst hielte Styr das Essen gegen den Vorrat, den es eben geleert hat,
- * und schickte einen dafür noch einmal einkaufen (2026-12-14).
+ * und schickte einen dafür noch einmal einkaufen (2026-12-14). Auch „Nichts
+ * abbuchen“ ist eine Antwort (2026-12-27): Dann hat etwa die Scanstation
+ * beim Kochen schon ausgebucht. „Fertig“ allein genügt nicht, das tippt
+ * auch, wer sich nur durch die Schritte blättert.
  */
-const NICHT_ABGEBUCHT = sql`not exists (
-	select 1 from gekocht g join vorrat_buchung b on b.gekocht_id = g.id and b.zurueckgenommen_am is null
+const NOCH_ZU_KOCHEN = sql`not exists (
+	select 1 from gekocht g
 	where g.rezept_id = ${essensplan.rezeptId}
+		and g.erledigt_am is not null
 		and (g.gekocht_am at time zone 'Europe/Berlin')::date = ${essensplan.datum}
 )`;
+
+const hundertstel = (x: number) => Math.round(x * 100) / 100;
+/** Reicht, was da ist? Drei Milliliter zu wenig sind kein Einkauf, auf der Liste stünde „0 l“. */
+export const reicht = (da: number, noetig: number) => hundertstel(noetig - da) <= 0;
 
 /**
  * Was die Woche braucht, gegen den Vorrat gehalten.
@@ -61,7 +73,7 @@ export async function bedarf_fuer(tage: string[]): Promise<Bedarf[]> {
 	const geplant = await db
 		.select({ id: essensplan.rezeptId, portionen: essensplan.portionen })
 		.from(essensplan)
-		.where(and(isNotNull(essensplan.rezeptId), gte(essensplan.datum, von), lte(essensplan.datum, bis), NICHT_ABGEBUCHT))
+		.where(and(isNotNull(essensplan.rezeptId), gte(essensplan.datum, von), lte(essensplan.datum, bis), NOCH_ZU_KOCHEN))
 		.orderBy(asc(essensplan.datum), asc(essensplan.position));
 
 	return gegen_vorrat(await zutaten_von(geplant.map((g) => ({ id: g.id!, portionen: g.portionen }))));
@@ -128,6 +140,7 @@ async function gegen_vorrat(zutaten: Zutat[]): Promise<Bedarf[]> {
 			vorhanden: null,
 			zustand: 'fehlt',
 			stehtAufDerListe: false,
+			aufDerListe: null,
 			rezepte: [z.rezept]
 		});
 	}
@@ -144,15 +157,10 @@ async function gegen_vorrat(zutaten: Zutat[]): Promise<Bedarf[]> {
 		.where(inArray(vorrat.lebensmittelId, ids))
 		.groupBy(vorrat.lebensmittelId, vorrat.einheit);
 
-	const aufDerListe = await db
-		.select({ lebensmittelId: einkaufsposten.lebensmittelId })
-		.from(einkaufsposten)
-		.where(and(inArray(einkaufsposten.lebensmittelId, ids), eq(einkaufsposten.erledigt, false)));
-
-	const listenIds = new Set(aufDerListe.map((p) => p.lebensmittelId));
+	const posten = await offene_posten(ids);
 
 	for (const b of gesammelt.values()) {
-		b.stehtAufDerListe = listenIds.has(b.lebensmittelId);
+		Object.assign(b, stand_auf_der_liste(b, posten));
 
 		// Nur, was wirklich da ist: Eine Zeile mit 0 ist aufgebraucht und
 		// zählt nicht als "da, aber in anderer Einheit" (styr-intern #13). So
@@ -168,7 +176,7 @@ async function gegen_vorrat(zutaten: Zutat[]): Promise<Bedarf[]> {
 			if (b.menge === null) {
 				// Gebraucht wird "etwas" – da ist, was da ist.
 				b.zustand = b.vorhanden > 0 ? 'da' : 'fehlt';
-			} else if (b.vorhanden >= b.menge) {
+			} else if (reicht(b.vorhanden, b.menge)) {
 				b.zustand = 'da';
 			} else if (b.vorhanden > 0) {
 				b.zustand = 'knapp';
@@ -189,9 +197,35 @@ async function gegen_vorrat(zutaten: Zutat[]): Promise<Bedarf[]> {
 	return [...gesammelt.values()].sort((a, b) => a.name.localeCompare(b.name, 'de'));
 }
 
-/** Was auf die Einkaufsliste gehoert: fehlt oder reicht nicht. */
-export const fehlendes = (bedarf: Bedarf[]) =>
-	bedarf.filter((b) => (b.zustand === 'fehlt' || b.zustand === 'knapp') && !b.stehtAufDerListe);
+/* --- Was schon auf der Liste steht ---------------------------------- */
+type Posten = { id: string; lebensmittelId: string | null; menge: number | null; einheit: string | null };
+
+const offene_posten = (ids: string[], q: Abfrage = db): Promise<Posten[]> =>
+	q
+		.select({ id: einkaufsposten.id, lebensmittelId: einkaufsposten.lebensmittelId, menge: einkaufsposten.menge, einheit: einkaufsposten.einheit })
+		.from(einkaufsposten)
+		.where(and(inArray(einkaufsposten.lebensmittelId, ids), eq(einkaufsposten.erledigt, false)))
+		.orderBy(asc(einkaufsposten.hinzugefuegtAm), asc(einkaufsposten.id));
+
+/** Ohne Menge oder in einer anderen Einheit weiß Styr nicht, ob es reicht. Dann gilt: steht drauf. */
+function stand_auf_der_liste(b: Bedarf, posten: Posten[]): Pick<Bedarf, 'stehtAufDerListe' | 'aufDerListe'> {
+	const meine = posten.filter((p) => p.lebensmittelId === b.lebensmittelId);
+	const vergleichbar = meine.length > 0 && meine.every((p) => p.menge !== null && gleiche_einheit(p.einheit, b.einheit));
+	return { stehtAufDerListe: meine.length > 0, aufDerListe: vergleichbar ? meine.reduce((summe, p) => summe + p.menge!, 0) : null };
+}
+
+/** So viel davon ist zu kaufen, bei „knapp“ nur die Lücke. null: Das Rezept nennt keine Menge. */
+const zu_kaufen = (b: Bedarf) => (b.menge !== null && b.zustand === 'knapp' && b.vorhanden !== null ? hundertstel(b.menge - b.vorhanden) : b.menge);
+
+/** Fehlt es oder reicht es nicht, und steht auch nicht genug davon auf der Liste? */
+export function fehlt_noch(b: Bedarf): boolean {
+	if (b.zustand !== 'fehlt' && b.zustand !== 'knapp') return false;
+	const noetig = zu_kaufen(b);
+	return !b.stehtAufDerListe || (noetig !== null && typeof b.aufDerListe === 'number' && !reicht(b.aufDerListe, noetig));
+}
+
+/** Was auf die Einkaufsliste gehoert. */
+export const fehlendes = (bedarf: Bedarf[]) => bedarf.filter(fehlt_noch);
 
 /**
  * Was der Knopf „Einkaufen“ am Rezept sagt (2026-12-14): etwas fehlt,
@@ -207,29 +241,33 @@ export function einkaufsstand(bedarf: Bedarf[]): Einkaufsstand {
 }
 
 /**
- * Traegt das Fehlende ein. Was schon offen auf der Liste steht, wird
- * uebersprungen – zweimal Mehl auf dem Zettel ist kein Gewinn.
+ * Traegt das Fehlende ein. Steht schon etwas davon auf der Liste, aber zu
+ * wenig, wächst der Posten – zweimal Mehl auf dem Zettel ist kein Gewinn,
+ * und zwei Rezepte brauchen mehr Milch als eins (2026-12-27).
  */
 export async function auf_die_liste(bedarf: Bedarf[], benutzer_id?: string): Promise<number> {
 	const offen = fehlendes(bedarf);
 	if (offen.length === 0) return 0;
 
-	await db.insert(einkaufsposten).values(
-		offen.map((b) => ({
-			lebensmittelId: b.lebensmittelId,
-			// Bei "knapp" nur die Luecke, nicht die ganze Menge.
-			menge:
-				b.menge === null
-					? null
-					: b.zustand === 'knapp' && b.vorhanden !== null
-						? Math.round((b.menge - b.vorhanden) * 100) / 100
-						: b.menge,
-			einheit: b.einheit,
-			hinzugefuegtVon: benutzer_id
-		}))
-	);
-
-	return offen.length;
+	return db.transaction(async (tx) => {
+		// Tippen zwei zugleich, wartet hier einer und sieht danach, was der andere eingetragen hat.
+		const ids = [...new Set(offen.map((b) => b.lebensmittelId))];
+		const da = await lebensmittel_sperren(tx, ids);
+		const posten = await offene_posten(ids, tx);
+		const neu: (typeof einkaufsposten.$inferInsert)[] = [];
+		let n = 0;
+		for (const b of offen) {
+			const stand = stand_auf_der_liste(b, posten);
+			if (!da.has(b.lebensmittelId) || !fehlt_noch({ ...b, ...stand })) continue;
+			n++;
+			const menge = zu_kaufen(b);
+			const erster = posten.find((p) => p.lebensmittelId === b.lebensmittelId);
+			if (erster) await tx.update(einkaufsposten).set({ menge: hundertstel(erster.menge! + menge! - stand.aufDerListe!) }).where(eq(einkaufsposten.id, erster.id));
+			else neu.push({ lebensmittelId: b.lebensmittelId, menge, einheit: b.einheit, hinzugefuegtVon: benutzer_id });
+		}
+		if (neu.length > 0) await tx.insert(einkaufsposten).values(neu);
+		return n;
+	});
 }
 
 /**

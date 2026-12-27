@@ -29,6 +29,9 @@ export function wortzahl(wort: string): number | null {
 	return m && Object.hasOwn(EINER, m[1]) && Object.hasOwn(ZEHNER, m[2]) ? EINER[m[1]] + ZEHNER[m[2]] : null;
 }
 
+/** „Sieben Eier“, „sieben große Zwiebeln“, „sieben bis acht Minuten“. In „das Mehl sieben und …“ ist es das Verb. */
+const GEZAEHLTES = /^\s+(?:bis\s|(?:(?!(?:und|oder|dann|danach|mit|in|im|ins|auf|für|zu|zum|zur|über|unter|durch)\s)\p{Ll}+\s+)?\p{Lu})/u;
+
 const BRUCH: Record<string, string> = { halb: '1/2', viertel: '1/4', dreiviertel: '3/4', drittel: '1/3', achtel: '1/8' };
 
 export function zahlen_aus_worten(text: string): string {
@@ -40,8 +43,9 @@ export function zahlen_aus_worten(text: string): string {
 				const zahl = n === undefined ? 1 : wortzahl(n);
 				return zahl === null ? ganz : `${zahl},5`;
 			})
-			.replace(/(?<![\p{L}-])\p{L}+(?![\p{L}-])/gu, (w) => {
+			.replace(/(?<![\p{L}-])\p{L}+(?![\p{L}-])/gu, (w, wo: number, ganz: string) => {
 				const n = wortzahl(w);
+				if (n === 7 && !GEZAEHLTES.test(ganz.slice(wo + w.length))) return w;
 				return n === null || n === 1 ? w : String(n);
 			})
 	);

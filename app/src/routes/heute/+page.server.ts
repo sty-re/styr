@@ -2,8 +2,8 @@ import { and, asc, eq, gte, lte, sql } from 'drizzle-orm';
 import type { PageServerLoad } from './$types';
 import { db } from '#lib/server/db';
 import { essensplan, rezept } from '#lib/server/db/schema';
-import { heute_als_text, tag_verschieben } from '#lib/termine';
-import { bedarf_fuer } from '#lib/server/essensplan';
+import { heute_als_text, tag_in_berlin, tag_verschieben } from '#lib/termine';
+import { bedarf_fuer, einkaufsstand, fehlt_noch } from '#lib/server/essensplan';
 import { zaehler_namen } from '#lib/server/zaehler';
 import { bald_dran } from '#lib/server/rhythmus';
 import { wird_gekocht } from '#lib/server/kochen';
@@ -55,8 +55,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 			.filter(Boolean);
 
 	// Fertig gekocht, aber noch nicht abgebucht. Wird es gerade wieder
-	// gekocht, zählt das.
-	const gekocht = fragen.filter((f) => !kochen.some((k) => k.rezeptId === f.rezeptId));
+	// gekocht, zählt das. Läuft nur noch die Uhr, steht beides da.
+	const gekocht = fragen.filter((f) => !kochen.some((k) => k.rezeptId === f.rezeptId && k.namen.length > 0));
 	const heutige = eintraege.filter((e) => e.datum === heute);
 
 	return {
@@ -67,9 +67,9 @@ export const load: PageServerLoad = async ({ locals }) => {
 		/** Was für heute fehlt oder nicht reicht – auch, wenn es schon auf der Liste steht. */
 		fehlt: bedarf
 			.filter((b) => b.zustand === 'fehlt' || b.zustand === 'knapp')
-			.map((b) => ({ name: b.name, aufDerListe: b.stehtAufDerListe })),
-		/** Hat das Essen von heute überhaupt Zutaten, die Styr kennt? */
-		zutaten_bekannt: bedarf.some((b) => b.zustand !== 'unklar'),
+			.map((b) => ({ name: b.name, aufDerListe: !fehlt_noch(b) })),
+		/** „da“ nur, wenn Styr es von jeder Zutat weiß, wie am Rezept. */
+		einkaufsstand: einkaufsstand(bedarf),
 		woche: Array.from({ length: VORSCHAU_TAGE }, (_, i) => {
 			const tag = tag_verschieben(heute, i + 1);
 			return { tag, essen: essen_an(tag) };
@@ -81,7 +81,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 		gekocht,
 		/** Was an Haus und Technik zu pflegen ist, aus Pleje; `null` ohne Verbindung oder wenn die Person sie nicht will. */
 		pflege,
-		/** Alles von heute ist gekocht: Dann steht es schon in der Kachel „… gekocht“. */
-		essen_gekocht: heutige.length > 0 && heutige.every((e) => gekocht.some((g) => g.rezeptId === e.rezeptId))
+		/** Alles von heute ist heute gekocht: Dann steht es schon in der Kachel „… gekocht“. */
+		essen_gekocht: heutige.length > 0 && heutige.every((e) => gekocht.some((g) => g.rezeptId === e.rezeptId && tag_in_berlin(g.gekochtAm) === heute))
 	};
 };

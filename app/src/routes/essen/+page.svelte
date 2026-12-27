@@ -1,5 +1,7 @@
 <script lang="ts">
+	import { onMount, untrack } from 'svelte';
 	import { enhance } from '$app/forms';
+	import type { SubmitFunction } from '$app/forms';
 	import { menge_zeigen } from '#lib/menge';
 	import Seite from '#lib/components/Seite.svelte';
 	import Abschnittskopf from '#lib/components/Abschnittskopf.svelte';
@@ -11,7 +13,10 @@
 	import { page } from '$app/state';
 	import { nach_tageswechsel_laden } from '#lib/tageswechsel';
 	import { langer_druck } from '#lib/druck';
-	import { absenden, netz_sicher } from '#lib/netz';
+	import { live_verbinden } from '#lib/live';
+	import { absenden, NEU, netz_sicher, uebernehmen } from '#lib/netz';
+	import { geloescht_melden } from '#lib/rueckgaengig';
+	import { stelle_halten } from '#lib/stelle';
 	import { pfad } from '#lib/pfad';
 	import { zuletzt } from '#lib/zuletzt.svelte';
 	import Blatt from '#lib/components/Blatt.svelte';
@@ -21,8 +26,26 @@
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 
+	/* Plant, kocht oder räumt jemand anderes, steht es hier gleich mit da. */
+	onMount(() => live_verbinden(['essensplan', 'vorrat', 'liste', 'kochen']));
+
 	/** Der Tag, dessen Eingabe gerade offen steht. */
 	let offener_tag: string | null = $state(null);
+
+	/** Bis die Antwort da ist, zählt nur der erste Tipp: Sonst steht dasselbe Essen zweimal im Plan. Kommt keine, geht es nach einer Weile wieder. */
+	const ANTWORT_MS = 15_000;
+	function einmal(absenden: SubmitFunction): SubmitFunction {
+		let seit = 0;
+		return async (a) => {
+			if (Math.abs(Date.now() - seit) < ANTWORT_MS) return a.cancel();
+			seit = Date.now();
+			const danach = await absenden(a);
+			return async (eingang) => {
+				seit = 0;
+				await danach?.(eingang);
+			};
+		};
+	}
 
 	/* Enter im Textfeld (am iPhone „Fertig“) trägt den Text ein. Ohne das
 	   schickt der Browser den ersten Absendeknopf im Formular mit – das ist
@@ -80,7 +103,7 @@
 		const liste: Eintrag[] = [];
 		if (e.rezeptId)
 			liste.push(
-				{ text: 'Rezept öffnen', tun: zu(() => goto(pfad(`/rezepte/${e.rezeptId}`))) },
+				{ text: 'Rezept öffnen', tun: zu(() => goto(rezept_weg(e))) },
 				{ text: 'Portionen', wert: String(portionen_von(e)), tun: zu(() => portionen_oeffnen(e)) }
 			);
 		liste.push(
@@ -89,11 +112,36 @@
 			{
 				text: 'Aus dem Plan nehmen',
 				zerstoerend: true,
-				tun: zu(() => absenden('entfernen', { id: e.id }, name))
+				tun: zu(() => herausnehmformulare[e.id]?.requestSubmit())
 			}
 		);
 		return liste;
 	});
+
+	/* --- Aus dem Plan nehmen ------------------------------------------ *
+	 * Mit „Rückgängig“ wie überall. Geht die Zeile, rückt das nächste Essen
+	 * unter den Finger, und ein Doppeltipp nähme es mit. Deshalb hält
+	 * lib/stelle.ts die Stelle des „×“ noch einen Augenblick fest.        */
+	const herausnehmformulare: Record<string, HTMLFormElement | undefined> = $state({});
+	let geht: { id: string; knopf: Element | null } | null = null;
+	const herausnehmen = (e: Geplant): SubmitFunction => {
+		const name = `„${e.titel ?? e.freitext}“`;
+		const melden = geloescht_melden(`${name} herausgenommen`, name);
+		return (a) => {
+			geht = { id: e.id, knopf: a.formElement.querySelector('.weg') };
+			return melden(a);
+		};
+	};
+	$effect.pre(() => {
+		// Noch vor der Änderung, danach steht der Knopf nicht mehr da.
+		const noch_da = new Set(data.eintraege.map((e) => e.id));
+		if (!geht || noch_da.has(geht.id)) return;
+		untrack(() => stelle_halten(geht?.knopf));
+		geht = null;
+	});
+
+	/** Was im Plan für mehr steht, soll auch am Rezept für mehr stehen. */
+	const rezept_weg = (e: Geplant) => pfad(`/rezepte/${e.rezeptId}${e.portionen === null ? '' : `?portionen=${e.portionen}`}`);
 
 	/* --- Für wie viele (2026-12-23) ---------------------------------- */
 	const portionen_von = (e: Geplant) => e.portionen ?? e.im_rezept ?? 1;
@@ -119,10 +167,12 @@
 	let da_offen = $state(false);
 	const sachen = (n: number) => `${n} ${n === 1 ? 'Sache' : 'Sachen'}`;
 
-	/* Was schon auf der Liste steht, ist erledigt genug: Dann zählt nicht
-	   mehr, wie viel davon da ist. Beides zusammen machte die Zeile hoch. */
+	/* Was in der nötigen Menge auf der Liste steht, ist erledigt genug: Dann
+	   zählt nicht mehr, wie viel davon da ist. Beides zusammen machte die
+	   Zeile hoch. */
 	function zusatz(b: Bedarf): string {
 		if (b.zustand === 'da') return '';
+		if (b.stehtAufDerListe && b.fehlt_noch) return `${menge_zeigen(b.aufDerListe, b.einheit)} auf der Liste`;
 		if (b.stehtAufDerListe) return 'steht auf der Liste';
 		return b.zustand === 'knapp' && b.vorhanden !== null ? `${menge_zeigen(b.vorhanden, b.einheit)} da` : '';
 	}
@@ -196,7 +246,7 @@
 							<!-- Bild im Link: Die ganze linke Hälfte der Zeile führt zum
 							     Rezept, mindestens 44 pt hoch (#UX-3, vorher nur der Text
 							     mit 24 pt). -->
-							<a class="titel" href={pfad(`/rezepte/${e.rezeptId}`)}>
+							<a class="titel" href={rezept_weg(e)}>
 								{#if e.hatBild}
 									<img src={pfad(`/rezepte/${e.rezeptId}/bild`)} alt="" loading="lazy" />
 								{/if}
@@ -215,7 +265,7 @@
 							</button>
 						{/if}
 
-						<form method="POST" action={aktion('entfernen')} use:enhance={netz_sicher(`„${e.titel ?? e.freitext}“`)}>
+						<form method="POST" action={aktion('entfernen')} bind:this={herausnehmformulare[e.id]} use:enhance={herausnehmen(e)}>
 							<input type="hidden" name="id" value={e.id} />
 							<button type="submit" class="weg" aria-label="{e.titel ?? e.freitext} aus dem Plan nehmen">
 								<Symbol name="kreuz" groesse="0.85em" />
@@ -229,12 +279,15 @@
 						method="POST"
 						action={aktion('planen')}
 						class="planen"
-						use:enhance={netz_sicher(
-							'der Plan',
-							async ({ update }) => {
-								await update({ reset: true });
-								offener_tag = null;
-							}
+						use:enhance={einmal(
+							netz_sicher(
+								'das Essen',
+								async (eingang) => {
+									if (eingang.result.type === 'success') offener_tag = null;
+									await uebernehmen(eingang);
+								},
+								NEU
+							)
 						)}
 					>
 						<input type="hidden" name="datum" value={tag} />
@@ -437,6 +490,8 @@
 		margin: 0 0 var(--raum-5);
 		padding: 0;
 		display: grid;
+		/* Nicht breiter als die Seite, auch wenn der Inhalt es gern wäre. */
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--raum-2);
 	}
 
@@ -655,6 +710,8 @@
 	.planen select,
 	.planen input {
 		flex: 1 1 10rem;
+		/* Eine Auswahl ist sonst so breit wie ihr längster Eintrag: Bei einem langen Rezeptnamen lag „Eintragen“ neben dem Bildschirm. */
+		min-width: 0;
 		min-height: var(--treffflaeche);
 		padding: 0 var(--raum-3);
 		border: 0.5px solid var(--linie);
@@ -662,6 +719,11 @@
 		background: var(--flaeche-tief);
 		color: var(--text);
 		font-size: var(--koerper);
+	}
+
+	/* Am Telefon steht die Auswahl allein, am Mac neben dem Textfeld. */
+	.planen select {
+		flex-basis: 16rem;
 	}
 
 	.planen-fuss {

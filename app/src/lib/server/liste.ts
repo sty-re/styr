@@ -2,17 +2,20 @@
  * Einen Posten auf die Einkaufsliste setzen – an einer Stelle, für die
  * Seite und für die Schnittstelle `/api/liste` (2026-12-04).
  */
-import { and, asc, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import { db } from './db';
 import { einkaufsposten, kauf, lebensmittel } from './db/schema';
-import { eingabe_zerlegen, einheit_waehlen, menge_zerlegen, name_aufraeumen } from '#lib/eingabe';
-import { lebensmittel_finden } from './lebensmittel';
+import { einheit_lesen, einheit_waehlen, menge_zerlegen, name_aufraeumen } from '#lib/eingabe';
 import { gilt_fuer, laden_abtrennen, laden_von, laeden, type Laden } from '#lib/laeden';
 import { kategorie_rang } from '#lib/kategorien';
 import { aufzaehlung_trennen, eingetragen_sagen, liste_sagen } from '#lib/sprache';
 import { listenposten_formatieren, listenposten_lesen, type ApiListenPosten } from './api_v1';
 import { Fachfehler } from './fehler';
 import { liste_geaendert } from './live';
+import { eingabe_deuten, lebensmittel_finden } from './lebensmittel';
+import { VERSUCHE, naechster_schluessel } from './schon_da';
+import { mit_lebensmittel } from './sperre';
+import { ist_uuid } from '#lib/uuid';
 
 /** `laden`: in der Eingabe genannt und dem Lebensmittel zugeordnet („Milch von ALDI“). */
 export type Eingetragen = { name: string; schon_drauf: boolean; laden: Laden['schluessel'] | null };
@@ -25,42 +28,59 @@ export type EingetragenMitId = Eingetragen & { id: string };
 export async function posten_eintragen_mit_id(
 	eingabe: string,
 	benutzerId: string | undefined,
-	{ doppelt = true }: { doppelt?: boolean } = {}
+	/** `menge`: schon als Zahl da, dann ist `eingabe` nur der Name. Als Text gelesen würde aus 1,125 kg „1.125“, also tausend. */
+	{ doppelt = true, menge, id }: { doppelt?: boolean; menge?: { menge: number; einheit: string | null }; /** Vom Gerät: Mit derselben Id steht es nur einmal da, auch wenn die erste Antwort verloren ging. */ id?: string | null } = {}
 ): Promise<EingetragenMitId | null> {
 	const { rest, laden } = laden_abtrennen(eingabe.trim());
-	const zerlegt = eingabe_zerlegen(rest);
+	const zerlegt = menge ? { ...menge, name: rest } : await eingabe_deuten(rest);
 	const name = name_aufraeumen(zerlegt.name);
 	if (!name) return null;
+	if (/^[-−–]\s?\d/.test(name)) throw new Fachfehler('Bitte eine Menge über null eintragen.');
 
-	const eintrag = await lebensmittel_finden(name, zerlegt.einheit);
-	// Wie im Menü: Der Laden gilt für das Lebensmittel, nicht nur für
-	// diese Zeile. Auch wenn es schon auf der Liste steht.
-	if (laden) await db.update(lebensmittel).set({ laden }).where(eq(lebensmittel.id, eintrag.id));
+	return mit_lebensmittel(name, zerlegt.einheit, async (eintrag, tx) => {
+		// Wie im Menü: Der Laden gilt für das Lebensmittel, nicht nur für
+		// diese Zeile. Auch wenn es schon auf der Liste steht.
+		if (laden) await tx.update(lebensmittel).set({ laden }).where(eq(lebensmittel.id, eintrag.id));
+		if (!doppelt) {
+			// Zweimal im selben Moment gesagt ist einmal: Der Zweite wartet und findet, was der Erste eingetragen hat.
+			const [offen] = await tx
+				.select({ id: einkaufsposten.id, name: lebensmittel.name })
+				.from(einkaufsposten)
+				.innerJoin(lebensmittel, eq(einkaufsposten.lebensmittelId, lebensmittel.id))
+				.where(and(eq(einkaufsposten.lebensmittelId, eintrag.id), eq(einkaufsposten.erledigt, false)))
+				.limit(1);
+			if (offen) return { id: offen.id, name: offen.name, schon_drauf: true, laden };
+		}
 
-	if (!doppelt) {
-		const [offen] = await db
-			.select({ id: einkaufsposten.id, name: lebensmittel.name })
-			.from(einkaufsposten)
-			.innerJoin(lebensmittel, eq(einkaufsposten.lebensmittelId, lebensmittel.id))
-			.where(and(eq(einkaufsposten.lebensmittelId, eintrag.id), eq(einkaufsposten.erledigt, false)))
-			.limit(1);
-		if (offen) return { id: offen.id, name: offen.name, schon_drauf: true, laden };
-	}
-
-	const [angelegt] = await db
-		.insert(einkaufsposten)
-		.values({
-			lebensmittelId: eintrag.id,
-			menge: zerlegt.menge,
-			einheit: einheit_waehlen(zerlegt.menge, zerlegt.einheit, eintrag.standardEinheit),
-			hinzugefuegtVon: benutzerId
-		})
-		.returning({ id: einkaufsposten.id });
-	const [l] = await db
-		.select({ name: lebensmittel.name })
-		.from(lebensmittel)
-		.where(eq(lebensmittel.id, eintrag.id));
-	return { id: angelegt.id, name: l?.name ?? name, schon_drauf: false, laden };
+		const posten = async (nr: string) => (await tx.select({ id: einkaufsposten.id }).from(einkaufsposten).where(eq(einkaufsposten.id, nr)))[0];
+		const anlegen = async (id?: string) =>
+			(
+				await tx
+					.insert(einkaufsposten)
+					.values({
+						id,
+						lebensmittelId: eintrag.id,
+						menge: zerlegt.menge,
+						einheit: einheit_waehlen(zerlegt.menge, zerlegt.einheit, eintrag.standardEinheit),
+						hinzugefuegtVon: benutzerId
+					})
+					.onConflictDoNothing()
+					.returning({ id: einkaufsposten.id })
+			)[0];
+		let angelegt: { id: string } | undefined;
+		for (let nr = id && ist_uuid(id) ? id : null, n = 0; nr && !angelegt && n < VERSUCHE; nr = naechster_schluessel(nr), n++) {
+			// Gekauft und aus dem Wagen geräumt: Unter dieser Id steht schon ein Kauf.
+			const [gekauft] = await tx.select({ id: kauf.id }).from(kauf).where(eq(kauf.postenId, nr)).limit(1);
+			// Steht es noch da, auch im Wagen, ist es angekommen.
+			angelegt = (await posten(nr)) ?? (gekauft ? undefined : ((await anlegen(nr)) ?? (await posten(nr))));
+		}
+		angelegt ??= (await anlegen())!;
+		const [l] = await tx
+			.select({ name: lebensmittel.name })
+			.from(lebensmittel)
+			.where(eq(lebensmittel.id, eintrag.id));
+		return { id: angelegt.id, name: l?.name ?? name, schon_drauf: false, laden };
+	});
 }
 
 /**
@@ -75,7 +95,7 @@ export async function posten_eintragen_mit_id(
 export async function posten_eintragen(
 	eingabe: string,
 	benutzerId: string | undefined,
-	optionen?: { doppelt?: boolean }
+	optionen?: { doppelt?: boolean; id?: string | null }
 ): Promise<Eingetragen | null> {
 	const r = await posten_eintragen_mit_id(eingabe, benutzerId, optionen);
 	if (!r) return null;
@@ -189,12 +209,11 @@ export async function liste_lesen(
 /** Eintragen mit Notiz und Antwort, `eingabe` oder `name` mit `menge` und `einheit`. */
 export async function posten_eintragen_daten(d: Record<string, unknown>, benutzerId: string | undefined) {
 	let eingabe = typeof d.eingabe === 'string' ? d.eingabe.trim() : '';
-	if (!eingabe && typeof d.name === 'string' && d.name.trim()) {
-		const teile: string[] = [];
-		if (typeof d.menge === 'number' && Number.isFinite(d.menge)) teile.push(String(d.menge));
-		if (typeof d.einheit === 'string' && d.einheit.trim()) teile.push(d.einheit.trim());
-		teile.push(d.name.trim());
-		eingabe = teile.join(' ');
+	let menge: { menge: number; einheit: string | null } | undefined;
+	if (!eingabe && typeof d.name === 'string') {
+		eingabe = d.name.trim();
+		const einheit = typeof d.einheit === 'string' ? d.einheit.trim() : '';
+		if (typeof d.menge === 'number' && Number.isFinite(d.menge) && d.menge > 0) menge = { menge: d.menge, einheit: einheit ? (einheit_lesen(einheit) ?? einheit) : null };
 	}
 	if (!eingabe) throw new Fachfehler('Bitte „eingabe“ oder „name“ angeben.');
 	if (eingabe.length > 200) throw new Fachfehler('Das ist zu lang.');
@@ -207,7 +226,7 @@ export async function posten_eintragen_daten(d: Record<string, unknown>, benutze
 		notiz = sauber;
 	}
 
-	const r = await posten_eintragen_mit_id(eingabe, benutzerId, { doppelt: d.doppelt !== false });
+	const r = await posten_eintragen_mit_id(eingabe, benutzerId, { doppelt: d.doppelt !== false, menge });
 	if (!r) throw new Fachfehler('Bitte etwas eintragen.');
 	if (notiz && !r.schon_drauf) {
 		await db.update(einkaufsposten).set({ notiz }).where(eq(einkaufsposten.id, r.id));
@@ -283,9 +302,9 @@ export async function posten_loeschen(id: string) {
 	return geloescht;
 }
 
-/** Räumt alles Abgehakte weg und gibt die Zeilen zurück. Die Kaufgeschichte bleibt. */
-export async function liste_aufraeumen() {
-	const geloescht = await db.delete(einkaufsposten).where(eq(einkaufsposten.erledigt, true)).returning();
+/** Räumt alles Abgehakte weg und gibt die Zeilen zurück, mit `gesehen` nur davon. Die Kaufgeschichte bleibt. */
+export async function liste_aufraeumen(gesehen?: string[]) {
+	const geloescht = await db.delete(einkaufsposten).where(and(eq(einkaufsposten.erledigt, true), gesehen ? inArray(einkaufsposten.id, gesehen) : undefined)).returning();
 	if (geloescht.length > 0) liste_geaendert();
 	return geloescht;
 }

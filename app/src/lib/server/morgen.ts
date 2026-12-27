@@ -25,14 +25,17 @@
  * Ein Zeitgeber schaut jede Minute nach. Läuft der Container zur
  * Uhrzeit nicht, kommt die Meldung beim nächsten Blick bis Mitternacht
  * nach. Den Tag vermerkt ein bedingtes UPDATE **vor** dem Versand:
- * Laufen kurz zwei Zeitgeber (Neustart), schickt nur einer.
+ * Laufen kurz zwei Zeitgeber (Neustart), schickt nur einer. Nahm sie dann
+ * kein einziges Gerät an, etwa weil das Internet weg ist, geht der Vermerk
+ * wieder weg, und Styr versucht es noch einmal, mit wachsendem Abstand
+ * (2026-12-27).
  */
 import { and, asc, eq, isNull, ne, or, sql } from 'drizzle-orm';
 import { db } from './db';
 import { tag_in_berlin } from '#lib/termine';
 import { benutzer, essensplan, rezept } from './db/schema';
 import { aufzaehlen } from '#lib/aufzaehlen';
-import { bedarf_fuer } from './essensplan';
+import { bedarf_fuer, einkaufsstand, fehlt_noch } from './essensplan';
 import { an_benutzer, push_bereit, type Mitteilung } from './push';
 import { als_jetzt, morgen_bald } from '#lib/bald';
 import { packungen_lesen } from './bald';
@@ -121,11 +124,16 @@ async function heutige_mitteilung(tag: string): Promise<Mitteilung | null> {
 		essen,
 		bedarf
 			.filter((b) => b.zustand === 'fehlt' || b.zustand === 'knapp')
-			.map((b) => ({ name: b.name, aufDerListe: b.stehtAufDerListe })),
-		bedarf.some((b) => b.zustand !== 'unklar'),
+			.map((b) => ({ name: b.name, aufDerListe: !fehlt_noch(b) })),
+		einkaufsstand(bedarf) === 'da',
 		bald
 	);
 }
+
+/** Nach dem wievielten vergeblichen Versuch so viele Minuten warten. Danach stündlich, bis der Tag um ist. */
+const PAUSEN_MIN = [1, 2, 5, 10, 20, 40, 60];
+/** Bei wem es heute noch nicht geklappt hat, und wann er wieder dran ist. */
+const vergeblich = new Map<string, { tag: string; mal: number; ab: number }>();
 
 /**
  * Ein Blick des Zeitgebers. Gibt zurück, wer bedient wurde – für Tests
@@ -133,12 +141,13 @@ async function heutige_mitteilung(tag: string): Promise<Mitteilung | null> {
  */
 export async function morgen_pruefen(
 	jetzt = new Date(),
-	senden: (benutzer_id: string, m: Mitteilung) => Promise<number> = an_benutzer
+	/** Wie viele Geräte sie angenommen haben, `null` ohne ein einziges Gerät. */
+	senden: (benutzer_id: string, m: Mitteilung) => Promise<number | null> = an_benutzer
 ): Promise<{ benutzer: string; zugestellt: number }[]> {
 	const tag = tag_berlin(jetzt);
 	const uhr = uhrzeit_berlin(jetzt);
 
-	const kandidaten = await db
+	const alle = await db
 		.select()
 		.from(benutzer)
 		.where(
@@ -150,8 +159,16 @@ export async function morgen_pruefen(
 			)
 		);
 
+	const kandidaten = alle.filter((b) => {
+		const v = vergeblich.get(b.id);
+		return !v || v.tag !== tag || v.ab <= jetzt.getTime();
+	});
+	if (kandidaten.length === 0) return [];
+	// Zuerst: Scheitert das, ist noch nichts vermerkt, und der nächste Blick versucht es wieder.
+	const m = await heutige_mitteilung(tag);
+
 	const ergebnis: { benutzer: string; zugestellt: number }[] = [];
-	for (const b of kandidaten) {
+	const bedienen = async (b: (typeof kandidaten)[number]) => {
 		// Erst vermerken, dann senden: Wer den Vermerk nicht bekommt, sendet nicht.
 		const vermerkt = await db
 			.update(benutzer)
@@ -163,14 +180,28 @@ export async function morgen_pruefen(
 				)
 			)
 			.returning({ id: benutzer.id });
-		if (vermerkt.length === 0) continue;
+		if (vermerkt.length === 0 || !m) return;
 
-		const m = await heutige_mitteilung(tag);
-		if (!m) continue;
-		const zugestellt = await senden(b.id, m);
-		console.log(`[morgen] ${b.benutzername}: ${m.titel}, an ${zugestellt} Gerät(e).`);
-		ergebnis.push({ benutzer: b.benutzername, zugestellt });
-	}
+		const zugestellt = await senden(b.id, m).catch((f) => {
+			console.error(`[morgen] ${b.benutzername}:`, fuers_log(f));
+			return 0;
+		});
+		if (zugestellt !== 0) {
+			vergeblich.delete(b.id);
+			console.log(`[morgen] ${b.benutzername}: ${m.titel}, an ${zugestellt ?? 0} Gerät(e).`);
+			ergebnis.push({ benutzer: b.benutzername, zugestellt: zugestellt ?? 0 });
+			return;
+		}
+		// Kein Gerät hat sie angenommen. Später noch einmal, aber nicht jede Minute.
+		const davor = vergeblich.get(b.id);
+		const mal = davor?.tag === tag ? davor.mal + 1 : 1;
+		const pause = PAUSEN_MIN[Math.min(mal, PAUSEN_MIN.length) - 1];
+		vergeblich.set(b.id, { tag, mal, ab: jetzt.getTime() + pause * 60_000 });
+		await db.update(benutzer).set({ morgensGesendetFuer: b.morgensGesendetFuer }).where(and(eq(benutzer.id, b.id), eq(benutzer.morgensGesendetFuer, tag)));
+		console.warn(`[morgen] ${b.benutzername}: kein Gerät hat die Mitteilung angenommen, nächster Versuch in ${pause} Min.`);
+	};
+	// Einer hält den anderen nicht auf.
+	await Promise.all(kandidaten.map((b) => bedienen(b).catch((f) => console.error(`[morgen] ${b.benutzername}:`, fuers_log(f)))));
 	return ergebnis;
 }
 

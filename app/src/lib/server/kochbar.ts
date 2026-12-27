@@ -25,6 +25,7 @@ import { alle_entfalten } from './rezept_entfalten';
 import { einheit_grundform, gleiche_einheit } from '#lib/menge';
 import { bald_je_lebensmittel, type Packung } from '#lib/bald';
 import { packungen_lesen } from './bald';
+import { reicht } from './essensplan';
 
 export type Zustand = 'da' | 'knapp' | 'fehlt' | 'unklar';
 
@@ -80,7 +81,7 @@ export function zustand_von(z: ZutatZeile, bestand: Bestand): Zustand {
 	const passend = vorhanden.find((v) => z.einheit === null || gleiche_einheit(v.einheit, z.einheit));
 	if (!passend) return 'unklar';
 	if (z.menge === null) return 'da';
-	return passend.menge >= z.menge ? 'da' : 'knapp';
+	return reicht(passend.menge, z.menge) ? 'da' : 'knapp';
 }
 
 export function bewerten(

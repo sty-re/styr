@@ -7,8 +7,9 @@ import { als_fail } from '#lib/server/fehler';
 import { essen_planen, rezept_einkaufen } from '#lib/server/plan';
 import { rezept_vorhanden } from '#lib/server/rezepte';
 import { rezept_entfalten } from '#lib/server/rezept_entfalten';
-import { bedarf_fuer_rezept, einkaufsstand, fehlendes, geplante_portionen } from '#lib/server/essensplan';
-import { laufende_sitzung, portionen_lesen } from '#lib/server/kochen';
+import { schluessel_lesen } from '#lib/server/scannen';
+import { bedarf_fuer_rezept, einkaufsstand, fehlendes, fehlt_noch, geplante_portionen } from '#lib/server/essensplan';
+import { laufende_sitzung, portionen_lesen, rezept_fassung } from '#lib/server/kochen';
 import { heute_als_text, tag_gueltig, tag_verschieben, wochenanfang } from '#lib/termine';
 import { gekoppelte_waagen } from '#lib/server/waage_geraet';
 import { ist_uuid } from '#lib/uuid';
@@ -45,6 +46,8 @@ export const load: PageServerLoad = async ({ params, url }) => {
 	// Kochmodus dessen Zahl.
 	const sitzung = laufende_sitzung(params.id);
 	const fuer = gewaehlte_portionen(url?.searchParams.get('portionen')) ?? (sitzung ? sitzung.portionen : await geplante_portionen(params.id));
+	// Vor dem Rezept: Ändert es jemand dazwischen, lädt der Kochmodus einmal zu viel statt einmal zu wenig.
+	const fassung = await rezept_fassung(params.id);
 	const lesen = await rezept_entfalten(params.id, fuer);
 	if (!lesen) error(404, 'Dieses Rezept gibt es nicht.');
 	const beim_kochen = sitzung ? (sitzung.portionen ?? gefunden.portionen) : lesen.portionen;
@@ -107,16 +110,16 @@ export const load: PageServerLoad = async ({ params, url }) => {
 			const b = z.lebensmittelId ? stand.get(z.lebensmittelId) : undefined;
 			const status: 'fehlt' | 'knapp' | 'liste' | null = !b
 				? null
-				: (b.zustand === 'fehlt' || b.zustand === 'knapp') && b.stehtAufDerListe
-					? 'liste'
-					: b.zustand === 'fehlt' || b.zustand === 'knapp'
+				: b.zustand !== 'fehlt' && b.zustand !== 'knapp'
+					? null
+					: fehlt_noch(b)
 						? b.zustand
-						: null;
+						: 'liste';
 			return { ...z, status };
 		}),
 		schritte: lesen.schritte,
 		/** Für den Kochmodus, umgerechnet auf die Portionen, für die gekocht wird. */
-		kochen
+		kochen: { ...kochen, fassung }
 	};
 };
 
@@ -147,7 +150,7 @@ export const actions: Actions = {
 			await rezept_vorhanden(params.id);
 			// Der Plan kennt nur ganze Portionen.
 			await essen_planen(
-				{ datum, rezept_id: params.id, portionen },
+				{ datum, rezept_id: params.id, portionen, id: schluessel_lesen(daten.get('schluessel')) },
 				locals.benutzer?.id
 			);
 			const eingetragen = daten.get('liste') === 'an' ? await rezept_einkaufen(params.id, locals.benutzer?.id, portionen) : 0;

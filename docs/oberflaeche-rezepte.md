@@ -67,14 +67,19 @@ einmal in `schritt_anzeige()` (`app/src/lib/kochseiten.ts`),
   (`namensvarianten`), Wortanfang („Knoblauchzehen“ zu Knoblauch) und
   Namensende („Tomaten“ zu Dosentomaten) zählen mit. Lieber eine Marke
   zu wenig als eine falsche.
-- **Zeiten** („5 Minuten“, „zwanzig Minuten“, „30–40 Min.“, „eine halbe
-  Stunde“) als Marke mit Uhr in der Akzentfarbe. Bei einer Spanne läuft
-  der Timer im Kochmodus bis zur ersten Zahl, dann nachsehen. Es gilt
+- **Zeiten** („5 Minuten“, „zwanzig Minuten“, „30–40 Min.“, „1 ½
+  Stunden“) als Marke mit Uhr in der Akzentfarbe. Bei einer Spanne läuft
+  der Timer im Kochmodus bis zur ersten Zahl, dann nachsehen, und sie
+  steht in der Einheit aus dem Satz („45–60 Min.“). Mehrere Zeiten zählen
+  zusammen, außer was währenddessen geschieht („alle 10 Minuten
+  umrühren“, „nach 15 Minuten wenden“). Es gilt
   das Feld am Schritt, auch wenn es leer ist: Wer die Zeit entfernt, hat
   auch beim Kochen keine Uhr. Sagt der Satz dasselbe, kommt die Angabe von
   dort, weil er auch Spannen und zwei Zeiten kennt.
 - **Hitze** („180 °C Umluft“, „mittlere Hitze“) als Marke mit
-  Thermometer, ebenfalls in der Akzentfarbe.
+  Thermometer, ebenfalls in der Akzentfarbe. Jede Temperatur hat ihre
+  eigene Betriebsart: „180 °C Ober-/Unterhitze (160 °C Umluft)“ sind zwei
+  Marken, am Schritt steht die erste.
 
 Die Zutaten-Marken haben `--ruhend` als Grund, nicht `--flaeche`: In
 der geteilten Ansicht am Mac und iPad ist der Grund rechts selbst weiß,
@@ -206,7 +211,10 @@ Escape und „Fertig“ schließen wie bisher.
 Gemerkt wird das **Ende als Zeitpunkt** in `sessionStorage`, nicht die
 Restzeit: Die Uhr stimmt auch nach einer Weile im Hintergrund.
 „Fertig“ behält Timer, die noch laufen (der Ofen weiß nichts von
-„Fertig“), und setzt nur Schritt und Haken zurück.
+„Fertig“), und setzt nur Schritt und Haken zurück, seit 2026-12-27 auch
+auf dem Server. „Fertig“ nach dem letzten Schritt gilt erst 600 ms nach
+dem Blättern: Ein Doppeltipp auf „Weiter“ beendete sonst das Kochen für
+alle.
 
 Dabei gefunden und behoben: Das Sichern im Tab lief beim Öffnen vor
 dem Laden und schrieb den alten Stand aus dem Speicher der Seite
@@ -244,7 +252,9 @@ Akzentfarbe, der Text wird grau, die Linie zum nächsten Schritt farbig.
   Zahl steht in der Adresse (`?portionen=6`), der Server rechnet damit
   Mengen, Fehlendes, Einkaufen, Planen und den Kochmodus. Das Rezept ändert
   sie nicht. Ohne Wahl gilt, wie gerade gekocht wird, sonst wie es heute
-  geplant ist.
+  geplant ist. Im Kochmodus steht sie neben „Zuerst bereitstellen“. Kocht
+  schon jemand für eine andere Zahl, fragt ein Aktionsblatt, die sichere
+  Antwort („Bei 4 bleiben“) ist die fette.
 - **„Nach einer Zutat rechnen“** (`NachZutat.svelte`): Man ändert eine
   Menge, die übrigen ziehen sofort mit. Dabei kommen krumme Portionen
   heraus („5,8“), die der Kochmodus so nimmt. Der Essensplan rundet auf

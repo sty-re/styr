@@ -10,31 +10,17 @@
 	 * Oberfläche, nicht in einen Dialog.
 	 */
 	import Symbol from './Symbol.svelte';
-	import { page } from '$app/state';
-	import { verbindung } from '#lib/verbindung.svelte';
-	import { warteschlange } from '#lib/warteschlange.svelte';
+	import { stand_zeit } from '#lib/stand_zeit';
+	import { aus_dem_speicher, stand, verbindung } from '#lib/verbindung.svelte';
+	import { wartende } from '#lib/warteschlange.svelte';
 
-	const wartend = $derived(warteschlange.eintraege.length);
-	const ohne = $derived(verbindung.offline || verbindung.zwischenspeicher !== null);
-
-	function zeit(d: Date): string {
-		const uhr = d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
-		const heute = new Date();
-		if (d.toDateString() === heute.toDateString()) return uhr;
-		const gestern = new Date(heute);
-		gestern.setDate(heute.getDate() - 1);
-		if (d.toDateString() === gestern.toDateString()) return `gestern ${uhr}`;
-		return `${d.getDate()}.${d.getMonth() + 1}., ${uhr}`;
-	}
-
-	const stand = $derived.by(() => {
-		const roh = verbindung.zwischenspeicher ?? (page.data.stand as number | undefined);
-		return roh ? zeit(new Date(roh)) : null;
-	});
+	const wartend = $derived(wartende());
+	const ohne = $derived(verbindung.offline || verbindung.getrennt || aus_dem_speicher());
 
 	const text = $derived.by(() => {
 		const haken = wartend === 1 ? '1 Haken wartet' : `${wartend} Haken warten`;
-		if (ohne) return ['Ohne Verbindung', stand && `Stand ${stand}`, wartend > 0 && haken].filter(Boolean).join(' · ');
+		const seit = stand();
+		if (ohne) return ['Ohne Verbindung', seit && `Stand ${stand_zeit(seit)}`, wartend > 0 && haken].filter(Boolean).join(' · ');
 		if (wartend > 0) return `${haken} auf die Verbindung`;
 		return null;
 	});

@@ -32,7 +32,11 @@ describe('Zahlen', () => {
 		['ein Viertelliter Sahne', '1/4 liter Sahne'],
 		['eine halbe Stunde in einer Pfanne', 'eine halbe Stunde in einer Pfanne'],
 		['halb zugedeckt', 'halb zugedeckt'],
-		['Hundertwasser', 'Hundertwasser']
+		['Hundertwasser', 'Hundertwasser'],
+		['fünfhundert Gramm Mehl sieben', '500 Gramm Mehl sieben'],
+		['das Mehl sieben und Zucker dazugeben', 'das Mehl sieben und Zucker dazugeben'],
+		['Mehl sieben, dann sieben Eier und sieben große Zwiebeln', 'Mehl sieben, dann 7 Eier und 7 große Zwiebeln'],
+		['sieben bis acht Minuten', '7 bis 8 Minuten']
 	])('%s → %s', (von, nach) => expect(zahlen_aus_worten(von)).toBe(nach));
 });
 

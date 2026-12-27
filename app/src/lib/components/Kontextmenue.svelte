@@ -23,6 +23,7 @@
 <script lang="ts">
 	import Symbol from './Symbol.svelte';
 	import { schliessbar } from '#lib/dialog';
+	import { stelle_halten } from '#lib/stelle';
 	/**
 	 * Kontextmenü nach langem Druck (oder Rechtsklick am Mac), aus der
 	 * Torterei übernommen (2026-12-04).
@@ -81,8 +82,10 @@
 		lage = { links, oben };
 	}
 
-	function waehlen(e: Eintrag) {
-		e.tun();
+	/** Das Menü geht sofort zu. Wer doppelt tippt, soll nicht die Zeile darunter treffen. */
+	function waehlen(knopf: HTMLElement, tun: () => void) {
+		stelle_halten(knopf);
+		tun();
 	}
 
 	function tasten(e: KeyboardEvent) {
@@ -122,7 +125,7 @@
 							role="radio"
 							aria-checked={o.an}
 							class:an={o.an}
-							onclick={o.tun}
+							onclick={(k) => waehlen(k.currentTarget, o.tun)}
 						>
 							{o.text}
 						</button>
@@ -135,7 +138,7 @@
 				type="button"
 				role="menuitem"
 				class:zerstoerend={e.zerstoerend}
-				onclick={() => waehlen(e)}
+				onclick={(k) => waehlen(k.currentTarget, e.tun)}
 			>
 				<span class="haken" aria-hidden="true">
 					{#if e.haken}

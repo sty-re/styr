@@ -34,6 +34,8 @@ const PAARE: [string, string][] = [
 	['Tasse', 'Tassen'],
 	['Stange', 'Stangen'],
 	['Zweig', 'Zweige'],
+	['Stiel', 'Stiele'],
+	['Knolle', 'Knollen'],
 	['Kasten', 'Kästen']
 ];
 
@@ -60,10 +62,15 @@ export function einheit_fuer(menge: number, einheit: string): string {
 	return menge === 1 ? (EINZAHL.get(einheit) ?? einheit) : (MEHRZAHL.get(einheit) ?? einheit);
 }
 
-/** 2 → "2", 1.5 → "1,5", 0.1 + 0.2 → "0,3". */
+const mit_komma = (menge: number, stellen: number) => String(Number(menge.toFixed(stellen))).replace('.', ',');
+
+/** 2 → "2", 1.5 → "1,5", 0.1 + 0.2 → "0,3". Was so auf 0 fiele, bekommt eine Stelle mehr: 0.004 → "0,004". */
 export function zahl_zeigen(menge: number): string {
-	return String(Number(menge.toFixed(2))).replace('.', ',');
+	return mit_komma(menge, Math.abs(menge) < 0.005 ? 3 : 2);
 }
+
+/** So genau, wie Styr speichert, für Eingabefelder: 0.195 → "0,195". Gerundet änderte „Sichern“ die Menge, ohne dass jemand sie angefasst hat. */
+export const zahl_genau = (menge: number): string => mit_komma(menge, 3);
 
 /**
  * "500 g", "1 Kiste", "3" – ohne Menge leer. Ein Posten ohne Zahl erbt
@@ -75,6 +82,10 @@ export function menge_zeigen(menge: number | null, einheit: string | null): stri
 	const zahl = zahl_zeigen(menge);
 	return einheit ? `${zahl} ${einheit_fuer(menge, einheit)}` : zahl;
 }
+
+/** Dasselbe für ein Eingabefeld, ungerundet (`zahl_genau`). */
+export const menge_genau = (menge: number | null, einheit: string | null): string =>
+	menge === null ? '' : [zahl_genau(menge), einheit ? einheit_fuer(menge, einheit) : ''].filter(Boolean).join(' ');
 
 /** Kilo und Liter in die kleine Einheit: nur das Komma verschiebt sich. */
 const TAUSENDSTEL: Record<string, string> = { kg: 'g', l: 'ml' };

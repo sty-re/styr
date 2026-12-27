@@ -96,6 +96,70 @@ test('Neues Rezept: Verb, getippter Satz, Foto, Zeit, umsortieren, fertig', asyn
 	await loeschen(page, id);
 });
 
+test('„Rückgängig“ dreimal an derselben Stelle nimmt dreimal etwas zurück', async ({ page }) => {
+	const id = await neues_rezept(page);
+	// „Anbraten“ setzt im Hintergrund den Platz am Herd. Das ist kein eigener Schritt zurück.
+	for (const t of ['Eins', 'Zwei', 'Drei', 'Vier']) {
+		await satz(page, 1).fill(`${t} anbraten`);
+		await satz(page, 1).blur();
+	}
+	// „Wiederholen“ steht schon daneben. Käme es erst jetzt, träfe der zweite Tipp dieses.
+	await expect(page.getByRole('button', { name: 'Wiederholen' })).toBeDisabled();
+	const knopf = page.getByRole('button', { name: 'Rückgängig' });
+	// Wartet, bis die Seite fertig hereingeglitten ist.
+	await knopf.click({ trial: true });
+	const { x, y, width, height } = (await knopf.boundingBox())!;
+	for (const t of ['Drei', 'Zwei', 'Eins']) {
+		await page.mouse.click(x + width / 2, y + height / 2);
+		await expect(satz(page, 1)).toHaveValue(`${t} anbraten`);
+		await page.waitForTimeout(600);
+	}
+	await loeschen(page, id);
+});
+
+test('Vertippt und wieder zurück: An den Zeilen steht wieder, was vorher dastand', async ({ page }) => {
+	const id = await neues_rezept(page);
+	const zeilen = page.getByRole('list', { name: 'Zu diesem Schritt' }).getByRole('listitem');
+	const tippen = async (t: string) => {
+		await satz(page, 1).fill(t);
+		await satz(page, 1).blur();
+	};
+	await tippen('100 g Zucker schlagen, 50 g Zucker darüberstreuen');
+	await expect(zeilen).toHaveText([/Zucker\s*150 g/]);
+	await tippen('100 g Zucker schlagen, 50 g Honig darüberstreuen');
+	await expect(zeilen).toHaveText([/Zucker\s*100 g/, /Honig\s*50 g/]);
+	// Inzwischen ist gesichert, und der Server hat beide Lebensmittel eingetragen.
+	await page.waitForTimeout(1000);
+	await still(page);
+	await tippen('100 g Zucker schlagen, 50 g Zucker darüberstreuen');
+	await expect(zeilen).toHaveText([/Zucker\s*150 g/]);
+	await loeschen(page, id);
+});
+
+test('Hitze: Tippen ersetzt die Zahl, und das Blatt bleibt beim Ofen', async ({ page }) => {
+	const id = await neues_rezept(page);
+	await satz(page, 1).fill('Backen');
+	await page.getByRole('button', { name: 'Hitze', exact: true }).click();
+	const blatt = page.getByRole('dialog', { name: 'Hitze' });
+	await blatt.getByRole('radio', { name: 'Ofen' }).click();
+	// Die Betriebsart zuerst, die Grad danach.
+	await blatt.getByRole('radio', { name: 'Umluft' }).click();
+	const grad = blatt.getByRole('textbox', { name: 'Temperatur in Grad' });
+	await grad.click();
+	await page.keyboard.type('180');
+	await blatt.getByRole('heading', { name: 'Hitze' }).click();
+	await grad.click();
+	await page.keyboard.type('200');
+	await expect(grad).toHaveValue('200');
+	// Und ist sie ganz gelöscht, ist es immer noch der Ofen.
+	await grad.fill('');
+	await expect(blatt.getByRole('radio', { name: 'Ofen' })).toHaveAttribute('aria-checked', 'true');
+	await grad.fill('220');
+	await blatt.getByRole('button', { name: 'Fertig' }).click();
+	await expect(page.getByRole('list', { name: 'Zu diesem Schritt' })).toContainText('220 °C');
+	await loeschen(page, id);
+});
+
 test('Ein leeres neues Rezept bleibt nicht liegen', async ({ page }) => {
 	// `page.request` meldet einen 410 nicht in der Konsole, die Seite selbst soll keinen auslösen.
 	const id = await neues_rezept(page);
@@ -474,4 +538,111 @@ test.describe('Unter schlechten Umständen', () => {
 		await alt.close();
 		await loeschen(page, id);
 	});
+});
+
+/** Ein fertiges Rezept, am Browser vorbei angelegt, und sein Editor offen. */
+async function mit_schritten(page: Page, name: string, ...liste: Record<string, unknown>[]): Promise<string> {
+	await oeffnen(page, '/rezepte');
+	const id = await page.evaluate(
+		async ([titel, liste]) => {
+			const senden = async (weg: string, method: string, koerper: object) =>
+				(await fetch(weg, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(koerper) })).json();
+			const { id } = await senden('/rezepte/neu', 'POST', {});
+			const { version, dokument } = await (await fetch(`/rezepte/${id}/dokument`)).json();
+			await senden(`/rezepte/${id}/dokument`, 'PUT', { version, fertig: true, dokument: { ...dokument, titel, schritte: liste.map((s) => ({ id: crypto.randomUUID(), ...s })) } });
+			return id as string;
+		},
+		[testname(name), liste] as const
+	);
+	await oeffnen(page, `/rezepte/${id}/bearbeiten`);
+	await expect(schritte(page)).toHaveCount(liste.length);
+	return id;
+}
+const dokument = (page: Page, id: string) => page.evaluate(async (id) => (await (await fetch(`/rezepte/${id}/dokument`)).json()).dokument, id);
+
+test('Der erste Tipp auf „Zutat“ gilt, auch gleich nach einem neuen Satz', async ({ page }) => {
+	const id = await mit_schritten(page, 'Erster Tipp', { text: 'Anfangen.' });
+	await schritte(page).first().click();
+	await satz(page, 1).fill('500 g Mehl mit 3 Eiern und 200 ml Milch verrühren');
+	// Das Verlassen macht drei Zeilen daraus, und der Knopf rutscht.
+	const knopf = page.getByRole('button', { name: 'Zutat', exact: true });
+	const { x, y, width, height } = (await knopf.boundingBox())!;
+	await page.mouse.click(x + width / 2, y + height / 2, { delay: 60 });
+	await expect(page.getByRole('dialog', { name: 'Zutat' })).toBeVisible();
+	await expect(page.getByRole('combobox', { name: 'Zutat' })).toBeFocused();
+	await loeschen(page, id);
+});
+
+test('Gelöschter Schritt: Rückgängig oben und dann im Hinweis holt ihn einmal zurück', async ({ page }) => {
+	const id = await mit_schritten(page, 'Zweimal zurück', { text: 'Eins.' }, { text: 'Zwei.' }, { text: 'Drei.' });
+	await schritte(page).nth(1).dispatchEvent('contextmenu');
+	await page.getByRole('menuitem', { name: 'Löschen' }).click();
+	await expect(schritte(page)).toHaveCount(2);
+	const im_hinweis = page.getByRole('status').getByRole('button', { name: 'Rückgängig' });
+	await page.locator('.editor > header').getByRole('button', { name: 'Rückgängig' }).click();
+	await expect(schritte(page)).toHaveCount(3);
+	await im_hinweis.click();
+	await expect(im_hinweis).toBeHidden();
+	await expect(schritte(page)).toHaveCount(3);
+	await loeschen(page, id);
+});
+
+test('In den Hintergrund mitten im Wort: kein halbes Lebensmittel', async ({ page }) => {
+	const id = await mit_schritten(page, 'Hintergrund', { text: '' }, { text: 'Backen.' });
+	await schritte(page).first().click();
+	await satz(page, 1).focus();
+	const sicht = (zustand: string) =>
+		page.evaluate((zustand) => {
+			Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => zustand });
+			document.dispatchEvent(new Event('visibilitychange'));
+		}, zustand);
+	await page.keyboard.type('500 g Zuckerr');
+	await sicht('hidden');
+	await expect.poll(async () => (await dokument(page, id)).schritte[0].text).toBe('500 g Zuckerr');
+	await sicht('visible');
+	await page.keyboard.type('übensirup kochen');
+	await schritte(page).nth(1).click();
+	await expect.poll(async () => (await dokument(page, id)).schritte[0].zutaten.map((z: { name: string }) => z.name)).toEqual(['Zuckerrübensirup']);
+	await loeschen(page, id);
+});
+
+test('Ändert jemand denselben Satz, verlässt der Cursor ihn', async ({ page }) => {
+	const id = await mit_schritten(page, 'Zwei am selben Satz', { text: 'Zwiebeln schneiden' });
+	await schritte(page).first().click();
+	await satz(page, 1).focus();
+	await page.keyboard.type(' und anbrat');
+	await page.evaluate(async (id) => {
+		const { version, dokument } = await (await fetch(`/rezepte/${id}/dokument`)).json();
+		dokument.schritte[0].text = 'Zwiebeln würfeln';
+		// Die Antwort lesen, sonst bleibt die Anfrage für `still()` offen.
+		await (await fetch(`/rezepte/${id}/dokument`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ version, dokument }) })).text();
+	}, id);
+	await expect(satz(page, 1)).toHaveValue('Zwiebeln würfeln');
+	await expect(satz(page, 1)).not.toBeFocused();
+	await page.keyboard.type('en');
+	await expect(satz(page, 1)).toHaveValue('Zwiebeln würfeln');
+	await loeschen(page, id);
+});
+
+test('Zeitplan: Zwei Finger verschieben nichts', async ({ page }) => {
+	test.skip(page.viewportSize()!.width < 700, 'Am Telefon steht der Plan untereinander.');
+	const id = await mit_schritten(page, 'Zwei Finger', { text: 'Würfeln.', dauer_s: 1200 }, { text: 'Backen.', dauer_s: 2400, platz: 'ofen' });
+	await aus_menue(page, 'Zeitplan');
+	const bloecke = page.locator('.block');
+	await expect(bloecke).toHaveCount(2);
+	await page.evaluate(() => {
+		// Nachgebaute Finger kennt der Browser nicht, einfangen kann er sie also auch nicht.
+		Element.prototype.setPointerCapture = () => {};
+		const [a, b] = document.querySelectorAll('.block');
+		const { left: x, top: y } = a.getBoundingClientRect();
+		const finger = (art: string, pointerId: number, el: Element, dx = 0) => el.dispatchEvent(new PointerEvent(art, { pointerId, bubbles: true, button: 0, clientX: x + 5 + dx, clientY: y + 5 }));
+		finger('pointerdown', 1, a);
+		finger('pointerdown', 2, b);
+		finger('pointermove', 1, a, 30);
+		finger('pointerup', 1, a, 30);
+		finger('pointerup', 2, b);
+	});
+	// Gäbe es etwas zurückzunehmen, hätte sich etwas geändert.
+	await expect(page.locator('.editor > header').getByRole('button', { name: 'Rückgängig' })).toBeDisabled();
+	await loeschen(page, id);
 });

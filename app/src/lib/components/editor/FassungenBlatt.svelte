@@ -76,7 +76,7 @@
 			} else if (a.art === 'gesichert') {
 				editor.ersetzen(a.stand);
 				onschliessen();
-				hinweis_zeigen({ text: 'Die Fassung gilt wieder.', rueckgaengig: editor.rueckgaengig });
+				hinweis_zeigen({ text: 'Die Fassung gilt wieder.', rueckgaengig: editor.fassung_zuruecknehmen });
 			} else gescheitert(a);
 		} finally {
 			holt = false;

@@ -1,9 +1,10 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import { enhance } from '$app/forms';
+	import { enhance, type SubmitFunction } from '$app/forms';
 	import { einstellungs_aktion } from '#lib/einstellungen';
 	import { pfad } from '#lib/pfad';
 	import { ORTE_MAX, SONSTIGES, type Ort } from '#lib/orte';
+	import { stelle_halten } from '#lib/stelle';
 	import Aktionsblatt from '#lib/components/Aktionsblatt.svelte';
 	import Eingabedialog from '#lib/components/Eingabedialog.svelte';
 	import Symbol from '#lib/components/Symbol.svelte';
@@ -24,11 +25,31 @@
 	const aktion = einstellungs_aktion();
 
 	let bearbeiten = $state(false);
-	/** Die Orte außer „Sonstiges“, beim Ziehen hier umgestellt. */
-	let reihe = $state<Ort[]>([]);
-	$effect(() => {
-		reihe = data.orte.filter((o) => o.schluessel !== SONSTIGES);
+	const vom_server = $derived(data.orte.filter((o) => o.schluessel !== SONSTIGES));
+	/**
+	 * So soll die Reihe sein, vom Ziehen an, bis der Server sie hat. Kommen
+	 * inzwischen frische Daten, etwa vom Zug davor, bleibt sie trotzdem so stehen.
+	 */
+	let wunsch = $state<string[] | null>(null);
+	/** Die Orte außer „Sonstiges“, wie sie gerade zu sehen sind. */
+	const reihe = $derived.by(() => {
+		if (!wunsch) return vom_server;
+		const stelle = (o: Ort) => (wunsch!.indexOf(o.schluessel) + 1 || Infinity);
+		return [...vom_server].sort((a, b) => stelle(a) - stelle(b) || 0);
 	});
+	/** Wie viele Umstellungen noch unterwegs sind. Danach gilt wieder, was der Server sagt, auch wenn er abgelehnt hat. */
+	let unterwegs = 0;
+	const ordnen_aktion: SubmitFunction = async (hinaus) => {
+		const danach = await aktion(hinaus);
+		unterwegs++;
+		return async (eingang) => {
+			try {
+				await danach?.(eingang);
+			} finally {
+				if (--unterwegs === 0 && !zieh) wunsch = null;
+			}
+		};
+	};
 	const sonstiges = $derived(data.orte.find((o) => o.schluessel === SONSTIGES));
 
 	let gewaehlt = $state<Ort | null>(null);
@@ -94,37 +115,34 @@
 
 	function ordnen() {
 		const neu = reihe.map((o) => o.schluessel).join(',');
-		const alt = data.orte
-			.filter((o) => o.schluessel !== SONSTIGES)
-			.map((o) => o.schluessel)
-			.join(',');
-		if (neu === alt) return;
+		if (neu === vom_server.map((o) => o.schluessel).join(',') && unterwegs === 0) return void (wunsch = null);
 		w_name = neu;
 		void senden(f_ordnen);
 	}
 
 	/* --- Ziehen am Griff ------------------------------------------- */
-	let zieh = $state<{ i: number; y: number; h: number } | null>(null);
+	let zieh = $state<{ i: number; y: number; h: number; finger: number; vorher: string[] | null } | null>(null);
 	let versatz = $state(0);
 
 	function verschieben(von: number, nach: number) {
-		const r = [...reihe];
+		const r = reihe.map((o) => o.schluessel);
 		const [o] = r.splice(von, 1);
 		r.splice(nach, 0, o);
-		reihe = r;
+		wunsch = r;
 	}
 
 	function griff_runter(e: PointerEvent, i: number) {
 		e.preventDefault();
+		if (zieh) return;
 		const griff = e.currentTarget as HTMLElement;
 		griff.setPointerCapture(e.pointerId);
 		const zeile = griff.closest('.zeile') as HTMLElement | null;
-		zieh = { i, y: e.clientY, h: zeile?.offsetHeight || 44 };
+		zieh = { i, y: e.clientY, h: zeile?.offsetHeight || 44, finger: e.pointerId, vorher: wunsch };
 		versatz = 0;
 	}
 
 	function griff_bewegt(e: PointerEvent) {
-		if (!zieh) return;
+		if (e.pointerId !== zieh?.finger) return;
 		versatz = e.clientY - zieh.y;
 		const nach = Math.max(0, Math.min(reihe.length - 1, zieh.i + Math.round(versatz / zieh.h)));
 		if (nach !== zieh.i) {
@@ -134,11 +152,19 @@
 		}
 	}
 
-	function griff_los() {
-		if (!zieh) return;
+	function griff_los(e: PointerEvent) {
+		if (e.pointerId !== zieh?.finger) return;
 		zieh = null;
 		versatz = 0;
 		ordnen();
+	}
+
+	/** Das System hat den Finger übernommen: kein Loslassen, alles bleibt, wie es war. */
+	function griff_abbruch(e: PointerEvent) {
+		if (e.pointerId !== zieh?.finger) return;
+		wunsch = unterwegs ? zieh.vorher : null;
+		zieh = null;
+		versatz = 0;
 	}
 
 	function griff_taste(e: KeyboardEvent, i: number) {
@@ -170,7 +196,11 @@
 						type="button"
 						class="minus"
 						aria-label="„{o.name}“ entfernen"
-						onclick={() => entfernen(o)}
+						onclick={(e) => {
+							// Gleich rückt der nächste Ort hierher. Ein zweiter Klick nähme den auch noch weg.
+							stelle_halten(e.currentTarget, e.currentTarget.closest('dialog') ?? undefined);
+							entfernen(o);
+						}}
 					>
 						<Symbol name="minus-kreis" groesse="1.35em" />
 					</button>
@@ -182,7 +212,7 @@
 						onpointerdown={(e) => griff_runter(e, i)}
 						onpointermove={griff_bewegt}
 						onpointerup={griff_los}
-						onpointercancel={griff_los}
+						onpointercancel={griff_abbruch}
 						onkeydown={(e) => griff_taste(e, i)}
 					>
 						<span></span><span></span><span></span>
@@ -237,7 +267,7 @@
 	<input type="hidden" name="schluessel" value={w_schluessel} />
 	<input type="hidden" name="name" value={w_name} />
 </form>
-<form method="POST" action={pfad('/einstellungen/lagerorte?/ordnen')} use:enhance={aktion} bind:this={f_ordnen} hidden>
+<form method="POST" action={pfad('/einstellungen/lagerorte?/ordnen')} use:enhance={ordnen_aktion} bind:this={f_ordnen} hidden>
 	<input type="hidden" name="reihe" value={w_name} />
 </form>
 <form method="POST" action={pfad('/einstellungen/lagerorte?/vorauswahl')} use:enhance={aktion} bind:this={f_vorauswahl} hidden>

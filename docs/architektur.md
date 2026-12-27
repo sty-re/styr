@@ -210,11 +210,10 @@ hält er zusätzlich die Hülle einer Fassung und **nur die
 Einkaufsliste** vor. Die gemerkte Liste erscheint nur, wenn der Server
 nicht oder nicht binnen 4 s antwortet, und trägt dann immer ihren
 Stand. Daten (`__data.json`, Formulare, `/live`) gehen nie über den
-Speicher. Haken ohne Netz merkt die Seite in localStorage und sendet sie
-später als Zielzustand. Abmelden und Anmeldeseiten löschen die gemerkte
-Liste. Begründung und Grenzen: [oberflaeche.md](oberflaeche.md) ›
-Offline-Mittelweg, Code: `src/service-worker.ts`,
-`lib/warteschlange.svelte.ts`, `lib/verbindung.svelte.ts`.
+Speicher. Abmelden und Anmeldeseiten löschen die gemerkte Liste.
+Begründung und Grenzen: [oberflaeche.md](oberflaeche.md) ›
+Offline-Mittelweg. Was bei Neustart und Funkloch geschieht:
+[stoerungen.md](stoerungen.md).
 
 ## Essensplan: vergleichen, nicht abbuchen
 
@@ -317,6 +316,9 @@ Zeiten und Temperaturen bleiben. Die Kochsitzung trägt die Portionen,
 damit alle Geräte und die Waage dasselbe zeigen, und `gekocht` merkt sie
 sich fürs Abbuchen. Ein Eintrag im Essensplan kann eigene haben, dann
 rechnet der Bedarf damit und das Kochen am selben Tag beginnt damit.
+Größen bleiben stehen: „je 100 g“, „Kugeln zu 80 g“, „pro Person“, „5 l
+Topf“. Gezähltes ohne Einheit („3 Eier“) rechnet mit, wenn die Zutaten des
+Schritts es genauso nennen.
 
 **Der Umzug** ([rezept_umzug.ts](../app/src/lib/server/rezept_umzug.ts))
 läuft beim Start im Server, nicht in `migrate.ts`: Er braucht dieselben
@@ -565,12 +567,18 @@ Der Server holt die Seite aus seinem Container. Damit das kein Weg ins
 Heimnetz oder in ein Tailscale-Netz ist, wird jeder Name vor dem Abruf
 aufgelöst und private, Loopback-, Link-Local- und Tailscale-Adressen
 (100.64/10) sowie MagicDNS-Namen von Tailscale, `*.local` und `*.lan`
-werden abgelehnt –
-bei jeder Weiterleitung neu (`redirect: 'manual'`). Höchstens 4 MB
-Seite, 3 MB Bild, 10 s. Die Kennung ist allgemein
+werden abgelehnt, bei jeder Weiterleitung neu. Verbunden wird nur mit der
+Adresse, die geprüft ist (`abruf.ts`, `node:http` mit eigenem `lookup`,
+seit 2026-12-27): `fetch` löste den Namen ein zweites Mal auf, und ein
+Nameserver könnte dann anders antworten. Das Auflösen zählt zur Frist.
+Höchstens 4 MB Seite, 3 MB Bild, 10 s. Die Kennung ist allgemein
 (`Styr-Rezeptimport/1.0`), ohne Angaben über den Haushalt. Das Bild
 wird unverändert gespeichert (meist JPEG oder WebP, ein paar hundert
 Kilobyte); ein SVG wird nicht übernommen.
+
+Ein kaputtes Zeichen hält den Import nicht auf, ein zu langer Satz geht in
+mehreren Schritten weiter. Was über 300 Zutaten oder 200 Schritte
+hinausgeht, nennt ein Hinweis.
 
 ## Einräumen: nur, was der Vorrat führt (2026-12-04)
 
@@ -712,11 +720,12 @@ Einkaufsliste einen Ereigniskanal `GET /live` (Server-Sent Events,
 - **SSE statt WebSocket.** Eine Richtung reicht, es ist gewöhnliches
   HTTP, auch durch `tailscale serve` (reicht `text/event-stream`
   ungepuffert durch; ein anderer Reverse-Proxy darf nicht puffern), und der Browser verbindet
-  sich selbst neu. Ein Kommentar alle 25 s hält die Leitung wach.
+  sich selbst neu. Ein `puls` alle 25 s hält die Leitung wach. Was
+  geschieht, wenn sie abreißt: [stoerungen.md](stoerungen.md).
 - **Im Speicher des einen Prozesses**
   ([lib/server/live.ts](../app/src/lib/server/live.ts)). Styr läuft als
   ein Container; bei einem Neustart reißen die Kanäle ab, und die Seite
-  lädt beim Wiederverbinden einmal nach. Für mehrere Prozesse bräuchte
+  verbindet sich neu und lädt einmal nach. Für mehrere Prozesse bräuchte
   es `LISTEN/NOTIFY` in Postgres – erst dann.
 - **Jede Änderung an `einkaufsposten` ruft `liste_geaendert()`**, das
   nach HA spiegelt und den Kanal benachrichtigt. Nicht mehr
@@ -740,25 +749,33 @@ Zutaten und Timer. Server: [lib/server/kochen.ts](../app/src/lib/server/kochen.t
 Browser: [lib/mitkochen.ts](../app/src/lib/mitkochen.ts), Adresse
 `POST /rezepte/<id>/kochen`.
 
-- **Eine Sitzung je Rezept, im Speicher.** Ein Kochstand ist nach dem
-  Essen wertlos. Nach einem Neustart (auch beim Einspielen) legt das
-  erste Gerät sie mit seinem eigenen Stand wieder an.
+- **Eine Sitzung je Rezept, im Speicher**, mit einer Kopie in
+  `kochsitzung` (2026-12-27). Geschrieben wird gebündelt nach jeder
+  Änderung und beim Herunterfahren, gelesen nur beim Start. Nach dem Essen
+  ist sie wertlos und verschwindet.
 - **Handlungen statt ganzer Stände:** „Seite 4“, „Timer an“. Blättert
   einer, während der andere einen Timer startet, gilt beides.
-- **Nach einer Lücke im Netz** schickt das Gerät seinen ganzen Stand. Er
-  gilt nur, wenn inzwischen niemand sonst etwas geändert hat
-  (`version`), sonst gilt der gemeinsame.
+- **Nach einer Lücke im Netz** schickt das Gerät jede Handlung einzeln
+  nach (2026-12-27). Nur Blättern gilt nicht, wenn inzwischen jemand
+  anderes geblättert hat (`gesehen`). Den ganzen Stand schickt es nur,
+  wenn der Server die Sitzung nicht mehr kennt.
+- **Das Rezept darf sich ändern, während jemand kocht** (2026-12-27). Der
+  Stand trägt die Fassung und die Id des Schritts. Alle bleiben bei ihrem
+  Schritt und laden das Rezept neu.
 - **Zeiten als Rest, nicht als Uhrzeit:** Die Uhren der Geräte dürfen
   verschieden gehen.
 - **Ende:** „Fertig“ oben verlässt nur das eigene Gerät. „Fertig für
   alle“ nach dem letzten Schritt beendet die Sitzung; ihre ID bleibt
-  zwölf Stunden gemerkt, damit auch ein Gerät ohne Netz es erfährt. Geht
-  der Letzte, verschwindet die Kachel, außer ein Timer läuft noch (dann
-  15 Minuten über sein Ende hinaus). Ohne Lebenszeichen endet eine
-  Sitzung nach zwei Stunden.
+  zwölf Stunden gemerkt, damit auch ein Gerät ohne Netz es erfährt. Läuft
+  noch ein Timer, bleibt er mit allen, die mitgekocht haben, in einer
+  neuen, die vorn beginnt. Geht der Letzte, verschwindet die Kachel, außer
+  ein Timer läuft noch (dann 15 Minuten über sein Ende hinaus). Ohne
+  Lebenszeichen endet eine Sitzung nach zwei Stunden. Ein Gerät, das drei
+  Minuten schweigt, zählt nicht mehr mit („auf 2 Geräten“).
 - **Portionen gehören zur Sitzung** (2026-12-23). Wer dazukommt, sieht
-  die Mengen, für die schon gekocht wird. Timer und Übernommenes hängen
-  an der Id des Schritts.
+  die Mengen, für die schon gekocht wird. Hat jemand auf der Rezeptseite
+  eine andere Zahl gewählt, fragt der Kochmodus. Timer und Übernommenes
+  hängen an der Id des Schritts.
 - **Schritte übernehmen** (Teil 2, 2026-12-14): je Schritt beliebig viele
   Personen, jede trägt nur sich selbst ein und aus. Wer das ist, sagt die
   Anmeldung, nicht das Gerät. Nach einer Lücke schickt ein Gerät nur die
@@ -768,12 +785,11 @@ Browser: [lib/mitkochen.ts](../app/src/lib/mitkochen.ts), Adresse
   Wecker im Prozess steht auf dem nächsten Timerende und wird nach jeder
   Handlung neu gestellt (`wecker_stellen`, `timer_melden`). Bescheid
   bekommt, wer bei diesem Kochen dabei war und `melden_timer` an hat,
-  auch wenn die App dort schon zu ist. Nicht bei Pause, nach „OK“ und
-  nach „Fertig für alle“. Versand `eilig`: Dringlichkeit hoch, verfällt
-  nach zehn Minuten.
-- **Grenze:** Nach einem Neustart des Containers kennt Styr die Timer
-  erst wieder, wenn sich ein Gerät meldet. Wer beim Kochen einspielt,
-  kann also eine Mitteilung verschlucken.
+  auch wenn die App dort schon zu ist. Nicht bei Pause und nach „OK“.
+  Versand `eilig`: Dringlichkeit hoch, verfällt nach zehn Minuten.
+- **Ein Neustart** verschluckt keine Mitteilung (2026-12-27). Lief der
+  Timer währenddessen ab, kommt sie danach, bis zehn Minuten später. Nimmt
+  der Push-Dienst sie nicht an, versucht es Styr noch gut sieben Minuten.
 
 ## Nach dem Kochen abbuchen (2026-12-14)
 
@@ -792,7 +808,9 @@ Schlussfoto und unter Heute, beantwortet im Blatt „Verbraucht“. Server:
   Orte, je Ort zuerst, was früher abläuft. Reicht ein Ort nicht, geht es
   am nächsten weiter, nie unter null.
 - **Genau einmal.** Beim Buchen ist die Zeile in `gekocht` gesperrt. Das
-  zweite Gerät bucht nichts und erfährt, wer schneller war.
+  zweite Gerät bucht nichts und erfährt, wer schneller war. Kommt
+  innerhalb von drei Stunden nach dem Abbuchen noch ein „Fertig“ für
+  dasselbe Rezept, fragt Styr nicht noch einmal.
 - **Gemeinsames Rückgängig** über `vorrat_buchung.gekocht_id`. Danach ist
   die Frage wieder offen.
 - **Die Frage endet** mit „Abbuchen“, mit „Nichts abbuchen“ oder nach 48
@@ -801,12 +819,13 @@ Schlussfoto und unter Heute, beantwortet im Blatt „Verbraucht“. Server:
 - **Nichts kommt von selbst auf die Liste**, auch nicht unter der
   Mindestmenge. Knappes steht wie immer unter „Braucht Nachschub“.
 - **Der Essensplan rechnet ein Essen nicht mehr mit**, das am selben Tag
-  gekocht und abgebucht ist. Sonst hielte Styr es gegen den Vorrat, den es
+  gekocht und beantwortet ist. Sonst hielte Styr es gegen den Vorrat, den es
   eben geleert hat, und schickte euch dafür noch einmal einkaufen.
-  Maßgeblich ist das Abbuchen, nicht „Fertig“: Wer sich nur durch die
-  Schritte blättert, verliert so keine fehlende Zutat.
-- **Grenze:** Ohne Netz kommt „Fertig“ nicht beim Server an, und unter
-  Heute fehlt die Kachel. „Vorrat anpassen“ auf dem Schlussfoto geht
+  Maßgeblich ist die Antwort, auch „Nichts abbuchen“, nicht „Fertig“: Wer
+  sich nur durch die Schritte blättert, verliert so keine fehlende Zutat.
+- **Ohne Netz** versucht es das Gerät mit dem „Fertig“ eine halbe Stunde
+  lang weiter, solange die App offen ist (2026-12-27). Kommt es nicht an,
+  fehlt unter Heute die Kachel. „Vorrat anpassen“ auf dem Schlussfoto geht
   trotzdem, sobald wieder Netz da ist.
 
 ## Schnittstelle für Kurzbefehle (2026-12-04)

@@ -109,6 +109,12 @@ Zubereitung:
 		expect(text_lesen(text).schritte.map((s) => s.text).join('\n')).toBe(text);
 	});
 
+	it('setzt eine Tabelle zusammen, die mit einer Zeile je Zelle ankommt', () => {
+		const g = text_lesen('Pfannkuchen\n\nZutaten\n400 g\nMehl\n750 ml\nMilch\n2 Zehe/n\nKnoblauch\nSalz\n\nZubereitung\nAlles verrühren und 20 Min. ruhen lassen.');
+		const zutaten = [...g.schritte.flatMap((s) => s.zutaten), ...g.zutaten].map((z) => [z.menge, z.einheit, z.name]);
+		expect(zutaten).toEqual([[400, 'g', 'Mehl'], [750, 'ml', 'Milch'], [2, 'Zehe', 'Knoblauch'], [null, null, 'Salz']]);
+		expect(g.schritte.map((s) => s.text)).toEqual(['Alles verrühren und 20 Min. ruhen lassen.']);
+	});
 	it('eine umbrochene Zeile ist noch kein Rezept', () => {
 		expect(ist_langer_text('Zwiebeln\nschneiden')).toBe(false);
 		const satz = 'Die Zwiebeln in feine Würfel schneiden und im Öl bei mittlerer\nhitze glasig dünsten, danach die Toma-\nten dazugeben.';

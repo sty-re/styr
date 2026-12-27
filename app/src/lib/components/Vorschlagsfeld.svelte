@@ -21,11 +21,15 @@
 	 * Mit `onwahl` statt `aktion` (Rezepteditor) geht nichts an den Server:
 	 * Das Getippte kommt dort an, und das Feld steht ohne Kapsel und Knopf.
 	 */
-	import { tick } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import type { Action } from 'svelte/action';
-	import { enhance } from '$app/forms';
+	import { enhance, type SubmitFunction } from '$app/forms';
 	import { eingabe_zerlegen, treffer_finden, type Bekanntes } from '#lib/eingabe';
-	import { NEU, netz_sicher } from '#lib/netz';
+	import { nach_dem_tipp } from '#lib/nach_dem_tipp';
+	import { aktion_rufen, ergebnis_setzen, NEU, netz_sicher, neu_laden, zur_anmeldung } from '#lib/netz';
+	import { pfad } from '#lib/pfad';
+	import { hinweis_zeigen } from '#lib/hinweis.svelte';
+	import { stelle_halten } from '#lib/stelle';
 	import Symbol from './Symbol.svelte';
 
 	let {
@@ -109,21 +113,119 @@
 		formular?.requestSubmit();
 	}
 
+	/** So lange nach dem letzten Absenden tippt jemand vielleicht gerade das Nächste. */
+	const FLOTT_MS = 800;
+	let zuletzt_ab = 0;
+	/**
+	 * Eintragen. Das Feld ist gleich wieder leer: Früher leerte es erst die
+	 * Antwort, und wer inzwischen weitertippte, verlor den Anfang. Aus „Butter“
+	 * wurde „Tter“, samt neuem Lebensmittel (2026-12-27). Scheitert es, steht der
+	 * Text wieder da, oder unten, wenn schon das Nächste im Feld steht.
+	 */
+	const eintragen: SubmitFunction = (hinaus) => {
+		const text = wert.trim();
+		// „Noch einmal“ steht vielleicht noch da, wenn schon eine andere Seite offen ist.
+		const seite = hinaus.action.pathname;
+		const danach = netz_sicher(
+			`„${text}“`,
+			async (eingang) => {
+				if (await ergebnis_setzen(eingang, { reset: false })) feld?.focus();
+				if (eingang.result.type !== 'success') return;
+				// Von Hand noch einmal eingetragen: Dann braucht es unten niemand mehr anzubieten.
+				wartend = wartend.filter((x) => x.text !== text);
+				await neu_laden();
+			},
+			NEU
+		)(hinaus);
+		if (!danach) return;
+		// Den hat es dabei bekommen. Kam das hier doch an, trägt der Server es beim zweiten Mal nicht noch einmal ein.
+		const schluessel = String(hinaus.formData.get('schluessel') ?? '');
+		zuletzt_ab = Date.now();
+		wert = '';
+		aktiv = -1;
+		feld?.focus();
+		return async (eingang) => {
+			if (eingang.result.type === 'redirect') merken({ text, schluessel }, seite);
+			await (await danach)?.(eingang);
+			const { type } = eingang.result;
+			if (type !== 'error' && (type !== 'failure' || !feld?.isConnected)) return;
+			// Scheitert es sofort, ist beim flotten Tippen das Nächste noch unterwegs. Stünde der Text dann schon wieder da, hinge es daran.
+			for (let ms; (ms = FLOTT_MS - (Date.now() - zuletzt_ab)) > 0; ) await new Promise((r) => setTimeout(r, ms));
+			if (feld?.isConnected && !wert.trim()) wert = text;
+			// Dort steht schon das Nächste, oder jemand ist inzwischen woanders. Das hier soll trotzdem nicht einfach weg sein.
+			else noch_einmal([{ text, schluessel }], seite);
+		};
+	};
+
+	/* Ist die Anmeldung vorbei, geht es gleich dorthin. Danach steht wieder im Feld, was getippt war. */
+	const GETIPPT = 'styr-getippt';
+	type Getippt = { text: string; schluessel: string };
+	/** Was für `seite` gemerkt ist. Nach zehn Minuten will es niemand mehr. */
+	function gemerkt(seite: string): Getippt[] {
+		try {
+			const m = JSON.parse(sessionStorage.getItem(GETIPPT) ?? 'null') as { was: Getippt[]; seite: string; um: number } | null;
+			return m?.seite === seite && Date.now() - m.um < 10 * 60_000 && Array.isArray(m.was) ? m.was : [];
+		} catch {
+			return [];
+		}
+	}
+	function merken(g: Getippt, seite: string) {
+		try {
+			// Vielleicht war schon das Nächste unterwegs.
+			const was = [...gemerkt(seite).filter((x) => x.schluessel !== g.schluessel), g];
+			sessionStorage.setItem(GETIPPT, JSON.stringify({ was, seite, um: Date.now() }));
+		} catch {
+			// Dann muss man es noch einmal tippen.
+		}
+	}
+	onMount(() => {
+		if (!aktion) return;
+		const seite = location.pathname;
+		const [erstes, ...weitere] = gemerkt(seite);
+		if (!erstes) return;
+		try {
+			sessionStorage.removeItem(GETIPPT);
+		} catch {
+			// Gesperrt. Dann war auch nichts gemerkt.
+		}
+		if (wert.trim()) weitere.unshift(erstes);
+		else wert = erstes.text;
+		noch_einmal(weitere, seite);
+	});
+
+	/** Was nicht ankam und nicht ins Feld zurückkonnte, weil dort schon das Nächste stand. */
+	let wartend: Getippt[] = [];
+	const ohne = (l: Getippt[], weg: Getippt[]) => l.filter((x) => !weg.some((w) => w.schluessel === x.schluessel || w.text === x.text));
+
+	function noch_einmal(was: Getippt[], seite: string) {
+		wartend = [...ohne(wartend, was), ...was];
+		anbieten(seite);
+	}
+	/** Eins nach dem anderen, unten im Hinweis: so lange, bis es angekommen ist oder Styr sagt, was daran nicht geht. */
+	function anbieten(seite: string) {
+		const dieses = wartend[0];
+		if (!dieses) return;
+		const versuchen = async () => {
+			const r = await aktion_rufen(`${pfad(seite)}${aktion}`, { eingabe: dieses.text, schluessel: dieses.schluessel });
+			if (r.art === 'netz') return anbieten(seite);
+			if (r.art === 'abgemeldet') {
+				for (const g of wartend) merken(g, seite);
+				return zur_anmeldung();
+			}
+			wartend = ohne(wartend, [dieses]);
+			if (r.art === 'ok') anbieten(seite);
+			else {
+				hinweis_zeigen({ text: r.fehler ?? 'Das hat nicht geklappt.' });
+				// Erst lesen lassen, was daran nicht ging.
+				if (wartend.length > 0) setTimeout(() => anbieten(seite), 4000);
+			}
+			await neu_laden();
+		};
+		hinweis_zeigen({ text: `„${dieses.text}“ ${NEU}.`, nochmal: versuchen });
+	}
+
 	const senden: Action<HTMLFormElement> = (el) => {
-		if (!onwahl)
-			return enhance(
-				el,
-				netz_sicher(
-					() => `„${wert.trim()}“`,
-					async ({ update }) => {
-						await update({ reset: true });
-						wert = '';
-						aktiv = -1;
-						feld?.focus();
-					},
-					NEU
-				)
-			);
+		if (!onwahl) return enhance(el, eintragen);
 		const absenden = (e: SubmitEvent) => {
 			e.preventDefault();
 			if (wert.trim()) onwahl(wert.trim());
@@ -189,10 +291,11 @@
 				aktiv = -1;
 			}}
 			onfocus={() => (hat_fokus = true)}
-			onblur={() => {
-				hat_fokus = false;
-				onverlassen?.();
-			}}
+			onblur={() =>
+				nach_dem_tipp(() => {
+					hat_fokus = document.activeElement === feld;
+					onverlassen?.();
+				})}
 			onkeydown={tastatur}
 		/>
 		{#if !onwahl}
@@ -222,7 +325,11 @@
 						aria-selected={i === aktiv}
 						tabindex="-1"
 						onpointerdown={(e) => e.preventDefault()}
-						onclick={() => uebernehmen(t.name)}
+						onclick={(e) => {
+							// Die Vorschläge gehen zu. Ein zweiter Tipp träfe sonst die Zeile darunter.
+							stelle_halten(e.currentTarget);
+							void uebernehmen(t.name);
+						}}
 					>
 						<span class="chip-plus"><Symbol name="plus" groesse="14px" /></span>
 						{#if praefix}<span class="menge">{praefix}</span>{/if}

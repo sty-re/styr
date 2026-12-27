@@ -8,7 +8,7 @@
  * tauschen, Konto anlegen, täglicher Abgleich per Refresh-Token und
  * Userinfo, Abmelden mit Widerruf.
  */
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import * as oidc from 'openid-client';
 import { db } from '#lib/server/db';
@@ -25,6 +25,12 @@ import {
 import { abgleichen } from '#lib/server/abgleich';
 import { oidc_zulassen } from '#lib/server/konten';
 import { grund_von } from '#lib/server/anmeldefehler';
+
+/** Auf den Widerruf wartet das Abmelden nicht. Hier muss man sehen, wann er durch ist. */
+vi.mock('openid-client', async (echt) => {
+	const alles = await echt<typeof oidc>();
+	return { ...alles, tokenRevocation: vi.fn(alles.tokenRevocation) };
+});
 
 const BASIS = process.env.STYR_KEYCLOAK_URL;
 const RUECKRUF = 'http://127.0.0.1:5199/anmelden/rueckruf';
@@ -125,6 +131,8 @@ describe.skipIf(!BASIS)('OIDC gegen Keycloak', () => {
 		// 6. Abmelden: Sitzung weg, Token bei Keycloak widerrufen.
 		await sitzung_beenden(id);
 		expect(await db.select().from(sitzung)).toHaveLength(0);
+		// Nicht mit dem Token nachfragen, bis es so weit ist: Es gilt nur einmal, beim zweiten Mal lehnte Keycloak es auch ohne Widerruf ab.
+		await vi.waitFor(() => expect(oidc.tokenRevocation).toHaveResolved(), 5000);
 		await expect(oidc.refreshTokenGrant(await hole_konfiguration(), s.refreshToken!)).rejects.toMatchObject({
 			error: 'invalid_grant'
 		});

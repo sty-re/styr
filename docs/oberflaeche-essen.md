@@ -32,7 +32,8 @@ importance.“
 
 Ein Essen je Tag ist der Normalfall, mehrere verbietet nichts. Geplant
 wird aus einer Liste der Rezepte oder als freier Text („Reste“, „essen
-gehen“) – wer auswärts isst, soll den Tag nicht leer lassen müssen.
+gehen“) – wer auswärts isst, soll den Tag nicht leer lassen müssen. „×“
+hat „Rückgängig“ wie jedes Löschen (2026-12-27).
 
 ## Läuft vorher ab (2026-12-18, styr-intern #86)
 
@@ -65,6 +66,8 @@ Zutaten mit einer Marke je Zeile; was zu tun war, musste man heraussuchen.
   als Text im Akzent. Steht alles schon auf der Liste, fällt er weg; das
   sagt dann jede Zeile selbst. Die Rückmeldung steht direkt darunter
   statt oben auf der Seite, wo man sie am iPhone nicht sah.
+- **Steht zu wenig auf der Liste**, sagt die Zeile, wie viel („0,75 l auf
+  der Liste“), und der Knopf lässt den Posten wachsen (2026-12-27).
 - **Ohne Marke heißt: fehlt.** Das sagt schon die Überschrift. Die beiden
   Sonderfälle behalten ihr Wort neben der Farbe (`color.md`): *zu wenig*
   mit „250 g da“, und *andere Einheit*. Beide zählen nie zu „schon da“.

@@ -3,11 +3,12 @@
  *
  * 1. **Sofort.** Der Haken erscheint im selben Augenblick, nicht erst,
  *    wenn der Server geantwortet hat (feedback.md: sofort zurückmelden). Gesendet wird im Hintergrund.
- * 2. **Die Zeile wartet.** Sie bleibt `HALTEN_MS` lang abgehakt an
- *    ihrer Stelle und gleitet erst dann weg – im Laden springt sie sonst
- *    unter dem Finger weg, und der nächste Tipp trifft die Zeile
- *    darunter. Ein zweiter Tipp in dieser Zeit nimmt es zurück, ohne
- *    dass überhaupt etwas gesendet wird.
+ * 2. **Die Zeile wartet.** Sie bleibt abgehakt an ihrer Stelle, sonst
+ *    springt die Liste unter dem Finger weg, und der nächste Tipp trifft
+ *    die Zeile darunter. Ein zweiter Tipp binnen `HALTEN_MS` nimmt es
+ *    zurück, ohne dass überhaupt etwas gesendet wird. Weg gleiten alle
+ *    gemeinsam, sobald `RUHE_MS` lang niemand mehr getippt hat (2026-12-27):
+ *    Jede für sich ging sonst genau dann, wenn jemand die nächste antippte.
  * 3. **Ehrlich bei Fehlern.** Scheitert das Senden, springt der Haken
  *    zurück, und `absenden()` sagt unten, was unverändert blieb.
  *
@@ -21,18 +22,23 @@
  * neu geladen ist. Vorher galt ein schnelles Zurücknehmen als „nichts zu
  * senden“, und der erste Haken gewann.
  */
-import { SvelteMap, SvelteSet } from 'svelte/reactivity';
+import { SvelteMap } from 'svelte/reactivity';
 import { tick } from './haptik';
 
 export const HALTEN_MS = 1400;
+export const RUHE_MS = 2500;
+/** So lange rücken die übrigen auf. Wer jetzt tippt, zielte noch auf die alte Stelle. */
+const GLEITEN_MS = 350;
 
 type Senden = (id: string, ziel: boolean) => Promise<boolean>;
 
 export class Abhaken {
 	/** Was die Seite zeigt, solange der Server es noch nicht weiß. */
 	#zustand = new SvelteMap<string, boolean>();
-	/** Zeilen, die gerade an ihrer alten Stelle warten. */
-	#halten = new SvelteSet<string>();
+	/** Zeilen, die gerade an ihrer alten Stelle warten, und ob das im Wagen ist. */
+	#halten = new SvelteMap<string, boolean>();
+	#ruhe: ReturnType<typeof setTimeout> | undefined;
+	#gleitet = $state(false);
 	#uhren = new Map<string, ReturnType<typeof setTimeout>>();
 	#fassung = new Map<string, number>();
 	/** Der letzte Haken je Zeile, der noch unterwegs ist. */
@@ -55,10 +61,37 @@ export class Abhaken {
 		return this.#halten.has(id);
 	}
 
+	/** Wartet noch irgendeine? */
+	get haelt(): boolean {
+		return this.#halten.size > 0;
+	}
+
+	/** Steht sie im Wagen? Während sie wartet: dort, wo sie war. */
+	platz(id: string, vom_server: boolean): boolean {
+		return this.#halten.get(id) ?? this.ist(id, vom_server);
+	}
+
+	/** Rücken die Zeilen gerade auf? */
+	get gleitet(): boolean {
+		return this.#gleitet;
+	}
+
+	#ordnen() {
+		// Rücken sie gerade schon auf, läuft die Uhr dafür weiter: Sonst ließe sich danach nichts mehr antippen.
+		if (this.#halten.size === 0) return;
+		clearTimeout(this.#ruhe);
+		this.#halten.clear();
+		this.#gleitet = true;
+		this.#ruhe = setTimeout(() => (this.#gleitet = false), GLEITEN_MS);
+	}
+
 	tippen(id: string, vom_server: boolean) {
-		const neu = !this.ist(id, vom_server);
-		this.#zustand.set(id, neu);
-		this.#halten.add(id);
+		const jetzt = this.ist(id, vom_server);
+		if (!this.#halten.has(id)) this.#halten.set(id, jetzt);
+		clearTimeout(this.#ruhe);
+		this.#gleitet = false;
+		this.#ruhe = setTimeout(() => this.#ordnen(), RUHE_MS);
+		this.#zustand.set(id, !jetzt);
 		this.#fassung.set(id, (this.#fassung.get(id) ?? 0) + 1);
 		tick();
 		clearTimeout(this.#uhren.get(id));
@@ -70,7 +103,6 @@ export class Abhaken {
 
 	async #abschicken(id: string, vom_server: boolean) {
 		this.#uhren.delete(id);
-		this.#halten.delete(id);
 		const fassung = this.#fassung.get(id);
 		const vorher = this.#unterwegs.get(id);
 		const lauf = (async () => {
@@ -100,6 +132,7 @@ export class Abhaken {
 
 	/** Alles Wartende sofort senden (App geht in den Hintergrund, Seite wird verlassen). */
 	alles_senden(vom_server: (id: string) => boolean) {
+		this.#ordnen();
 		for (const id of [...this.#uhren.keys()]) {
 			clearTimeout(this.#uhren.get(id));
 			void this.#abschicken(id, vom_server(id));

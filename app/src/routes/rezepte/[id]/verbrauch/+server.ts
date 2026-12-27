@@ -10,6 +10,8 @@ import { ist_uuid } from '#lib/uuid';
 
 /** Mehr Zeilen hat kein Rezept. */
 const HOECHSTENS = 200;
+/** Länger ist kein Kochmodus offen. */
+const KOCHT_HOECHSTENS_MS = 24 * 3_600_000;
 
 export const POST: RequestHandler = async ({ params, request, locals }) => {
 	if (!locals.benutzer) error(401, 'Bitte anmelden.');
@@ -21,7 +23,8 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 
 	const ich = locals.benutzer.id;
 	if (n.art === 'oeffnen') {
-		return json(await verbrauch_oeffnen(params.id, ich, n.neu === true, Date.now(), portionen_lesen(n.portionen)));
+		const seit = typeof n.kocht_seit_ms === 'number' && n.kocht_seit_ms >= 0 && n.kocht_seit_ms <= KOCHT_HOECHSTENS_MS ? n.kocht_seit_ms : null;
+		return json(await verbrauch_oeffnen(params.id, ich, n.neu === true, Date.now(), portionen_lesen(n.portionen), seit));
 	}
 
 	if (typeof n.id !== 'string' || !ist_uuid(n.id)) error(400, 'Unverständlich.');

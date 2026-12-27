@@ -100,7 +100,7 @@ type Satz = Datensatz<any>;
 const dokumente = (g: Geraet) => g.db.alles<Satz>('bearbeitungen').filter((d) => !('handlungen' in d.stand)) as Datensatz[];
 /** Alles, was im Gerät liegt, auch Handlungen, als das Dokument, das daraus würde. */
 const saetze_in = (g: Geraet) =>
-	g.db.alles<Satz>('bearbeitungen').map((d): Datensatz => ('handlungen' in d.stand ? { ...d, stand: { dokument: mit_wartendem(d.stand).dokument, basis: d.stand.basis.dokument } } : d));
+	g.db.alles<Satz>('bearbeitungen').map((d): Datensatz => ('handlungen' in d.stand ? { ...d, stand: { dokument: mit_wartendem(d.stand).dokument, basis: d.stand.basis.dokument } as Datensatz['stand'] } : d));
 const aufnahmen = (g: Geraet) => g.db.alles<Satz>('bearbeitungen').filter((d) => 'handlungen' in d.stand) as Datensatz<Handlungen>[];
 
 async function lauf(saat: number, mit_aufnahme: boolean) {

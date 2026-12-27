@@ -561,6 +561,40 @@ alphabetisch: Obst und Gemüse vorn, Tiefkühl zuletzt
 (seit 2026-12-13) stehen zwischen Vorratsschrank und Getränken; Schokolade,
 Kekse, Lakritz und Ähnliches ordnet `kategorie-raten.ts` selbst dort ein.
 
+## Unter dem Finger rückt nichts weg (2026-12-27)
+
+Wer tippt, zielt auf das, was er eben gesehen hat. Verschwindet darüber eine
+Zeile oder ein Abschnitt, trifft der nächste Tipp die Sache darunter, hakt sie
+ab oder bucht darauf. Deshalb:
+
+- **Was gleich gehen könnte, wartet**, bis niemand mehr tippt. Abgehaktes
+  bleibt an seiner Stelle, bis 2,5 Sekunden Ruhe ist, und geht dann gemeinsam
+  (`lib/abhaken.svelte.ts`). „Braucht Nachschub“ ordnet sich vier Sekunden
+  nach dem letzten „+“ oder „−“ (`stehen_lassen()` im Vorrat).
+- **Was beim Verlassen eines Felds die Seite ändert, wartet auf das Loslassen**
+  (`lib/nach_dem_tipp.ts`). Mit der Maus verliert ein Feld den Fokus schon beim
+  Drücken, und der Klick ginge sonst ins Leere.
+- **Ein Doppelklick gilt dem, was der erste traf** (`lib/doppelklick.ts`, einmal
+  am Fenster). Liegt unter dem zweiten etwas anderes, zählt er nicht. Knöpfe,
+  die sofort gehen, halten ihre Stelle zusätzlich fest (`lib/stelle.ts`), das
+  hilft auch gegen Gesten.
+- **Der Grund neben einem Blatt schließt erst nach einer halben Sekunde**
+  (`lib/dialog.ts`).
+- **Kein Knopf schiebt sich unter einen anderen.** „Wiederholen“ steht im
+  Editor von Anfang an ausgegraut neben „Rückgängig“. Käme es erst nach dem
+  ersten Tipp, stellte der zweite alles wieder her.
+- **Eine Zahl ist beim Antippen ganz markiert** (`ganz_markieren()` in
+  `lib/nach_dem_tipp.ts`), Tippen ersetzt sie. Safari hebt eine Markierung aus
+  `onfocus` beim Loslassen wieder auf, deshalb kommt sie danach noch einmal.
+
+## Drucken (2026-12-27)
+
+Aufs Papier kommt nur der Inhalt, über die ganze Breite und immer hell. Der
+Rahmen (Bereiche, Titelleiste, Rezeptspalte) ist in `app.css` ausgeblendet, was
+nur eine Seite betrifft, steht bei ihr. Die dunklen Farben gelten deshalb nur
+für `screen`. Safari bricht eine Flexbox und alles mit `overflow: hidden` nicht
+um, im Druck sind solche Listen gewöhnliche Blöcke.
+
 ## Bewegung
 
 Nur Zustandswechsel, nichts Erzählerisches. `prefers-reduced-motion:
@@ -755,12 +789,15 @@ Am iPhone Text im Akzent, am iPad und Mac flache Kapseln ([oberflaeche-glas.md](
   Rückmeldung in der Oberfläche, sofort). Vorher wartete er auf die
   Antwort des Servers – im Laden mit schwachem Netz
   spürbar.
-- **Die Zeile wartet 1,4 s** an ihrer Stelle, abgehakt, durchgestrichen,
+- **Die Zeile wartet** an ihrer Stelle, abgehakt, durchgestrichen,
   auf der leisen Akzentfläche, dann gleitet sie in „Im Wagen“
   (`animate:flip`). Im Laden sprang sie sonst unter dem Finger weg, und
-  der nächste Tipp traf die Zeile darunter. Ein zweiter Tipp in der Zeit
-  ist ein Rückgängig ohne Netzverkehr. Dasselbe beim Zurückholen aus dem
-  Wagen. Bei „Bewegung reduzieren“ springt nichts, die Wartezeit bleibt.
+  der nächste Tipp traf die Zeile darunter. Alle warten, bis 2,5 s niemand
+  mehr getippt hat, und gehen gemeinsam (2026-12-27, vorher jede für sich
+  nach 1,4 s). Zum Server geht jeder Haken weiter nach 1,4 s. Ein zweiter
+  Tipp in der Zeit ist ein Rückgängig ohne Netzverkehr. Dasselbe beim
+  Zurückholen aus dem Wagen. Bei „Bewegung reduzieren“ springt nichts, die
+  Wartezeit bleibt.
 - **Der Haken springt kurz auf** (Skalierung 0,6 → 1), wie in Erinnerungen.
 - **Haptik** (`lib/haptik.ts`): Safari kann nicht vibrieren, aber der
   Systemschalter `<input type="checkbox" switch>` gibt am iPhone von
@@ -902,7 +939,12 @@ Altes ohne Zeitangabe erscheint.
 - **Haken warten, alles andere nicht.** Abhaken ohne Netz bleibt stehen
   und wird nachgeholt, „Ein Haken nachgeholt.“ meldet den Erfolg.
   Neue Einträge, Mengen und Löschen bleiben ohne Netz „unverändert“:
-  Dort könnte spätes Nachsenden Doppeltes erzeugen.
+  Dort könnte spätes Nachsenden Doppeltes erzeugen. Der Text eines neuen
+  Eintrags steht wieder im Feld; ist dort schon der nächste getippt, bietet
+  der Hinweis „Noch einmal“ an.
+- **Auch wenn nur Styr weg ist** (seit 2026-12-27, etwa beim Einspielen):
+  Das Schild kommt nach fünf Sekunden, eine andere Seite zeigt, was dort
+  zuletzt stand, oder „Keine Verbindung“ ([stoerungen.md](stoerungen.md)).
 - **Frisch beim Weggehen.** Wenn Styr in den Hintergrund geht, merkt
   der Worker die Liste neu. Meist ist das der Moment vor dem Laden.
 - **Abmelden löscht.** Die gemerkte Liste liegt nur im Gerät und geht

@@ -247,9 +247,9 @@ const ganzes = [
 			const url = ist_adresse(e.adresse.trim());
 			if (!url) throw new Fachfehler('Das ist keine Adresse einer Webseite.');
 			const r = await rezept_uebernehmen(url, person(z).id);
-			return { neu: r.neu, ...(await zeigen(r.id)) };
+			return { neu: r.neu, ...(r.fehlt ? { fehlt: r.fehlt } : {}), ...(await zeigen(r.id)) };
 		},
-		anzeige: (r) => [r.neu ? 'Übernommen.' : 'Das Rezept war schon da.', ...bloecke(rezept_text(r.rezept))]
+		anzeige: (r) => [r.neu ? (r.fehlt ?? 'Übernommen.') : 'Das Rezept war schon da.', ...bloecke(rezept_text(r.rezept))]
 	}),
 	befehl({
 		name: 'rezepte.dokument_lesen',

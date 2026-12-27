@@ -50,7 +50,9 @@ async function aufruf(k: HaKonfig, dienst: string, koerper: unknown, mit_antwort
 	const antwort = await f(adresse, {
 		method: 'POST',
 		headers: { Authorization: `Bearer ${k.token}`, 'Content-Type': 'application/json' },
-		body: JSON.stringify(koerper)
+		body: JSON.stringify(koerper),
+		// Alle Abgleiche warten hintereinander: Hinge einer, stünde die Spiegelung, bis Node nach fünf Minuten aufgibt.
+		signal: AbortSignal.timeout(8000)
 	});
 	if (!antwort.ok) {
 		throw new Error(`Home Assistant ${dienst}: ${antwort.status} ${antwort.statusText}`);

@@ -23,6 +23,8 @@ import { VAPID_PRIVATE_KEY, VAPID_SUBJECT } from '$app/env/private';
 import { VAPID_PUBLIC_KEY } from '$app/env/public';
 import { db } from './db';
 import { pushAnmeldung } from './db/schema';
+import { fuers_log } from './log';
+import { fertig, gemeldet, geraet_weg } from './zuletzt';
 
 /** Ohne alle drei Werte gibt es keine Mitteilungen. */
 export function push_bereit(): boolean {
@@ -51,8 +53,27 @@ export type Mitteilung = {
 	marke?: string;
 };
 
+/** Länger wartet niemand auf einen Push-Dienst. */
+const FRIST_MS = 8000;
+
 /**
- * Schickt eine Mitteilung an alle Geraete eines Benutzers.
+ * Die Frist von `web-push` zählt nur, solange auf der Leitung nichts kommt.
+ * Bricht sie mitten in der Antwort ab, wartet es für immer, und mit ihm alle
+ * anderen Geräte. Deshalb eine eigene.
+ */
+async function mit_frist<T>(versand: Promise<T>): Promise<T> {
+	let uhr: ReturnType<typeof setTimeout> | undefined;
+	const zu_lang = new Promise<never>((_, nein) => (uhr = setTimeout(() => nein(new Error('Der Push-Dienst antwortet nicht.')), FRIST_MS + 1000)));
+	try {
+		return await Promise.race([versand, zu_lang]);
+	} finally {
+		clearTimeout(uhr);
+	}
+}
+
+/**
+ * Schickt eine Mitteilung an alle Geraete eines Benutzers. Gibt zurück, wie
+ * viele sie angenommen haben; `null`, wenn es gar keine gibt.
  *
  * Antwortet ein Push-Dienst mit 404 oder 410, ist die Anmeldung tot –
  * die Seite wurde vom Home-Bildschirm geworfen oder der Browser hat
@@ -64,42 +85,47 @@ export async function an_benutzer(
 	mitteilung: Mitteilung,
 	/** `eilig`: sofort zustellen, auch im Stromsparmodus, und nach zehn Minuten verfallen. */
 	{ eilig = false } = {}
-): Promise<number> {
-	if (!einrichten()) return 0;
+): Promise<number | null> {
+	if (!einrichten()) return null;
 
 	const geraete = await db
 		.select()
 		.from(pushAnmeldung)
 		.where(eq(pushAnmeldung.benutzerId, benutzer_id));
-	if (geraete.length === 0) return 0;
+	if (geraete.length === 0) return null;
 
-	const nutzlast = JSON.stringify(mitteilung);
+	const m = fertig(mitteilung);
 	let zugestellt = 0;
 
 	await Promise.all(
 		geraete.map(async (g) => {
+			// Was danach noch in die Datenbank soll, darf scheitern: Verschickt ist verschickt.
+			const vermerken = (was: Promise<unknown>) => was.catch((f) => console.error('Push:', fuers_log(f)));
 			try {
-				await sendNotification(
-					{ endpoint: g.endpunkt, keys: { p256dh: g.p256dh, auth: g.auth } },
-					nutzlast,
-					// Ohne Grenze haengt ein stiller Push-Dienst die Antwort
-					// der App mit sich; acht Sekunden sind mehr als genug.
-					{ timeout: 8000, TTL: eilig ? 600 : 60 * 60 * 24, urgency: eilig ? 'high' : 'normal' }
+				await mit_frist(
+					sendNotification(
+						{ endpoint: g.endpunkt, keys: { p256dh: g.p256dh, auth: g.auth } },
+						m.inhalt,
+						// Ohne Grenze haengt ein stiller Push-Dienst die Antwort
+						// der App mit sich; acht Sekunden sind mehr als genug.
+						{ timeout: FRIST_MS, TTL: eilig ? 600 : 60 * 60 * 24, urgency: eilig ? 'high' : 'normal' }
+					)
 				);
-				zugestellt++;
-				await db
-					.update(pushAnmeldung)
-					.set({ zuletztBenutztAm: new Date() })
-					.where(eq(pushAnmeldung.id, g.id));
 			} catch (fehler) {
 				const code = fehler instanceof WebPushError ? fehler.statusCode : 0;
 				if (code === 404 || code === 410) {
-					await db.delete(pushAnmeldung).where(eq(pushAnmeldung.id, g.id));
+					geraet_weg(g.endpunkt);
+					await vermerken(db.delete(pushAnmeldung).where(eq(pushAnmeldung.id, g.id)));
 					console.warn(`Push: Anmeldung ${g.id} ist abgelaufen, entfernt.`);
 				} else {
-					console.error(`Push an ${g.geraetename ?? g.id} fehlgeschlagen:`, fehler);
+					// Nicht der ganze Fehler: `WebPushError` trägt den Endpunkt, und wer den hat, kann dem Gerät schreiben.
+					console.error(`Push an ${g.geraetename ?? g.id} fehlgeschlagen: ${code ? `Antwort ${code}` : fehler instanceof Error ? fehler.message : String(fehler)}`);
 				}
+				return;
 			}
+			zugestellt++;
+			gemeldet(g.endpunkt, m);
+			await vermerken(db.update(pushAnmeldung).set({ zuletztBenutztAm: new Date() }).where(eq(pushAnmeldung.id, g.id)));
 		})
 	);
 

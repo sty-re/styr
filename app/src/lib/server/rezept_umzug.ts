@@ -15,6 +15,7 @@
 import { and, asc, eq, isNotNull, ne, sql } from 'drizzle-orm';
 import { anleitung_lesen } from '#lib/anleitung';
 import type { Rezeptdokument } from '#lib/rezept_dokument';
+import { LESART } from '#lib/schritt_details';
 import { db } from './db';
 import { rezept, rezeptFassung, rezeptSchrittBild } from './db/schema';
 import { dokument_lesen, zeilen_schreiben } from './rezept_dokument';
@@ -51,6 +52,7 @@ async function umziehen(id: string): Promise<{ fotos_ohne: string[] } | null> {
 			anlass: 'bearbeitet',
 			inhalt: {
 				...dokument,
+				lesart: LESART,
 				vor_dem_umzug: { anleitung: r.anleitung!, zutaten: stand.dokument.zutaten.map((z) => z.id), fotos }
 			},
 			angelegtAm: stand.geaendertAm
@@ -59,7 +61,7 @@ async function umziehen(id: string): Promise<{ fotos_ohne: string[] } | null> {
 		for (const s of schritte)
 			if (s.bildId) await tx.update(rezeptSchrittBild).set({ nr: null, schrittText: null }).where(eq(rezeptSchrittBild.id, s.bildId));
 		// `geaendert_am` bleibt: Das Rezept ist dasselbe, der Kalender soll nichts melden.
-		await tx.update(rezept).set({ anleitung: null, geaendertAm: stand.geaendertAm }).where(eq(rezept.id, id));
+		await tx.update(rezept).set({ anleitung: null, lesart: LESART, geaendertAm: stand.geaendertAm }).where(eq(rezept.id, id));
 		return { fotos_ohne: fotos_ohne.map((f) => f.id) };
 	});
 }

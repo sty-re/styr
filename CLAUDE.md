@@ -295,6 +295,7 @@ Werte liest der Server beim Start. Lokal bauen mit
 | Datei | Inhalt |
 |---|---|
 | [docs/architektur.md](docs/architektur.md) | Technikentscheidungen und ihre Begründung |
+| [docs/stoerungen.md](docs/stoerungen.md) | Netz weg, Neustart, zwei zugleich: was dann geschieht, welcher Baustein dafür da ist |
 | [docs/api.md](docs/api.md) | Schnittstelle `/api/liste` und `/api/v1/` samt [api-v1.openapi.yaml](docs/api-v1.openapi.yaml) |
 | [docs/mcp-cli.md](docs/mcp-cli.md) | Befehlsverzeichnis, MCP-Server, CLI `styr`: Aufbau, Rechte, Anmelden, Prüfen |
 | [docs/oberflaeche.md](docs/oberflaeche.md) | Gestaltungsgrundlage, HIG-Belege, Kontrastwerte |

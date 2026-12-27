@@ -1,5 +1,7 @@
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { tick, untrack } from 'svelte';
+	import { nach_dem_tipp } from '#lib/nach_dem_tipp';
+	import { stelle_danach } from '#lib/satz_lesen';
 	import { ist_langer_text } from '#lib/text_lesen';
 
 	/**
@@ -46,6 +48,18 @@
 		feld?.setSelectionRange(stelle, stelle);
 	}
 	export const cursor = () => zuletzt;
+	/** Hier steht jetzt ein anderer Satz. Das Feld bleibt dasselbe, sonst klappte am Telefon die Tastatur zu. */
+	export const anderer_satz = () => (zuletzt = null);
+	/** Wo der Cursor gerade steht. null: nicht in diesem Feld. */
+	export const schreibt_an = () => (feld && document.activeElement === feld ? feld.selectionStart : null);
+
+	/* Aus „500 g Mehl sieben, rühren“ wird „Mehl sieben, rühren“: Der Cursor bleibt vor „rühren“, dort teilt „Teilen“. */
+	$effect.pre(() => {
+		const neu = wert;
+		untrack(() => {
+			if (feld && zuletzt !== null && feld.value !== neu) zuletzt = stelle_danach(feld.value, neu, zuletzt);
+		});
+	});
 
 	function taste(e: KeyboardEvent & { currentTarget: HTMLTextAreaElement }) {
 		if (e.isComposing) return;
@@ -83,7 +97,7 @@
 			oneinfuegen(t);
 		}}
 		onfocus={() => onbeginn?.()}
-		onblur={() => onverlassen?.()}
+		onblur={() => nach_dem_tipp(() => onverlassen?.())}
 		onselect={(e) => (zuletzt = e.currentTarget.selectionStart)}
 		onkeyup={(e) => (zuletzt = e.currentTarget.selectionStart)}
 		onpointerup={(e) => (zuletzt = e.currentTarget.selectionStart)}

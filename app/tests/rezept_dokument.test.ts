@@ -47,6 +47,7 @@ const voll = (titel = 'Brot'): Rezeptdokument => {
 		dauer_minuten: null,
 		quelle: 'Heft',
 		bildId: null,
+		fraglich: [],
 		schritte: [kneten, vorheizen, backen],
 		zutaten: [neue_zutat({ name: 'Salz, Pfeffer', skaliert: false }), neue_zutat({ name: 'Hefe', menge: 1, einheit: 'Packungen', ersatz: 'Sauerteig' })]
 	};
@@ -77,6 +78,47 @@ describe('Sichern', () => {
 		expect((await db.select().from(lebensmittel)).map((l) => l.name).sort()).toEqual(['Hefe', 'Mehl']);
 	});
 
+	it('Zeit und Hitze: Die alte Lesart wird einmal berichtigt, was jemand einstellt, bleibt', async () => {
+		const saetze = ['Den Ofen auf 180 °C Ober-/Unterhitze (160 °C Umluft) vorheizen.', '1/2 Stunde ruhen lassen.', 'Alle Zutaten bei 180 °C backen.'];
+		const d = voll();
+		const id = await anlegen({ ...d, schritte: saetze.map((text) => neuer_schritt({ text })) });
+		// So hatte Styr es bis zum 2026-12-27 gelesen und gesichert.
+		const [a, b, c] = (await lesen(id)).dokument.schritte.map((s) => s.id);
+		await db.update(rezeptSchritt).set({ grad: 180, hitze: 'Umluft' }).where(eq(rezeptSchritt.id, a));
+		await db.update(rezeptSchritt).set({ dauerSekunden: 7200 }).where(eq(rezeptSchritt.id, b));
+		await db.update(rezeptSchritt).set({ grad: 180, hitze: 'Ober-/Unterhitze' }).where(eq(rezeptSchritt.id, c));
+		const angaben = async () => (await lesen(id)).dokument.schritte.map((s) => [s.dauer_s, s.grad, s.hitze]);
+		// Mit der neuen Lesart gesichert: Dann hat es jemand so gewollt.
+		expect(await angaben()).toEqual([[null, 180, 'Umluft'], [7200, null, null], [null, 180, 'Ober-/Unterhitze']]);
+		await db.update(rezept).set({ lesart: 1 }).where(eq(rezept.id, id));
+		const richtig = [[null, 180, 'Ober-/Unterhitze'], [1800, null, null], [null, 180, 'Ober-/Unterhitze']];
+		expect(await angaben()).toEqual(richtig);
+		// Beim nächsten Sichern steht es richtig in der Datenbank, und danach gilt jede Wahl.
+		await aendern(id, (d) => void (d.titel = 'Anderer Titel'));
+		expect((await db.select().from(rezept))[0].lesart).toBe(2);
+		expect((await db.select().from(rezeptSchritt).where(eq(rezeptSchritt.id, b)))[0].dauerSekunden).toBe(1800);
+		expect(await angaben()).toEqual(richtig);
+		await aendern(id, (d) => void Object.assign(d.schritte[0], { hitze: 'Umluft' }));
+		expect((await angaben())[0]).toEqual([null, 180, 'Umluft']);
+	});
+	it('auch aus einer alten Fassung und aus einem Editor, der schon vorher offen war', async () => {
+		const id = await anlegen({ ...voll(), schritte: [neuer_schritt({ text: '1/2 Stunde ruhen lassen.' })] });
+		const zeit = async () => (await lesen(id)).dokument.schritte[0].dauer_s;
+		await db.update(rezeptSchritt).set({ dauerSekunden: 7200 });
+		await db.update(rezept).set({ lesart: 1 });
+		// Der Editor von vorher hat noch die zwei Stunden im Dokument.
+		const s = await lesen(id);
+		s.dokument.schritte[0].dauer_s = 7200;
+		await dokument_sichern(id, { ...s.dokument, titel: 'Neu' }, s.version, anna, 'bearbeitet');
+		expect(await zeit()).toBe(1800);
+		// Eine Fassung ohne Vermerk ist von vorher.
+		const [f] = await db.select().from(rezeptFassung);
+		const { lesart: _, ...inhalt } = f.inhalt;
+		inhalt.schritte[0].dauer_s = 7200;
+		await db.update(rezeptFassung).set({ inhalt }).where(eq(rezeptFassung.id, f.id));
+		expect((await fassung_zurueckholen(id, f.id, (await lesen(id)).version, ben)).art).toBe('gesichert');
+		expect(await zeit()).toBe(1800);
+	});
 	it('umordnen, verschieben und löschen; Übriges behält seine Id', async () => {
 		const id = await anlegen();
 		const vorher = (await lesen(id)).dokument;
@@ -169,7 +211,7 @@ describe('Fassungen', () => {
 		const { dokument, version } = (await dokument_lesen(id))!;
 		const { fraglich: _, ...frueher } = dokument;
 		await db.insert(rezeptFassung).values({ rezeptId: id, nr: 99, anlass: 'bearbeitet', inhalt: frueher as never });
-		await dokument_sichern(id, { ...dokument, titel: 'Neuer Name', fraglich: [dokument.schritte[0].id] }, version, anna);
+		await dokument_sichern(id, { ...dokument, titel: 'Neuer Name', fraglich: [dokument.schritte[0].id] }, version, anna, 'bearbeitet');
 		const [f] = (await fassungen_lesen(id)).filter((x) => x.nr === 99);
 		const e = await fassung_zurueckholen(id, f.id, version + 1, anna);
 		expect(e).toMatchObject({ art: 'gesichert', stand: { dokument: { fraglich: [] } } });

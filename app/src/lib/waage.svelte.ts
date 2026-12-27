@@ -1,8 +1,9 @@
 /**
  * Die Küchenwaage am Telefon (2026-12-18, docs/waage.md): Gewicht,
  * Auftrag und Angebot aus `GET /waage`. Geholt wird nach dem Signal
- * `waage` auf `/live` (lib/live.ts, lib/mitkochen.ts), nie im Takt.
+ * `waage` auf `/live` (lib/live.ts), nie im Takt.
  */
+import { hoeren } from './live';
 import { pfad } from './pfad';
 import type { WaageSicht } from './server/waage';
 
@@ -21,7 +22,8 @@ export class Waagenblick {
 		}
 		this.#laeuft = true;
 		try {
-			const a = await fetch(pfad('/waage'), { headers: { accept: 'application/json' } });
+			// Ohne Frist hielte ein Abruf, der in einer toten Leitung hängt, jeden weiteren auf, und das Gewicht bliebe stehen.
+			const a = await fetch(pfad('/waage'), { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(8000) });
 			if (a.ok) this.sicht = (await a.json()) as WaageSicht;
 		} catch {
 			// Ohne Netz bleibt das letzte Gewicht stehen; der Kanal holt nach.
@@ -37,13 +39,9 @@ export class Waagenblick {
 
 /** Holt den Stand jetzt und nach jedem neuen Gewicht. Gibt das Ende zurück, für `$effect`. */
 export function waage_hoeren(blick: Waagenblick): () => void {
-	void blick.holen();
-	if (typeof EventSource === 'undefined') return () => {};
-	const quelle = new EventSource(pfad('/live'));
 	const holen = () => void blick.holen();
-	quelle.addEventListener('open', holen);
-	quelle.addEventListener('waage', holen);
-	return () => quelle.close();
+	holen();
+	return hoeren({ bereiche: { waage: holen }, verbunden: holen });
 }
 
 /** 412 → „412 g“, 1250 → „1.250 g“. */

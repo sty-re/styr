@@ -2,7 +2,7 @@
  * Einkaufsliste: der Bereich, der unterwegs mit einer Hand bedient wird.
  * Jeder Test, der etwas einträgt, löscht es am Ende wieder.
  */
-import { HALTEN_MS, bereit, expect, listenzeile, neu_laden, oeffnen, test, testname } from './hilfen';
+import { HALTEN_MS, bereit, expect, listenzeile, neu_laden, oeffnen, still, test, testname } from './hilfen';
 import type { Page } from '@playwright/test';
 
 const feld = (page: Page) => page.getByRole('combobox', { name: 'Was fehlt?' });
@@ -184,4 +184,26 @@ test('Ladenauswahl: genau einer gewählt', async ({ page }) => {
 	await expect(laden.getByRole('radio', { name: /^Alle/ })).not.toBeChecked();
 	await laden.getByRole('radio', { name: /^Alle/ }).click();
 	await expect(laden.getByRole('radio', { name: /^Alle/ })).toBeChecked();
+});
+
+test('Wer eins nach dem anderen abhakt, dem rückt die Liste nicht unter dem Finger weg', async ({ page }) => {
+	await oeffnen(page, '/liste');
+	const oben = async () => (await zeile(page, 'Äpfel').or(page.getByRole('button', { name: listenzeile('Äpfel') })).first().boundingBox())!.y;
+	const vorher = await oben();
+	await zeile(page, 'Zwiebeln').click();
+	// Der Haken ist beim Server, die Zeile steht noch da, und die darunter auch.
+	await page.waitForTimeout(HALTEN_MS + 500);
+	expect(await oben()).toBe(vorher);
+	await zeile(page, 'Äpfel').click();
+	await page.waitForTimeout(HALTEN_MS + 500);
+	expect(await oben()).toBe(vorher);
+
+	// Hält man inne, gehen beide in den Wagen. Und wieder zurück.
+	const wagen = page.locator('section', { has: page.getByRole('heading', { level: 2, name: 'Im Wagen' }) });
+	for (const name of ['Zwiebeln', 'Äpfel']) await expect(wagen.getByRole('button', { name: listenzeile(name) })).toBeVisible();
+	await page.waitForTimeout(400);
+	for (const name of ['Zwiebeln', 'Äpfel']) await wagen.getByRole('button', { name: listenzeile(name) }).click();
+	await expect(wagen.getByRole('listitem')).toHaveCount(1);
+	await expect(page.getByText('9 Sachen offen')).toBeVisible();
+	await still(page);
 });

@@ -67,6 +67,16 @@ export type Ereignis =
 			};
 	  };
 
+/**
+ * Wann sich ein Bereich zuletzt geändert hat, nach der Uhr des Servers. Wer sich
+ * verbindet, sieht daran, ob seine Seite noch stimmt: Was geschah, während die
+ * Leitung weg war oder die Seite noch lud, hat ihm niemand gemeldet. Seit einem
+ * Neustart weiß Styr nichts von davor, dann gilt `seit` für alle.
+ */
+const geaendert = new Map<Bereich, number>();
+const SEIT = Date.now();
+export const staende = (): Record<string, number> => ({ seit: SEIT, ...Object.fromEntries(geaendert) });
+
 type EreignisHoerer = (ereignis: Ereignis) => void;
 type Hoerer = (bereich: Bereich) => void;
 
@@ -118,6 +128,8 @@ export const zuhoerende = () => hoerer.size;
 
 /** Schickt ein strukturiertes Ereignis an alle offenen Kanäle. */
 export function ereignis_melden(ereignis: Ereignis): void {
+	// Wer anklopft, steht in keiner Seite: Das erfährt sie eigens (routes/live/+server.ts).
+	if (BEREICHE.has(ereignis.art) && ereignis.art !== 'klopfen') geaendert.set(ereignis.art as Bereich, Date.now());
 	for (const fn of hoerer) {
 		try {
 			fn(ereignis);

@@ -487,6 +487,25 @@ describe('Nachkochen', () => {
 			{ wer: anna.id }
 		);
 
+	it('für andere Portionen sagen Satz und Zeile dasselbe', async () => {
+		const original = await rezept_anlegen(
+			{
+				...neues_dokument('Biskuit'),
+				portionen: 4,
+				schritte: [
+					neuer_schritt({ text: '2 Eier trennen, 1 Ei verquirlen.', zutaten: [neue_zutat({ name: 'Eier', menge: 3 })] }),
+					neuer_schritt({ text: '100 g Zucker schlagen, 50 g Zucker darüberstreuen.', zutaten: [neue_zutat({ name: 'Zucker', menge: 150, einheit: 'g', skaliert: false })] })
+				]
+			},
+			{ wer: anna.id }
+		);
+		const { dokument } = (await dokument_lesen(await aufnahme_beginnen({ id: uuid(), rezept: original, portionen: 8 }, anna.id)))!;
+		expect(dokument.schritte.map((s) => [s.text, s.zutaten[0].menge])).toEqual([
+			['4 Eier trennen, 2 Eier verquirlen.', 6],
+			['100 g Zucker schlagen, 50 g Zucker darüberstreuen.', 150]
+		]);
+	});
+
 	it('ändert das Original erst beim Übernehmen, dann als neue Fassung', async () => {
 		const original = await anlegen();
 		const davor = await dokument_lesen(original);

@@ -1,10 +1,12 @@
 /** Befehle für den Essensplan. */
 import { portionen, tabelle, tag_text, anzahl } from './anzeige';
 import { befehl } from './befehl';
-import { frei, ganzzahl, id, ja_nein, leerbar, tag, text } from './felder';
+import { frei, ganzzahl, id, ja_nein, leerbar, tag, text, zeilen } from './felder';
 import { kennung, rezept_id } from './kennung';
 import { Fachfehler } from '../fehler';
-import { essen_aendern, essen_entfernen, essen_planen, essen_verschieben, plan_lesen, rezept_einkaufen, zeitraum_einkaufen } from '../plan';
+import { essensplan } from '../db/schema';
+import { essen_aendern, essen_entfernen, essen_planen, essen_verschieben, essen_zuruecklegen, plan_lesen, rezept_einkaufen, zeitraum_einkaufen } from '../plan';
+import { zeilen_pruefen } from '../rueckgaengig';
 
 const EINTRAG = id('Eintrag aus essensplan.zeigen');
 const PORTIONEN = ganzzahl('Für so viele, ohne Angabe wie im Rezept', { von: 1, bis: 99 });
@@ -95,10 +97,25 @@ export const befehle = [
 		felder: { id: EINTRAG },
 		deckt: ['/essen?/entfernen', 'DELETE /api/v1/essensplan/[id]'],
 		tun: async (e) => {
-			if (!(await essen_entfernen(e.id))) throw new Fachfehler('Diesen Eintrag gibt es nicht.', 404);
-			return { entfernt: true };
+			const weg = await essen_entfernen(e.id);
+			if (!weg) throw new Fachfehler('Diesen Eintrag gibt es nicht.', 404);
+			return { entfernt: true, geloescht: [weg] };
 		},
 		anzeige: () => 'Das Essen ist aus dem Plan.'
+	}),
+	befehl({
+		name: 'essensplan.wiederherstellen',
+		beschreibung: 'Setzt herausgenommene Essen wieder auf den Plan, an ihren Tag und mit ihren Portionen.',
+		art: 'schreibend',
+		idempotent: true,
+		felder: { zeilen: zeilen('„geloescht“ aus essensplan.entfernen, unverändert') },
+		deckt: ['/essen?/wiederherstellen'],
+		tun: async (e) => {
+			const n = await essen_zuruecklegen(zeilen_pruefen(essensplan, e.zeilen));
+			if (n === 0) throw new Fachfehler('Das sind keine Einträge aus dem Essensplan.');
+			return { wiederhergestellt: n };
+		},
+		anzeige: (r) => `${anzahl(r.wiederhergestellt, 'Essen steht', 'Essen stehen')} wieder auf dem Plan.`
 	}),
 	befehl({
 		name: 'essensplan.auf_die_liste',

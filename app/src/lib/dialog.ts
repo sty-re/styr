@@ -12,15 +12,22 @@
  *   Wer im Blatt Text markiert und draußen loslässt, erzeugt einen Klick
  *   auf das `<dialog>` – und verlor damit vorher die Eingabe. Dasselbe
  *   gilt für das Loslassen nach einem langen Druck, der das Kontextmenü
- *   erst geöffnet hat (styr-intern #46).
+ *   erst geöffnet hat (styr-intern #46). Und nicht gleich nach dem Öffnen:
+ *   Der zweite Klick eines Doppelklicks auf den Knopf liegt schon daneben.
  *
  * Ob beim Schließen nachgefragt wird, entscheidet weiter die Komponente.
  */
 import type { Action } from 'svelte/action';
 
+/** Länger liegen die beiden Hälften eines Doppelklicks nicht auseinander. */
+const DOPPELKLICK_MS = 500;
+
 export const schliessbar: Action<HTMLDialogElement, () => void> = (dialog, schliessen) => {
 	let tun = schliessen;
 	let auf_grund = false;
+	let offen_seit = 0;
+	const horcher = new MutationObserver(() => dialog.open && (offen_seit = performance.now()));
+	horcher.observe(dialog, { attributeFilter: ['open'] });
 
 	const taste = (e: KeyboardEvent) => {
 		if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing) return;
@@ -32,7 +39,7 @@ export const schliessbar: Action<HTMLDialogElement, () => void> = (dialog, schli
 		tun();
 	};
 	const runter = (e: PointerEvent) => {
-		auf_grund = e.target === dialog;
+		auf_grund = e.target === dialog && performance.now() - offen_seit > DOPPELKLICK_MS;
 	};
 	const klick = (e: MouseEvent) => {
 		const daneben = e.target === dialog && auf_grund;
@@ -50,6 +57,7 @@ export const schliessbar: Action<HTMLDialogElement, () => void> = (dialog, schli
 			tun = neu;
 		},
 		destroy() {
+			horcher.disconnect();
 			dialog.removeEventListener('keydown', taste);
 			dialog.removeEventListener('cancel', abbrechen);
 			dialog.removeEventListener('pointerdown', runter);

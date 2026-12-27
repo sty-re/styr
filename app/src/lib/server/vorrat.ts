@@ -45,6 +45,7 @@ import {
 import { gleiche_einheit } from '#lib/menge';
 import { ohne_nachschub } from '#lib/kategorien';
 import { ereignis_melden, liste_geaendert, melden } from './live';
+import { lebensmittel_sperren } from './sperre';
 import {
 	angleichen,
 	auf_charge,
@@ -147,6 +148,8 @@ export async function buchen(e: BuchenEingabe, q?: Abfrage): Promise<Gebucht> {
 
 	const ergebnis = await in_transaktion(q, async (tx) => {
 		if (e.schluessel) {
+			// Kommt derselbe zweimal im selben Moment, wartet der Zweite, bis der Erste gebucht ist, und findet ihn dann.
+			await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${e.schluessel}, 0))`);
 			const frueher = await schon_gebucht(tx, e.schluessel);
 			if (frueher) return frueher;
 		}
@@ -580,30 +583,41 @@ async function auf_der_liste(q: Abfrage, lebensmittelId: string, auch_im_wagen: 
 export async function nachkaufen(
 	vorratId: string,
 	benutzerId: string | null | undefined,
-	q: Abfrage = db
+	laufend?: Abfrage
 ): Promise<{ postenId: string | null } | null> {
-	const [z] = await q
-		.select({
-			lebensmittelId: vorrat.lebensmittelId,
-			einheit: vorrat.einheit,
-			mindestmenge: vorrat.mindestmenge,
-			menge: vorrat.menge
-		})
-		.from(vorrat)
-		.where(eq(vorrat.id, vorratId))
-		.limit(1);
-	if (!z) return null;
-	if (await auf_der_liste(q, z.lebensmittelId, false)) return { postenId: null };
-	const [p] = await q
-		.insert(einkaufsposten)
-		.values({
-			lebensmittelId: z.lebensmittelId,
-			menge: nachkauf_menge(z.menge, z.mindestmenge),
-			einheit: z.einheit,
-			hinzugefuegtVon: benutzerId ?? null
-		})
-		.returning({ id: einkaufsposten.id });
-	return { postenId: p.id };
+	return in_transaktion(laufend, async (q) => {
+		const lesen = async () =>
+			(
+				await q
+					.select({
+						lebensmittelId: vorrat.lebensmittelId,
+						einheit: vorrat.einheit,
+						mindestmenge: vorrat.mindestmenge,
+						menge: vorrat.menge
+					})
+					.from(vorrat)
+					.where(eq(vorrat.id, vorratId))
+					.limit(1)
+			)[0];
+		let z = await lesen();
+		if (!z) return null;
+		if (!(await lebensmittel_sperren(q, [z.lebensmittelId])).has(z.lebensmittelId)) {
+			// Eben mit einem anderen zusammengelegt: Dorthin ging auch diese Zeile.
+			z = await lesen();
+			if (!z || !(await lebensmittel_sperren(q, [z.lebensmittelId])).has(z.lebensmittelId)) return null;
+		}
+		if (await auf_der_liste(q, z.lebensmittelId, false)) return { postenId: null };
+		const [p] = await q
+			.insert(einkaufsposten)
+			.values({
+				lebensmittelId: z.lebensmittelId,
+				menge: nachkauf_menge(z.menge, z.mindestmenge),
+				einheit: z.einheit,
+				hinzugefuegtVon: benutzerId ?? null
+			})
+			.returning({ id: einkaufsposten.id });
+		return { postenId: p.id };
+	});
 }
 
 /**

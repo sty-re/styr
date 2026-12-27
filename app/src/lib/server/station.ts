@@ -64,6 +64,7 @@ import {
 } from './vorrat';
 import { bon_sperren, verrechnen } from './bon_zeilen';
 import { lebensmittel_finden } from './lebensmittel';
+import { lebensmittel_sperren } from './sperre';
 import { foto_von, fotos_von, type ProduktFoto } from './produktbild';
 import { gtin_anzeigen } from '#lib/scan';
 import type { ChargeAusCode, MengeAusCode } from '#lib/gs1';
@@ -290,8 +291,7 @@ export async function produkt_anzeigen(p: Produkt, q: Abfrage = db, aus_code?: M
 	const bekannte = await q
 		.select({ id: lebensmittel.id, name: lebensmittel.name, einheit: lebensmittel.standardEinheit })
 		.from(lebensmittel)
-		.orderBy(desc(lebensmittel.angelegtAm))
-		.limit(600);
+		.orderBy(desc(lebensmittel.angelegtAm));
 	const bereinigt = p.bezeichnung ? name_bereinigen(p.bezeichnung, p.marke) : '';
 	const vorschlaege = vorschlaege_finden(bereinigt, bekannte).map((l) => ({
 		id: l.id,
@@ -371,6 +371,10 @@ async function produkt_buchen(p: Produkt & { lebensmittelId: string }, e: Buchen
 			const [da] = await tx.select().from(vorratBuchung).where(eq(vorratBuchung.schluessel, e.schluessel)).limit(1);
 			if (da) return { g: { art: 'gebucht', buchung: da, runde: false, ausDemWagen: false, aufDieListe: false, doppelt: true }, liste: false };
 		}
+		// Hat inzwischen jemand zwei Lebensmittel zusammengelegt, gehört der Code jetzt zum anderen. Und trägt es im selben Moment jemand von Hand ein, steht es sonst zweimal da.
+		const [jetzt] = await tx.select({ lebensmittelId: produkt.lebensmittelId }).from(produkt).where(eq(produkt.id, p.id));
+		if (jetzt?.lebensmittelId) p = { ...p, lebensmittelId: jetzt.lebensmittelId };
+		await lebensmittel_sperren(tx, [p.lebensmittelId]);
 		let richtung: 'ein' | 'aus';
 		let k: typeof kauf.$inferSelect | null = null;
 		let runde = false;

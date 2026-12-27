@@ -6,6 +6,7 @@ const b = (zustand: Zustand, stehtAufDerListe = false): Bedarf => ({
 	name: 'Mehl',
 	menge: 1,
 	einheit: null,
+	aufDerListe: null,
 	vorhanden: null,
 	zustand,
 	stehtAufDerListe,

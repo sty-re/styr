@@ -206,6 +206,24 @@ Einstellungen. Bis dahin stand es fest auf 17 pt.
 - [ ] Beim allerersten Halten fragt iOS nach dem Mikrofon: Danach nimmt nichts
       auf, bis man noch einmal hält.
 
+## Mitteilung antippen (2026-12-27)
+
+- [ ] Styr auf „Rezepte“ stehen lassen und in eine andere App wechseln.
+      Kommt morgens „Heute: …“, antippen: Es öffnet sich „Heute“.
+- [ ] Dasselbe mit „Zeit ist um: …“: Es öffnet sich der Kochmodus an
+      derselben Stelle.
+- [ ] Steht Styr stattdessen noch auf „Rezepte“, kommt unten „Zuletzt
+      gemeldet: …“. „Ansehen“ führt hin.
+
+## Netz weg (2026-12-27)
+
+- [ ] Flugmodus an, etwas abhaken, App beenden, Flugmodus aus, App öffnen:
+      „Ein Haken nachgeholt.“
+- [ ] Flugmodus an, auf „Vorrat“ tippen: Der Vorrat von vorhin steht da, unten
+      „Keine Verbindung – Stand …“.
+- [ ] Während des Wischens an einer Zeile die Mitteilungszentrale
+      herunterziehen: Die Zeile geht wieder zu, nichts ist gelöscht.
+
 ## Notizen
 
 -

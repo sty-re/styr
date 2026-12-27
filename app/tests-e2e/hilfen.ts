@@ -137,6 +137,13 @@ export async function neu_laden(page: Page) {
 	await bereit(page);
 }
 
+/**
+ * Zwischen zwei Knöpfen an derselben Stelle: So schnell wie ein Test tippt
+ * niemand. Binnen einer halben Sekunde zählt es als Doppeltipp auf den ersten
+ * (lib/doppelklick.ts), und der zweite Knopf bekommt nichts davon mit.
+ */
+export const absetzen = (page: Page) => page.waitForTimeout(550);
+
 /** Nach einem Seitenwechsel im Browser: warten, bis die App wieder steht. */
 export async function bereit(page: Page) {
 	await page.waitForLoadState('networkidle');

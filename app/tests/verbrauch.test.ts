@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { db } from '#lib/server/db';
-import { benutzer, einkaufsposten, gekocht, lebensmittel, rezept, rezeptZutat, vorrat, vorratBuchung } from '#lib/server/db/schema';
+import { benutzer, einkaufsposten, gekocht, lebensmittel, rezept, rezeptSchritt, rezeptZutat, vorrat, vorratBuchung } from '#lib/server/db/schema';
 import { alles_vergessen } from '#lib/server/kochen';
 import { bedarf_fuer } from '#lib/server/essensplan';
 import { heute_als_text } from '#lib/termine';
@@ -139,11 +139,48 @@ describe('Abbuchen', () => {
 		expect(await offene_fragen()).toHaveLength(1);
 	});
 
+	it('wer nach dem Abbuchen noch einmal hineinsieht und „Fertig“ tippt, wird nicht noch einmal gefragt', async () => {
+		await gekocht_merken(R, ben.id);
+		const v = await oeffnen();
+		await verbrauch_abbuchen(R, v.id, ben.id, wie_im_rezept(v), []);
+		await gekocht_merken(R, anna.id);
+		expect(await offene_fragen()).toEqual([]);
+		// Morgen ist es wieder ein neues Kochen.
+		await gekocht_merken(R, anna.id, Date.now() + 24 * STD);
+		expect(await offene_fragen(Date.now() + 24 * STD)).toHaveLength(1);
+	});
+
 	it('„Nichts abbuchen“ bucht nichts und beendet die Frage', async () => {
 		const v = await oeffnen();
 		expect(await verbrauch_abbuchen(R, v.id, ben.id, [], [])).toEqual({ art: 'gebucht', sachen: 0 });
 		expect(await db.select().from(vorratBuchung)).toEqual([]);
 		expect(await offene_fragen()).toEqual([]);
+	});
+
+	it('nach „Nichts abbuchen“ fragt Styr beim nächsten „Fertig“ wieder: Vielleicht hat vorher nur jemand durchgeblättert', async () => {
+		await gekocht_merken(R, ben.id);
+		const v = await oeffnen();
+		await verbrauch_abbuchen(R, v.id, ben.id, [], []);
+		await gekocht_merken(R, ben.id, Date.now() + STD);
+		expect(await offene_fragen(Date.now() + STD)).toHaveLength(1);
+	});
+
+	it('kocht jemand mit, gilt „Nichts abbuchen“ für beide: Wer sein Blatt danach öffnet, wird nicht noch einmal gefragt', async () => {
+		await gekocht_merken(R, anna.id);
+		await verbrauch_abbuchen(R, (await oeffnen()).id, anna.id, [], []);
+		const spaeter = Date.now() + 60_000;
+		expect(await verbrauch_oeffnen(R, ben.id, true, spaeter, null, 40 * 60_000)).toMatchObject({ art: 'schon', name: anna.anzeigename });
+		expect(await offene_fragen(spaeter)).toEqual([]);
+		// Danach noch einmal gekocht: Der Kochmodus ging erst später auf.
+		expect(await verbrauch_oeffnen(R, ben.id, true, spaeter + STD, null, 40 * 60_000)).toMatchObject({ art: 'offen' });
+	});
+
+	it('ebenso vom Schlussbild aus, während das „Fertig“ noch unterwegs ist, und danach steht die Frage einmal da', async () => {
+		await gekocht_merken(R, ben.id);
+		await verbrauch_abbuchen(R, (await oeffnen()).id, ben.id, [], []);
+		expect(await verbrauch_oeffnen(R, ben.id, true)).toMatchObject({ art: 'offen' });
+		await gekocht_merken(R, ben.id);
+		expect(await offene_fragen()).toHaveLength(1);
 	});
 });
 
@@ -196,6 +233,29 @@ describe('Über die Seiten', () => {
 		expect(await db.select().from(gekocht)).toHaveLength(1);
 	});
 
+	it('kennt der Server die Sitzung nicht mehr, sagt das Gerät, für wie viele es war', async () => {
+		await rufen(kochen, ben, { art: 'beenden', geraet: 'a', sitzung: 'von-vorhin', portionen: 8 });
+		expect(await db.select({ p: gekocht.portionen }).from(gekocht)).toEqual([{ p: 8 }]);
+	});
+
+	it('von gestern noch offen, heute wieder geplant: Das Essen von heute steht trotzdem da', async () => {
+		await gekocht_merken(R, ben.id, Date.now() - 24 * STD);
+		await aktion(essen, 'planen', { datum: heute_als_text(), rezept_id: R });
+		expect(await (load as any)({})).toMatchObject({ essen: ['Lasagne'], gekocht: [{ titel: 'Lasagne' }], essen_gekocht: false });
+	});
+
+	it('läuft nach „Fertig für alle“ noch eine Uhr, steht sie da und die Frage auch', async () => {
+		const [schritt] = await db.insert(rezeptSchritt).values({ rezeptId: R, text: 'Backen.' }).returning();
+		const { stand: s } = await los('a', ben);
+		const uhr = { id: 'ofen', schritt: schritt.id, sekunden: 600, laeuft: true, rest_ms: 600_000 };
+		await rufen(kochen, ben, { art: 'timer', geraet: 'a', sitzung: s.sitzung, timer: uhr });
+		// Solange jemand kocht, wird noch nicht gefragt.
+		await gekocht_merken(R, anna.id);
+		expect(await (load as any)({})).toMatchObject({ kochen: [{ namen: ['Ben'] }], gekocht: [] });
+		await rufen(kochen, ben, { art: 'beenden', geraet: 'a', sitzung: s.sitzung });
+		expect(await (load as any)({})).toMatchObject({ kochen: [{ namen: [], text: 'Backen.', timer: [{ id: 'ofen' }] }], gekocht: [{ titel: 'Lasagne' }] });
+	});
+
 	it('ist alles von heute gekocht, steht es nicht noch einmal als geplant da', async () => {
 		const seite = () => (load as any)({}).then((d: any) => d.essen_gekocht);
 		expect(await seite()).toBe(false);
@@ -225,6 +285,11 @@ describe('Über die Seiten', () => {
 		expect(await fehlt()).toEqual([]);
 		await verbrauch_zurueck(R, v.id);
 		expect(await fehlt()).toContain('Milch');
+		// Auch „Nichts abbuchen“ ist eine Antwort, „Fertig“ allein noch keine.
+		await gekocht_merken(R, ben.id);
+		expect(await fehlt()).toContain('Milch');
+		await verbrauch_abbuchen(R, v.id, ben.id, [], []);
+		expect(await fehlt()).toEqual([]);
 	});
 });
 

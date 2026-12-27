@@ -6,6 +6,7 @@
  *
  * Im Zweifel ist eine Zeile ein Schritt: So geht nichts verloren.
  */
+import { ZAHL_IM_TEXT, einheit_lesen } from './eingabe';
 import { abschrift_auswerten, aufzaehlung_teilen, type Abschrift, type Gelesen } from './gelesen';
 import { handlungen } from './kochschritte';
 
@@ -31,6 +32,23 @@ const satzende = (z: string) => /[.!?]$/.test(z) && !/(?:Msp|Pck|Pkg|Stk|Bd|EL|T
 /** Beginnt wie eine Zutat und ist kein Satz. */
 const wie_zutat = (z: string) => !NUMMER.test(z) && MENGE_VORN.test(z.replace(AUFZAEHLUNG, '')) && z.length <= ZUTAT_HOECHSTENS && !satzende(z) && !TAETIGKEIT.test(z);
 
+/** „400 g“ allein in einer Zeile. */
+const NUR_MENGE = new RegExp(String.raw`^(?:ca\.\s*)?(?:${ZAHL_IM_TEXT})(?:\s*(?:[-–]|bis)\s*(?:${ZAHL_IM_TEXT}))?(?:\s*(\p{L}+\.?)(?:\(n\)|/n)?)?$`, 'u');
+const NUR_NAME = /^\p{L}[^\d.!?:]{1,50}$/u;
+
+/** Eine Tabelle von einer Webseite kommt aus der Zwischenablage oft mit einer Zeile je Zelle: „400 g“, darunter „Mehl“. Beides ist eine Zutat. */
+function zellen_verbinden(zeilen: string[]): string[] {
+	const schluss = zeilen.findIndex((z) => ZUBEREITUNG.test(z));
+	const getrennt = (i: number) => {
+		if (schluss >= 0 && i + 1 >= schluss) return false;
+		const m = zeilen[i].match(NUR_MENGE);
+		return !!m && (!m[1] || einheit_lesen(m[1]) !== null) && NUR_NAME.test(zeilen[i + 1] ?? '');
+	};
+	// Einmal allein kann es Zufall sein.
+	if (zeilen.filter((_, i) => getrennt(i)).length < 2) return zeilen;
+	return zeilen.flatMap((z, i) => (getrennt(i) ? [`${z} ${zeilen[i + 1]}`] : i > 0 && getrennt(i - 1) ? [] : [z]));
+}
+
 /** Aus einem PDF oder einer Mail kommt ein Satz oft in mehreren Zeilen. Beginnt die nächste klein, gehört sie dazu. */
 const zusammenfuegen = (text: string) =>
 	text
@@ -40,10 +58,11 @@ const zusammenfuegen = (text: string) =>
 		.replace(/([^\n.!?:]{30,})\n[ \t]*(?=\p{Ll})/gu, '$1 ');
 
 export function text_abschreiben(text: string): Abschrift {
-	const zeilen = zusammenfuegen(text)
-		.split('\n')
-		.map((z) => z.replace(/[\t\u00a0 ]+/g, ' ').trim())
-		.flatMap((z) => {
+	const zeilen = zellen_verbinden(
+		zusammenfuegen(text)
+			.split('\n')
+			.map((z) => z.replace(/[\t\u00a0 ]+/g, ' ').trim())
+	).flatMap((z) => {
 			const m = z.match(KOPF_MIT_INHALT);
 			// „Zutaten – für 4 Personen“ nennt noch keine.
 			return m && m[2].replace(PORTIONEN, '').replace(/für|ca\.|etwa|[\s().:–-]/gi, '') ? [m[1].replace(/\s*[:–-]$/, ':'), m[2]] : [z];

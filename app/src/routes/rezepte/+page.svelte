@@ -72,7 +72,7 @@
 	let menue = $state<{ r: Rezept; anker: DOMRect } | null>(null);
 	async function planen(r: Rezept, tage: number) {
 		const datum = tag_verschieben(heute_als_text(), tage);
-		const ok = await absenden('planen', { datum }, `„${r.titel}“`, `/rezepte/${r.id}`);
+		const ok = await absenden('planen', { datum }, `„${r.titel}“`, `/rezepte/${r.id}`, { neu: true });
 		if (ok) hinweis_zeigen({ text: `„${r.titel}“ steht ${tage === 0 ? 'heute' : 'morgen'} auf dem Plan.` });
 	}
 	const menue_eintraege = $derived.by((): Eintrag[] => {

@@ -2,7 +2,7 @@
  * Einstellungen: Akzentfarbe je Person und der Schalter für die
  * Rezepte. Jeder Test stellt am Ende den Ausgangszustand wieder her.
  */
-import { bereit, expect, neu_laden, oeffnen, test } from './hilfen';
+import { absetzen, bereit, expect, neu_laden, oeffnen, test } from './hilfen';
 import type { Page } from '@playwright/test';
 
 const akzent = (page: Page) =>
@@ -98,6 +98,8 @@ test('Person entfernen und zurückholen (styr-intern #94)', async ({ page }) => 
 	await blatt.getByRole('button', { name: 'Aus dem Haushalt entfernen …' }).click();
 
 	const rueckfrage = page.getByRole('dialog', { name: /Anna wird auf allen Geräten abgemeldet/ });
+	// Am Telefon steht der Knopf dort, wo eben der andere war.
+	await absetzen(page);
 	await rueckfrage.getByRole('button', { name: 'Anna entfernen' }).click();
 
 	await expect(main.getByRole('heading', { name: 'Entfernt' })).toBeVisible();

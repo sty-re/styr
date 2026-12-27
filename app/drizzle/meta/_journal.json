@@ -281,6 +281,13 @@
       "when": 1798331602097,
       "tag": "0039_kassenbon",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1798367889224,
+      "tag": "0040_kochsitzung",
+      "breakpoints": true
     }
   ]
 }

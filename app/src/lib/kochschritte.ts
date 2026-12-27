@@ -68,9 +68,11 @@ const ABKUERZUNG = new Set([
 export function teilschritte(text: string): string[] {
 	const aus: string[] = [];
 	let von = 0;
-	for (const m of text.matchAll(/[.!?]+(?=\s+[\p{Lu}\d„"(])/gu)) {
+	// Nicht mitten in „……“ beginnen: Bei sehr vielen Punkten am Stück suchte das jedes Mal bis zu ihrem Ende.
+	for (const m of text.matchAll(/(?<![.!?])[.!?]+(?=\s+[\p{Lu}\d„"(])/gu)) {
 		const ende = (m.index ?? 0) + m[0].length;
-		const davor = text.slice(von, m.index).match(/([\p{L}\d]+)$/u)?.[1] ?? '';
+		// Nur das letzte Wort: Bei einer langen Seite voller Punkte suchte das sonst jedes Mal von vorn.
+		const davor = text.slice(Math.max(von, (m.index ?? 0) - 40), m.index).match(/([\p{L}\d]+)$/u)?.[1] ?? '';
 		if (m[0] === '.') {
 			if (/^\d+$/.test(davor)) continue;
 			if (davor.length <= 1 || ABKUERZUNG.has(davor.toLocaleLowerCase('de'))) continue;

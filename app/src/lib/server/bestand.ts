@@ -13,15 +13,18 @@ import { bewegen, datum_setzen, entnahme_reihenfolge, merkmale_setzen, nachfuehr
 import { hauscode_anlegen } from './codes';
 import { Fachfehler } from './fehler';
 import { lagerorte_lesen } from './lagerorte';
-import { lebensmittel_finden } from './lebensmittel';
+import { eingabe_deuten, lebensmittel_finden } from './lebensmittel';
 import { liste_geaendert, melden } from './live';
+import { VERSUCHE, naechster_schluessel } from './schon_da';
+import { lebensmittel_sperren, mit_lebensmittel } from './sperre';
+import { doppelte_zeilen_zusammenlegen } from './zusammenfuehren';
 import { zeilen_anlegen, zeilen_pruefen } from './rueckgaengig';
 import { RUECKGAENGIG_MS } from './station';
-import { buchen, nachkaufen, vorrat_geaendert, zeile_waehlen, zuruecknehmen } from './vorrat';
-import { eingabe_zerlegen, einheit_waehlen, name_aufraeumen } from '#lib/eingabe';
+import { buchen, nachkaufen, vorrat_geaendert, zeile_waehlen, zuruecknehmen, type Abfrage } from './vorrat';
+import { einheit_waehlen, name_aufraeumen } from '#lib/eingabe';
 import type { DatumArt } from '#lib/haltbarkeit';
 import { kategorien } from '#lib/kategorien';
-import { einheit_grundform } from '#lib/menge';
+import { einheit_grundform, menge_zeigen } from '#lib/menge';
 import { abschnitt_von, braucht_nachschub, ort_name, ort_vorauswahl, zustand_bestimmen } from '#lib/orte';
 import { tag_gueltig, tage_bis } from '#lib/termine';
 import { ist_uuid } from '#lib/uuid';
@@ -29,6 +32,17 @@ import { ist_uuid } from '#lib/uuid';
 const MASSEINHEITEN = new Set(['g', 'kg', 'ml', 'l']);
 const ZEILE_FEHLT = 'Diese Vorratszeile gibt es nicht.';
 const PACKUNG_FEHLT = 'Diese Packung gibt es nicht mehr.';
+const auf_tausendstel = (x: number) => Math.round(x * 1000) / 1000;
+
+/** Die Zeile dieser Ware an diesem Ort in dieser Einheit. Styr rechnet nicht um: „1 l“ und „500 ml“ sind zwei. */
+async function zeile_suchen(tx: Abfrage, lebensmittelId: string, ort: string | null, einheit: string): Promise<string | undefined> {
+	const [da] = await tx
+		.select({ id: vorrat.id })
+		.from(vorrat)
+		.where(and(eq(vorrat.lebensmittelId, lebensmittelId), ort === null ? isNull(vorrat.ort) : eq(vorrat.ort, ort), eq(vorrat.einheit, einheit)))
+		.limit(1);
+	return da?.id;
+}
 
 /** Alle Vorratszeilen mit Zustand, oder nur, was Nachschub braucht. */
 export async function bestand_lesen({ nur_nachschub = false }: { nur_nachschub?: boolean } = {}) {
@@ -113,12 +127,24 @@ export async function packungen_je_zeile(vorratIds: string[]) {
 	return je_zeile;
 }
 
+type Bestandsbuchung = {
+	ergebnis: 'gebucht';
+	buchung_id: string;
+	vorrat_id: string | null;
+	lebensmittel_id: string;
+	menge_gebucht: number;
+	vorher: number;
+	nachher: number;
+	einheit: string;
+	doppelt: boolean;
+};
+
 /**
  * Räumt ein oder entnimmt: auf eine Zeile (`vorrat_id`) oder nach
  * Lebensmittel (`lebensmittel_id`, `name`). Derselbe `schluessel` zweimal
  * bucht einmal.
  */
-export async function bestand_buchen(d: Record<string, unknown>, benutzerId: string | undefined) {
+export async function bestand_buchen(d: Record<string, unknown>, benutzerId: string | undefined, versuch = 0): Promise<Bestandsbuchung> {
 	if (typeof d.menge !== 'number' || !Number.isFinite(d.menge) || d.menge === 0) {
 		throw new Fachfehler('Bitte eine Zahl ungleich 0 in „menge“ angeben.');
 	}
@@ -181,12 +207,6 @@ export async function bestand_buchen(d: Record<string, unknown>, benutzerId: str
 		const ort = ort_roh || ort_vorauswahl(orte);
 
 		if (menge > 0) {
-			const [vorhanden] = await db
-				.select({ id: vorrat.id })
-				.from(vorrat)
-				.where(sql`${vorrat.lebensmittelId} = ${lm.id} and ${vorrat.ort} = ${ort} and ${vorrat.einheit} = ${einheit}`)
-				.limit(1);
-			vorratId = vorhanden?.id;
 			neu = { lebensmittelId: lm.id, einheit, ort };
 		} else {
 			const gewaehlt = await zeile_waehlen(lm.id, einheit, 'aus', ort_roh || null, db, charge);
@@ -197,15 +217,18 @@ export async function bestand_buchen(d: Record<string, unknown>, benutzerId: str
 		}
 	}
 
-	const r = await buchen({
-		vorratId,
-		neu,
-		menge,
-		quelle: 'hand',
-		benutzerId: benutzerId ?? null,
-		schluessel,
-		charge
+	const r = await db.transaction(async (tx) => {
+		if (neu) {
+			// Eben mit einem anderen zusammengelegt: Dann gibt es dieses nicht mehr.
+			if (!(await lebensmittel_sperren(tx, [neu.lebensmittelId])).has(neu.lebensmittelId)) return null;
+			vorratId = await zeile_suchen(tx, neu.lebensmittelId, neu.ort, neu.einheit);
+		}
+		return buchen({ vorratId, neu, menge, quelle: 'hand', benutzerId: benutzerId ?? null, schluessel, charge }, tx);
 	});
+	if (!r) {
+		if (versuch >= 5) throw new Fachfehler('Dieses Lebensmittel gibt es nicht.', 404);
+		return bestand_buchen(d, benutzerId, versuch + 1);
+	}
 	if (r.art === 'leer') {
 		throw new Fachfehler('Laut Styr ist nichts mehr da.', 409, { ergebnis: 'leer', vorher: r.vorher });
 	}
@@ -260,32 +283,20 @@ export async function buchung_zuruecknehmen(buchungId: string | null) {
 
 /** „500 g Mehl“ in den Vorrat, aufaddiert, wenn es am selben Ort in derselben Einheit schon steht. */
 export async function vorrat_eintragen(
-	{ eingabe, ort: ort_wunsch, mit_hauscode = false }: { eingabe: string; ort?: string | null; mit_hauscode?: boolean },
+	{ eingabe, ort: ort_wunsch, mit_hauscode = false, schluessel = null }: { eingabe: string; ort?: string | null; mit_hauscode?: boolean; /** Vom Gerät: Derselbe trägt es nur einmal ein, auch wenn die erste Antwort verloren ging. */ schluessel?: string | null },
 	benutzerId: string | undefined
 ) {
 	if (!eingabe.trim()) throw new Fachfehler('Bitte etwas eintragen.');
 	if (eingabe.length > 200) throw new Fachfehler('Das ist zu lang.');
 
-	const zerlegt = eingabe_zerlegen(eingabe);
+	const zerlegt = await eingabe_deuten(eingabe);
 	const name = name_aufraeumen(zerlegt.name);
 	if (!name) throw new Fachfehler('Bitte etwas eintragen.');
+	// „0 Eier“ und „0,0004 kg Salz“ meldeten Erfolg und trugen nichts ein, „-2 Eier“ legte ein Lebensmittel dieses Namens an.
+	if ((zerlegt.menge !== null && !(auf_tausendstel(zerlegt.menge) > 0)) || /^[-−–]\s?\d/.test(name)) throw new Fachfehler('Wie viel? Bitte eine Zahl über null eintragen.');
 
 	const orte = await lagerorte_lesen();
 	const ort = orte.some((o) => o.schluessel === ort_wunsch) ? ort_wunsch! : ort_vorauswahl(orte);
-	const eintrag = await lebensmittel_finden(name, zerlegt.einheit);
-
-	const einheit = einheit_grundform(
-		einheit_waehlen(zerlegt.menge, zerlegt.einheit, eintrag.standardEinheit) ?? 'Stück'
-	);
-
-	// "Butter" allein hieße "1 g Butter" (styr-intern #18). Gezählt wird ohne
-	// Zahl nur, was man zählen kann; das Einräumen von der Liste lehnt
-	// denselben Fall ab.
-	if (zerlegt.menge === null && MASSEINHEITEN.has(einheit)) {
-		const beispiel = { g: '500 g', kg: '1 kg', ml: '250 ml', l: '1 l' }[einheit];
-		throw new Fachfehler(`Wie viel? Etwa „${beispiel} ${name}“.`);
-	}
-
 	// Gibt es das Lebensmittel am selben Ort **in derselben Einheit**
 	// schon, wird aufaddiert statt eine zweite Zeile anzulegen – zwei
 	// Zeilen "Milch" im Kühlschrank wären der Anfang vom Datenmüll.
@@ -293,22 +304,29 @@ export async function vorrat_eintragen(
 	// zusammenzuzaehlen, wie es bis zum 2026-11-17 geschah, war falsch
 	// (aufgefallen im Test). Styr rechnet nicht um, also bleiben es
 	// zwei Zeilen.
-	const [vorhanden] = await db
-		.select({ id: vorrat.id })
-		.from(vorrat)
-		.where(
-			sql`${vorrat.lebensmittelId} = ${eintrag.id} and ${vorrat.ort} = ${ort} and ${vorrat.einheit} = ${einheit}`
-		)
-		.limit(1);
-
+	//
 	// Seit 2026-12-06 über die gemeinsame Buchung (lib/server/vorrat.ts):
 	// Journal, und zwei schnelle Einträge überschreiben sich nicht.
-	const gebucht = await buchen({
-		vorratId: vorhanden?.id,
-		neu: { lebensmittelId: eintrag.id, einheit, ort },
-		menge: zerlegt.menge ?? 1,
-		quelle: 'hand',
-		benutzerId
+	const { gebucht, eintrag, einheit } = await mit_lebensmittel(name, zerlegt.einheit, async (eintrag, tx) => {
+		const einheit = einheit_grundform(einheit_waehlen(zerlegt.menge, zerlegt.einheit, eintrag.standardEinheit) ?? 'Stück');
+		// "Butter" allein hieße "1 g Butter" (styr-intern #18). Gezählt wird ohne
+		// Zahl nur, was man zählen kann; das Einräumen von der Liste lehnt
+		// denselben Fall ab.
+		if (zerlegt.menge === null && MASSEINHEITEN.has(einheit)) {
+			const beispiel = { g: '500 g', kg: '1 kg', ml: '250 ml', l: '1 l' }[einheit];
+			throw new Fachfehler(`Wie viel? Etwa „${beispiel} ${name}“.`);
+		}
+		const vorratId = await zeile_suchen(tx, eintrag.id, ort, einheit);
+		const eintragen = (schluessel: string | null) => buchen({ vorratId, neu: { lebensmittelId: eintrag.id, einheit, ort }, menge: zerlegt.menge ?? 1, quelle: 'hand', benutzerId, schluessel }, tx);
+		// Was inzwischen jemand entfernt oder zurückgenommen hat, ist noch einmal gemeint.
+		const vorbei = (g: Awaited<ReturnType<typeof eintragen>>) => g.art === 'gebucht' && g.doppelt === true && (!g.buchung.vorratId || g.buchung.zurueckgenommenAm !== null);
+		let nr = schluessel;
+		let gebucht = await eintragen(nr);
+		for (let n = 1; nr && vorbei(gebucht); n++) {
+			nr = n < VERSUCHE ? naechster_schluessel(nr) : null;
+			gebucht = await eintragen(nr);
+		}
+		return { gebucht, eintrag, einheit };
 	});
 
 	// Aus dem Blatt „Ohne Code“ mit „Hauscode anlegen“
@@ -340,7 +358,8 @@ export async function vorrat_eintragen(
 /**
  * Ändert Mindestmenge, Ort und Kategorie einer Zeile; was fehlt, bleibt.
  * Die Kategorie gehört dem Lebensmittel, nicht der Zeile: Sie gilt an
- * jedem Ort und auf der Liste, die danach umsortiert.
+ * jedem Ort und auf der Liste, die danach umsortiert. Liegt am neuen Ort
+ * schon dieselbe Ware, wird es eine Zeile.
  */
 export async function zeile_bearbeiten(
 	id: string,
@@ -348,7 +367,15 @@ export async function zeile_bearbeiten(
 	benutzerId: string | undefined
 ) {
 	const zeile = await db.transaction(async (tx) => {
-		const ort = a.ort === undefined ? {} : { ort: (await lagerorte_lesen(tx)).some((o) => o.schluessel === a.ort) ? a.ort : null };
+		// Zwei Zeilen werden vielleicht eine: Dann soll niemand gerade daraus abbuchen.
+		if (a.ort !== undefined) await bon_sperren(tx);
+		// Nicht still auf „Sonstiges“: Den Ort hat inzwischen jemand entfernt.
+		if (a.ort && !(await lagerorte_lesen(tx)).some((o) => o.schluessel === a.ort)) throw new Fachfehler('Diesen Lagerort gibt es nicht mehr.');
+		const ort = a.ort === undefined ? {} : { ort: a.ort || null };
+		if (a.ort !== undefined) {
+			const [l] = await tx.select({ id: vorrat.lebensmittelId }).from(vorrat).where(eq(vorrat.id, id));
+			if (l) await lebensmittel_sperren(tx, [l.id]);
+		}
 		const [z] = await tx
 			.update(vorrat)
 			.set({
@@ -364,6 +391,7 @@ export async function zeile_bearbeiten(
 		if (a.haltbarBis !== undefined && z && (z.haltbarBis?.getTime() ?? null) !== (a.haltbarBis?.getTime() ?? null)) {
 			await datum_setzen(tx, id, a.haltbarBis);
 		}
+		if (z && a.ort !== undefined) await doppelte_zeilen_zusammenlegen(tx, id, benutzerId ?? null);
 		return z;
 	});
 	if (!zeile) throw new Fachfehler(ZEILE_FEHLT, 404);
@@ -379,8 +407,8 @@ export async function zeile_bearbeiten(
 	vorrat_geaendert();
 }
 
-async function packung_lesen(vorratId: string, id: string) {
-	const [c] = await db
+async function packung_lesen(vorratId: string, id: string, q: Abfrage = db) {
+	const [c] = await q
 		.select()
 		.from(vorratCharge)
 		.where(and(eq(vorratCharge.id, id), eq(vorratCharge.vorratId, vorratId)));
@@ -392,26 +420,35 @@ async function packung_lesen(vorratId: string, id: string) {
  * Eine Packung ändern (styr-intern #84): Datum, Art, „nur der Monat“ und Menge; was
  * fehlt, bleibt. Die Menge geht über `buchen()` auf genau diese Charge,
  * also mit Journal; das Datum ist keine Mengenänderung.
+ *
+ * `menge_vorher` ist die Menge, die jemand vor sich hatte. Stimmt sie nicht
+ * mehr, wird nichts geändert: Sonst käme zurück, was inzwischen jemand
+ * herausgenommen hat (2026-12-27).
  */
 export async function packung_aendern(
 	vorratId: string,
 	id: string,
-	a: { menge?: number; haltbarBis?: Date | null; datumArt?: DatumArt | null; nurMonat?: boolean },
+	a: { menge?: number; menge_vorher?: number; haltbarBis?: Date | null; datumArt?: DatumArt | null; nurMonat?: boolean },
 	benutzerId: string | undefined
 ) {
-	const c = await packung_lesen(vorratId, id);
-	if (a.menge !== undefined && a.menge !== c.menge) {
-		await buchen({ vorratId, chargeId: id, menge: a.menge - c.menge, quelle: 'hand', benutzerId });
-	}
-	if (a.menge !== 0) {
-		await db.transaction((tx) =>
-			merkmale_setzen(tx, vorratId, id, {
-				haltbarBis: a.haltbarBis === undefined ? c.haltbarBis : a.haltbarBis,
-				datumArt: a.datumArt === undefined ? (c.datumArt as DatumArt | null) : a.datumArt,
-				nurMonat: a.nurMonat ?? c.nurMonat
-			})
-		);
-	}
+	await db.transaction(async (tx) => {
+		// Erst die Zeile, dann die Packung, wie `buchen()`. Gerechnet wird mit dem, was dann dasteht: Zwei gleiche Anfragen zugleich ergeben eine.
+		const [zeile] = await tx.select({ einheit: vorrat.einheit }).from(vorrat).where(eq(vorrat.id, vorratId)).for('update');
+		const c = await packung_lesen(vorratId, id, tx);
+		const menge = a.menge === undefined ? c.menge : auf_tausendstel(a.menge);
+		if (menge !== c.menge) {
+			if (a.menge_vorher !== undefined && auf_tausendstel(a.menge_vorher) !== c.menge) {
+				throw new Fachfehler(`Inzwischen sind es ${menge_zeigen(c.menge, zeile.einheit)}. Stimmt deine Zahl noch, noch einmal sichern.`, 409, { menge: c.menge });
+			}
+			await buchen({ vorratId, chargeId: id, menge: menge - c.menge, quelle: 'hand', benutzerId }, tx);
+		}
+		if (menge === 0) return;
+		await merkmale_setzen(tx, vorratId, id, {
+			haltbarBis: a.haltbarBis === undefined ? c.haltbarBis : a.haltbarBis,
+			datumArt: a.datumArt === undefined ? (c.datumArt as DatumArt | null) : a.datumArt,
+			nurMonat: a.nurMonat ?? c.nurMonat
+		});
+	});
 	vorrat_geaendert();
 }
 
@@ -450,7 +487,8 @@ export async function zeile_loeschen(id: string) {
 
 /**
  * Legt gelöschte Zeilen samt Chargen wieder an. Fehlen die Chargen, legt
- * die nächste Buchung eine mit dem Datum der Zeile an.
+ * die nächste Buchung eine mit dem Datum der Zeile an. Steht dieselbe Ware
+ * inzwischen neu da, kommt beides in eine Zeile.
  */
 export async function zeilen_wiederherstellen(roh: unknown): Promise<number> {
 	const n = await zeilen_anlegen(vorrat, zeilen_pruefen(vorrat, roh));
@@ -460,6 +498,13 @@ export async function zeilen_wiederherstellen(roh: unknown): Promise<number> {
 	for (const z of roh as { id: string; lebensmittelId: string; buchungen?: unknown }[]) {
 		const alte = Array.isArray(z?.buchungen) ? z.buchungen.filter((x): x is AlteBuchung => ist_uuid(x?.id ?? '') && Number.isFinite(x.menge)).slice(0, HOECHSTENS_BUCHUNGEN) : [];
 		if (alte.length > 0) await journal_anhaengen(z, alte);
+		if (ist_uuid(z.id) && ist_uuid(z.lebensmittelId ?? '')) {
+			await db.transaction(async (tx) => {
+				await bon_sperren(tx);
+				await lebensmittel_sperren(tx, [z.lebensmittelId]);
+				await doppelte_zeilen_zusammenlegen(tx, z.id, null);
+			});
+		}
 	}
 	vorrat_geaendert();
 	return n;
@@ -488,6 +533,8 @@ const journal_anhaengen = (z: { id: string; lebensmittelId: string }, alte: Alte
 /** Mehrere Zeilen auf die Einkaufsliste (`nachkaufen()`). Gelöschte und schon Eingetragene zählen nicht. */
 export async function mehrere_nachkaufen(ids: string[], benutzerId: string | undefined): Promise<number> {
 	const eingetragen = await db.transaction(async (q) => {
+		const waren = await q.select({ id: vorrat.lebensmittelId }).from(vorrat).where(inArray(vorrat.id, ids));
+		await lebensmittel_sperren(q, waren.map((w) => w.id));
 		let n = 0;
 		for (const id of new Set(ids)) if ((await nachkaufen(id, benutzerId, q))?.postenId) n++;
 		return n;

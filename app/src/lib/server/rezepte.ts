@@ -6,7 +6,7 @@
 import { and, asc, eq, gte, lte, max, sql } from 'drizzle-orm';
 import { db } from './db';
 import { essensplan, rezept, rezeptSchrittBild } from './db/schema';
-import { bedarf_fuer_rezept, einkaufsstand } from './essensplan';
+import { bedarf_fuer_rezept, einkaufsstand, fehlt_noch } from './essensplan';
 import { Fachfehler } from './fehler';
 import type { Rezeptdokument } from '#lib/rezept_dokument';
 import { rezepte_mit_gedaechtnis } from './gedaechtnis';
@@ -152,7 +152,7 @@ export async function rezept_lesen(id: string, { portionen, entwuerfe = false }:
 			const b = z.lebensmittelId ? stand.get(z.lebensmittelId) : undefined;
 			const status: 'da' | 'knapp' | 'fehlt' | 'liste' | 'unklar' | null = !b
 				? null
-				: (b.zustand === 'fehlt' || b.zustand === 'knapp') && b.stehtAufDerListe
+				: (b.zustand === 'fehlt' || b.zustand === 'knapp') && !fehlt_noch(b)
 					? 'liste'
 					: b.zustand;
 			return {

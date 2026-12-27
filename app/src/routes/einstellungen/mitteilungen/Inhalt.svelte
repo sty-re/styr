@@ -36,10 +36,11 @@
 	let laeuft = $state(false);
 	let meldung: string | null = $state(null);
 	let fehler: string | null = $state(null);
+	const bekannt = $derived(data.geraete.map((g) => g.endpunkt));
 	const installiert = $derived(zustand === 'unmoeglich' ? als_app_installiert() : true);
 
 	onMount(async () => {
-		zustand = await zustand_lesen(data.push_eingerichtet);
+		zustand = await zustand_lesen(data.push_eingerichtet, bekannt);
 	});
 
 	async function umschalten() {
@@ -48,7 +49,7 @@
 		fehler = null;
 		meldung = null;
 		try {
-			zustand = zustand === 'an' ? await abmelden() : await anmelden(data.push_schluessel);
+			zustand = zustand === 'an' ? await abmelden() : await anmelden(data.push_schluessel, bekannt);
 			await neu_laden();
 		} catch (e) {
 			fehler = e instanceof Error ? e.message : 'Das hat nicht geklappt.';

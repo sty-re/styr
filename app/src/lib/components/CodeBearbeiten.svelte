@@ -10,11 +10,11 @@
 	 * Klassen (`blatt-zeile`, `blatt-feld`).
 	 */
 	import { enhance } from '$app/forms';
-	import { absenden, netz_sicher } from '#lib/netz';
+	import { netz_sicher, neu_laden, uebernehmen } from '#lib/netz';
+	import { zuruecknehmen } from '#lib/rueckgaengig';
 	import { hinweis_zeigen } from '#lib/hinweis.svelte';
-	import { einheit_fuer, zahl_zeigen } from '#lib/menge';
+	import { menge_genau } from '#lib/menge';
 	import type { ProduktFoto as Foto } from '#lib/server/produktbild';
-	import { invalidateAll } from '$app/navigation';
 	import ProduktFoto from './ProduktFoto.svelte';
 
 	let {
@@ -32,7 +32,7 @@
 	} = $props();
 
 	// svelte-ignore state_referenced_locally
-	let je_scan = $state(`${zahl_zeigen(c.menge)} ${einheit_fuer(c.menge, c.einheit)}`);
+	let je_scan = $state(menge_genau(c.menge, c.einheit));
 	let name = $state('');
 	let fehler = $state<string | null>(null);
 </script>
@@ -41,28 +41,27 @@
 	class="code-form"
 	method="POST"
 	action="?/code_aendern"
-	use:enhance={netz_sicher(`Der Code ${c.code}`, async ({ result, update }) => {
+	use:enhance={netz_sicher(`Der Code ${c.code}`, async (eingang) => {
+		const { result } = eingang;
 		if (result.type === 'failure') {
 			fehler = String((result.data as { fehler?: string } | undefined)?.fehler ?? 'Das hat nicht geklappt.');
 			return;
 		}
 		onfertig();
-		await update({ reset: false });
+		await uebernehmen(eingang, { reset: false });
 		// „Code löschen“ (formaction) gibt die Zeile zurück: mit Rückgängig.
 		const weg = result.type === 'success' ? result.data?.geloescht : undefined;
 		if (Array.isArray(weg) && weg.length > 0) {
 			hinweis_zeigen({
 				text: `Code ${c.code} gelöscht`,
-				rueckgaengig: async () => {
-					await absenden('code_wiederherstellen', { zeilen: JSON.stringify(weg) }, `Der Code ${c.code}`);
-				}
+				rueckgaengig: zuruecknehmen('code_wiederherstellen', { zeilen: JSON.stringify(weg) }, `Der Code ${c.code}`, eingang.action.pathname)
 			});
 		}
 	})}
 >
 	<input type="hidden" name="id" value={c.id} />
 	<div class="blatt-zeile code-foto">
-		<ProduktFoto produktId={c.id} foto={c.foto} groesse={72} aenderbar quelle_zeigen ongeaendert={() => invalidateAll()} />
+		<ProduktFoto produktId={c.id} foto={c.foto} groesse={72} aenderbar quelle_zeigen ongeaendert={neu_laden} />
 		<span class="code-foto-text">{c.foto ? 'Foto antippen, um es zu ersetzen.' : 'Foto antippen, um eins aufzunehmen.'}</span>
 	</div>
 	<label class="blatt-zeile">

@@ -3,7 +3,7 @@
  * Mengen ändern geht über buchen() (lib/server/vorrat.ts) – hier zählt,
  * dass die Knöpfe das Richtige zeigen und es nach dem Neuladen stimmt.
  */
-import { expect, listenzeile, neu_laden, oeffnen, test } from './hilfen';
+import { expect, listenzeile, neu_laden, oeffnen, still, tab, test } from './hilfen';
 import type { Page } from '@playwright/test';
 
 /** Die Zeile eines Lebensmittels in der Ortsliste (nicht unter „Braucht Nachschub“). */
@@ -66,6 +66,62 @@ test('mehr und weniger: die Menge folgt und bleibt nach dem Neuladen', async ({ 
 	await expect(zeile(page, 'Eier')).toContainText('6 Stück');
 	await neu_laden(page);
 	await expect(zeile(page, 'Eier')).toContainText('6 Stück');
+});
+
+test('nach „Mehr“ bleibt der Fokus auf dem Knopf', async ({ page }) => {
+	await oeffnen(page, '/vorrat');
+	const mehr = page.getByRole('button', { name: 'Mehr Eier', exact: true });
+	await mehr.focus();
+	await page.keyboard.press('Space');
+	await expect(zeile(page, 'Eier')).toContainText('7 Stück');
+	await still(page);
+	await expect(mehr).toBeFocused();
+	await page.getByRole('button', { name: 'Weniger Eier', exact: true }).click();
+	await expect(zeile(page, 'Eier')).toContainText('6 Stück');
+});
+
+test('„Rückgängig“ geht auch, solange das Blatt offen ist', async ({ page }) => {
+	await oeffnen(page, '/vorrat');
+	await page.getByRole('button', { name: /^Eier .*ändern$/ }).click();
+	const blatt = page.getByRole('dialog', { name: 'Eier' });
+	const packungen = blatt.locator('.packungen .packung');
+	const vorher = await packungen.count();
+	expect(vorher).toBeGreaterThan(0);
+	for (let i = 0; i < 2; i++) {
+		await packungen.first().click();
+		await page.getByRole('button', { name: 'Packung löschen' }).click();
+		await expect(packungen).toHaveCount(vorher - 1);
+		// Das Blatt liegt als oberste Ebene davor. Früher sah man den Knopf, und der Tipp ging ins Leere.
+		await page.getByRole('button', { name: 'Rückgängig' }).click();
+		await expect(packungen).toHaveCount(vorher);
+	}
+	await page.keyboard.press('Escape');
+	await expect(blatt).toBeHidden();
+	await expect(zeile(page, 'Eier')).toContainText('6 Stück');
+});
+
+test.describe('Mit langsamer Antwort', () => {
+	test.use({ serviceWorkers: 'block' });
+
+	test('wer gleich weitergeht, bleibt dort, und gezählt ist es trotzdem', async ({ page }) => {
+		await oeffnen(page, '/vorrat');
+		await page.route(/\/vorrat\?\/aendern/, async (r) => {
+			await new Promise((w) => setTimeout(w, 700));
+			await r.continue();
+		});
+		const antwort = page.waitForResponse(/\/vorrat\?\/aendern/);
+		await page.getByRole('button', { name: 'Mehr Eier', exact: true }).click();
+		await tab(page, 'Liste').click();
+		await expect(page.getByRole('heading', { level: 1, name: 'Einkaufsliste' })).toBeVisible();
+		await antwort;
+		await still(page);
+		await expect(page).toHaveURL(/\/liste$/);
+		await tab(page, 'Vorrat').click();
+		await expect(zeile(page, 'Eier')).toContainText('7 Stück');
+		await page.getByRole('button', { name: 'Weniger Eier', exact: true }).click();
+		await expect(zeile(page, 'Eier')).toContainText('6 Stück');
+		await still(page);
+	});
 });
 
 test('weniger als nichts geht nicht', async ({ page }) => {

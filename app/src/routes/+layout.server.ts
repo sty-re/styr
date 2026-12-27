@@ -9,6 +9,8 @@ import { zaehler } from '#lib/server/zaehler';
 export const load: LayoutServerLoad = async ({ locals, cookies }) => {
 	const basis = locals.ingressPfad ?? '';
 	if (!locals.benutzer) return { basis };
+	// Vor den Abfragen: Was danach geschieht, wissen diese Daten vielleicht nicht mehr (lib/live.ts).
+	const stand = Date.now();
 	// Das Bild liefert Styr selbst aus (lib/server/abgleich.ts); die
 	// Adresse beim Anbieter kommt nie in den Browser.
 	const [bild] = await db
@@ -30,7 +32,7 @@ export const load: LayoutServerLoad = async ({ locals, cookies }) => {
 		/** Zahlen neben den Einträgen der Seitenleiste (lib/server/zaehler.ts). */
 		zaehler: await zaehler(),
 		/** Wann diese Daten geladen wurden: „Stand HH:MM“ ohne Netz (Verbindung.svelte). */
-		stand: Date.now(),
+		stand,
 		/** Seitenleiste am iPad eingeklappt? Je Gerät im Cookie (routes/+layout.svelte). */
 		seitenleiste: cookies.get('styr_seitenleiste') === 'zu' ? ('zu' as const) : ('auf' as const)
 	};

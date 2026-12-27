@@ -108,7 +108,7 @@ export function code_lesen(eingabe: string): Gelesen {
 
 	// Befehle: groß und klein gleich, sonst kehrte eine Feststelltaste sie um.
 	const gross = text.toUpperCase();
-	if (gross in BEFEHLE) {
+	if (Object.hasOwn(BEFEHLE, gross)) {
 		const b = BEFEHLE[gross as keyof typeof BEFEHLE];
 		return 'faktor' in b ? { art: 'befehl', befehl: b.befehl, faktor: b.faktor } : { art: 'befehl', befehl: b.befehl };
 	}

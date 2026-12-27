@@ -24,7 +24,9 @@
 	import { teilschritte } from '#lib/kochschritte';
 	import { halten } from '#lib/halten';
 	import { Hinweise, type Angebote, type Art } from '#lib/ki_hinweise.svelte';
+	import { hoeren } from '#lib/live';
 	import { Mikrofon } from '#lib/mikrofon.svelte';
+	import { nach_dem_tipp } from '#lib/nach_dem_tipp';
 	import { keine_verbindung, offline } from '#lib/netz';
 	import { host, ist_link } from '#lib/neues_rezept.svelte';
 	import { pfad } from '#lib/pfad';
@@ -38,10 +40,12 @@
 		schritt_verbinden,
 		schritt_verdoppeln,
 		schritt_verschieben,
+		schritt_zurueckholen,
 		stelle_von,
 		verbindbar,
 		zwei_fotos
 	} from '#lib/rezept_bearbeiten';
+	import { gleich } from '#lib/rezept_abgleich';
 	import { HOECHSTENS, neuer_schritt } from '#lib/rezept_dokument';
 	import { RezeptEditor, type Scheitern, type Stand } from '#lib/rezept_editor.svelte';
 	import { ablage_fuer, bei_abmeldung, festhalten, leitung_fuer, nachholen, uebernehmen, verbindung_meldung, type Angebot } from '#lib/rezept_leitung';
@@ -168,17 +172,20 @@
 
 	/* Rückgängig kann den gezeigten Schritt wegnehmen oder einen anderen ändern: Dann dorthin. */
 	async function blaettern(richtung: 'zurueck' | 'vor') {
+		// Mit der Maus kommt der Klick vor dem Verlassen des Feldes: Erst lesen, was darin steht, sonst fehlt es nach „Wiederholen“ an den Zeilen.
+		schrittseite?.uebernehmen();
 		const vorher = editor.dok;
 		if (richtung === 'zurueck') editor.rueckgaengig();
 		else editor.wiederholen();
 		const nachher = editor.dok;
 		if (nachher === vorher) return;
 		if (!plan) {
+			// Nach dem Sichern ist alles neu gebaut, auch was gleich blieb: Es zählt, was darin steht.
 			const alt = new Map(vorher.schritte.map((s) => [s.id, s]));
-			const anders = nachher.schritte.find((s) => alt.get(s.id) !== s);
+			const anders = nachher.schritte.find((s) => !gleich(alt.get(s.id), s));
 			const hier = schritt_id !== null && nachher.schritte.some((s) => s.id === schritt_id);
-			const hier_geaendert = hier && alt.get(schritt_id!) !== nachher.schritte.find((s) => s.id === schritt_id);
-			if (nachher.titel !== vorher.titel || nachher.portionen !== vorher.portionen || nachher.zutaten !== vorher.zutaten) {
+			const hier_geaendert = hier && !gleich(alt.get(schritt_id!), nachher.schritte.find((s) => s.id === schritt_id));
+			if (nachher.titel !== vorher.titel || nachher.portionen !== vorher.portionen || !gleich(nachher.zutaten, vorher.zutaten)) {
 				if (!anfang) seite = { art: 'titel' };
 			} else if (anders && !hier_geaendert) seite = { art: 'schritt', id: anders.id, stelle: stelle_von(nachher, anders.id) };
 			else if (!hier && seite.art === 'schritt') {
@@ -203,11 +210,13 @@
 		const richtung = taste === 'z' ? (e.shiftKey ? 'vor' : 'zurueck') : taste === 'y' && e.ctrlKey ? 'vor' : null;
 		if (!richtung || feld_kann(e.target, richtung)) return;
 		e.preventDefault();
-		void blaettern(richtung);
+		// Hinter einem offenen Blatt sähe niemand, was dabei verschwindet.
+		if (!document.querySelector('dialog[open]')) void blaettern(richtung);
 	}
 
 	/* --- Blätter und Menüs --------------------------------------------- */
 	let zutat = $state<Zutatwahl | null>(null);
+	let zutatblatt: ZutatBlatt | undefined = $state();
 	let zeit = $state<string | null>(null);
 	let hitze = $state<string | null>(null);
 	let anteil = $state<string | null>(null);
@@ -291,7 +300,8 @@
 			text: 'Schritt gelöscht',
 			rueckgaengig: () => {
 				if (editor.dok === danach) editor.rueckgaengig();
-				else editor.aendern((d) => schritt_einfuegen(d, weg, i));
+				// Oben schon zurückgenommen, oder es ging seither weiter.
+				else editor.aendern((d) => schritt_zurueckholen(d, weg, i));
 				void gehen({ art: 'schritt', id: sid, stelle: i });
 			}
 		});
@@ -566,7 +576,8 @@
 		else if (abgebaut || !rezept_leer(editor.dok)) hinweis_zeigen({ text: `Das Rezept von ${von} ist da. Du findest es unter Rezepte.` }, 5000);
 		else {
 			link = null;
-			await verlassen(`/rezepte/${a.id}${a.neu ? '?neu=import' : ''}`);
+			await verlassen(`/rezepte/${a.id}${a.neu && !a.fehlt ? '?neu=import' : ''}`);
+			if (a.fehlt) hinweis_zeigen({ text: a.fehlt }, 8000);
 		}
 	}
 
@@ -641,7 +652,7 @@
 
 	async function variante() {
 		if (!(await editor.alles_oben())) return keine_verbindung('Das Rezept');
-		const a = await leitung.variante();
+		const a = await leitung.variante(editor.version);
 		if (a.art === 'da') await goto(pfad(`/rezepte/${a.id}/bearbeiten?variante`));
 		else hinweis_zeigen({ text: warum(a) });
 	}
@@ -663,6 +674,16 @@
 		if (editor.zustand === 'beendet') location.assign(pfad('/anmelden'));
 	});
 
+	/* Ein fremder Stand hat ersetzt, woran gerade jemand tippt. Der Rest des Wortes landete sonst in dessen Satz. */
+	let verdraengt = untrack(() => editor.verdraengt);
+	$effect(() => {
+		if (editor.verdraengt === verdraengt) return;
+		verdraengt = editor.verdraengt;
+		if (!(document.activeElement instanceof HTMLTextAreaElement)) return;
+		schrittseite?.getauscht();
+		document.activeElement.blur();
+	});
+
 	/* Über die Seitenleiste hinaus: Dann räumt das hier auf, ohne dass jemand wartet. */
 	beforeNavigate(({ type }) => {
 		// Dann fragt NichtVerlieren.svelte.
@@ -679,15 +700,18 @@
 		const ohne_abmeldung = bei_abmeldung(wer, () => editor.beenden());
 		const zeit_da = () => {
 			if (document.visibilityState === 'hidden') {
-				schrittseite?.uebernehmen();
-				editor.sofort_merken();
+				schrittseite?.zwischendurch();
+				editor.sofort_merken(zutatblatt?.offenes());
 				void editor.sichern();
 			} else if (editor.zustand === 'ohne_netz' || editor.zustand === 'abgemeldet') void editor.wieder_da();
 			else void editor.holen();
-			if (document.visibilityState === 'visible') void nach_angeboten_sehen();
+			if (document.visibilityState === 'visible') {
+				editor.offenes_vergessen();
+				void nach_angeboten_sehen();
+			}
 		};
 		const wieder_da = () => void editor.wieder_da();
-		const weg = () => editor.sofort_merken();
+		const weg = () => editor.sofort_merken(zutatblatt?.offenes());
 		document.addEventListener('visibilitychange', zeit_da);
 		window.addEventListener('online', wieder_da);
 		window.addEventListener('pagehide', weg);
@@ -702,14 +726,14 @@
 		if (blick) void blick.holen();
 
 		// Schreibt jemand anderes am selben Rezept, kommt es hier an.
-		const quelle_live = typeof EventSource === 'undefined' ? null : new EventSource(pfad('/live'));
-		// Nicht mehr auf dem Weg hinaus: Dann ist es vielleicht gerade gelöscht.
-		quelle_live?.addEventListener('rezepte', () => {
+		const neues = () => {
+			// Nicht mehr auf dem Weg hinaus: Dann ist es vielleicht gerade gelöscht.
 			if (!geht && !geloescht) void editor.holen();
-		});
+		};
+		const auflegen = hoeren({ bereiche: { rezepte: neues } });
 
 		return () => {
-			quelle_live?.close();
+			auflegen();
 			ohne_abmeldung();
 			document.removeEventListener('visibilitychange', zeit_da);
 			window.removeEventListener('online', wieder_da);
@@ -789,7 +813,7 @@
 
 <svelte:head><title>{plan ? 'Zeitplan: ' : ''}{dok.titel || 'Neues Rezept'}{plan ? '' : ' bearbeiten'} – Styr</title></svelte:head>
 <svelte:window onkeydown={kuerzel} onpaste={eingefuegt} />
-<svelte:document onfocusin={(e) => feld_beginnt(e.target)} onfocusout={() => setTimeout(anfang_beenden)} oninput={feld_geaendert} />
+<svelte:document onfocusin={(e) => feld_beginnt(e.target)} onfocusout={() => nach_dem_tipp(anfang_beenden)} oninput={feld_geaendert} />
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
@@ -840,8 +864,9 @@
 			{#if !unberuehrt || editor.kann_zurueck}
 				<button type="button" class="kopfknopf" onclick={() => blaettern('zurueck')} disabled={!editor.kann_zurueck} aria-label="Rückgängig"><Symbol name="zurueck" groesse="1.45em" /></button>
 			{/if}
-			{#if editor.kann_vor}
-				<button type="button" class="kopfknopf" onclick={() => blaettern('vor')} aria-label="Wiederholen"><Symbol name="vor" groesse="1.45em" /></button>
+			{#if !unberuehrt || editor.kann_vor}
+				<!-- Schon vorher da: Käme er erst nach dem Zurücknehmen, läge er genau unter dem Finger, und der nächste Tipp stellte alles wieder her. -->
+				<button type="button" class="kopfknopf" onclick={() => blaettern('vor')} disabled={!editor.kann_vor} aria-label="Wiederholen"><Symbol name="vor" groesse="1.45em" /></button>
 			{/if}
 			<button type="button" class="kopfknopf" onclick={(e) => (menue = { schritt: null, anker: e.currentTarget.getBoundingClientRect() })} aria-label="Mehr"><Symbol name="mehr" groesse="1.45em" /></button>
 			{#if unberuehrt}
@@ -974,7 +999,7 @@
 	<p class="nur-vorlesen" role="status">{ansage}</p>
 </div>
 
-<ZutatBlatt {editor} wahl={zutat} {bekannte} {blick} onschliessen={() => (zutat = null)} />
+<ZutatBlatt bind:this={zutatblatt} {editor} wahl={zutat} {bekannte} {blick} onschliessen={() => (zutat = null)} />
 <ZeitBlatt
 	{editor}
 	schritt={zeit}
@@ -1124,7 +1149,8 @@
 		background: none;
 		color: var(--akzent);
 		font: inherit;
-		font-size: 1.06rem;
+		/* Wie die Leisten in iOS: Ab einer Größe wächst sie nicht mehr mit, sonst schöben die Knöpfe „Zurück“ und „Fertig“ aus dem Bild. */
+		font-size: min(1.06rem, 26px);
 		cursor: pointer;
 		-webkit-tap-highlight-color: transparent;
 	}

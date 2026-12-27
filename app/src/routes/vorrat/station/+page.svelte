@@ -18,8 +18,6 @@
 	 * im Ruhezustand die neue Fassung zu laden.
 	 */
 	import { onMount } from 'svelte';
-	import { deserialize } from '$app/forms';
-	import { refreshAll } from '$app/navigation';
 	import { dev, version } from '$app/env';
 	import { code_lesen, DoppelSperre, ScanLeser, gtin_anzeigen, sperr_schluessel, type Taste } from '#lib/scan';
 	import { menge_zeigen, zahl_zeigen, einheit_fuer } from '#lib/menge';
@@ -27,6 +25,7 @@
 	import { SONSTIGES, zustand_bestimmen } from '#lib/orte';
 	import { haltbar_meldung } from '#lib/haltbarkeit';
 	import { live_verbinden } from '#lib/live';
+	import { aktion_rufen, neu_laden, zur_anmeldung } from '#lib/netz';
 	import { darf_neu_laden, entkoppelt, LEBENSZEICHEN_MS, VERSUCH_SCHLUESSEL, type Versuch } from '#lib/lebenszeichen';
 	import Symbol from '#lib/components/Symbol.svelte';
 	import ProduktFoto from '#lib/components/ProduktFoto.svelte';
@@ -45,9 +44,11 @@
 	/** Ohne Antwort so lange: Der Scan wandert in die Warteschlange. */
 	const ANTWORT_MS = 4000;
 	const WARTESCHLANGE = 'styr-station-scans';
+	/** So oft versucht es ein wartender Scan, auf den Styr nur mit einem Fehler antwortet, etwa weil die Datenbank noch startet. Danach hielte er die anderen auf. */
+	const VERSUCHE = 40;
 
 	/** `gs1`: der gelesene GS1-Text, wenn der Code Datum, Los oder Seriennummer tragen kann (styr-intern #81). */
-	type Scan = { schluessel: string; code: string; zeit: string; richtung: Richtung; faktor: number; gs1?: string };
+	type Scan = { schluessel: string; code: string; zeit: string; richtung: Richtung; faktor: number; gs1?: string; /** So oft hat Styr ihn beim Nachsenden abgelehnt, ohne zu sagen, warum. */ mal?: number };
 
 	type Anzeige =
 		| { art: 'gebucht'; buchung: BuchungAnzeige; hinweis: string | null }
@@ -146,41 +147,32 @@
 	function runde_starten() {
 		runde = { teile: runde?.teile ?? [], bis: Date.now() + RUNDE_MS };
 	}
+	function abgelaufenes_beenden(t: number) {
+		jetzt = t;
+		if (runde && runde.bis <= t) runde_beenden();
+		if (faktor && faktor.bis <= t) faktor = null;
+	}
 	function runde_beenden() {
 		runde = null;
 		if (anzeige?.art !== 'zuordnen') zeigen(null);
 	}
 
 	/* --- Server -------------------------------------------------------- */
-	type Antwort<T> = { ok: true; daten: T } | { ok: false; netz: boolean; fehler: string | null };
+	/** `spaeter`: Es liegt an Styr, nicht am Scan. Noch einmal versuchen lohnt sich. */
+	type Antwort<T> = { ok: true; daten: T } | { ok: false; netz: boolean; spaeter: boolean; fehler: string | null };
 
 	async function aktion<T>(name: string, felder: Record<string, string | number | undefined>, ms = ANTWORT_MS): Promise<Antwort<T>> {
-		const form = new FormData();
-		for (const [k, v] of Object.entries(felder)) if (v !== undefined) form.set(k, String(v));
-		const abbruch = new AbortController();
-		const uhr = setTimeout(() => abbruch.abort(), ms);
-		try {
-			const antwort = await fetch(`?/${name}`, {
-				method: 'POST',
-				body: form,
-				headers: { 'x-sveltekit-action': 'true' },
-				signal: abbruch.signal
-			});
-			const r = deserialize(await antwort.text());
-			if (r.type === 'success') return { ok: true, daten: r.data as T };
-			if (r.type === 'failure') return { ok: false, netz: false, fehler: (r.data?.fehler as string) ?? null };
-			return { ok: false, netz: false, fehler: null };
-		} catch {
-			return { ok: false, netz: true, fehler: null };
-		} finally {
-			clearTimeout(uhr);
-		}
+		const form: Record<string, string> = {};
+		for (const [k, v] of Object.entries(felder)) if (v !== undefined) form[k] = String(v);
+		const r = await aktion_rufen<T>(`?/${name}`, form, { ms });
+		if (r.art === 'ok') return { ok: true, daten: r.daten };
+		if (r.art === 'nein') return { ok: false, netz: false, spaeter: r.status >= 500, fehler: r.fehler };
+		// Entfernt oder neu gekoppelt: Die Seite führt zum Koppeln, was wartet, bleibt im Gerät.
+		if (r.art === 'abgemeldet') zur_anmeldung();
+		return { ok: false, netz: true, spaeter: true, fehler: null };
 	}
 
-	function nachladen() {
-		if (navigator.onLine === false) return;
-		void refreshAll().catch(() => {});
-	}
+	const nachladen = () => void neu_laden();
 
 	/* --- Warteschlange ohne Verbindung (styr-intern #73) -------------------- */
 	function warten_lesen(): Scan[] {
@@ -191,7 +183,11 @@
 		}
 	}
 	function warten_schreiben() {
-		localStorage.setItem(WARTESCHLANGE, JSON.stringify(warten));
+		try {
+			localStorage.setItem(WARTESCHLANGE, JSON.stringify(warten));
+		} catch {
+			// Kein Platz oder verboten: Dann warten sie nur, solange die Seite offen ist.
+		}
 	}
 
 	let sendet = false;
@@ -199,19 +195,28 @@
 		if (sendet || warten.length === 0 || navigator.onLine === false) return;
 		sendet = true;
 		let geschickt = 0;
+		const verworfen: string[] = [];
 		try {
 			while (warten.length > 0) {
-				const s = warten[0];
+				const { mal = 0, ...s } = warten[0];
 				const r = await aktion<{ ergebnis: ScanErgebnis }>('scan', { ...s, nachgesendet: 'ja' }, 8000);
-				if (!r.ok && r.netz) break;
-				// Auch ein Fehler nimmt ihn heraus, sonst hinge die Schlange für immer.
+				if (!r.ok && r.spaeter && mal < VERSUCHE) {
+					// Nur ein Fehler von Styr zählt. Ohne Netz wartet er, solange es dauert.
+					if (!r.netz) {
+						warten = [{ ...s, mal: mal + 1 }, ...warten.slice(1)];
+						warten_schreiben();
+					}
+					break;
+				}
 				warten = warten.slice(1);
 				warten_schreiben();
 				if (r.ok) geschickt++;
+				else verworfen.push(s.code);
 			}
 		} finally {
 			sendet = false;
 		}
+		if (verworfen.length > 0) melden('leer', verworfen.length === 1 ? 'Ein Scan ging nicht' : `${verworfen.length} Scans gingen nicht`, `Bitte noch einmal scannen: ${verworfen.map(gtin_anzeigen).join(', ')}`);
 		if (geschickt > 0) {
 			nachladen();
 			if (!anzeige) melden('akzent', geschickt === 1 ? 'Ein Scan nachgeholt' : `${geschickt} Scans nachgeholt`, 'Die Verbindung ist wieder da.', 'unbekannt');
@@ -242,6 +247,8 @@
 			return;
 		}
 		const r = await aktion<{ ergebnis: ScanErgebnis }>('scan', { ...s });
+		// Während die Antwort unterwegs war, fragte schon ein anderer nach dem Lebensmittel: Der geht in den Eingang, statt verloren.
+		if (anzeige?.art === 'zuordnen') await spaeter();
 		if (!r.ok) {
 			if (r.netz) {
 				warten = [...warten, s];
@@ -255,10 +262,14 @@
 		ergebnis_zeigen(r.daten.ergebnis, s);
 	}
 
+	/** Der gelesene Text zu einer Buchung, wenn er Datum, Los oder Gewicht trägt: „Falsches Produkt?“ bucht neu, und beides soll dabei bleiben. */
+	const gs1_von = new Map<string, string>();
+
 	function ergebnis_zeigen(e: ScanErgebnis | null, s: Scan | null) {
 		if (!e) return;
 		if (e.art === 'gebucht') {
 			const b = e.buchung;
+			if (s?.gs1) gs1_von.set(b.id, s.gs1);
 			if (e.runde || (im_runde && b.richtung === 'ein')) {
 				runde_starten();
 				if (runde && !e.doppelt) runde.teile = [b, ...runde.teile.filter((t) => t.id !== b.id)];
@@ -295,7 +306,8 @@
 					farbe: 'knapp',
 					titel: e.name,
 					text: 'Schon eingeräumt. Nichts gebucht.',
-					nochmal: s ? { ...s, name: e.name } : undefined
+					// Der Schlüssel steht schon fest: Zweimal getippt bucht einmal.
+					nochmal: s ? { ...s, schluessel: neue_id(), richtung: 'aus', name: e.name } : undefined
 				},
 				15_000
 			);
@@ -361,21 +373,37 @@
 		else nachladen();
 	}
 
-	async function trotzdem_entnehmen(s: Scan) {
-		await scan_senden({ ...s, schluessel: neue_id(), richtung: 'aus' });
-	}
+	const trotzdem_entnehmen = ({ name: _, ...s }: Scan & { name: string }) => scan_senden(s);
 
 	/* --- Korrektur der letzten Buchung --------------------------------- */
+	const buchung_ersetzen = (b: BuchungAnzeige) => {
+		if (runde) runde.teile = runde.teile.map((t) => (t.id === b.id ? b : t));
+		if (anzeige?.art === 'gebucht' && anzeige.buchung.id === b.id) zeigen({ ...anzeige, buchung: b });
+	};
+	/** Was der Stepper zuletzt wollte. Er zählt gleich weiter, und geschickt wird immer nur das Letzte: Früher galt ein zweiter schneller Tipp nicht. */
+	let gewuenscht: { b: BuchungAnzeige; anzahl: number } | null = null;
+	let setzt = false;
 	async function anzahl_setzen(b: BuchungAnzeige, anzahl: number) {
-		if (anzahl < 1) return;
-		const r = await aktion<{ buchung: BuchungAnzeige }>('anzahl', { buchung: b.id, anzahl });
-		if (!r.ok) {
+		if (anzahl < 1 || !b.jeScan) return;
+		gewuenscht = { b, anzahl };
+		buchung_ersetzen({ ...b, anzahl, menge: Math.sign(b.menge) * anzahl * b.jeScan, jetzt: b.jetzt + Math.sign(b.menge) * (anzahl - b.anzahl) * b.jeScan });
+		if (setzt) return;
+		setzt = true;
+		let da = b;
+		while (gewuenscht) {
+			const w: { b: BuchungAnzeige; anzahl: number } = gewuenscht;
+			gewuenscht = null;
+			const r = await aktion<{ buchung: BuchungAnzeige }>('anzahl', { buchung: w.b.id, anzahl: w.anzahl });
+			if (r.ok) {
+				da = r.daten.buchung;
+				if (!gewuenscht) buchung_ersetzen(da);
+				continue;
+			}
+			gewuenscht = null;
+			buchung_ersetzen(da);
 			melden('leer', 'Nicht geändert', r.netz ? 'Keine Verbindung.' : (r.fehler ?? 'Das hat nicht geklappt.'));
-			return;
 		}
-		const neu = r.daten.buchung;
-		if (runde) runde.teile = runde.teile.map((t) => (t.id === neu.id ? neu : t));
-		if (anzeige?.art === 'gebucht') zeigen({ ...anzeige, buchung: neu });
+		setzt = false;
 		nachladen();
 	}
 
@@ -406,7 +434,8 @@
 			code: p.code,
 			zeit: new Date().toISOString(),
 			richtung: r.daten.richtung,
-			faktor: r.daten.faktor
+			faktor: r.daten.faktor,
+			gs1: gs1_von.get(b.id)
 		});
 		nachladen();
 	}
@@ -415,6 +444,8 @@
 	async function gelesen(text: string) {
 		const g = code_lesen(text);
 		const t = Date.now();
+		// Schlief das Gerät, ging auch die Uhr unten nicht weiter: Der erste Scan Stunden später gehört nicht mehr zur Runde.
+		abgelaufenes_beenden(t);
 		if (g.art === 'befehl') {
 			if (!sperre.neu(`befehl:${g.befehl}:${g.faktor ?? ''}`, 'befehl', t)) return;
 			if (g.befehl === 'einraeumen') {
@@ -547,9 +578,7 @@
 		void wach_halten();
 		void nachsenden();
 		const uhr = setInterval(() => {
-			jetzt = Date.now();
-			if (runde && runde.bis <= jetzt) runde_beenden();
-			if (faktor && faktor.bis <= jetzt) faktor = null;
+			abgelaufenes_beenden(Date.now());
 		}, 1000);
 		const nochmal = setInterval(() => void nachsenden(), 15_000);
 		void lebenszeichen();

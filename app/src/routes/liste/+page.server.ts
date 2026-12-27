@@ -11,6 +11,9 @@ import { liste_geaendert } from '#lib/server/live';
 import { bekannte_lebensmittel, kategorie_setzen, laeden_setzen } from '#lib/server/lebensmittel';
 import { liste_aufraeumen, posten_aendern, posten_eintragen, posten_loeschen, posten_umschalten } from '#lib/server/liste';
 import { bald_dran, vorschlag_pausieren } from '#lib/server/rhythmus';
+import { schluessel_lesen } from '#lib/server/scannen';
+import { erledigt_merken, schon_da } from '#lib/server/schon_da';
+import { ist_uuid } from '#lib/uuid';
 import {
 	buchungen_pruefen,
 	einraeumen_planen,
@@ -24,6 +27,11 @@ import {
  * (`/liste?laden=aldi` aus der Erinnerung am Laden) geht vor.
  */
 const LADEN_COOKIE = 'styr_laden';
+
+/** Eine Id aus dem Formular, oder leer: Eine krumme endete in der Datenbank mit einem Fehler 500. */
+const id_aus = (wert: unknown) => (typeof wert === 'string' && ist_uuid(wert) ? wert : '');
+/** Die Posten, die jemand vor sich im Wagen hatte. Eine Seite von vorher schickt sie nicht. */
+const gesehen_aus = (daten: FormData) => (daten.has('gesehen') ? String(daten.get('gesehen')).split(',').filter(ist_uuid) : undefined);
 
 export const load: PageServerLoad = async ({ cookies }) => {
 	const posten = await db
@@ -90,7 +98,12 @@ export const actions: Actions = {
 		// Kennt Styr das Lebensmittel schon, haengt der Posten daran –
 		// nur so weiss der Vorrat spaeter, dass es dasselbe Ding ist.
 		// Derselbe Weg wie fuer Siri (lib/server/liste.ts).
-		const r = await posten_eintragen(eingabe, locals.benutzer?.id);
+		let r;
+		try {
+			r = await posten_eintragen(eingabe, locals.benutzer?.id, { id: schluessel_lesen(daten.get('schluessel')) });
+		} catch (f) {
+			return als_fail(f);
+		}
 		if (!r) return fail(400, { fehler: 'Bitte etwas eintragen.' });
 
 		liste_geaendert();
@@ -100,8 +113,10 @@ export const actions: Actions = {
 
 	umschalten: async ({ request, locals }) => {
 		const daten = await request.formData();
-		const id = String(daten.get('id') ?? '');
+		const id = id_aus(daten.get('id'));
 		if (!id) return fail(400);
+		const schluessel = schluessel_lesen(daten.get('schluessel'));
+		if (schon_da(schluessel)) return { erfolg: true };
 
 		// Seit 2026-12-05 schickt die Seite den gewünschten Zustand mit
 		// (`ziel`), weil sie den Haken sofort zeigt und erst nach einer
@@ -110,12 +125,13 @@ export const actions: Actions = {
 		const ziel = ziel_roh === 'ja' ? true : ziel_roh === 'nein' ? false : undefined;
 		const r = await posten_umschalten(id, locals.benutzer?.id, ziel);
 		if (!r) return fail(404);
+		erledigt_merken(schluessel);
 		return { erfolg: true };
 	},
 
 	/** „Diesmal nicht“ an einem Vorschlag von „Bald wieder dran“. */
 	pausieren: async ({ request }) => {
-		const id = String((await request.formData()).get('lebensmittel') ?? '');
+		const id = id_aus((await request.formData()).get('lebensmittel'));
 		if (!id) return fail(400);
 		await vorschlag_pausieren(id);
 		return { erfolg: true };
@@ -127,7 +143,7 @@ export const actions: Actions = {
 	 */
 	entfernen: async ({ request }) => {
 		const daten = await request.formData();
-		const id = String(daten.get('id') ?? '');
+		const id = id_aus(daten.get('id'));
 		if (!id) return fail(400);
 		return { erfolg: true, geloescht: await posten_loeschen(id) };
 	},
@@ -142,7 +158,7 @@ export const actions: Actions = {
 	/** Menge und Einheit aus einem Feld: "500 g", "2", leer (Kontextmenü). */
 	menge: async ({ request, locals }) => {
 		const daten = await request.formData();
-		const id = String(daten.get('id') ?? '');
+		const id = id_aus(daten.get('id'));
 		const eingabe = String(daten.get('menge') ?? '');
 		if (!id) return fail(400);
 		if (eingabe.length > 40) return fail(400, { fehler: 'Das ist zu lang.' });
@@ -161,7 +177,7 @@ export const actions: Actions = {
 	 */
 	kategorie: async ({ request }) => {
 		const daten = await request.formData();
-		const id = String(daten.get('id') ?? '');
+		const id = id_aus(daten.get('id'));
 		const kategorie = String(daten.get('kategorie') ?? '');
 		if (!id || !kategorien.some((k) => k.schluessel === kategorie)) return fail(400);
 		const [posten] = await db
@@ -180,7 +196,7 @@ export const actions: Actions = {
 	 */
 	laden: async ({ request }) => {
 		const daten = await request.formData();
-		const id = String(daten.get('id') ?? '');
+		const id = id_aus(daten.get('id'));
 		const wert = String(daten.get('laden') ?? '');
 		if (!id || (wert !== '' && !ist_laden(wert))) return fail(400);
 		const [posten] = await db
@@ -216,8 +232,8 @@ export const actions: Actions = {
 	 * Bucht das Abgehakte auf den Vorrat und räumt dann weg
 	 * (lib/server/einraeumen.ts). Was der Vorrat nicht führt, geht nur weg.
 	 */
-	einraeumen: async ({ locals }) => {
-		return { erfolg: true, ...(await einraeumen_und_melden(locals.benutzer?.id)) };
+	einraeumen: async ({ request, locals }) => {
+		return { erfolg: true, ...(await einraeumen_und_melden(locals.benutzer?.id, gesehen_aus(await request.formData()))) };
 	},
 
 	/** "Rückgängig" nach dem Einräumen: Vorrat zurück, Posten wieder in den Wagen. */
@@ -233,7 +249,7 @@ export const actions: Actions = {
 	},
 
 	/** Raeumt alles Abgehakte weg – ein Griff nach dem Einkauf. */
-	aufraeumen: async () => {
-		return { erfolg: true, geloescht: await liste_aufraeumen() };
+	aufraeumen: async ({ request }) => {
+		return { erfolg: true, geloescht: await liste_aufraeumen(gesehen_aus(await request.formData())) };
 	}
 };

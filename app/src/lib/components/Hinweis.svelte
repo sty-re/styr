@@ -1,15 +1,23 @@
 <script lang="ts">
 	/** Der Hinweis aus lib/hinweis.svelte.ts, am iPhone über der Tab-Leiste. */
 	import { fly } from 'svelte/transition';
-	import { hinweis, hinweis_weg } from '#lib/hinweis.svelte';
+	import { hinweis, hinweis_weg, type Hinweis } from '#lib/hinweis.svelte';
+	import { stelle_halten } from '#lib/stelle';
 
 	const ruhig =
 		typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-	async function rueckgaengig() {
-		const r = hinweis.aktuell?.rueckgaengig;
-		hinweis_weg();
-		await r?.();
+	const tun_von = (h: Hinweis | null) => h?.rueckgaengig ?? h?.ansehen ?? h?.nochmal;
+	const tun = $derived(tun_von(hinweis.aktuell));
+	const knopf = $derived(hinweis.aktuell?.rueckgaengig ? 'Rückgängig' : hinweis.aktuell?.ansehen ? 'Ansehen' : 'Noch einmal');
+	/** Der Hinweis, auf den der Finger kam. Löst ihn bis zum Loslassen ein neuer ab, gilt der Tipp trotzdem ihm: Sonst nähme er etwas anderes zurück. */
+	let gemeint: Hinweis | null = null;
+	async function druecken(e: MouseEvent) {
+		// Tastatur und VoiceOver drücken ohne Finger. Am Mac sieht das aus wie ein Klick, deshalb gilt ein Finger nur einmal.
+		const h = (e.detail && gemeint) || hinweis.aktuell;
+		gemeint = null;
+		if (h === hinweis.aktuell) hinweis_weg();
+		await tun_von(h)?.();
 	}
 
 	/*
@@ -21,10 +29,48 @@
 	 * aufging.
 	 */
 	let platz: HTMLDivElement | undefined = $state();
-	$effect(() => {
-		if (!platz || !hinweis.aktuell || typeof platz.showPopover !== 'function') return;
+	const nach_vorn = () => {
+		if (typeof platz?.showPopover !== 'function') return;
 		if (platz.matches(':popover-open')) platz.hidePopover();
 		platz.showPopover();
+	};
+	$effect(() => {
+		if (platz && hinweis.aktuell) nach_vorn();
+	});
+
+	/*
+	 * Neben einem offenen Blatt ist für den Finger alles tot, auch was davor
+	 * liegt: Man sah „Rückgängig“ und tippte ins Leere (2026-12-27). Deshalb
+	 * zieht der Hinweis in das oberste Blatt um, noch bevor er erscheint, und
+	 * wieder hinaus, wenn es zugeht.
+	 */
+	let heim: ParentNode | null = null;
+	function umziehen() {
+		if (!platz) return false;
+		heim ??= platz.parentNode;
+		const oben = document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.closest('dialog');
+		const ziel = oben?.matches(':modal') ? oben : heim;
+		if (!ziel || platz.parentNode === ziel) return false;
+		ziel.append(platz);
+		return true;
+	}
+	$effect.pre(() => {
+		if (!hinweis.aktuell || !platz) return;
+		umziehen();
+		const hier = platz;
+		// Manche Blätter verschwinden samt Inhalt, ohne „close“ zu melden. Deshalb nachsehen.
+		const uhr = setInterval(() => {
+			if (hier.isConnected && (hier.closest('dialog')?.open ?? true)) return;
+			if (umziehen()) nach_vorn();
+		}, 150);
+		return () => clearInterval(uhr);
+	});
+
+	/* Geht der Knopf oder kommt der eines anderen Hinweises, gilt dort einen Augenblick lang kein Tipp. Noch vor der Änderung, danach steht er nicht mehr da. */
+	let knopf_hier: HTMLButtonElement | undefined = $state();
+	$effect.pre(() => {
+		if (!hinweis.aktuell) return;
+		return () => stelle_halten(knopf_hier, platz);
 	});
 </script>
 
@@ -36,8 +82,8 @@
 			transition:fly={{ y: ruhig ? 0 : 24, duration: ruhig ? 0 : 200 }}
 		>
 			<span>{hinweis.aktuell.text}</span>
-			{#if hinweis.aktuell.rueckgaengig}
-				<button type="button" onclick={rueckgaengig}>Rückgängig</button>
+			{#if tun}
+				<button type="button" bind:this={knopf_hier} onpointerdown={() => (gemeint = hinweis.aktuell)} onclick={druecken}>{knopf}</button>
 			{/if}
 		</div>
 	{/if}
@@ -95,6 +141,11 @@
 
 	.hinweis span {
 		flex: 1;
+	}
+
+	/* Ohne Knopf ist rechts so viel Luft wie links. */
+	.hinweis span:only-child {
+		margin-right: var(--raum-2);
 	}
 
 	button {

@@ -102,18 +102,27 @@
 	/* --- Nach unten ziehen zum Schliessen --------------------------------- */
 	let zug = $state(0);
 	let start_y = $state<number | null>(null);
+	/** Der Finger, der zieht. Ein zweiter zählt nicht mit. */
+	let finger = 0;
 
 	function zug_beginnt(e: PointerEvent) {
-		if ((e.target as HTMLElement).closest('button, a, input, select, textarea')) return;
+		if (start_y != null || (e.target as HTMLElement).closest('button, a, input, select, textarea')) return;
+		finger = e.pointerId;
 		start_y = e.clientY;
 		(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
 	}
 	function zug_bewegt(e: PointerEvent) {
-		if (start_y == null) return;
+		if (start_y == null || e.pointerId !== finger) return;
 		zug = Math.max(0, e.clientY - start_y);
 	}
-	function zug_endet() {
-		if (start_y == null) return;
+	/** Das System hat den Finger übernommen, etwa für die Mitteilungen. Kein Loslassen: Das Blatt bleibt, samt dem, was darin getippt ist. */
+	function zug_abbruch(e: PointerEvent) {
+		if (start_y == null || e.pointerId !== finger) return;
+		start_y = null;
+		zug = 0;
+	}
+	function zug_endet(e: PointerEvent) {
+		if (start_y == null || e.pointerId !== finger) return;
 		start_y = null;
 		if (zug <= 110) {
 			zug = 0;
@@ -145,7 +154,7 @@
 			onpointerdown={zug_beginnt}
 			onpointermove={zug_bewegt}
 			onpointerup={zug_endet}
-			onpointercancel={zug_endet}
+			onpointercancel={zug_abbruch}
 		>
 			<span class="griff" aria-hidden="true"></span>
 			<div class="links">{#if links}{@render links()}{/if}</div>

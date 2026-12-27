@@ -12,7 +12,7 @@ import { sitzungs_hash } from '#lib/server/auth';
 import { POST as abmelden } from '../src/routes/abmelden/+server';
 
 const widerrufen = vi.hoisted(() => [] as string[]);
-const anbieter = vi.hoisted(() => ({ widerruf: true as boolean }));
+const anbieter = vi.hoisted(() => ({ widerruf: true as boolean, haengt: false as boolean }));
 vi.mock('openid-client', () => ({
 	None: () => undefined,
 	allowInsecureRequests: Symbol(),
@@ -21,6 +21,7 @@ vi.mock('openid-client', () => ({
 	}),
 	tokenRevocation: async (_k: unknown, token: string) => {
 		widerrufen.push(token);
+		if (anbieter.haengt) await new Promise(() => {});
 	}
 }));
 
@@ -28,6 +29,7 @@ beforeEach(async () => {
 	await leeren();
 	widerrufen.length = 0;
 	anbieter.widerruf = true;
+	anbieter.haengt = false;
 	konfig_setzen(undefined);
 });
 
@@ -96,6 +98,23 @@ describe('Abmelden (styr-intern #51)', () => {
 		expect((await abmelden_als(ben, {})).ziel).toBe('/abgemeldet');
 		expect(await db.select().from(sitzung)).toHaveLength(0);
 		expect(widerrufen).toEqual([]);
+	});
+
+	it('wartet nicht auf einen Anbieter, der hängt', async () => {
+		const ben = await person('ben');
+		await db.insert(sitzung).values({
+			id: sitzungs_hash('sitzung-1'),
+			benutzerId: ben.id,
+			laeuftAbAm: new Date(Date.now() + 60_000),
+			refreshToken: 'rt-ben'
+		});
+		anbieter.haengt = true;
+		const beginn = performance.now();
+		expect((await abmelden_als(ben, {})).ziel).toBe('/abgemeldet');
+		// Nach drei Sekunden gäbe Styr von selbst auf. So lange soll niemand auf „Abgemeldet“ warten.
+		expect(performance.now() - beginn).toBeLessThan(2000);
+		expect(await db.select().from(sitzung)).toHaveLength(0);
+		expect(widerrufen).toEqual(['rt-ben']);
 	});
 
 	it('widerruft nicht, wenn der Anbieter keinen Endpunkt dafür nennt', async () => {

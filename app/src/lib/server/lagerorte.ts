@@ -15,7 +15,10 @@ import { and, asc, count, eq, gt, inArray, sql } from 'drizzle-orm';
 import { db } from './db';
 import { Fachfehler } from './fehler';
 import { bonName, lagerort, produkt, station, vorrat } from './db/schema';
+import { bon_sperren } from './bon_zeilen';
+import { lebensmittel_sperren } from './sperre';
 import type { Abfrage } from './vorrat';
+import { doppelte_zeilen_zusammenlegen } from './zusammenfuehren';
 import { abschnitt_suess, ORTE_MAX, ORTE_START, SONSTIGES, type Ort } from '#lib/orte';
 
 export class LagerortFehler extends Fachfehler {
@@ -156,6 +159,8 @@ async function belegung(schluessel: string, q: Abfrage) {
 export async function lagerort_entfernen(schluessel: string, ziel: string | null = null) {
 	if (schluessel === SONSTIGES) throw new LagerortFehler('„Sonstiges“ bleibt immer.');
 	await db.transaction(async (tx) => {
+		// Zwei Zeilen werden dabei vielleicht eine: Dann soll niemand gerade daraus abbuchen.
+		await bon_sperren(tx);
 		await tx.execute(sql`lock table ${lagerort} in exclusive mode`);
 		const orte = await lagerorte_lesen(tx);
 		const ort = orte.find((o) => o.schluessel === schluessel);
@@ -165,7 +170,12 @@ export async function lagerort_entfernen(schluessel: string, ziel: string | null
 			if (!ziel) throw new LagerortFehler(`In „${ort.name}“ liegt noch etwas.`, Math.max(b.sachen, 1));
 			if (ziel === schluessel || !orte.some((o) => o.schluessel === ziel))
 				throw new LagerortFehler('Dieses Ziel gibt es nicht.');
+			const waren = [...new Set((await tx.select({ id: vorrat.lebensmittelId }).from(vorrat).where(eq(vorrat.ort, schluessel))).map((z) => z.id))];
+			await lebensmittel_sperren(tx, waren);
+			// Was am Ziel schon liegt, nimmt die dazukommende Zeile auf.
+			const da = waren.length === 0 ? [] : await tx.select({ id: vorrat.id }).from(vorrat).where(and(eq(vorrat.ort, ziel), inArray(vorrat.lebensmittelId, waren)));
 			await tx.update(vorrat).set({ ort: ziel }).where(eq(vorrat.ort, schluessel));
+			for (const z of da) await doppelte_zeilen_zusammenlegen(tx, z.id, null);
 			await tx.update(produkt).set({ ort: ziel }).where(eq(produkt.ort, schluessel));
 			await tx.update(station).set({ ort: ziel }).where(eq(station.ort, schluessel));
 		}

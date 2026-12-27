@@ -3,7 +3,7 @@
  * Die Fälle aus der Prüfung vom 2026-12-05 (styr-intern #8, #9).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Abhaken, HALTEN_MS } from '#lib/abhaken.svelte';
+import { Abhaken, HALTEN_MS, RUHE_MS } from '#lib/abhaken.svelte';
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
@@ -68,6 +68,43 @@ describe('Abhaken', () => {
 		expect(a.wartet('x')).toBe(false);
 	});
 
+	it('Wer eins nach dem anderen abhakt, dem rückt nichts unter dem Finger weg', async () => {
+		const s = langsamer_server(50);
+		const a = new Abhaken(s.senden);
+		// Der Server, wie ihn die Seite kennt: Nach dem Senden hat sie neu geladen.
+		const wagen = (id: string, i: number) => a.platz(id, s.gesendet.length > i);
+		for (const [i, id] of ['x', 'y', 'z'].entries()) {
+			a.tippen(id, false);
+			await vi.advanceTimersByTimeAsync(1500);
+			// Gesendet ist jeder nach seiner eigenen Zeit, aber alle stehen noch da.
+			expect([s.gesendet.length, wagen('x', 0), wagen(id, i), a.gleitet]).toEqual([i + 1, false, false, false]);
+		}
+		await vi.advanceTimersByTimeAsync(RUHE_MS - 1500);
+		expect(['x', 'y', 'z'].map(wagen)).toEqual([true, true, true]);
+		// Solange sie aufrücken, trifft kein Tipp. Danach wieder.
+		expect(a.gleitet).toBe(true);
+		await vi.advanceTimersByTimeAsync(500);
+		expect(a.gleitet).toBe(false);
+	});
+
+	it('Geht die App weg, während sie aufrücken, lässt sich danach trotzdem wieder etwas antippen', async () => {
+		const a = new Abhaken(langsamer_server(50).senden);
+		a.tippen('x', false);
+		await vi.advanceTimersByTimeAsync(RUHE_MS + 100);
+		expect(a.gleitet).toBe(true);
+		a.alles_senden(() => true);
+		await vi.advanceTimersByTimeAsync(500);
+		expect(a.gleitet).toBe(false);
+	});
+
+	it('Was aus dem Wagen zurückkommt, bleibt so lange auch dort stehen', async () => {
+		const a = new Abhaken(langsamer_server(50).senden);
+		a.tippen('x', true);
+		expect([a.ist('x', true), a.platz('x', true)]).toEqual([false, true]);
+		await vi.advanceTimersByTimeAsync(RUHE_MS);
+		expect(a.platz('x', false)).toBe(false);
+	});
+
 	it('schickt beim Verlassen sofort, statt zu warten', async () => {
 		const s = langsamer_server(10);
 		const a = new Abhaken(s.senden);
@@ -75,5 +112,6 @@ describe('Abhaken', () => {
 		a.alles_senden(() => false);
 		await vi.advanceTimersByTimeAsync(20);
 		expect(s.gesendet).toEqual([true]);
+		expect(a.wartet('x')).toBe(false);
 	});
 });

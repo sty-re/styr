@@ -17,7 +17,7 @@ import { koppeln_bremsen, waage_pruefen, waagen_an } from '#lib/server/waage_ger
 import { akzent_css, akzent_oder_standard } from '#lib/akzente';
 import { db_schliessen } from '#lib/server/db';
 import { ki_beschreiben } from '#lib/server/ki_konfig';
-import { kochen_stoppen } from '#lib/server/kochen';
+import { kochen_laden, kochen_sichern, kochen_stoppen } from '#lib/server/kochen';
 import { alle_stroeme_schliessen } from '#lib/server/live';
 import { fuers_log } from '#lib/server/log';
 import { metriken_starten, metriken_stoppen } from '#lib/server/metriken';
@@ -52,6 +52,8 @@ export async function herunterfahren(): Promise<void> {
 	metriken_stoppen();
 	morgen_stoppen();
 	kochen_stoppen();
+	// Höchstens drei Sekunden: Ist die Datenbank weg, soll Styr trotzdem ausgehen.
+	await Promise.race([kochen_sichern(), new Promise<void>((r) => setTimeout(r, 3000).unref())]);
 	await db_schliessen();
 }
 
@@ -75,6 +77,8 @@ export const init: ServerInit = async () => {
 	const lesen = ki_beschreiben();
 	if (lesen) console.log(`Styr: ${lesen}`);
 	await rezepte_umziehen();
+	// Wer gerade kocht, soll vom Neustart nichts merken.
+	await kochen_laden();
 	void klopfschluessel_loeschen().catch((f) => console.warn('Styr: Schlüssel vom Anklopfen blieben liegen:', fuers_log(f)));
 	metriken_starten();
 	morgen_starten();
@@ -89,12 +93,17 @@ export const init: ServerInit = async () => {
 	}
 	if (!shutdown_registriert) {
 		shutdown_registriert = true;
+		// Ein Fehler, auf den niemand wartet, beendet Node sonst sofort, und mit ihm jede Kochsitzung samt Uhr.
+		process.on('unhandledRejection', (f) => console.error('Styr: Fehler, den niemand abgefangen hat:', fuers_log(f)));
 		// Offene SSE-Ströme sofort schließen, damit `httpServer.close()` nicht 30 s wartet.
 		const stroeme_beenden = () => alle_stroeme_schliessen();
 		process.on('SIGTERM', stroeme_beenden);
 		process.on('SIGINT', stroeme_beenden);
 		process.on('sveltekit:shutdown', () => {
-			void herunterfahren().catch((f) => console.error('Styr: Fehler beim Herunterfahren:', fuers_log(f)));
+			// Hängt noch eine Anfrage nach draußen, etwa an Home Assistant, lebte der Prozess weiter, bis Docker ihn hart beendet.
+			void herunterfahren()
+				.catch((f) => console.error('Styr: Fehler beim Herunterfahren:', fuers_log(f)))
+				.finally(() => process.exit(0));
 		});
 	}
 };
@@ -175,13 +184,42 @@ async function waage_einlass(event: RequestEvent, resolve: Parameters<Handle>[0]
  * Nennt eine Anfrage ihre Person (`x-styr-person`, lib/rezept_leitung.ts),
  * trägt die Antwort das Kennzeichen `x-styr`, gleich mit welchem Status.
  * Daran unterscheidet der Rezepteditor eine Antwort von Styr von der eines
- * Proxys, einer Anmeldeseite davor oder einer falschen Adresse.
+ * Proxys, einer Anmeldeseite davor oder einer falschen Adresse. Eigene Fehler
+ * tragen es immer: Den 502 eines Proxys, während Styr neu startet, soll der
+ * Service Worker nicht zeigen, einen von Styr selbst schon. Und ein Haken soll
+ * nicht verloren gehen, weil ein Proxy mit 404 antwortet.
  */
 export const handle: Handle = async (anfrage) => {
+	ohne_nullzeichen(anfrage.event.request);
 	const antwort = await einlass(anfrage);
-	if (anfrage.event.request.headers.has('x-styr-person')) antwort.headers.set('x-styr', '1');
+	if (antwort.status >= 400 || anfrage.event.request.headers.has('x-styr-person')) antwort.headers.set('x-styr', '1');
 	return antwort;
 };
+
+/** Ein Nullzeichen nimmt Postgres in keinem Text an, das endete mit einem Fehler 500. In einer echten Eingabe steht keins, also fällt es weg. */
+function ohne_nullzeichen(anfrage: Request): void {
+	if (anfrage.method === 'GET' || anfrage.method === 'HEAD') return;
+	const sauber = (t: string) => t.replaceAll('\0', '');
+	const formular = anfrage.formData.bind(anfrage);
+	const text = anfrage.text.bind(anfrage);
+	Object.defineProperties(anfrage, {
+		formData: {
+			value: async () => {
+				const roh = await formular();
+				if (![...roh.values()].some((w) => typeof w === 'string' && w.includes('\0'))) return roh;
+				const daten = new FormData();
+				for (const [k, w] of roh) daten.append(k, typeof w === 'string' ? sauber(w) : w);
+				return daten;
+			}
+		},
+		json: {
+			value: async () => {
+				const roh = await text();
+				return /\\u0000/i.test(roh) ? JSON.parse(roh, (_, w) => (typeof w === 'string' ? sauber(w) : w)) : JSON.parse(roh);
+			}
+		}
+	});
+}
 
 const einlass: Handle = async ({ event, resolve }) => {
 	// Auch der Weg zählt: In der Adresse kann `/waage/v1/` verschlüsselt stehen (`%761`).
@@ -370,7 +408,8 @@ const einlass: Handle = async ({ event, resolve }) => {
 		if (will_daten(event.request, ist_action_oder_data)) return json({ fehler: 'Bitte anmelden.' }, { status: 401 });
 		// Wohin der Nutzer wollte, merken – nach der Anmeldung geht es
 		// dorthin zurueck statt stumpf auf die Startseite.
-		const ziel = event.url.pathname + event.url.search;
+		// Ein Formular nennt hier seine Aktion (`?/umschalten`), die Seite dazu genügt.
+		const ziel = event.url.pathname + (event.url.search.startsWith('?/') ? '' : event.url.search);
 		redirect(303, pfad_mit_basis(ingress_pfad, `/anmelden?weiter=${encodeURIComponent(ziel)}`));
 	}
 

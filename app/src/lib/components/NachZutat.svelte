@@ -7,6 +7,7 @@
 	import { untrack } from 'svelte';
 	import { menge_lesen } from '#lib/eingabe';
 	import { einheit_fuer, zahl_zeigen } from '#lib/menge';
+	import { ganz_markieren } from '#lib/nach_dem_tipp';
 	import { faktor_nach_zutat, menge_umrechnen } from '#lib/portionen';
 	import Blatt from './Blatt.svelte';
 
@@ -60,7 +61,7 @@
 						autocomplete="off"
 						maxlength="8"
 						aria-label="{z.bezeichnung}{z.einheit ? ` in ${z.einheit}` : ''}"
-						onfocus={(e) => e.currentTarget.select()}
+						onfocus={ganz_markieren}
 						oninput={(e) => tippen(z, e.currentTarget.value)}
 						onblur={() => (getippt = null)}
 						onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()}

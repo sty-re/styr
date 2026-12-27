@@ -11,6 +11,27 @@
 	import Symbol from '#lib/components/Symbol.svelte';
 	import AdressHinweis from '#lib/components/AdressHinweis.svelte';
 	import { pfad } from '#lib/pfad';
+	import { neu_oeffnen } from '#lib/neu_oeffnen';
+	import { antwortet } from '#lib/wecken';
+
+	/* Fehlte nur die Verbindung, etwa als das Skript der Seite kommen sollte, lädt Styr von selbst neu, sobald der Server antwortet (2026-12-27). Der Browser merkt sich ein gescheitertes Skript, ein zweiter Tipp hülfe nicht. */
+	const NOCHMAL_MS = 3000;
+	$effect(() => {
+		if (!(page.error as App.Error | null)?.netz) return;
+		let weg = false;
+		let uhr = setTimeout(nachsehen, 500);
+		async function nachsehen() {
+			const da = await antwortet();
+			// Inzwischen ist jemand weitergegangen.
+			if (weg) return;
+			// Eben erst neu geladen, und es half nicht: später noch einmal.
+			if (!da || !neu_oeffnen()) uhr = setTimeout(nachsehen, NOCHMAL_MS);
+		}
+		return () => {
+			weg = true;
+			clearTimeout(uhr);
+		};
+	});
 
 	const nicht_da = $derived(page.status === 404);
 	// 403 kommt vor allem von einem abgelehnten Formular, etwa wenn ORIGIN

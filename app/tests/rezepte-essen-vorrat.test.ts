@@ -26,7 +26,7 @@ beforeEach(leeren);
 const ben = { id: '00000000-0000-4000-8000-000000000001', name: 'Ben' };
 
 /** Ruft einen Endpunkt auf; `error()` von SvelteKit wird zum Status. */
-async function status_von(aufruf: () => Promise<Response>): Promise<number> {
+async function status_von(aufruf: () => Response | Promise<Response>): Promise<number> {
 	try {
 		return (await aufruf()).status;
 	} catch (e) {
@@ -86,7 +86,7 @@ describe('Vorrat bearbeiten prüft, was ankommt (styr-intern #21)', () => {
 
 	it('nimmt „1,5“ als Zahl', async () => {
 		const v = await milch();
-		await aktion(vorrat_aktionen, 'bearbeiten', { id: v.id, mindestmenge: '1,5', ort: 'kuehlschrank' });
+		await aktion(vorrat_aktionen, 'bearbeiten', { id: v.id, mindestmenge: '1,5', ort: 'kueche' });
 		const [nachher] = await db.select().from(vorrat);
 		expect(nachher.mindestmenge).toBe(1.5);
 	});
@@ -99,9 +99,9 @@ describe('Vorrat bearbeiten prüft, was ankommt (styr-intern #21)', () => {
 
 	it('kennt nur die eigenen Orte', async () => {
 		const v = await milch();
-		await aktion(vorrat_aktionen, 'bearbeiten', { id: v.id, ort: 'mond' });
+		expect(await aktion(vorrat_aktionen, 'bearbeiten', { id: v.id, ort: 'mond' })).toMatchObject({ status: 400, data: { fehler: 'Diesen Lagerort gibt es nicht mehr.' } });
 		const [nachher] = await db.select().from(vorrat);
-		expect(nachher.ort).toBeNull();
+		expect(nachher.ort).toBe(v.ort);
 	});
 });
 

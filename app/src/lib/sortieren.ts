@@ -3,6 +3,7 @@
  * im Rezepteditor, waagerecht wie senkrecht. Mit der Maus zieht man
  * gleich los, mit dem Finger nach einem langen Druck, damit Wischen weiter
  * rollt. Ein langer Druck ohne Bewegung öffnet das Menü, wie sonst auch.
+ * Kommt ein zweiter Finger dazu, bleibt alles, wie es war.
  *
  * Sortierbar sind die Kinder mit `data-sortiere`. Die Tastatur bedient die
  * Komponente selbst (Alt und Pfeile).
@@ -21,7 +22,8 @@ const RAND_PX = 44;
 
 export const sortierbar: Action<HTMLElement, Angaben> = (liste, angaben) => {
 	let a = angaben!;
-	type Zug = { stelle: number; el: HTMLElement; x: number; y: number; roll: number; finger: boolean; bereit: boolean; zieht: boolean; ziel: number; masse: { von: number; mass: number }[] };
+	/** `wer`: die Nummer des Fingers, der zieht. `reihe` und `masse` gehören zusammen, so wie die Liste beim Messen stand. */
+	type Zug = { wer: number; stelle: number; el: HTMLElement; x: number; y: number; roll: number; finger: boolean; bereit: boolean; zieht: boolean; reihe: HTMLElement[]; masse: { von: number; mass: number }[] };
 	let zug: Zug | null = null;
 	let uhr: ReturnType<typeof setTimeout> | undefined;
 	let bild = 0;
@@ -37,22 +39,47 @@ export const sortierbar: Action<HTMLElement, Angaben> = (liste, angaben) => {
 	function anheben() {
 		if (!zug) return;
 		zug.bereit = true;
-		zug.masse = teile().map(lage);
+		zug.reihe = teile();
+		zug.masse = zug.reihe.map(lage);
 		zug.el.dataset.zieht = '';
 		if (zug.finger) tick();
+	}
+
+	/**
+	 * Beim Ziehen kam oder ging ein Schritt, etwa weil jemand anderes
+	 * gesichert hat. Dann wird neu gemessen, und der gezogene bleibt unter dem
+	 * Finger. Sonst wanderte der, der jetzt an seiner alten Stelle steht.
+	 * false: Den gezogenen gibt es nicht mehr.
+	 */
+	function nachmessen(z: Zug): boolean {
+		const reihe = teile();
+		if (reihe.length === z.reihe.length && reihe.every((el, i) => el === z.reihe[i])) return true;
+		const stelle = reihe.indexOf(z.el);
+		if (stelle < 0) return false;
+		const masse = reihe.map(lage);
+		z[a.senkrecht() ? 'y' : 'x'] += masse[stelle].von - z.masse[z.stelle].von;
+		Object.assign(z, { reihe, masse, stelle });
+		return true;
+	}
+
+	/** Wie weit gezogen ist und an welche Stelle das führt. */
+	function ziel(z: Zug): { weg: number; ziel: number } {
+		const weg = zeiger - (a.senkrecht() ? z.y : z.x) + gerollt() - z.roll;
+		const ich = z.masse[z.stelle];
+		const mitte = ich.von + ich.mass / 2 + weg;
+		return { weg, ziel: z.masse.reduce((n, m, i) => (i !== z.stelle && mitte > m.von + m.mass / 2 ? n + 1 : n), 0) };
 	}
 
 	function zeichnen() {
 		if (!zug?.zieht) return;
 		const z = zug;
-		const weg = zeiger - (a.senkrecht() ? z.y : z.x) + gerollt() - z.roll;
+		if (!nachmessen(z)) return fertig();
+		const { weg, ziel: nach } = ziel(z);
 		const ich = z.masse[z.stelle];
-		const mitte = ich.von + ich.mass / 2 + weg;
-		z.ziel = z.masse.reduce((n, m, i) => (i !== z.stelle && mitte > m.von + m.mass / 2 ? n + 1 : n), 0);
 		const luecke = z.masse[1] ? z.masse[1].von - z.masse[0].von - z.masse[0].mass : 0;
 		const achse = a.senkrecht() ? 'translateY' : 'translateX';
-		teile().forEach((el, i) => {
-			const px = i === z.stelle ? weg : i > z.stelle && i <= z.ziel ? -(ich.mass + luecke) : i < z.stelle && i >= z.ziel ? ich.mass + luecke : 0;
+		z.reihe.forEach((el, i) => {
+			const px = i === z.stelle ? weg : i > z.stelle && i <= nach ? -(ich.mass + luecke) : i < z.stelle && i >= nach ? ich.mass + luecke : 0;
 			el.style.transform = px ? `${achse}(${px}px)` : '';
 		});
 		// Am Rand rollt die Liste mit.
@@ -64,12 +91,17 @@ export const sortierbar: Action<HTMLElement, Angaben> = (liste, angaben) => {
 	}
 
 	function runter(e: PointerEvent) {
+		if (zug) {
+			// Wohin es mit zwei Fingern gehen soll, weiß niemand. Und das Loslassen soll nichts antippen.
+			schlucken = zug.bereit;
+			return fertig();
+		}
 		schlucken = false;
 		if (e.button !== 0) return;
 		const el = (e.target as HTMLElement).closest<HTMLElement>('[data-sortiere]');
 		const stelle = el ? teile().indexOf(el) : -1;
 		if (!el || stelle < 0) return;
-		zug = { stelle, el, x: e.clientX, y: e.clientY, roll: gerollt(), finger: e.pointerType !== 'mouse', bereit: false, zieht: false, ziel: stelle, masse: [] };
+		zug = { wer: e.pointerId, stelle, el, x: e.clientX, y: e.clientY, roll: gerollt(), finger: e.pointerType !== 'mouse', bereit: false, zieht: false, reihe: [], masse: [] };
 		if (zug.finger) uhr = setTimeout(anheben, DRUCK_MS);
 		window.addEventListener('pointermove', bewegt);
 		window.addEventListener('pointerup', los);
@@ -77,7 +109,7 @@ export const sortierbar: Action<HTMLElement, Angaben> = (liste, angaben) => {
 	}
 
 	function bewegt(e: PointerEvent) {
-		if (!zug) return;
+		if (e.pointerId !== zug?.wer) return;
 		zeiger = a.senkrecht() ? e.clientY : e.clientX;
 		const weit = Math.hypot(e.clientX - zug.x, e.clientY - zug.y);
 		if (!zug.bereit) {
@@ -96,17 +128,23 @@ export const sortierbar: Action<HTMLElement, Angaben> = (liste, angaben) => {
 		}
 	}
 
-	function los() {
-		if (!zug) return;
-		const { stelle, ziel, bereit, zieht, el } = zug;
-		const rechteck = el.getBoundingClientRect();
+	function los(e: PointerEvent) {
+		if (e.pointerId !== zug?.wer) return;
+		const z = zug;
+		const rechteck = z.el.getBoundingClientRect();
+		// Erst dann steht fest, welche Stelle er jetzt hat.
+		const da = !z.bereit || nachmessen(z);
+		const nach = z.zieht && da ? ziel(z).ziel : z.stelle;
 		fertig();
-		if (!bereit) return;
+		if (!z.bereit) return;
 		schlucken = true;
-		if (!zieht) a.onmenue(stelle, rechteck);
-		else if (ziel !== stelle) a.onsortiert(stelle, ziel);
+		if (!da) return;
+		if (!z.zieht) a.onmenue(z.stelle, rechteck);
+		else if (nach !== z.stelle) a.onsortiert(z.stelle, nach);
 	}
-	const abbrechen = () => fertig();
+	const abbrechen = (e: PointerEvent) => {
+		if (e.pointerId === zug?.wer) fertig();
+	};
 
 	function fertig() {
 		clearTimeout(uhr);

@@ -8,14 +8,17 @@
 	 *    oben herunterziehen, Kringel, loslassen. Nur mit dem Finger
 	 *    (iPhone, iPad); am Mac gibt es Cmd-R.
 	 * 2. Kommt die App nach mehr als einer Minute aus dem Hintergrund
-	 *    zurück, lädt sie still nach.
+	 *    zurück, lädt sie still nach, sobald Styr antwortet.
+	 * 3. Kommt eine Seite nach dem Tipp nicht gleich, dreht sich derselbe
+	 *    Kringel, bis sie da ist (2026-12-27).
 	 *
 	 * Beides nie, solange ein Dialog offen ist oder ein Feld den Fokus
 	 * hat: Dort steht vielleicht eine angefangene Eingabe.
 	 */
 	import { onMount } from 'svelte';
-	import { page } from '$app/state';
-	import { neu_laden as daten_laden } from '#lib/netz';
+	import { navigating, page } from '$app/state';
+	import { aufgewacht } from '#lib/nachlesen';
+	import { keine_verbindung, neu_laden as daten_laden } from '#lib/netz';
 	import { bereiche } from '#lib/navigation';
 	import { ohne_basis } from '#lib/pfad';
 
@@ -25,6 +28,10 @@
 	const MAX = 110;
 	/** So lange im Hintergrund, dann beim Zurückkommen nachladen. */
 	const PAUSE_MS = 60_000;
+	/** Länger dreht sich der Kringel nicht. Hängt der Abruf, ließe sich sonst auch nicht noch einmal ziehen. */
+	const HOECHSTENS_MS = 12_000;
+	/** So lange darf eine Seite brauchen, bevor sich etwas dreht. */
+	const WARTET_AB_MS = 800;
 
 	// Nicht an der Scanstation (2026-12-06): Dort hängt ein Gerät an der
 	// Wand, ein versehentliches Ziehen soll nichts neu laden.
@@ -38,6 +45,16 @@
 	let laedt = $state(false);
 	/** Solange der Finger zieht, folgt der Inhalt ohne Übergang. */
 	let zug_aktiv = $state(false);
+
+	let wartet = $state(false);
+	$effect(() => {
+		if (!navigating.to) return;
+		const uhr = setTimeout(() => (wartet = true), WARTET_AB_MS);
+		return () => {
+			clearTimeout(uhr);
+			wartet = false;
+		};
+	});
 
 	/* Das Einstellungsblatt ist kein `<dialog>`, sondern ein
 	   `div role="dialog"` – es zählt genauso (styr-intern #39). */
@@ -61,16 +78,13 @@
 	async function neu_laden() {
 		if (laedt) return;
 		laedt = true;
-		const start = Date.now();
-		try {
-			await daten_laden();
-		} finally {
-			// Mindestens kurz sichtbar, sonst wirkt es, als passierte nichts.
-			const rest = 450 - (Date.now() - start);
-			if (rest > 0) await new Promise((r) => setTimeout(r, rest));
-			laedt = false;
-			zug = 0;
-		}
+		const warten = (ms: number) => new Promise<false>((r) => setTimeout(() => r(false), ms));
+		// Mindestens kurz sichtbar, sonst wirkt es, als passierte nichts.
+		const [da] = await Promise.all([Promise.race([daten_laden(), warten(HOECHSTENS_MS)]), warten(450)]);
+		laedt = false;
+		zug = 0;
+		// Wer zieht, will es wissen. Von selbst sagt Styr dazu nichts.
+		if (!da) keine_verbindung();
 	}
 
 	onMount(() => {
@@ -111,6 +125,12 @@
 			if (zug >= SCHWELLE) void neu_laden();
 			else zug = 0;
 		};
+		/** Das System hat den Finger übernommen, etwa für die Mitteilungen: Das war kein Loslassen. */
+		const abbruch = () => {
+			start_y = null;
+			zug_aktiv = false;
+			zug = 0;
+		};
 
 		let weg_seit: number | null = null;
 		const sichtbarkeit = () => {
@@ -119,20 +139,20 @@
 				const lange = Date.now() - weg_seit > PAUSE_MS;
 				weg_seit = null;
 				// Still: ohne Netz kein Hinweis beim blossen Zurückkommen.
-				if (lange && !beschaeftigt() && navigator.onLine !== false) void daten_laden();
+				if (lange && !beschaeftigt()) void aufgewacht();
 			}
 		};
 
 		window.addEventListener('touchstart', beginn, { passive: true });
 		window.addEventListener('touchmove', bewegung, { passive: false });
 		window.addEventListener('touchend', ende);
-		window.addEventListener('touchcancel', ende);
+		window.addEventListener('touchcancel', abbruch);
 		document.addEventListener('visibilitychange', sichtbarkeit);
 		return () => {
 			window.removeEventListener('touchstart', beginn);
 			window.removeEventListener('touchmove', bewegung);
 			window.removeEventListener('touchend', ende);
-			window.removeEventListener('touchcancel', ende);
+			window.removeEventListener('touchcancel', abbruch);
 			document.removeEventListener('visibilitychange', sichtbarkeit);
 		};
 	});
@@ -149,17 +169,20 @@
 		html.classList.toggle('aktualisieren-federt', !zug_aktiv);
 	});
 
-	const sichtbar = $derived(laedt || zug > 4);
+	const sichtbar = $derived(laedt || wartet || zug > 4);
 	const versatz = $derived(laedt ? SCHWELLE : zug);
+	/** Wartet nur eine Seite, rückt der Inhalt nicht nach unten, und oben läge der Kringel auf dem Titel. Dann dreht er sich unten, wo der Finger war und gleich auch der Hinweis stünde. */
+	const unten = $derived(wartet && !laedt && zug === 0);
 	/** Wie viele der zwölf Striche schon da sind, solange gezogen wird. */
-	const striche = $derived(laedt ? 12 : Math.min(12, Math.round((zug / SCHWELLE) * 12)));
+	const striche = $derived(laedt || wartet ? 12 : Math.min(12, Math.round((zug / SCHWELLE) * 12)));
 </script>
 
 {#if sichtbar}
 	<div
 		class="aktualisieren"
-		class:laedt
-		style:transform="translate(-50%, {versatz / 2 - 18}px)"
+		class:laedt={laedt || wartet}
+		class:unten
+		style:transform="translate(-50%, {unten ? 0 : versatz / 2 - 18}px)"
 		role="status"
 		aria-live="polite"
 	>
@@ -176,7 +199,7 @@
 				/>
 			{/each}
 		</svg>
-		<span class="nur-vorlesen">{laedt ? 'Wird aktualisiert' : ''}</span>
+		<span class="nur-vorlesen">{laedt ? 'Wird aktualisiert' : wartet ? 'Lädt' : ''}</span>
 	</div>
 {/if}
 
@@ -203,6 +226,18 @@
 		box-shadow: 0 1px 6px rgb(0 0 0 / 0.15);
 		color: var(--text-zweit);
 		pointer-events: none;
+	}
+
+	/* Dieselbe Stelle wie der Hinweis (Hinweis.svelte). */
+	.unten {
+		top: auto;
+		bottom: calc(var(--raum-5) + env(safe-area-inset-bottom));
+	}
+
+	@media (max-width: 767px) {
+		.unten {
+			bottom: calc(var(--kapsel-unten) + var(--kapsel-hoehe) + var(--raum-3));
+		}
 	}
 
 	/* Mittig über dem Inhalt, nicht über der Seitenleiste. */

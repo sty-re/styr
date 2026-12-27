@@ -17,6 +17,7 @@ Fassungen, Varianten, Quelle und Löschen stehen deshalb hinter „…“.
 | `lib/rezept_ablage.ts` | Was im Gerät liegt: Dokument und Fotos in einer Transaktion in IndexedDB |
 | `lib/rezept_abgleich.ts` | Zwei Stände zusammenführen |
 | `lib/rezept_bearbeiten.ts` | Handgriffe am Dokument: teilen, verbinden, sortieren, gleichzeitig, Satz lesen |
+| `lib/satz_zutaten.ts`, `lib/satz_mengen.ts` | Was Mengen im Satz mit den Zutatzeilen zu tun haben: beim Tippen, und danach |
 | `lib/rezept_unterschied.ts` | Was eine Fassung von heute unterscheidet |
 | `lib/sortieren.ts`, `lib/feld_verlauf.ts` | Ziehen; Strg+Z zwischen Textfeld und Editor |
 | `lib/components/editor/` | Die Komponenten. `Editor.svelte` hält nur, welche Seite und welches Blatt offen ist |
@@ -39,10 +40,57 @@ Fassungen, Varianten, Quelle und Löschen stehen deshalb hinter „…“.
 - **Getipptes** wird beim Verlassen oder mit Enter gelesen: Mengen werden
   Zutaten, Zeit und Hitze werden Zeilen. Rückgängig gibt den getippten
   Text zurück, und der wird dann nicht noch einmal gelesen. Steht eine
-  Zeit auch im Satz und jemand ändert die Zeile, zieht der Satz mit.
-- **Enter** am Ende: neuer Schritt danach. Mittendrin: teilen. **Löschen**
-  am Anfang: mit dem vorigen verbinden. Ein Schritt, in dem nichts steht,
-  verschwindet beim Weitergehen.
+  Zeit auch im Satz und jemand ändert die Zeile, zieht der Satz mit. Ist
+  nicht eindeutig, was die Zahl meint („2 oder 3“, „1 Klecks Schmand“),
+  bleibt der Satz, wie er ist.
+- **Steht die Zutat schon am Schritt**, wird eine Menge nur dann zur Zeile,
+  wenn klar ist, was sie dort soll (`lib/satz_zutaten.ts`): Sie ist dieselbe,
+  sie berichtigt („Mehl sieben“ wird „600 g Mehl sieben“), oder sie kommt
+  dazu („noch 100 g Mehl dazu“, „mit 50 g Mehl bestäuben“). Alles andere
+  bleibt im Satz stehen, und die Zeile bleibt, wie sie ist: Teile davon
+  („200 g Mehl verrühren, das restliche Mehl unterkneten“) und alles
+  Unklare. „6 Kartoffeln schälen“ sagt nichts über 1 kg an der Zeile. So geht
+  nichts verloren, und nichts zählt doppelt.
+- **Teilen sich mehrere Mengen eine Zeile** („60 g Zucker zum Eigelb, 120 g
+  zum Eiweiß“), bleiben sie auch im Satz, denn nur dort steht, wie viel wohin
+  gehört. Danach sollen beide weiter dasselbe sagen (`lib/satz_mengen.ts`):
+  - Erklärt der alte Satz die Zeile ganz, gilt danach der neue, so als wäre
+    er frisch getippt. Sonst zählt nur, was eindeutig ist. Ist eine Zahl weg
+    und das Wort noch da, oder spricht der Satz jetzt vom Rest, bleibt die
+    Zeile.
+  - Wird der Schritt dazwischen geteilt, bekommt jede Hälfte ihren Teil.
+    Werden zwei verbunden, die dieselbe Zutat brauchen, schreibt Styr beide
+    Mengen in den Satz.
+  - Heißt eine Zutat im sonst gleichen Satz anders, zieht ihre Zeile mit, wenn
+    der Satz sie ganz erklärt. Nannte er nur einen Teil („250 g Mehl“ von
+    500), bleibt sie, und das Neue kommt dazu.
+  - Hat die andere schon eine Zeile, zieht die Menge um: hier ab, dort dazu.
+    Steckt sie dort schon drin („das restliche Mehl“, oder genau so viel steht
+    schon da), ändert sich an beiden nichts. Im Zweifel bleibt eine Zeile zu
+    viel stehen, es verschwindet keine.
+  - Was zu „Mehl kneten“ dazugekommen war, geht mit seinem Halbsatz wieder ab.
+  - Stellt jemand die Zeile um, und der Satz nennt genau die alte Menge,
+    steht dort danach die neue.
+- **Steht gleich wieder der Satz von eben da, gelten auch seine Zeilen von
+  eben** (`lib/satz_gedaechtnis.ts`). Wer sich nur vertippt hat, bekommt so
+  genau das zurück, was dastand. Hat inzwischen jemand eine Zeile geändert
+  oder eine Menge berichtigt, wird gelesen wie immer.
+- **Ein Blatt öffnet erst, wenn der Satz gelesen ist** (`erst_lesen()` in
+  `Schrittseite.svelte`). Mit der Maus kommt der Klick vor dem Verlassen des
+  Felds, sonst stünde unter „Hitze“ der Stand von vorher.
+- Rund 500 alltägliche Sätze stehen in `tests/saetze.ts`. Jeder wird auch an
+  jeder Stelle geteilt, verbunden, gekürzt und wieder ergänzt. **Wer eine der
+  beiden Regeln ändert, schreibt erst neue Sätze dazu.** Beim Bau hat fast jede
+  Änderung an anderer Stelle Mengen verloren oder verdoppelt.
+- **Zeit und Hitze** liest Styr seit dem 2026-12-27 anders („1/2 Stunde“,
+  zwei Ofenangaben). `rezept.lesart` sagt, womit ein Rezept gesichert ist.
+  Ältere berichtigt `berichtigt()` beim Lesen, ab dem nächsten Sichern gilt,
+  was dasteht. Wer die Lesart ändert, zählt `LESART` hoch.
+- **Enter** am Ende: neuer Schritt danach. Mittendrin: lesen, dann teilen. **Löschen**
+  am Anfang: mit dem vorigen verbinden, solange beide zusammen höchstens
+  2000 Zeichen haben. Ein Schritt, in dem nichts steht, verschwindet beim
+  Weitergehen. Geht der erste Schritt eines Abschnitts, bekommt der
+  nächste seine Überschrift.
 - **Name, Titelbild, Portionen** und Zutaten ohne Schritt haben eine eigene
   Seite, das erste Symbol im Streifen. Nur ein leeres Rezept zeigt den
   Namen über der ersten Frage.
@@ -85,14 +133,18 @@ wird der Unterschied.
 
 Mit der Maus ziehen, mit dem Finger erst lang drücken, sonst rollt der
 Streifen. Lang drücken ohne Ziehen öffnet das Menü. Mit der Tastatur Alt
-und Pfeil. Danach wartet kein Schritt auf einen, der hinter ihm steht.
+und Pfeil. Danach wartet kein Schritt auf einen, der hinter ihm steht. Ein
+zweiter Finger bricht ab. Kommt währenddessen ein Schritt dazu, wandert
+trotzdem der gezogene.
 
 ## Sichern
 
 - 0,7 s nach der letzten Änderung, nie zwei Anfragen zugleich. Zu sehen ist
   davon nur etwas, wenn es nicht geht.
 - **Rückgängig** hält 200 Stände. Tippen und mehrfaches Plus zählen
-  zusammen als einer. Im Textfeld nimmt erst der Browser Getipptes zurück,
+  zusammen als einer, ebenso, was das Lesen des Satzes nur im Hintergrund
+  setzt (Platz am Herd, `ergaenzen()`): Jeder Tipp soll etwas ändern, das zu
+  sehen ist. Im Textfeld nimmt erst der Browser Getipptes zurück,
   dann der Editor.
 - **Ausgewertet** wird ein Satz nur, wenn jemand darin getippt hat, und
   nur das Neue. Eine Menge, die schon im Text stand, bleibt dort.

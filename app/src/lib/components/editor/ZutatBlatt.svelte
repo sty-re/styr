@@ -20,6 +20,7 @@
 	import { neue_zutat, type Zutatzeile } from '#lib/rezept_dokument';
 	import type { RezeptEditor } from '#lib/rezept_editor.svelte';
 	import { menge_weiter } from '#lib/schrittweite';
+	import { stelle_halten } from '#lib/stelle';
 	import { kurz_text } from '#lib/verben';
 	import { waage_hoeren, type Waagenblick } from '#lib/waage.svelte';
 	import { zuletzt } from '#lib/zuletzt.svelte';
@@ -80,17 +81,24 @@
 		editor.aendern((d) => zutat_setzen(d, schritt, { ...(finden(id) ?? neue_zutat({ id })), ...teil }), gruppe && `${gruppe}:${id}`);
 	}
 
-	/** Der Name gilt. „500 g Mehl“ setzt auch die Menge. */
-	function name_nehmen() {
+	/** Der getippte Name als Zutat, „500 g Mehl“ mit Menge. null: Es steht kein neuer da. */
+	function getippte(): Zutatzeile | null {
 		const getippt = name.trim();
 		const alt = finden(id);
-		if (!getippt || getippt === alt?.name || (alt && getippt === benannt)) {
-			name = benannt = alt?.name ?? '';
-			return;
-		}
+		if (!getippt || getippt === alt?.name || (alt && getippt === benannt)) return null;
 		const e = eingabe_zerlegen(getippt);
-		name = benannt = name_aufraeumen(e.name);
-		setzen({ name, lebensmittelId: null, ...(e.menge === null ? {} : { menge: e.menge, einheit: e.einheit }) });
+		return { ...(alt ?? neue_zutat({ id })), name: name_aufraeumen(e.name), lebensmittelId: null, ...(e.menge === null ? {} : { menge: e.menge, einheit: e.einheit }) };
+	}
+	/** Was im Feld steht und noch nicht gilt, falls iOS die App gleich beendet. */
+	export const offenes = () => {
+		const zutat = wahl && getippte();
+		return zutat ? { schritt, zutat } : null;
+	};
+	/** Der Name gilt. */
+	function name_nehmen() {
+		const neu = getippte();
+		name = benannt = neu?.name ?? finden(id)?.name ?? '';
+		if (neu) editor.aendern((d) => zutat_setzen(d, schritt, neu));
 	}
 
 	function schliessen() {
@@ -102,7 +110,9 @@
 		onschliessen();
 	}
 
-	function weitere() {
+	function weitere(knopf: HTMLElement) {
+		// Das Blatt wird kleiner, und der Knopf geht. Ein zweiter Klick träfe sonst daneben und schlösse es.
+		stelle_halten(knopf, knopf.closest('dialog')!);
 		name_nehmen();
 		beginnen(schritt, null, false);
 	}
@@ -130,13 +140,13 @@
 
 <Blatt offen={wahl !== null} titel="Zutat" klein onschliessen={schliessen} onweg={gezeigt.leeren}>
 	{#snippet links()}
-		{#if z?.name}<button type="button" class="kopfknopf" onclick={weitere}><Symbol name="plus" groesse="1em" />&nbsp;Weitere</button>{/if}
+		{#if z?.name}<button type="button" class="kopfknopf" onclick={(e) => weitere(e.currentTarget)}><Symbol name="plus" groesse="1em" />&nbsp;Weitere</button>{/if}
 	{/snippet}
 	{#snippet rechts()}
 		<button type="button" class="kopfknopf fett" onclick={schliessen}>Fertig</button>
 	{/snippet}
 
-	<Vorschlagsfeld bind:this={namensfeld} bind:wert={name} {bekannte} platzhalter="500 g Mehl" beschriftung="Zutat" onwahl={name_nehmen} onverlassen={name_nehmen} />
+	<Vorschlagsfeld bind:this={namensfeld} bind:wert={name} {bekannte} platzhalter="500 g Mehl" beschriftung="Zutat" onwahl={name_nehmen} onverlassen={() => wahl && name_nehmen()} />
 
 	{#if tara !== null}
 		<div class="waage" role="status">

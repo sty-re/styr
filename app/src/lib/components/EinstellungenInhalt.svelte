@@ -3,8 +3,10 @@
 	import { enhance } from '$app/forms';
 	import { AKZENTE, STANDARD_AKZENT } from '#lib/akzente';
 	import { einstellungs_aktion, rahmen_holen, type EinstellungenDaten } from '#lib/einstellungen';
-	import { geraet_austragen } from '#lib/push';
+	import { vom_konto_abmelden } from '#lib/push';
+	import { nachsenden, wartende } from '#lib/warteschlange.svelte';
 	import { hinweis_zeigen } from '#lib/hinweis.svelte';
+	import { uebernehmen } from '#lib/netz';
 	import { ohne_basis, pfad } from '#lib/pfad';
 	import { nachholen, ungesichert, vergessen } from '#lib/rezept_leitung';
 	import Aktionsblatt from './Aktionsblatt.svelte';
@@ -72,12 +74,8 @@
 		rahmen.oeffnen(ohne_basis(new URL((e.currentTarget as HTMLAnchorElement).href).pathname));
 	}
 
-	/**
-	 * Vor dem Abmelden die Mitteilungen dieses Geräts austragen (Issue
-	 * styr-intern #51): im Browser hier, bei Styr über das Feld `endpunkt`. Ohne
-	 * JavaScript geht das Formular trotzdem ab, nur ohne Endpunkt.
-	 */
-	let abmelde_form: HTMLFormElement | undefined = $state();
+	/* Das Abmelden samt den Mitteilungen dieses Geräts steht in lib/push.ts.
+	   Ohne JavaScript geht das Formular ab, nur ohne Endpunkt. */
 	/** Liegen Rezeptänderungen nur in diesem Gerät? Mit dem Abmelden gehen sie, also vorher fragen. */
 	let frage = $state<{ text: string; trotzdem: () => void } | null>(null);
 	let meldet_ab = $state(false);
@@ -86,14 +84,18 @@
 		if (!benutzer || meldet_ab) return;
 		meldet_ab = true;
 		// Vielleicht geht noch alles hoch. Ein Server, der nicht antwortet, hält das Abmelden nicht auf.
-		await Promise.race([nachholen(benutzer.id, (text) => hinweis_zeigen({ text }, 5000)), new Promise((r) => setTimeout(r, 4000))]);
+		await Promise.race([Promise.all([nachholen(benutzer.id, (text) => hinweis_zeigen({ text }, 5000)), nachsenden()]), new Promise((r) => setTimeout(r, 4000))]);
+		const haken = wartende();
 		if (await ungesichert(benutzer.id)) {
 			frage = { text: 'Änderungen an einem Rezept liegen nur auf diesem Gerät. Mit dem Abmelden sind sie weg.', trotzdem: () => abmelden(false) };
+			meldet_ab = false;
+		} else if (haken > 0) {
+			// Er bleibt für diese Person im Gerät liegen. Für alle anderen steht die Sache weiter auf der Liste.
+			frage = { text: `${haken === 1 ? 'Ein Haken ist noch nicht angekommen. Er geht' : `${haken} Haken sind noch nicht angekommen. Sie gehen`} erst hinaus, wenn du dich hier wieder anmeldest.`, trotzdem: () => abmelden(false) };
 			meldet_ab = false;
 		} else await abmelden(false);
 	}
 	async function abmelden(auf_jeden_fall: boolean) {
-		const form = abmelde_form!;
 		meldet_ab = true;
 		frage = null;
 		if (benutzer && !(await vergessen(benutzer.id)) && !auf_jeden_fall) {
@@ -101,9 +103,9 @@
 			meldet_ab = false;
 			return;
 		}
-		const endpunkt = await geraet_austragen();
-		(form.elements.namedItem('endpunkt') as HTMLInputElement).value = endpunkt ?? '';
-		form.submit();
+		if (await vom_konto_abmelden()) return location.assign(pfad('/abgemeldet'));
+		meldet_ab = false;
+		hinweis_zeigen({ text: 'Keine Verbindung – du bist noch angemeldet.' });
 	}
 </script>
 
@@ -160,11 +162,11 @@
 				gewaehlt = neu;
 				akzent_fehler = null;
 				document.documentElement.dataset.akzent = neu;
-				return async ({ result, update }) => {
-					if (result.type === 'success') {
+				return async (eingang) => {
+					if (eingang.result.type === 'success') {
 						// Im Blatt liegt die Aktion auf einem anderen Pfad
 						// (/einstellungen); SvelteKit 3 würde dorthin wechseln.
-						await update({ reset: false, navigate: false });
+						await uebernehmen(eingang, { reset: false, navigate: false });
 					} else {
 						document.documentElement.dataset.akzent = vorher;
 						akzent_fehler = 'Die Farbe ließ sich nicht speichern. Bitte noch einmal.';
@@ -286,8 +288,7 @@
 	{/if}
 
 	<section>
-		<form method="POST" action={pfad('/abmelden')} onsubmit={abmelden_absenden} bind:this={abmelde_form}>
-			<input type="hidden" name="endpunkt" value="" />
+		<form method="POST" action={pfad('/abmelden')} onsubmit={abmelden_absenden}>
 			<button type="submit" class="abmelden" disabled={meldet_ab}>Abmelden</button>
 		</form>
 		<p class="fussnote erklaerung">

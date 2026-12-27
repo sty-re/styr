@@ -71,7 +71,8 @@ button.ed-zeile:active {
 
 .ed-wert {
 	flex: none;
-	max-width: 60%;
+	/* „180 °C Ober-/Unterhitze“ passt damit in eine Zeile. */
+	max-width: 70%;
 	text-align: right;
 	font-family: var(--schrift-menge);
 	font-weight: 650;

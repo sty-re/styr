@@ -288,3 +288,13 @@ it('ein umgezogenes Rezept mit mehr Schritten als erlaubt lässt sich weiter bea
 	const e = await fassung_zurueckholen(id, f.id, jetzt.version + 1, anna);
 	expect(e.art === 'gesichert' && e.stand.dokument.schritte.length).toBe(520);
 });
+
+it('legt eine Variante nur einmal an, wenn dieselbe Id noch einmal kommt', async () => {
+	const [von, anderes] = [await rezept_anlegen(dok('Suppe', 'Kochen'), { wer: anna }), await rezept_anlegen(dok('Brot', 'Backen'), { wer: anna })];
+	const id = crypto.randomUUID();
+	expect(await Promise.all([1, 2].map(() => variante_anlegen(von, anna, undefined, id)))).toEqual([id, id]);
+	expect(await db.select().from(rezept).where(eq(rezept.varianteVon, von))).toHaveLength(1);
+	// Die Id eines fremden Rezepts gibt es nicht zurück.
+	await expect(variante_anlegen(von, anna, undefined, anderes)).rejects.toThrow('anderen Rezept');
+	expect(await variante_anlegen(von, anna)).not.toBe(id);
+});

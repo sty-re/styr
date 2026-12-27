@@ -14,6 +14,7 @@
 	import { menge_lesen } from '#lib/eingabe';
 	import { hinweis_zeigen } from '#lib/hinweis.svelte';
 	import { einheit_fuer, zahl_zeigen } from '#lib/menge';
+	import { ganz_markieren } from '#lib/nach_dem_tipp';
 	import { am_netz, keine_verbindung, neu_laden, offline } from '#lib/netz';
 	import { pfad } from '#lib/pfad';
 	import { danach_text, type Verbrauch } from '#lib/verbrauch';
@@ -66,9 +67,9 @@
 	const schon = (name: string | null) =>
 		hinweis_zeigen({ text: name ? `${name} hat den Vorrat schon angepasst.` : 'Der Vorrat ist schon angepasst.' });
 
-	/** `neu`: gleich vom Schlussbild aus, sonst über die Kachel unter Heute. */
-	export async function oeffnen(neu: boolean) {
-		const a = await fragen<Geoeffnet>(rezeptId, { art: 'oeffnen', neu, portionen });
+	/** `kocht_seit_ms`: gleich vom Schlussbild aus, so lange war der Kochmodus offen. Ohne: über die Kachel unter Heute. */
+	export async function oeffnen(kocht_seit_ms?: number) {
+		const a = await fragen<Geoeffnet>(rezeptId, { art: 'oeffnen', neu: kocht_seit_ms !== undefined, portionen, kocht_seit_ms });
 		if (a?.art === 'offen') {
 			id = a.verbrauch.id;
 			zeilen = a.verbrauch.posten.map((p) => ({ ...p, an: true, menge: p.rezept, text: zahl_zeigen(p.rezept) }));
@@ -163,7 +164,7 @@
 								autocomplete="off"
 								maxlength="7"
 								aria-label="Menge {z.name} in {z.einheit}"
-								onfocus={(e) => e.currentTarget.select()}
+								onfocus={ganz_markieren}
 								oninput={() => getippt(z)}
 								onblur={() => verlassen(z)}
 								onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()}

@@ -31,9 +31,8 @@
 	 *
 	 * Ohne Live-Bild (keine Erlaubnis, Mac ohne Kamera) geht ein Foto.
 	 */
-	import { deserialize } from '$app/forms';
 	import { pfad } from '#lib/pfad';
-	import { invalidateAll } from '$app/navigation';
+	import { aktion_rufen, neu_laden, zur_anmeldung } from '#lib/netz';
 	import { code_lesen, DoppelSperre, sperr_schluessel } from '#lib/scan';
 	import { erkenner_laden, kamera_fehler, kamera_oeffnen, type Erkenner } from '#lib/kamera';
 	import { menge_zeigen, einheit_fuer, zahl_zeigen } from '#lib/menge';
@@ -78,16 +77,19 @@
 	let fehler = $state<string | null>(null);
 	let beschaeftigt = $state(false);
 	type Anzeige =
-		| { art: 'gebucht'; buchung: BuchungAnzeige; hinweis: string | null; zurueck: boolean }
-		| { art: 'meldung'; titel: string; text: string; farbe: 'knapp' | 'leer'; einraeumen?: string };
+		/** `gs1`: der gelesene Text, wenn er Datum, Los oder Gewicht trägt. Wer umhängt oder umkehrt, soll sie nicht verlieren. */
+		| { art: 'gebucht'; buchung: BuchungAnzeige; hinweis: string | null; zurueck: boolean; gs1?: string }
+		| { art: 'meldung'; titel: string; text: string; farbe: 'knapp' | 'leer'; einraeumen?: { code: string; gs1?: string } };
 	let anzeige = $state<Anzeige | null>(null);
 
 	let strom: MediaStream | null = null;
 	let erkenner: Erkenner | null = null;
 	let uhr: ReturnType<typeof setTimeout> | undefined;
 	let sperre = new DoppelSperre(WEG_MS);
-	/** Der zuletzt gelesene Code, für „Stattdessen einräumen“. */
-	let letzter_code: string | null = null;
+	/** Zuletzt gelesen, für „Stattdessen einräumen“. */
+	let letzter: { code: string; gs1?: string } | null = null;
+	/** Darauf kam keine Antwort. Vielleicht ist es trotzdem gebucht: Derselbe Code noch einmal trägt deshalb denselben Schlüssel und zählt nur einmal. */
+	let unklar: { code: string; scan: KameraScanDaten } | null = null;
 
 	$effect(() => {
 		if (aktiv) void starten();
@@ -129,13 +131,20 @@
 		if (video) video.srcObject = null;
 	}
 
+	/** Solange eine Frage offen ist, bucht die Kamera dahinter nichts weiter: „Ändern“ träfe sonst die Packung, die gerade ins Bild kam. */
+	const haelt = () => pause || aendern_offen || umbenennen !== null;
+
 	function takt() {
 		clearTimeout(uhr);
 		uhr = setTimeout(async () => {
 			if (!live || !video || !erkenner) return;
-			if (!beschaeftigt && !pause && video.readyState >= 2) {
+			if (!beschaeftigt && !haelt() && video.readyState >= 2) {
 				try {
-					for (const r of await erkenner.detect(video)) await gelesen(r.rawValue);
+					for (const r of await erkenner.detect(video)) {
+						// Zwei Codes in einem Bild, und schon der erste fragt nach: Der zweite kommt danach dran.
+						if (haelt()) break;
+						await gelesen(r.rawValue);
+					}
 				} catch {
 					// Ein Bild ohne Ergebnis; das nächste kommt gleich.
 				}
@@ -187,29 +196,22 @@
 		await buchen(g.gtin, richtung, g.quelle === 'digital_link' || g.quelle === 'elementfolge' ? text : undefined);
 	}
 
-	async function aktion<T>(name: string, felder: Record<string, string>): Promise<{ ok: true; daten: T } | { ok: false; fehler: string | null }> {
-		const form = new FormData();
-		for (const [k, v] of Object.entries(felder)) form.set(k, v);
-		try {
-			const antwort = await fetch(pfad(`/vorrat/station?/${name}`), {
-				method: 'POST',
-				body: form,
-				headers: { 'x-sveltekit-action': 'true' }
-			});
-			const r = deserialize(await antwort.text());
-			if (r.type === 'success') return { ok: true, daten: r.data as T };
-			if (r.type === 'failure') return { ok: false, fehler: (r.data?.fehler as string) ?? null };
-			return { ok: false, fehler: null };
-		} catch {
-			return { ok: false, fehler: 'Keine Verbindung zu Styr. Nichts gebucht.' };
-		}
+	async function aktion<T>(name: string, felder: Record<string, string>): Promise<{ ok: true; daten: T } | { ok: false; netz: boolean; fehler: string | null }> {
+		const r = await aktion_rufen<T>(pfad(`/vorrat/station?/${name}`), felder);
+		if (r.art === 'ok') return { ok: true, daten: r.daten };
+		if (r.art === 'abgemeldet') zur_anmeldung();
+		return r.art === 'nein' ? { ok: false, netz: false, fehler: r.fehler } : { ok: false, netz: true, fehler: 'Keine Verbindung zu Styr.' };
 	}
 
 	/** `gs1`: der gelesene Text, wenn er Datum, Los oder Seriennummer tragen kann (styr-intern #81). */
 	async function buchen(gtin: string, r_richtung: 'aus' | 'ein' = richtung, gs1?: string) {
 		beschaeftigt = true;
-		letzter_code = gtin;
-		const scan: KameraScanDaten = { schluessel: neue_id(), richtung: r_richtung, zeit: new Date().toISOString(), ...(gs1 ? { gs1 } : {}) };
+		letzter = { code: gtin, gs1 };
+		const scan: KameraScanDaten =
+			unklar?.code === gtin && unklar.scan.richtung === r_richtung
+				? unklar.scan
+				: { schluessel: neue_id(), richtung: r_richtung, zeit: new Date().toISOString(), ...(gs1 ? { gs1 } : {}) };
+		unklar = null;
 		try {
 			const r = await aktion<{ ergebnis: ScanErgebnis }>('scan', {
 				code: gtin,
@@ -221,7 +223,10 @@
 				...(gs1 ? { gs1 } : {})
 			});
 			if (!r.ok) {
-				anzeige = { art: 'meldung', farbe: 'leer', titel: 'Das hat nicht geklappt', text: r.fehler ?? 'Bitte noch einmal scannen.' };
+				if (r.netz) unklar = { code: gtin, scan };
+				anzeige = r.netz
+					? { art: 'meldung', farbe: 'leer', titel: 'Keine Antwort', text: 'Bitte noch einmal scannen. Gezählt wird nur einmal.' }
+					: { art: 'meldung', farbe: 'leer', titel: 'Das hat nicht geklappt', text: r.fehler ?? 'Bitte noch einmal scannen.' };
 				return;
 			}
 			ergebnis_zeigen(r.daten.ergebnis, scan);
@@ -244,6 +249,7 @@
 			anzeige = {
 				art: 'gebucht',
 				buchung: b,
+				gs1: scan?.gs1,
 				zurueck: false,
 				hinweis: e.doppelt
 					? 'War schon gebucht.'
@@ -255,14 +261,14 @@
 								? 'Jetzt ist keins mehr da.'
 								: null
 			};
-			void invalidateAll();
+			void neu_laden();
 		} else if (e.art === 'leer') {
 			anzeige = {
 				art: 'meldung',
 				farbe: 'knapp',
 				titel: e.name,
 				text: 'Laut Styr ist keins mehr da. Nichts gebucht.',
-				einraeumen: letzter_code ?? undefined
+				einraeumen: letzter ?? undefined
 			};
 		} else if (e.art === 'schon_eingeraeumt') {
 			anzeige = { art: 'meldung', farbe: 'knapp', titel: e.name, text: 'Schon eingeräumt. Nichts gebucht.' };
@@ -277,9 +283,9 @@
 	}
 
 	/** Nach „keins mehr da“: Derselbe Code geht als Einräumen hinein. */
-	async function stattdessen_einraeumen(code: string) {
+	async function stattdessen_einraeumen({ code, gs1 }: { code: string; gs1?: string }) {
 		if (beschaeftigt) return;
-		await buchen(code, 'ein');
+		await buchen(code, 'ein', gs1);
 	}
 
 	/* --- „Ändern“ an der Ergebniskarte (2026-12-06) -----------------
@@ -303,7 +309,7 @@
 	async function aendern_umhaengen() {
 		aendern_offen = false;
 		if (anzeige?.art !== 'gebucht') return;
-		const b = anzeige.buchung;
+		const { buchung: b, gs1 } = anzeige;
 		const r = await aktion<{ produkt: ProduktAnzeige; richtung: 'ein' | 'aus'; faktor: number }>('falsch', { buchung: b.id });
 		if (!r.ok) {
 			anzeige = { art: 'meldung', farbe: 'leer', titel: 'Das hat nicht geklappt', text: r.fehler ?? 'Bitte noch einmal versuchen.' };
@@ -311,12 +317,13 @@
 		}
 		// Die Buchung ist zurückgenommen; endet das Zuordnen ohne Sichern, bleibt das so.
 		anzeige = { ...anzeige, zurueck: true, hinweis: 'Zurückgenommen.' };
-		void invalidateAll();
+		void neu_laden();
 		onunbekannt(r.daten.produkt, {
 			schluessel: neue_id(),
 			richtung: r.daten.richtung,
 			zeit: new Date().toISOString(),
-			faktor: r.daten.faktor
+			faktor: r.daten.faktor,
+			...(gs1 ? { gs1 } : {})
 		});
 	}
 
@@ -330,7 +337,7 @@
 		}
 		anzeige = { ...a, buchung: r.daten.buchung, zurueck: true, hinweis: 'Zurückgenommen.' };
 		sperre = new DoppelSperre(WEG_MS);
-		void invalidateAll();
+		void neu_laden();
 	}
 
 	const veraenderung = (b: BuchungAnzeige) => {

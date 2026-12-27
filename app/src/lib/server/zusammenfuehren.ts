@@ -70,6 +70,49 @@ export async function lebensmittel_umbenennen(id: string, roh: string): Promise<
 
 
 /**
+ * Eine Vorratszeile geht in einer anderen derselben Ware auf: Packungen,
+ * Journal und was am Ziel noch fehlt. Beide Zeilen hält der Aufrufer fest.
+ */
+async function zeile_ueberfuehren(tx: Abfrage, q: typeof vorrat.$inferSelect, z: Pick<typeof vorrat.$inferSelect, 'id' | 'mindestmenge' | 'notiz'>, benutzerId: string | null): Promise<void> {
+	// Je Charge eine Buchung mit ihren Merkmalen (styr-intern #80): Gleiche Chargen
+	// werden eine, das früheste Datum führt `buchen()` an der Zeile nach.
+	await angleichen(tx, q);
+	for (const c of await chargen_laden(tx, q.id)) {
+		if (!(c.menge > 0)) continue;
+		const r = await buchen({ vorratId: z.id, menge: c.menge, quelle: 'umzug', benutzerId, charge: merkmale_von(c) }, tx);
+		// Die Buchungen, mit denen es einmal kam, ziehen mit um. Gälte diese auch, ließe sich dieselbe Ware zweimal zurücknehmen.
+		if (r.art === 'gebucht') await tx.update(vorratBuchung).set({ zurueckgenommenAm: new Date() }).where(eq(vorratBuchung.id, r.buchung.id));
+		// Das Journal kennt die Packung unter ihrer alten Kennung. Wer eine Buchung zurücknimmt, soll dieselbe treffen und nicht die mit Datum daneben.
+		const [neu] = (r.art === 'gebucht' && chargen_lesen(r.buchung.chargen)) || [];
+		if (neu) await tx.update(vorratBuchung).set({ chargen: sql`replace(${vorratBuchung.chargen}::text, ${c.id}::text, ${neu.chargeId}::text)::jsonb` }).where(eq(vorratBuchung.vorratId, q.id));
+	}
+	await tx
+		.update(vorrat)
+		.set({
+			mindestmenge: z.mindestmenge ?? q.mindestmenge,
+			notiz: z.notiz ?? q.notiz
+		})
+		.where(eq(vorrat.id, z.id));
+	// Was früher dort gebucht wurde, lässt sich danach hier zurücknehmen.
+	await tx.update(vorratBuchung).set({ vorratId: z.id, zeileAngelegt: false }).where(eq(vorratBuchung.vorratId, q.id));
+	await tx.delete(vorrat).where(eq(vorrat.id, q.id));
+}
+
+/**
+ * Steht dieselbe Ware jetzt zweimal am selben Ort, in derselben Einheit, wird
+ * es eine Zeile: nach dem Umstellen, wenn ein Lagerort wegfällt, nach
+ * „Rückgängig“. Zusammenführen lehnt dasselbe Lebensmittel ab, von Hand bekäme
+ * es niemand mehr zusammen. Was in der Zeile steht, geht vor. Vorher
+ * `lebensmittel_sperren()`.
+ */
+export async function doppelte_zeilen_zusammenlegen(tx: Abfrage, vorratId: string, benutzerId: string | null): Promise<void> {
+	const [diese] = await tx.select().from(vorrat).where(eq(vorrat.id, vorratId)).for('update');
+	if (!diese) return;
+	const andere = await tx.select().from(vorrat).where(and(eq(vorrat.lebensmittelId, diese.lebensmittelId), ne(vorrat.id, diese.id))).orderBy(vorrat.id).for('update');
+	for (const q of andere) if ((q.ort ?? null) === (diese.ort ?? null) && gleiche_einheit(q.einheit, diese.einheit)) await zeile_ueberfuehren(tx, q, diese, benutzerId);
+}
+
+/**
  * Alles von `quelleId` an `zielId` hängen und die Quelle löschen. Das
  * Ziel behält Name, Kategorie, Laden und Standardeinheit.
  */
@@ -94,28 +137,7 @@ export async function lebensmittel_zusammenfuehren(quelleId: string, zielId: str
 				await tx.update(vorrat).set({ lebensmittelId: zielId }).where(eq(vorrat.id, q.id));
 				continue;
 			}
-			// Je Charge eine Buchung mit ihren Merkmalen (styr-intern #80): Gleiche Chargen
-			// werden eine, das früheste Datum führt `buchen()` an der Zeile nach.
-			await angleichen(tx, q);
-			for (const c of await chargen_laden(tx, q.id)) {
-				if (!(c.menge > 0)) continue;
-				const r = await buchen({ vorratId: z.id, menge: c.menge, quelle: 'umzug', benutzerId, charge: merkmale_von(c) }, tx);
-				// Die Buchungen, mit denen es einmal kam, ziehen mit um. Gälte diese auch, ließe sich dieselbe Ware zweimal zurücknehmen.
-				if (r.art === 'gebucht') await tx.update(vorratBuchung).set({ zurueckgenommenAm: new Date() }).where(eq(vorratBuchung.id, r.buchung.id));
-				// Das Journal kennt die Packung unter ihrer alten Kennung. Wer eine Buchung zurücknimmt, soll dieselbe treffen und nicht die mit Datum daneben.
-				const [neu] = (r.art === 'gebucht' && chargen_lesen(r.buchung.chargen)) || [];
-				if (neu) await tx.update(vorratBuchung).set({ chargen: sql`replace(${vorratBuchung.chargen}::text, ${c.id}::text, ${neu.chargeId}::text)::jsonb` }).where(eq(vorratBuchung.vorratId, q.id));
-			}
-			await tx
-				.update(vorrat)
-				.set({
-					mindestmenge: z.mindestmenge ?? q.mindestmenge,
-					notiz: z.notiz ?? q.notiz
-				})
-				.where(eq(vorrat.id, z.id));
-			// Was früher dort gebucht wurde, lässt sich danach hier zurücknehmen.
-			await tx.update(vorratBuchung).set({ vorratId: z.id, zeileAngelegt: false }).where(eq(vorratBuchung.vorratId, q.id));
-			await tx.delete(vorrat).where(eq(vorrat.id, q.id));
+			await zeile_ueberfuehren(tx, q, z, benutzerId);
 		}
 
 		// Einkaufsliste: höchstens ein offener Posten je Lebensmittel.

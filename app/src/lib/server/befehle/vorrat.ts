@@ -168,6 +168,7 @@ export const befehle = [
 			vorrat: kennung('Vorratszeile'),
 			packung_id: id('Packung aus vorrat.packungen'),
 			menge: frei(zahl('Neue Menge dieser Packung; 0 entfernt sie', { von: 0 })),
+			menge_vorher: frei(zahl('Die Menge, von der du ausgehst; stimmt sie nicht mehr, ändert sich nichts', { von: 0 })),
 			haltbar_bis: leerbar(tag('Datum; null heißt ohne')),
 			datum_art: leerbar(auswahl('mhd: mindestens haltbar bis; verbrauch: zu verbrauchen bis', ['mhd', 'verbrauch'])),
 			nur_monat: frei(ja_nein('Auf der Packung steht nur der Monat'))
@@ -178,7 +179,7 @@ export const befehle = [
 			await packung_aendern(
 				zeile,
 				e.packung_id,
-				{ menge: e.menge, haltbarBis: datum(e.haltbar_bis), datumArt: e.datum_art, nurMonat: e.nur_monat },
+				{ menge: e.menge, menge_vorher: e.menge_vorher, haltbarBis: datum(e.haltbar_bis), datumArt: e.datum_art, nurMonat: e.nur_monat },
 				person(z).id
 			);
 			return { vorrat_id: zeile, packungen: (await packungen_je_zeile([zeile])).get(zeile) ?? [] };

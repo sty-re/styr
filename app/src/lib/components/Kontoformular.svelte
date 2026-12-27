@@ -5,7 +5,7 @@
 	 * steht nur, was beim Tippen hilft.
 	 */
 	import { enhance } from '$app/forms';
-	import { am_netz, keine_verbindung } from '#lib/netz';
+	import { gescheitert, uebernehmen } from '#lib/netz';
 	import Feld from './Feld.svelte';
 
 	let {
@@ -24,10 +24,10 @@
 	method="POST"
 	use:enhance={() => {
 		sendet = true;
-		return async ({ result, update }) => {
+		return async (eingang) => {
 			sendet = false;
-			if (result.type === 'error' && am_netz(result.error)) return keine_verbindung('das Konto', 'ist noch nicht angelegt');
-			await update({ reset: false });
+			if (gescheitert(eingang.result, 'das Konto', 'ist noch nicht angelegt')) return;
+			await uebernehmen(eingang, { reset: false });
 		};
 	}}
 >

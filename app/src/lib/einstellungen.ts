@@ -9,10 +9,9 @@
  */
 
 import { getContext } from 'svelte';
-import { invalidateAll } from '$app/navigation';
 import { page } from '$app/state';
 import type { SubmitFunction } from '$app/forms';
-import { am_netz, keine_verbindung } from '#lib/netz';
+import { am_netz, ohne_zuruecksprung, befristen, gescheitert, neu_laden, uebernehmen } from '#lib/netz';
 
 /** Was die Verweiszeilen als Wert zeigen (einstellungen/+page.server.ts). */
 export type EinstellungenDaten = {
@@ -95,21 +94,24 @@ export const rahmen_holen = () => getContext<Rahmen | undefined>(RAHMEN);
  * im Blatt: Antwort in den Rahmen, Daten frisch holen, nicht wegnavigieren.
  * Ohne Netz der Hinweis statt einer Fehlerseite (wie `netz_sicher`).
  *
- * `gescheitert` läuft, wenn nichts gespeichert wurde (2026-12-06, Issue
+ * `zurueck` läuft, wenn nichts gespeichert wurde (2026-12-06, Issue
  * styr-intern #37): Ein Schalter, den man umgelegt hat, springt dann zurück, statt
  * „an“ zu zeigen, was „aus“ geblieben ist.
  */
-export function einstellungs_aktion(was?: string, gescheitert?: () => void): SubmitFunction {
+export function einstellungs_aktion(was?: string, zurueck?: () => void): SubmitFunction {
 	const rahmen = rahmen_holen();
-	return () =>
-		async ({ result, update }) => {
-			if (result.type === 'error' || result.type === 'failure') gescheitert?.();
-			if (result.type === 'error' && am_netz(result.error)) {
-				keine_verbindung(was);
-				return;
-			}
+	return (hinaus) => {
+		// Manches fragt dabei eine andere App, die ihre eigene Frist hat.
+		befristen(hinaus, 40_000);
+		const von = new URL(location.href);
+		return async (roh) => {
+			const eingang = ohne_zuruecksprung(roh, von);
+			const { result } = eingang;
+			if (result.type === 'error' || result.type === 'failure') zurueck?.();
+			// Im Blatt steht ein Fehler des Servers im Blatt, nicht unten.
+			if ((!rahmen || (result.type === 'error' && (am_netz(result.error) || result.status === 401))) && gescheitert(result, was)) return;
 			if (!rahmen) {
-				await update();
+				await uebernehmen(eingang);
 				return;
 			}
 			if (result.type === 'redirect') {
@@ -122,12 +124,13 @@ export function einstellungs_aktion(was?: string, gescheitert?: () => void): Sub
 					: ((result.data as Record<string, unknown> | undefined) ?? null);
 			await rahmen.neu_laden();
 		};
+	};
 }
 
 /** Daten neu laden: im Blatt über den Rahmen, als Seite alles. */
 export function neu_laden_holen(): () => Promise<void> {
 	const rahmen = rahmen_holen();
-	return rahmen ? () => rahmen.neu_laden() : () => invalidateAll();
+	return rahmen ? () => rahmen.neu_laden() : async () => void (await neu_laden());
 }
 
 /** Wie viele Verlaufsschritte das Blatt mit seinen Untermenüs belegt. */

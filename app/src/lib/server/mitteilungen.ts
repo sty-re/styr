@@ -14,18 +14,25 @@ const SCHALTER = { morgens: 'meldenMorgens', timer: 'meldenTimer' } as const;
 export type Schalter = keyof typeof SCHALTER;
 export const ist_schalter = (w: string): w is Schalter => Object.hasOwn(SCHALTER, w);
 
-/** Die angemeldeten Geräte einer Person, das jüngste zuerst. */
-export async function geraete_von(benutzerId: string) {
+/**
+ * Die angemeldeten Geräte einer Person, das jüngste zuerst. Den Endpunkt nur
+ * für ihre eigene Seite: Wer ihn hat, kann dem Gerät schreiben. Daran erkennt
+ * es, ob es selbst dabei ist.
+ */
+export function geraete_von(benutzerId: string): Promise<{ id: string; geraetename: string | null; zuletztBenutztAm: string | null }[]>;
+export function geraete_von(benutzerId: string, mit_endpunkt: true): Promise<{ id: string; geraetename: string | null; zuletztBenutztAm: string | null; endpunkt: string }[]>;
+export async function geraete_von(benutzerId: string, mit_endpunkt = false) {
 	const geraete = await db
 		.select({
 			id: pushAnmeldung.id,
 			geraetename: pushAnmeldung.geraetename,
-			zuletztBenutztAm: pushAnmeldung.zuletztBenutztAm
+			zuletztBenutztAm: pushAnmeldung.zuletztBenutztAm,
+			endpunkt: pushAnmeldung.endpunkt
 		})
 		.from(pushAnmeldung)
 		.where(eq(pushAnmeldung.benutzerId, benutzerId))
 		.orderBy(desc(pushAnmeldung.angelegtAm));
-	return geraete.map((g) => ({ ...g, zuletztBenutztAm: g.zuletztBenutztAm?.toISOString() ?? null }));
+	return geraete.map(({ endpunkt, ...g }) => ({ ...g, zuletztBenutztAm: g.zuletztBenutztAm?.toISOString() ?? null, ...(mit_endpunkt ? { endpunkt } : {}) }));
 }
 
 /**
@@ -59,5 +66,5 @@ export async function uhrzeit_setzen(benutzerId: string, um: string): Promise<vo
 /** Probemitteilung an die eigenen Geräte. Gibt zurück, bei wie vielen sie ankam. */
 export async function probe_senden(benutzerId: string): Promise<number> {
 	if (!push_bereit()) throw new Fachfehler('Mitteilungen sind auf dem Server nicht eingerichtet.', 503);
-	return an_benutzer(benutzerId, { titel: 'Styr', text: 'Mitteilungen kommen an.', pfad: '/einstellungen' });
+	return (await an_benutzer(benutzerId, { titel: 'Styr', text: 'Mitteilungen kommen an.', pfad: '/einstellungen' })) ?? 0;
 }

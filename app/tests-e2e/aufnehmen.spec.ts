@@ -2,7 +2,7 @@
  * Beim Kochen aufnehmen, ganz ohne Waage (docs/aufnehmen.md): Zutaten
  * tippen, Verben antippen, Foto, zurücknehmen, durchsehen, fertig.
  */
-import { bereit, expect, ist_breit, mikrofon_nachbauen, oeffnen, still, test } from './hilfen';
+import { absetzen, bereit, expect, ist_breit, mikrofon_nachbauen, oeffnen, still, test } from './hilfen';
 import type { Page } from '@playwright/test';
 
 const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
@@ -172,6 +172,7 @@ test('Schlecht Lesbares im Entwurf: „Fertig“ in der Aufnahme weist einmal da
 	await knopf('Beenden').click();
 	await knopf('Weiter').click();
 	await page.getByRole('textbox', { name: 'Name' }).fill('Kümmel e2e');
+	await absetzen(page);
 	await knopf('Fertig').click();
 	await expect(page.getByText('Schlecht zu lesen war: Kümmel.')).toBeVisible();
 	await knopf('Fertig').click();
@@ -231,6 +232,7 @@ test('Vom leeren Rezept im Editor zur Aufnahme, zurück in den Editor und fertig
 	await expect(page.getByRole('timer')).toBeVisible();
 
 	await knopf('Beenden').click();
+	await absetzen(page);
 	await knopf('Bearbeiten').click();
 	await expect(satz).toHaveValue('Alles ganz fein schneiden.');
 	await bereit(page);
@@ -239,6 +241,7 @@ test('Vom leeren Rezept im Editor zur Aufnahme, zurück in den Editor und fertig
 	await bereit(page);
 	await knopf('Weiter').click();
 	await page.getByRole('textbox', { name: 'Name' }).fill('Feines e2e');
+	await absetzen(page);
 	await knopf('Fertig').click();
 	await page.waitForURL(`**/rezepte/${id}`);
 	await expect(page.getByRole('heading', { level: 1, name: 'Feines e2e' })).toBeVisible();
@@ -277,6 +280,7 @@ test('Ein Entwurf mit Namen und ohne Schritte: „Abbrechen“ fragt, und der Na
 	await knopf('Beenden').click();
 	await knopf('Weiter').click();
 	await expect(page.getByRole('textbox', { name: 'Name' })).toHaveValue('Sonntagsbrot e2e');
+	await absetzen(page);
 	await knopf('Fertig').click();
 	await page.waitForURL(`**/rezepte/${id}`);
 	await expect(page.getByRole('heading', { level: 1, name: 'Sonntagsbrot e2e' })).toBeVisible();
@@ -315,6 +319,7 @@ test.describe('Unter schlechten Umständen', () => {
 		await knopf(page, 'Beenden').click();
 		await knopf(page, 'Weiter').click();
 		await page.getByRole('textbox', { name: 'Name' }).fill('Heimnetz e2e');
+		await absetzen(page);
 		await knopf(page, 'Fertig').click();
 		await expect(page.getByRole('heading', { level: 1, name: 'Heimnetz e2e' })).toBeVisible({ timeout: 20_000 });
 		expect((await lesen(page, id)).dokument.schritte.map((s: any) => [s.text, !!s.bildId])).toEqual([['Alles schneiden.', true], ['Alles kneten.', false]]);

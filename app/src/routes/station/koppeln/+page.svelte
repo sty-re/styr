@@ -5,6 +5,7 @@
 	 * tippt den Strichcode aus Styr hinein und schickt ihn mit Enter ab.
 	 */
 	import { enhance } from '$app/forms';
+	import { gescheitert, uebernehmen } from '#lib/netz';
 	import Seite from '#lib/components/Seite.svelte';
 	import Symbol from '#lib/components/Symbol.svelte';
 	import type { ActionData, PageData } from './$types';
@@ -33,9 +34,9 @@
 			method="POST"
 			use:enhance={() => {
 				sendet = true;
-				return async ({ update }) => {
+				return async (eingang) => {
 					sendet = false;
-					await update();
+					if (!gescheitert(eingang.result)) await uebernehmen(eingang);
 					feld?.focus();
 				};
 			}}

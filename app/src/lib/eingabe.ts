@@ -42,6 +42,7 @@ const einheiten: Record<string, string> = {
 	// Gewicht und Volumen
 	g: 'g',
 	gr: 'g',
+	'gr.': 'g',
 	gramm: 'g',
 	kg: 'kg',
 	kilo: 'kg',
@@ -99,6 +100,7 @@ const einheiten: Record<string, string> = {
 	el: 'EL',
 	essloeffel: 'EL',
 	esslöffel: 'EL',
+	eßlöffel: 'EL',
 	tl: 'TL',
 	teeloeffel: 'TL',
 	teelöffel: 'TL',
@@ -126,6 +128,22 @@ const einheiten: Record<string, string> = {
 	stangen: 'Stange',
 	zweig: 'Zweig',
 	zweige: 'Zweig',
+	// Gebinde aus Rezepten (2026-12-27): Aus „1 Würfel Hefe“ in einem Satz wurde die Zutat „Würfel“.
+	würfel: 'Würfel',
+	blatt: 'Blatt',
+	blätter: 'Blatt',
+	stängel: 'Stängel',
+	stengel: 'Stängel',
+	stiel: 'Stiel',
+	stiele: 'Stiel',
+	knolle: 'Knolle',
+	knollen: 'Knolle',
+	handvoll: 'Handvoll',
+	schuss: 'Schuss',
+	spritzer: 'Spritzer',
+	tropfen: 'Tropfen',
+	pkt: 'Packung',
+	'pkt.': 'Packung',
 	cl: 'cl',
 	dl: 'dl'
 };
@@ -134,8 +152,15 @@ const einheiten: Record<string, string> = {
 export const einheit_lesen = (wort: string): string | null =>
 	Object.hasOwn(einheiten, wort.toLowerCase()) ? einheiten[wort.toLowerCase()] : null;
 
+/** Alle Wörter für diese Einheit, kleingeschrieben: „Blatt“ steht auch als „blätter“ da. */
+export const schreibweisen = (einheit: string): string[] => [...new Set([einheit.toLowerCase(), ...Object.keys(einheiten).filter((w) => einheiten[w] === einheit)])];
+
 const BRUCHZEICHEN: Record<string, number> = { '½': 0.5, '¼': 0.25, '¾': 0.75, '⅓': 1 / 3, '⅔': 2 / 3, '⅛': 0.125 };
-const auf_hundertstel = (x: number) => Math.round(x * 100) / 100;
+/** Drittel auf zwei Stellen, „1/8 l“ genau: Das sind 125 ml und nicht 130. */
+const bruch_runden = (x: number) => {
+	const genau = Math.round(x * 1000) / 1000;
+	return Math.abs(genau - x) < 1e-9 ? genau : Math.round(x * 100) / 100;
+};
 
 /**
  * "ein", "1", "1,5" – oder nichts. Seit 2026-12-06 (styr-intern #2) auch
@@ -143,14 +168,14 @@ const auf_hundertstel = (x: number) => Math.round(x * 100) / 100;
  */
 export function menge_lesen(wort: string): number | null {
 	const k = wort.toLowerCase();
-	if (k in zahlwoerter) return zahlwoerter[k];
-	// Punkt und genau drei Ziffern danach: in Deutschland ein Tausenderpunkt.
-	if (/^\d{1,3}(?:\.\d{3})+$/.test(wort)) return Number(wort.replace(/\./g, ''));
+	if (Object.hasOwn(zahlwoerter, k)) return zahlwoerter[k];
+	// Punkt und genau drei Ziffern danach: in Deutschland ein Tausenderpunkt. Nach einer Null vorn („0.500 kg“) nicht, das ist ein Komma.
+	if (/^[1-9]\d{0,2}(?:\.\d{3})+$/.test(wort)) return Number(wort.replace(/\./g, ''));
 	if (/^\d+(?:[.,]\d+)?$/.test(wort)) return Number(wort.replace(',', '.'));
 	const bruch = wort.match(/^(\d+)\/(\d+)$/);
-	if (bruch && Number(bruch[2]) > 0) return auf_hundertstel(Number(bruch[1]) / Number(bruch[2]));
+	if (bruch && Number(bruch[2]) > 0) return bruch_runden(Number(bruch[1]) / Number(bruch[2]));
 	const zeichen = wort.match(/^(\d*)([½¼¾⅓⅔⅛])$/);
-	if (zeichen) return auf_hundertstel(Number(zeichen[1] || 0) + BRUCHZEICHEN[zeichen[2]]);
+	if (zeichen) return bruch_runden(Number(zeichen[1] || 0) + BRUCHZEICHEN[zeichen[2]]);
 	return null;
 }
 
@@ -158,7 +183,7 @@ export function menge_lesen(wort: string): number | null {
 function gemischte_zahl(ganz: string, bruch: string | undefined): number | null {
 	if (!bruch || !/^\d+$/.test(ganz) || !/^(?:\d+\/\d+|[½¼¾⅓⅔⅛])$/.test(bruch)) return null;
 	const teil = menge_lesen(bruch);
-	return teil !== null && teil < 1 ? auf_hundertstel(Number(ganz) + teil) : null;
+	return teil !== null && teil < 1 ? bruch_runden(Number(ganz) + teil) : null;
 }
 
 /** Eine Zahl mitten im Text, als Muster: „2“, „1,5“, „1/2“, „1½“, „1 1/2“. Gelesen mit `zahl_lesen()`. */
@@ -169,14 +194,28 @@ export function zahl_lesen(text: string): number | null {
 	return teile ? gemischte_zahl(teile[1], teile[2] ?? teile[3]) : menge_lesen(text.trim());
 }
 
+/** „2 gehäufte EL“, „1 knapper TL“: Das Wort gehört zum Maß, nicht zur Ware. Nur, wo danach eine Einheit steht. */
+export const ZUM_MASS = /^(?:gehäuft|geh|gestrichen|gestr|knapp|reichlich|leicht)(?:e[nrs]?)?\.?$/iu;
+
+const ZAHL_VORN = String.raw`${ZAHL_IM_TEXT}|(?:${Object.keys(zahlwoerter).join('|')})(?!\p{L})`;
+const SPANNE = new RegExp(String.raw`^(${ZAHL_VORN})\s*(?:[-–—]|bis|oder)\s*(${ZAHL_VORN})(?![\d.,/–—-])`, 'iu');
+
+/** „3–4 Tomaten“, „1 bis 2 EL“, „ein oder zwei“: Es gilt die größere Zahl, lieber eine zu viel im Haus. */
+const spanne_aufloesen = (text: string): string =>
+	text.replace(SPANNE, (ganz, von: string, bis: string) => {
+		const [a, b] = [zahl_lesen(von), zahl_lesen(bis)];
+		return a === null || b === null ? ganz : a > b ? von : bis;
+	});
+
+/** Eine Menge, wie jemand sie in ein Zahlenfeld tippt: „1 1/2“, „3-4“. null: keine Zahl. */
+export const zahl_tippen = (text: string): number | null => zahl_lesen(spanne_aufloesen(text.trim()));
+
 export function eingabe_zerlegen(text: string): {
 	menge: number | null;
 	einheit: string | null;
 	name: string;
 } {
-	const roh = text
-		.trim()
-		.replace(/\s+/g, ' ')
+	const roh = spanne_aufloesen(text.trim().replace(/\s+/g, ' '))
 		// "2 x Sahne", "2x Hefe", "3 × Joghurt": das Mal-Zeichen fällt weg.
 		.replace(/^(\d[\d.,/]*|\d*[½¼¾⅓⅔⅛])\s*[x×](?= )/i, '$1');
 	if (!roh) return { menge: null, einheit: null, name: '' };
@@ -185,7 +224,7 @@ export function eingabe_zerlegen(text: string): {
 	const zusammen = roh.match(/^(\d[\d.,/]*|\d*[½¼¾⅓⅔⅛])([a-zA-ZäöüÄÖÜ]+)\s+(.+)$/);
 	if (zusammen) {
 		const [, zahl, wort, rest] = zusammen;
-		const einheit = einheiten[wort.toLowerCase()];
+		const einheit = einheit_lesen(wort);
 		const menge = menge_lesen(zahl);
 		if (einheit && menge !== null) {
 			return { menge, einheit, name: rest.trim() };
@@ -199,9 +238,11 @@ export function eingabe_zerlegen(text: string): {
 	if (menge === null || teile.length < 2) {
 		return { menge: null, einheit: null, name: roh };
 	}
+	const nach_mass = teile.findIndex((t, i) => i > 0 && !ZUM_MASS.test(t));
+	if (nach_mass > 1 && einheit_lesen(teile[nach_mass])) teile = [teile[0], ...teile.slice(nach_mass)];
 
 	// "2 Liter Milch" – Einheit steht an zweiter Stelle.
-	const einheit = einheiten[teile[1].toLowerCase()];
+	const einheit = einheit_lesen(teile[1]);
 	if (einheit && teile.length >= 3) {
 		return { menge, einheit, name: teile.slice(2).join(' ') };
 	}
@@ -217,14 +258,14 @@ export function eingabe_zerlegen(text: string): {
  * bleibt, wie sie getippt wurde. Leer heißt: keine Menge.
  */
 export function menge_zerlegen(text: string): { menge: number | null; einheit: string | null } {
-	const roh = text.trim().replace(/\s+/g, ' ');
+	const roh = spanne_aufloesen(text.trim().replace(/\s+/g, ' '));
 	if (!roh) return { menge: null, einheit: null };
 	// "1 1/2 l"
 	const [w1, w2, ...weiter] = roh.split(' ');
 	const gemischt = gemischte_zahl(w1, w2);
 	if (gemischt !== null) {
 		const wort = weiter.join(' ');
-		return { menge: gemischt, einheit: wort ? (einheiten[wort.toLowerCase()] ?? wort) : null };
+		return { menge: gemischt, einheit: wort ? (einheit_lesen(wort) ?? wort) : null };
 	}
 	// "500g" ohne Leerzeichen, sonst das erste Wort ("ein Glas").
 	const zahl = roh.match(/^(\d[\d.,/]*|\d*[½¼¾⅓⅔⅛])\s*(.*)$/);
@@ -232,9 +273,9 @@ export function menge_zerlegen(text: string): { menge: number | null; einheit: s
 		? [zahl[1], zahl[2]]
 		: [roh.split(' ')[0], roh.split(' ').slice(1).join(' ')];
 	const menge = menge_lesen(erstes);
-	if (menge === null) return { menge: null, einheit: einheiten[roh.toLowerCase()] ?? roh };
+	if (menge === null) return { menge: null, einheit: einheit_lesen(roh) ?? roh };
 	const wort = rest.trim();
-	return { menge, einheit: wort ? (einheiten[wort.toLowerCase()] ?? wort) : null };
+	return { menge, einheit: wort ? (einheit_lesen(wort) ?? wort) : null };
 }
 
 /**

@@ -48,7 +48,7 @@ import { abweichungen_uebernehmen, anteil, gemessenes_einsetzen, vergleich_stand
 import { nachtrag_einfuegen } from '#lib/aufnahme_schlange';
 import { falten, name_aufraeumen } from '#lib/eingabe';
 import { namen_vorschlagen, verben_vorschlagen } from '#lib/namensvorschlag';
-import { text_umrechnen, zutat_umrechnen } from '#lib/portionen';
+import { satz_umrechnen, zutat_umrechnen } from '#lib/portionen';
 import { zusammenfuehren } from '#lib/rezept_abgleich';
 import { rezept_leer } from '#lib/rezept_bearbeiten';
 import { alle_fotos, alle_zutaten, dokument_pruefen, HOECHSTENS, neues_dokument, type Rezeptdokument } from '#lib/rezept_dokument';
@@ -313,7 +313,7 @@ export async function aufnahme_beginnen(
 				zutaten: d.zutaten.map(umrechnen),
 				schritte: d.schritte.map((s) => ({
 					...s,
-					text: text_umrechnen(s.text, faktor),
+					text: satz_umrechnen(s, faktor, alle_zutaten(d)),
 					dauer_gemessen_s: null,
 					unterrezept: s.unterrezept && { ...s.unterrezept, faktor: anteil(s.unterrezept.faktor * faktor) },
 					zutaten: s.zutaten.map(umrechnen)

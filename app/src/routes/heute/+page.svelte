@@ -35,7 +35,7 @@
 	 * Kocht gerade jemand, steht es ganz oben. Blättert jemand oder startet
 	 * einen Timer, kommt das über den Live-Kanal; die Sekunden zählt die
 	 * Seite selbst, ab dem Moment, in dem die Daten ankamen.             */
-	onMount(() => live_verbinden('kochen'));
+	onMount(() => live_verbinden(['kochen', 'essensplan', 'vorrat', 'liste']));
 	let jetzt = $state(Date.now());
 	const kochen = $derived.by(() => {
 		const an = Date.now();
@@ -75,7 +75,7 @@
 			return { art: 'knapp', text: `Es fehlt: ${aufzaehlen(offen_fehlt.map((f) => f.name), 3)}` };
 		}
 		if (data.fehlt.length > 0) return { art: 'neutral', text: 'Was fehlt, steht auf der Liste' };
-		if (data.zutaten_bekannt) return { art: 'gut', text: 'Alles da' };
+		if (data.einkaufsstand === 'da') return { art: 'gut', text: 'Alles da' };
 		return null;
 	});
 
@@ -160,9 +160,11 @@
 					{/each}
 				</span>
 				<span class="titel">{k.titel}</span>
-				<span class="text stelle">
-					{k.schritt > 0 ? `Schritt ${k.schritt} von ${k.schritte} · ${k.text}` : 'Zutaten bereitstellen'}
-				</span>
+				{#if k.schritt > 0 || k.namen.length > 0}
+					<span class="text stelle">
+						{k.schritt > 0 ? `Schritt ${k.schritt} von ${k.schritte} · ${k.text}` : 'Zutaten bereitstellen'}
+					</span>
+				{/if}
 				<span class="mitkochen">Mitkochen</span>
 			</a>
 		{/each}

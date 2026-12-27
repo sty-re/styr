@@ -267,7 +267,7 @@ describe('Nichts doppelt', () => {
 		await bestand({ Milch: [0, 'l'] });
 		const [v] = await db.select().from(vorrat);
 		const irrtum = await buchen({ vorratId: v.id, menge: 2, quelle: 'station' });
-		await zuruecknehmen(irrtum.buchung!.id);
+		await zuruecknehmen((irrtum as { buchung: { id: string } }).buchung.id);
 		await buchen({ vorratId: v.id, menge: -1, quelle: 'station' });
 		expect(kurz(await bon_abgleichen(bon([EINKAUF[0]])))).toEqual(['1 bereit? Milch 2 l']);
 	});

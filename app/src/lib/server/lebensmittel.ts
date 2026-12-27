@@ -15,6 +15,7 @@
 import { asc, eq, inArray, sql } from 'drizzle-orm';
 import { db } from './db';
 import { lebensmittel } from './db/schema';
+import { eingabe_zerlegen, name_aufraeumen, schreibweisen } from '#lib/eingabe';
 import { kategorie_raten } from '#lib/kategorie-raten';
 import { namensvarianten } from '#lib/mehrzahl';
 import { kategorien } from '#lib/kategorien';
@@ -78,12 +79,39 @@ export async function lebensmittel_finden(
 	return angelegt ? { ...angelegt, neu: true } : (await suchen())!;
 }
 
+/** Diese Einheiten kennt Styr seit dem 2026-12-27. Vorher standen sie im Namen. */
+const NEUE_EINHEITEN = new Set(['Würfel', 'Blatt', 'Stängel', 'Stiel', 'Knolle', 'Handvoll', 'Schuss', 'Spritzer', 'Tropfen']);
+
+/**
+ * „1 Würfel Hefe“ ist Hefe in Würfeln. Führt jemand „Würfel Hefe“ schon als
+ * Namen, und Hefe nicht, meint er weiter das: Sonst stünde sie zweimal da, und
+ * das ältere Rezept fände sie nicht.
+ */
+export async function gebinde_im_namen(name: string, einheit: string | null): Promise<(Gefunden & { name: string }) | null> {
+	if (!einheit || !NEUE_EINHEITEN.has(einheit)) return null;
+	const kurz = name.toLowerCase();
+	const da = await db
+		.select({ id: lebensmittel.id, name: lebensmittel.name, standardEinheit: lebensmittel.standardEinheit })
+		.from(lebensmittel)
+		.where(inArray(sql`lower(${lebensmittel.name})`, [kurz, ...schreibweisen(einheit).map((wort) => `${wort} ${kurz}`)]))
+		.orderBy(asc(lebensmittel.angelegtAm));
+	return da.some((l) => l.name.toLowerCase() === kurz) ? null : (da[0] ?? null);
+}
+
+/** Wie `eingabe_zerlegen()`, mit dem ganzen Namen, wenn es ihn so schon gibt (`gebinde_im_namen()`). */
+export async function eingabe_deuten(eingabe: string): Promise<ReturnType<typeof eingabe_zerlegen>> {
+	const z = eingabe_zerlegen(eingabe);
+	const ganz = await gebinde_im_namen(name_aufraeumen(z.name), z.einheit);
+	return ganz ? { menge: z.menge, einheit: null, name: ganz.name } : z;
+}
+
 /**
  * Was Styr kennt – fuer die Vorschlaege beim Tippen. Nur Name und
  * Einheit, das bleibt auch bei einigen hundert Eintraegen ein paar
- * Kilobyte.
+ * Kilobyte. Die Grenze liegt weit über einem Haushalt: Bei 400 fehlte
+ * nach ein paar Jahren still, was am laengsten da ist.
  */
-export async function bekannte_lebensmittel(anzahl = 400) {
+export async function bekannte_lebensmittel(anzahl = 3000) {
 	return db
 		.select({ name: lebensmittel.name, einheit: lebensmittel.standardEinheit })
 		.from(lebensmittel)

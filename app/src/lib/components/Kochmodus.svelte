@@ -11,15 +11,16 @@
 	 *   in großer Schrift: Jeder Schritt ist eine Seite, wie bei einem
 	 *   geführten Kochgerät. Weiter mit dem großen Knopf unten, mit
 	 *   Wischen oder mit den Pfeiltasten.
-	 * - Das Display bleibt an (Screen Wake Lock), solange der Modus offen
-	 *   ist. Gesagt wird das nicht eigens.
+	 * - Das Display bleibt an (lib/wach.ts), solange der Modus offen ist.
+	 *   Gesagt wird das nicht eigens.
 	 * - Wo man war und was abgehakt ist, merkt sich der Tab
 	 *   (sessionStorage) – ein Blick in eine andere App kostet nichts.
 	 * - **Mitkochen** (2026-12-14): Seite, Haken und Timer gelten für alle
 	 *   Geräte, die dasselbe Rezept kochen (lib/mitkochen.ts). „Fertig“
 	 *   oben verlässt nur dieses Gerät, „Fertig“ nach dem letzten Schritt
 	 *   beendet es für alle. Auch die Portionen sind gemeinsam: Kocht
-	 *   schon jemand für sechs, lädt die Seite die Mengen für sechs.
+	 *   schon jemand für sechs, lädt die Seite die Mengen für sechs, und
+	 *   wer auf der Rezeptseite etwas anderes gewählt hat, wird gefragt.
 	 * - **Teil 2** (2026-12-14): Auf mehreren Geräten lässt sich ein Schritt
 	 *   übernehmen („Ich mach das“). Hinter allem liegt ein Schein in der
 	 *   Farbe des Rezeptfotos; er wird wärmer, je näher ein Timer an null
@@ -46,7 +47,7 @@
 	 * Die Größen stehen oben im Stil.
 	 */
 	import { untrack } from 'svelte';
-	import { invalidateAll } from '$app/navigation';
+	import { neu_laden } from '#lib/netz';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { einheit_fuer, zahl_zeigen } from '#lib/menge';
 	import { hinweis_zeigen } from '#lib/hinweis.svelte';
@@ -55,17 +56,20 @@
 	import { farbton_von, type Farbton } from '#lib/bildfarbe';
 	import { mitkochen, type Handlung, type Koch, type Kochstand, type KochTimer } from '#lib/mitkochen';
 	import { uhr } from '#lib/uhr';
+	import { wach_halten } from '#lib/wach';
 	import { zutat_teile } from '#lib/schritt_details';
 	import { essenszeit_lesen, essenszeit_merken, ist_uhrzeit, naechste_uhrzeit } from '#lib/essenszeit';
 	import { hat_nebeneinander, kochablauf } from '#lib/kochablauf';
 	import { kurz_text } from '#lib/verben';
 	import { zeitplan } from '#lib/zeitplan';
+	import Aktionsblatt from './Aktionsblatt.svelte';
 	import Plakette from './Plakette.svelte';
 	import Symbol from './Symbol.svelte';
 
 	let {
 		offen,
 		rezept,
+		gewaehlt,
 		bild = null,
 		ich = null,
 		waage = false,
@@ -74,7 +78,9 @@
 	}: {
 		offen: boolean;
 		/** Das entfaltete Rezept, für die Portionen, für die gekocht wird (lib/server/rezept_entfalten.ts). */
-		rezept: EntfaltetesRezept;
+		rezept: EntfaltetesRezept & { fassung: string };
+		/** So viele Portionen stehen auf der Rezeptseite. */
+		gewaehlt: number;
 		/** Adresse des Rezeptfotos, falls es eins gibt. */
 		bild?: string | null;
 		/** Wer hier kocht, für die eigene Plakette. */
@@ -97,7 +103,11 @@
 	const seiten = $derived(seitenzahl(rezept));
 
 	let seite = $state(0);
+	/** Der Schritt auf dem Schirm, null bei den Zutaten. Ändert jemand das Rezept, bleibt man bei ihm, auch wenn er jetzt woanders steht. */
+	let bei: string | null = null;
 	let haken = $state<string[]>([]);
+	/** Die gemeinsame Sitzung. Der Tab merkt sie sich, damit ein beendetes Kochen nicht wieder auflebt. */
+	let sitzung = $state<string | null>(null);
 	let dialog: HTMLDialogElement | undefined = $state();
 
 	const ist_zutatenseite = $derived(mit_zutaten && seite === 0);
@@ -122,33 +132,55 @@
 
 	const schluessel = $derived(`styr-kochen-${rezeptId}`);
 
+	function zu_seite(n: number) {
+		seite = n;
+		bei = schritte[n - versatz]?.id ?? null;
+	}
+	$effect.pre(() => {
+		// Das Rezept wurde neu geladen, vielleicht mit einem Schritt mehr.
+		void schritte;
+		untrack(() => {
+			const i = bei === null ? -1 : schritte.findIndex((s) => s.id === bei);
+			seite = i >= 0 ? i + versatz : Math.min(seite, seiten - 1);
+		});
+	});
+
 	/* --- Merken im Tab ------------------------------------------------ *
 	 * Gesichert wird erst, wenn geladen ist: Sonst schriebe das Sichern
 	 * beim Öffnen den alten Stand aus dem Speicher der Seite zurück,
 	 * bevor er gelesen ist (2026-12-06 gefunden – nach „Fertig“ landete
 	 * man beim nächsten Öffnen wieder beim letzten Schritt).            */
 	let geladen = $state(false);
+	/** So lange nach seinem Ende gehört ein Timer noch zu diesem Kochen, wie auf dem Server. */
+	const LANGE_UM_MS = 15 * 60_000;
+
+	function von_vorn() {
+		zu_seite(0);
+		haken = [];
+		timer = [];
+		essen = null;
+	}
 
 	function laden() {
 		try {
 			const roh = sessionStorage.getItem(schluessel);
 			const g = roh ? JSON.parse(roh) : null;
-			seite = Math.min(Math.max(0, Number(g?.seite) || 0), seiten - 1);
+			const i = schritte.findIndex((s) => s.id === g?.bei);
+			zu_seite(i >= 0 ? i + versatz : Math.min(Math.max(0, Number(g?.seite) || 0), seiten - 1));
 			haken = Array.isArray(g?.haken) ? g.haken.filter((x: unknown) => typeof x === 'string') : [];
-			timer = Array.isArray(g?.timer) ? g.timer.filter(ist_timer) : [];
+			timer = Array.isArray(g?.timer) ? g.timer.filter((t: unknown) => ist_timer(t) && !(t.ende !== null && t.ende < Date.now() - LANGE_UM_MS)) : [];
 			essen = typeof g?.essen === 'number' && Math.abs(g.essen - Date.now()) < 86_400_000 ? g.essen : null;
+			sitzung = typeof g?.sitzung === 'string' ? g.sitzung : null;
 		} catch {
-			seite = 0;
-			haken = [];
-			timer = [];
-			essen = null;
+			von_vorn();
+			sitzung = null;
 		}
 		jetzt = seit = Date.now();
 		geladen = true;
 	}
 	$effect(() => {
 		if (!offen || !geladen) return;
-		const stand = JSON.stringify({ seite, haken, timer, essen });
+		const stand = JSON.stringify({ seite, bei, haken, timer, essen, sitzung });
 		try {
 			sessionStorage.setItem(schluessel, stand);
 		} catch {
@@ -156,28 +188,10 @@
 		}
 	});
 
-	/* --- Display wach halten ------------------------------------------ */
-	type Sperre = { release: () => Promise<void>; addEventListener: (t: string, f: () => void) => void };
-	let sperre: Sperre | null = null;
-
-	async function wach_halten() {
-		const wl = (navigator as Navigator & { wakeLock?: { request: (t: 'screen') => Promise<Sperre> } })
-			.wakeLock;
-		if (!wl || sperre) return;
-		try {
-			sperre = await wl.request('screen');
-			sperre.addEventListener('release', () => {
-				sperre = null;
-			});
-		} catch {
-			/* kein Strom, kein Recht – dann geht das Display eben aus */
-		}
-	}
-
-	function loslassen() {
-		void sperre?.release();
-		sperre = null;
-	}
+	/* --- Display wach halten ------------------------------------------ *
+	 * Auch wenn die Seite mit offenem Kochmodus verlassen wird, mit der
+	 * Zurück-Geste etwa: Danach geht das Display wieder aus.            */
+	$effect(() => (offen ? wach_halten() : undefined));
 
 	/* --- Öffnen und Schließen ----------------------------------------- */
 	$effect(() => {
@@ -186,24 +200,11 @@
 			laden();
 			dialog.showModal();
 			document.documentElement.classList.add('blatt-offen');
-			void wach_halten();
 		} else if (!offen && dialog.open) {
 			geladen = false;
 			dialog.close();
 			document.documentElement.classList.remove('blatt-offen');
-			loslassen();
 		}
-	});
-
-	$effect(() => {
-		if (!offen) return;
-		// Die Sperre fällt, sobald die App in den Hintergrund geht; beim
-		// Zurückkommen neu holen.
-		const sichtbar = () => {
-			if (document.visibilityState === 'visible') void wach_halten();
-		};
-		document.addEventListener('visibilitychange', sichtbar);
-		return () => document.removeEventListener('visibilitychange', sichtbar);
 	});
 
 	/**
@@ -214,8 +215,8 @@
 		if (schluss) return;
 		verbindung?.verlassen(alle);
 		try {
-			// Ein Timer, der noch läuft, bleibt – der Ofen weiß nichts von „Fertig“.
-			const offene = timer.filter((t) => !t.fertig);
+			// Ein Timer, der noch läuft, bleibt – der Ofen weiß nichts von „Fertig“. Ein angehaltener nur, wenn die anderen weiterkochen, wie auf dem Server.
+			const offene = timer.filter((t) => !t.fertig && (!alle || t.ende !== null));
 			if (offene.length > 0) sessionStorage.setItem(schluessel, JSON.stringify({ seite: 0, haken: [], timer: offene }));
 			else sessionStorage.removeItem(schluessel);
 		} catch {
@@ -386,7 +387,8 @@
 		if (!inhalt) return;
 		const { scrollTop, scrollHeight, clientHeight } = inhalt;
 		mehr_oben = scrollTop > 2;
-		mehr_unten = scrollTop + clientHeight < scrollHeight - 2;
+		// Die letzten 16 Punkte sind nur Rand. Mit Tab kommt man nicht weiter als bis zur letzten Zeile.
+		mehr_unten = scrollTop + clientHeight < scrollHeight - 18;
 	}
 
 	/* Jede Seite beginnt oben. Gemessen wird neu, sobald sich die Größe
@@ -445,15 +447,22 @@
 	function blaettern(nach: number) {
 		const neu = Math.min(Math.max(0, nach), seiten - 1);
 		if (neu === seite) return;
-		seite = neu;
+		zu_seite(neu);
 		seit = Date.now();
-		verbindung?.tun({ art: 'seite', seite });
+		verbindung?.tun({ art: 'seite', seite, schritt: bei });
 	}
-	const weiter = () => (letzte ? fertig(true) : blaettern(seite + 1));
+	/** So lange nach dem Blättern gilt ein Tipp auf „Fertig“ noch dem „Weiter“, das eben an derselben Stelle stand. */
+	const FERTIG_AB_MS = 600;
+	function weiter() {
+		if (!letzte) blaettern(seite + 1);
+		// Auch wenn jemand die Uhr zurückstellt, soll der Knopf gehen.
+		else if (Math.abs(Date.now() - seit) >= FERTIG_AB_MS) fertig(true);
+	}
 	const zurueck = () => blaettern(seite - 1);
 
 	function taste(e: KeyboardEvent) {
-		if (schluss) return;
+		// In „Essen um“ gehören die Pfeile der Uhrzeit.
+		if (schluss || (e.target as Element).closest('input')) return;
 		if (e.key === 'ArrowRight' || e.key === 'PageDown') {
 			e.preventDefault();
 			if (!letzte) weiter();
@@ -550,15 +559,35 @@
 		if (t) verbindung?.tun({ art: 'timer', timer: timer_hinaus(t) } satisfies Handlung);
 	}
 
+	/* --- Portionen (2026-12-27) ---------------------------------------- *
+	 * Gekocht wird für eine Zahl, und beim Kochen steht sie da. Wer auf der
+	 * Rezeptseite eine andere gewählt hat, kochte sonst mit halben Mengen,
+	 * ohne es zu merken.                                                 */
+	const portionenzahl = (n: number) => zahl_zeigen(Math.round(n * 10) / 10);
+	const portionen_text = (n: number) => `${portionenzahl(n)} ${n === 1 ? 'Portion' : 'Portionen'}`;
+	let frage = $state<{ schon: number; auf: number } | null>(null);
+	let gefragt = false;
+	function umstellen(portionen: number) {
+		frage = null;
+		verbindung?.tun({ art: 'portionen', portionen });
+	}
+
 	/** Den gemeinsamen Stand übernehmen. */
 	function zeigen(s: Kochstand) {
 		const nun = Date.now();
 		geraete = s.geraete;
 		uebernommen = s.uebernommen;
-		// Die Mengen rechnet der Server; er kennt die Portionen der Sitzung.
-		if (s.portionen !== null && s.portionen !== rezept.portionen) void invalidateAll();
-		if (s.seite !== seite) seit = nun;
-		seite = Math.min(s.seite, seiten - 1);
+		sitzung = s.sitzung;
+		if (!gefragt && s.portionen !== null && portionenzahl(s.portionen) !== portionenzahl(gewaehlt)) frage = { schon: s.portionen, auf: gewaehlt };
+		gefragt = true;
+		// Mengen und Schritte kommen vom Server. Kochen die anderen für mehr, oder hat jemand das Rezept geändert, gelten die von hier nicht mehr.
+		if ((s.portionen !== null && s.portionen !== rezept.portionen) || (s.fassung && s.fassung !== rezept.fassung)) void neu_laden();
+		const i = s.schritt ? schritte.findIndex((x) => x.id === s.schritt) : -1;
+		const neu = i >= 0 ? i + versatz : Math.min(s.seite, seiten - 1);
+		if (neu !== seite) seit = nun;
+		zu_seite(neu);
+		// Einen Schritt, den es hier noch nicht gibt, bringt das Neuladen.
+		bei = s.schritt ?? bei;
 		essen = s.essen_ms === null ? null : nun + s.essen_ms;
 		haken = s.haken;
 		timer = s.timer.map((t) => {
@@ -586,14 +615,18 @@
 			verbunden = true;
 			uebernommen = {};
 			schluss = false;
+			frage = null;
+			gefragt = false;
 			return mitkochen({
 				rezeptId: id,
-				lesen: () => ({ portionen: rezept.portionen, seite, haken: $state.snapshot(haken), timer: timer.map(timer_hinaus), essen_ms: essen === null ? null : essen - Date.now(), meine: meine_schritte() }),
+				sitzung,
+				lesen: () => ({ portionen: gewaehlt, seite, schritt: bei, haken: $state.snapshot(haken), timer: timer.map(timer_hinaus), essen_ms: essen === null ? null : essen - Date.now(), meine: meine_schritte() }),
 				zeigen,
 				beendet: (name) => {
 					if (!bild) hinweis_zeigen({ text: `${name} hat das Kochen beendet.` });
 					fertig(true);
 				},
+				vorbei: von_vorn,
 				verbunden: (ja) => (verbunden = ja),
 				waage: () => {
 					if (wiegen_hier) void blick.holen();
@@ -604,6 +637,7 @@
 		return () => {
 			v.verlassen(false);
 			verbindung = null;
+			frage = null;
 		};
 	});
 
@@ -724,7 +758,10 @@
 								{/if}
 							</div>
 						{/if}
-						<p class="schrittzahl">Zuerst bereitstellen</p>
+						<div class="bereitstellen">
+							<p class="schrittzahl">Zuerst bereitstellen</p>
+							<p class="schrittzahl fuer">Für {portionen_text(rezept.portionen)}</p>
+						</div>
 						{#if waage_gewicht}{@render waage_zahl(waage_gewicht)}{/if}
 						<ul class="zutaten" style:--zeilen={zeilen}>
 							{#each zutaten as z, i (z.id)}
@@ -933,6 +970,14 @@
 		</div>
 	{/if}
 </dialog>
+
+<Aktionsblatt
+	offen={frage !== null}
+	nachricht="Es wird schon für {portionen_text(frage?.schon ?? 1)} gekocht."
+	aktionen={[{ text: `Auf ${portionenzahl(frage?.auf ?? 1)} umstellen`, tun: () => frage && umstellen(frage.auf) }]}
+	abbrechen_text="Bei {portionenzahl(frage?.schon ?? 1)} bleiben"
+	onabbrechen={() => (frage = null)}
+/>
 
 <style>
 	.kochmodus {
@@ -1312,6 +1357,8 @@
 		min-height: 0;
 		overflow-y: auto;
 		overscroll-behavior: contain;
+		/* Wer mit Tab weitergeht, soll das Nächste ganz sehen, nicht unter „Mehr“. */
+		scroll-padding: 3rem 0 8rem;
 		display: flex;
 		flex-direction: column;
 		padding: var(--raum-3) var(--seitenrand) var(--raum-4);
@@ -1715,8 +1762,17 @@
 		margin: 0 auto;
 	}
 
-	.zutatenseite .schrittzahl {
+	/* In einer Zeile, damit für die Zahl keine Zutat aus dem Bild rutscht. */
+	.bereitstellen {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		column-gap: var(--raum-3);
 		margin-bottom: var(--raum-2);
+	}
+
+	.fuer {
+		font-weight: 400;
 	}
 
 	.zutaten {

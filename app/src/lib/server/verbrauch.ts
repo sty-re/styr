@@ -24,7 +24,7 @@ import {
 	type Benutzer
 } from './db/schema';
 import { bild_adresse } from './benutzerbild';
-import { laufende_sitzung, nachricht, type Antwort } from './kochen';
+import { laufende_sitzung, nachricht, ordnung_lesen, portionen_lesen, type Antwort } from './kochen';
 import { fuers_log } from './log';
 import { einheit_grundform, gleiche_einheit } from '#lib/menge';
 import { lagerorte_lesen } from './lagerorte';
@@ -37,7 +37,7 @@ import { rezept_entfalten } from './rezept_entfalten';
 const STUNDE = 3_600_000;
 /** So lange fragt Heute nach. Danach weiß es ohnehin niemand mehr genau. */
 const FRAGEN_MS = 48 * STUNDE;
-/** Innerhalb dieser Zeit gehört ein Tipp auf dem Schlussbild zu dem Kochen, das schon erledigt ist. */
+/** Innerhalb dieser Zeit gehört ein „Fertig“ oder ein Tipp auf dem Schlussbild zu dem Kochen, das schon erledigt ist. */
 const DASSELBE_MS = 3 * STUNDE;
 
 /** Ohne Datum kommt zuletzt dran. */
@@ -59,7 +59,13 @@ async function offenes(rezeptId: string, jetzt: number, q: Abfrage) {
 const sperren = (rezeptId: string, q: Abfrage) =>
 	q.select({ id: rezept.id }).from(rezept).where(eq(rezept.id, rezeptId)).for('update');
 
-/** „Fertig“ nach dem letzten Schritt. Ist noch eine Frage zum selben Rezept offen, gilt sie weiter. */
+/**
+ * „Fertig“ nach dem letzten Schritt. Ist noch eine Frage zum selben Rezept
+ * offen, gilt sie weiter. Ist eben erst abgebucht, kommt keine neue: Wer
+ * danach noch einmal in den Kochmodus sieht und „Fertig“ tippt, hat nicht noch
+ * einmal gekocht, und der Vorrat ginge zweimal weg. Nach „Nichts abbuchen“
+ * fragt Styr wieder: Vielleicht hat vorher nur jemand durchgeblättert.
+ */
 export async function gekocht_merken(
 	rezeptId: string,
 	benutzerId: string | null,
@@ -70,7 +76,7 @@ export async function gekocht_merken(
 		if ((await sperren(rezeptId, tx)).length === 0) return;
 		const g = await offenes(rezeptId, jetzt, tx);
 		if (g) await tx.update(gekocht).set({ gekochtAm: new Date(jetzt), portionen }).where(eq(gekocht.id, g.id));
-		else await tx.insert(gekocht).values({ rezeptId, gekochtVon: benutzerId, portionen, gekochtAm: new Date(jetzt) });
+		else if (!(await abgebucht_seit(rezeptId, new Date(jetzt - DASSELBE_MS), tx))) await tx.insert(gekocht).values({ rezeptId, gekochtVon: benutzerId, portionen, gekochtAm: new Date(jetzt) });
 	});
 	melden('kochen');
 }
@@ -87,8 +93,10 @@ export async function kochnachricht(rezeptId: string, b: Benutzer, n: Record<str
 		.from(benutzerBild)
 		.where(eq(benutzerBild.benutzerId, b.id));
 	const wer = { id: b.id, name: b.anzeigename, farbe: b.farbe, bildUrl: bild_adresse(b.id, bild?.geholtAm) };
-	const portionen = laufende_sitzung(rezeptId)?.portionen ?? null;
-	const antwort = nachricht(rezeptId, wer, n);
+	const ordnung = await ordnung_lesen(rezeptId);
+	// Kennt der Server die Sitzung nicht mehr, weiß das Gerät noch, für wie viele es war.
+	const portionen = laufende_sitzung(rezeptId)?.portionen ?? portionen_lesen(n.portionen);
+	const antwort = nachricht(rezeptId, wer, n, Date.now(), ordnung);
 	if (n.art === 'beenden' && antwort && antwort.beendet === undefined) {
 		await gekocht_merken(rezeptId, b.id, Date.now(), portionen).catch((e) => console.error('[verbrauch]', fuers_log(e)));
 	}
@@ -202,17 +210,30 @@ async function erledigt_von(rezeptId: string, seit: Date, q: Abfrage) {
 	return g ?? null;
 }
 
+/** Ging seitdem für dieses Rezept wirklich etwas aus dem Vorrat? */
+async function abgebucht_seit(rezeptId: string, seit: Date, q: Abfrage): Promise<boolean> {
+	const [b] = await q
+		.select({ id: vorratBuchung.id })
+		.from(gekocht)
+		.innerJoin(vorratBuchung, and(eq(vorratBuchung.gekochtId, gekocht.id), isNull(vorratBuchung.zurueckgenommenAm)))
+		.where(and(eq(gekocht.rezeptId, rezeptId), gte(gekocht.erledigtAm, seit)))
+		.limit(1);
+	return b !== undefined;
+}
+
 /**
  * Das Blatt öffnen. `neu` kommt vom Schlussbild: Dort kann der Tipp
  * schneller sein als das „Fertig“, oder dieses ging ohne Netz verloren.
- * Dann entsteht die Zeile hier.
+ * Dann entsteht die Zeile hier. `kocht_seit_ms`: so lange war der Kochmodus
+ * dort offen. Was in dieser Zeit jemand entschieden hat, gilt auch hier.
  */
 export async function verbrauch_oeffnen(
 	rezeptId: string,
 	benutzerId: string | null,
 	neu: boolean,
 	jetzt = Date.now(),
-	portionen: number | null = null
+	portionen: number | null = null,
+	kocht_seit_ms: number | null = null
 ): Promise<Geoeffnet> {
 	return db.transaction(async (tx) => {
 		const [r] = await tx.select({ titel: rezept.titel, entwurf: rezept.entwurf }).from(rezept).where(eq(rezept.id, rezeptId)).for('update');
@@ -220,7 +241,10 @@ export async function verbrauch_oeffnen(
 		if (!r || r.entwurf) return { art: 'nichts' };
 		let g = await offenes(rezeptId, jetzt, tx);
 		if (!g) {
-			const schon = await erledigt_von(rezeptId, new Date(jetzt - (neu ? DASSELBE_MS : FRAGEN_MS)), tx);
+			const vor = (ms: number) => new Date(jetzt - ms);
+			// Vom Schlussbild aus: „Nichts abbuchen“ von vorhin gilt dem Kochen davor, wie in `gekocht_merken()`.
+			const seit = !neu ? vor(FRAGEN_MS) : (await abgebucht_seit(rezeptId, vor(DASSELBE_MS), tx)) ? vor(DASSELBE_MS) : kocht_seit_ms === null ? null : vor(kocht_seit_ms);
+			const schon = seit && (await erledigt_von(rezeptId, seit, tx));
 			if (schon) return { art: 'schon', name: schon.name };
 			if (!neu) return { art: 'nichts' };
 			[g] = await tx

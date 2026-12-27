@@ -27,7 +27,7 @@ import { ist_uuid } from '#lib/uuid';
 import { Fachfehler } from './fehler';
 import { bon_sperren, verrechnen } from './bon_zeilen';
 import { buchen, eben_vom_bon, zuruecknehmen, type Abfrage } from './vorrat';
-import { zeilen_anlegen } from './rueckgaengig';
+import { HOECHSTENS, zeilen_anlegen } from './rueckgaengig';
 import { liste_geaendert, melden } from './live';
 
 const MASSEINHEITEN = new Set(['g', 'kg', 'ml', 'l']);
@@ -37,9 +37,11 @@ export type Buchung = { vorratId: string; menge: number; /** Journalzeile, über
 /**
  * Was „Einräumen“ jetzt täte: je Vorratszeile die Menge, die
  * dazukommt, und welche Posten dabei gebucht würden. Ändert nichts.
+ * `nur`: genau diese Posten, sonst alles im Wagen.
  */
 export async function einraeumen_planen(
-	q: Abfrage = db
+	q: Abfrage = db,
+	nur?: string[]
 ): Promise<{ buchungen: Omit<Buchung, 'buchungId'>[]; posten: string[] }> {
 	const im_wagen = await q
 		.select({
@@ -51,7 +53,7 @@ export async function einraeumen_planen(
 		})
 		.from(einkaufsposten)
 		.innerJoin(lebensmittel, eq(einkaufsposten.lebensmittelId, lebensmittel.id))
-		.where(and(eq(einkaufsposten.erledigt, true), isNotNull(einkaufsposten.lebensmittelId)));
+		.where(and(eq(einkaufsposten.erledigt, true), isNotNull(einkaufsposten.lebensmittelId), nur ? inArray(einkaufsposten.id, nur) : undefined));
 	if (im_wagen.length === 0) return { buchungen: [], posten: [] };
 
 	const ids = [...new Set(im_wagen.map((p) => p.lebensmittelId!))];
@@ -101,11 +103,24 @@ export async function einraeumen_planen(
  * (`kauf.eingeraeumt_am`, styr-intern #58): Scannt danach jemand dieselben
  * Sachen an der Station, bucht sie nicht noch einmal ab, sondern sagt
  * „Schon eingeräumt“.
+ *
+ * `gesehen`: die Posten, die jemand vor sich im Wagen hatte. Was in diesem
+ * Moment jemand anderes abhakt, bleibt im Wagen: Sonst wäre es weg, ohne
+ * im Vorrat zu stehen (2026-12-27).
  */
-export async function einraeumen(benutzerId: string | undefined) {
+export async function einraeumen(benutzerId: string | undefined, gesehen?: string[]) {
 	return db.transaction(async (tx) => {
 		await bon_sperren(tx);
-		const plan = await einraeumen_planen(tx);
+		const im_wagen = (
+			await tx
+				.select({ id: einkaufsposten.id })
+				.from(einkaufsposten)
+				.where(and(eq(einkaufsposten.erledigt, true), gesehen ? inArray(einkaufsposten.id, gesehen) : undefined))
+				.orderBy(einkaufsposten.id)
+				.for('update')
+		).map((p) => p.id);
+		if (im_wagen.length === 0) return { geloescht: [], buchungen: [], eingeraeumt: 0 };
+		const plan = await einraeumen_planen(tx, im_wagen);
 		const buchungen: Buchung[] = [];
 		// Dieselbe Zeit an Buchung und Kauf: Daran erkennt ein Kassenbon, welcher Einkauf es war (bon_zeilen.ts).
 		const jetzt = new Date();
@@ -126,7 +141,7 @@ export async function einraeumen(benutzerId: string | undefined) {
 		for (const b of buchungen) await verrechnen(tx, b.buchungId);
 		const geloescht = await tx
 			.delete(einkaufsposten)
-			.where(eq(einkaufsposten.erledigt, true))
+			.where(inArray(einkaufsposten.id, im_wagen))
 			.returning();
 		return { geloescht, buchungen, eingeraeumt: plan.posten.length };
 	});
@@ -134,15 +149,15 @@ export async function einraeumen(benutzerId: string | undefined) {
 
 /** Die Ids der Buchungen aus der Antwort von „Einräumen“. Ohne gibt es kein Zurück: Eine Menge ändert nur das Journal. */
 export function buchungen_pruefen(roh: unknown): string[] {
-	if (!Array.isArray(roh) || roh.length > 200 || !roh.every((b) => typeof b?.buchungId === 'string' && ist_uuid(b.buchungId))) {
+	if (!Array.isArray(roh) || roh.length > HOECHSTENS || !roh.every((b) => typeof b?.buchungId === 'string' && ist_uuid(b.buchungId))) {
 		throw new Fachfehler('Jede Buchung braucht ihre „buchungId“ aus der Antwort vom Einräumen.');
 	}
 	return roh.map((b) => b.buchungId);
 }
 
 /** „Einräumen“ samt Meldung an alle offenen Seiten. */
-export async function einraeumen_und_melden(benutzerId: string | undefined) {
-	const ergebnis = await einraeumen(benutzerId);
+export async function einraeumen_und_melden(benutzerId: string | undefined, gesehen?: string[]) {
+	const ergebnis = await einraeumen(benutzerId, gesehen);
 	liste_geaendert();
 	if (ergebnis.buchungen.length > 0) melden('vorrat');
 	return ergebnis;

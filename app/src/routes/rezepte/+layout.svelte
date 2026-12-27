@@ -54,7 +54,7 @@
 
 	function taste(e: KeyboardEvent) {
 		if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
-		if (im_editor || e.metaKey || e.ctrlKey || e.altKey || !window.matchMedia('(min-width: 1100px)').matches) return;
+		if (im_editor || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || !window.matchMedia('(min-width: 1100px)').matches) return;
 		const ziel = e.target as HTMLElement | null;
 		if (ziel?.closest('input, textarea, select, [contenteditable], dialog')) return;
 		if (document.querySelector('dialog[open]')) return;

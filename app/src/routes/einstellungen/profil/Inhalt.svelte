@@ -35,7 +35,8 @@
 			const antwort = await fetch(pfad(`/benutzerbild/${benutzer.id}`), {
 				method: methode,
 				headers: koerper ? { 'content-type': 'image/jpeg' } : {},
-				body: koerper
+				body: koerper,
+				signal: AbortSignal.timeout(60_000)
 			});
 			if (!antwort.ok) throw new Error();
 			await neu_laden();

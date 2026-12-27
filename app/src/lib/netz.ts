@@ -3,12 +3,21 @@
  * ist der Empfang oft schlecht. Ohne diese Prüfung lädt SvelteKit nach
  * einem gescheiterten Nachladen die ganze Seite neu – und das iPhone
  * zeigt die Fehlerseite von Safari statt der Einkaufsliste.
+ *
+ * Seit 2026-12-27 gilt dasselbe, wenn Styr selbst kurz weg ist und der
+ * Proxy davor mit 502 antwortet, etwa beim Einspielen: Aktionen gehen durch
+ * `aktion_rufen()`, das die beiden auseinanderhält, und nachgeladen wird
+ * über lib/still.ts, an dem keine Seite verloren geht.
  */
 import type { SubmitFunction } from '$app/forms';
 import { deserialize } from '$app/forms';
-import { refreshAll } from '$app/navigation';
+import { page } from '$app/state';
 import { hinweis_zeigen } from './hinweis.svelte';
-import { pfad as mit_basis } from './pfad';
+import { laden } from './nachlesen';
+import { neu_oeffnen } from './neu_oeffnen';
+import { ohne_basis, pfad as mit_basis } from './pfad';
+import { stelle_halten } from './stelle';
+import { neue_id } from './uuid';
 
 export const offline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
 
@@ -24,32 +33,185 @@ export function keine_verbindung(was?: string, zustand = 'ist unverändert') {
 	});
 }
 
-/** refreshAll(), aber ohne Netz nur ein Hinweis. Gibt zurück, ob geladen wurde. */
-export async function neu_laden(): Promise<boolean> {
-	if (offline()) {
-		keine_verbindung();
-		return false;
-	}
-	try {
-		await refreshAll();
-		return true;
-	} catch {
-		keine_verbindung();
-		return false;
-	}
-}
+const NICHT_GEKLAPPT = 'Das hat nicht geklappt.';
+
+/** Für Formulare, die etwas Neues anlegen. */
+export const NEU = 'ist noch nicht eingetragen';
+
+/**
+ * Nach einer Änderung oder einer Meldung frisch laden. Scheitert es, bleibt
+ * die Seite stehen, und Styr holt es nach, sobald es geht. Gibt zurück, ob
+ * es jetzt frisch dasteht.
+ */
+export const neu_laden = (): Promise<boolean> => laden();
 
 /**
  * Scheiterte das an der Verbindung, nicht am Server? `TypeError` wirft
- * `fetch` selbst, `netz` setzt `hooks.client.ts` für `use:enhance`.
+ * `fetch` selbst, `TimeoutError`, wenn die Frist ablief, `netz` setzt
+ * `hooks.client.ts` für `use:enhance`.
  */
 export const am_netz = (fehler: unknown) =>
 	offline() ||
 	fehler instanceof TypeError ||
+	(fehler as { name?: string } | null)?.name === 'TimeoutError' ||
 	(typeof fehler === 'object' && fehler !== null && (fehler as App.Error).netz === true);
 
 /** Der Rückruf nach dem Absenden, wie ihn `use:enhance` erwartet. */
 type Nachher = Extract<Awaited<ReturnType<SubmitFunction>>, (...a: never[]) => unknown>;
+type Eingang = Parameters<Nachher>[0];
+
+/** Sagt ein Ergebnis mehr, als dass es geklappt hat? Nur dann hat die Seite etwas davon. */
+const sagt_etwas = (d: unknown): boolean =>
+	typeof d === 'object' && d !== null && Object.entries(d).some(([was, w]) => was !== 'erfolg' && was !== 'geloescht' && w !== null && w !== undefined && w !== false);
+
+type Ergebnisteil = Pick<Eingang, 'result' | 'update'> & { formElement?: HTMLFormElement };
+type Wie = { reset?: boolean; navigate?: boolean };
+
+/**
+ * Setzt das Ergebnis eines Formulars, ohne nachzuladen. Hat es nichts zu
+ * sagen, geht es ohne `update()`: Das nimmt dem Knopf den Fokus. VoiceOver
+ * fing nach jedem „+“ wieder oben an, und wer schon im nächsten Feld tippte,
+ * schrieb ins Leere (2026-12-27). Gibt zurück, ob es etwas zu sagen gab.
+ */
+export async function ergebnis_setzen({ result, update, formElement }: Ergebnisteil, { reset = true, navigate }: Wie = {}): Promise<boolean> {
+	if (result.type === 'success' && !sagt_etwas(result.data) && !sagt_etwas(page.form)) {
+		if (reset) formElement?.reset?.();
+		return false;
+	}
+	await update({ reset, refreshAll: false, ...(navigate === undefined ? {} : { navigate }) });
+	return true;
+}
+
+/**
+ * Statt `update()` nach einem Formular: Es setzt das Ergebnis und lädt dann
+ * nach. SvelteKit täte beides selbst, ersetzte aber die ganze Seite, wenn das
+ * Nachladen scheitert, obwohl die Änderung längst angekommen ist.
+ */
+export async function uebernehmen(eingang: Ergebnisteil, wie: Wie = {}): Promise<void> {
+	await ergebnis_setzen(eingang, wie);
+	if (eingang.result.type === 'success') await neu_laden();
+}
+
+/**
+ * Kam von einem Formular keine brauchbare Antwort? Dann steht unten, was
+ * unverändert blieb, und `true` heißt: fertig. Die Seite bleibt, wie sie ist,
+ * samt allem, was getippt war. Ein 403 darf die Fehlerseite zeigen, sie sagt,
+ * was an der Adresse nicht stimmt; bei 401 führt der Weg zur Anmeldung.
+ */
+export function gescheitert(result: Eingang['result'], was?: string, zustand?: string): boolean {
+	if (result.type !== 'error') return false;
+	if (am_netz(result.error)) keine_verbindung(was, zustand);
+	else if (result.status === 401) zur_anmeldung();
+	else if (result.status === 403) return false;
+	else hinweis_zeigen({ text: NICHT_GEKLAPPT });
+	return true;
+}
+
+/** Wohin der Server zuletzt jemanden schickte, den er nicht (mehr) kennt: zur Anmeldung, eine Scanstation zum Koppeln. */
+let anmeldeweg: string | null = null;
+
+/**
+ * Die Sitzung ist vorbei. Gleich dorthin, statt die Seite neu zu laden: Bei
+ * zähem Netz zeigt der Service Worker sonst die gemerkte Liste, und alles
+ * beginnt von vorn. Danach geht es hierher zurück.
+ */
+export function zur_anmeldung(): void {
+	const weg = anmeldeweg ?? mit_basis('/anmelden');
+	anmeldeweg = null;
+	// Zurück geht es dorthin, wo jemand jetzt ist. Der Server kennt nur die Aktion, die er abgelehnt hat.
+	const weiter = weg.endsWith('/anmelden') ? `?weiter=${encodeURIComponent(ohne_basis(location.pathname) + location.search)}` : '';
+	if (!neu_oeffnen(weg + weiter)) hinweis_zeigen({ text: NICHT_GEKLAPPT });
+}
+
+/** Länger wartet niemand auf eine Antwort. */
+const FRIST_MS = 15_000;
+
+/** An einem Fehler steht, ob er von Styr kommt (hooks.server.ts). */
+const von_styr = (a: Response) => a.headers.has('x-styr');
+
+/** Formulare, die nicht ewig warten sollen, an dem Signal zu erkennen, das `use:enhance` ihrem Abruf mitgibt. */
+const fristen = new WeakMap<AbortSignal, { ms: number; controller: AbortController }>();
+let fetch_achtet_darauf = false;
+
+/**
+ * Hängt die Leitung, wartet `use:enhance` sonst eine Minute lang ohne ein
+ * Wort. Nicht beim Hochladen, das darf dauern.
+ *
+ * Abbrechen allein genügt nicht: Einen Abbruch verschweigt SvelteKit, und der
+ * Rückruf käme nie. Mit einem eigenen Grund ginge es, nur reicht Safari den
+ * nicht weiter. Deshalb scheitert der Abruf hier selbst, wie ohne Netz.
+ */
+export function befristen({ controller, formData }: Pick<Parameters<SubmitFunction>[0], 'controller' | 'formData'>, ms = FRIST_MS): void {
+	if ([...formData.values()].some((w) => typeof w !== 'string')) return;
+	fristen.set(controller.signal, { ms, controller });
+	if (fetch_achtet_darauf) return;
+	fetch_achtet_darauf = true;
+	const holen = window.fetch.bind(window);
+	window.fetch = async (was, wie) => {
+		const frist = wie?.signal && fristen.get(wie.signal);
+		if (!frist) return holen(was, wie);
+		let uhr: ReturnType<typeof setTimeout> | undefined;
+		// Samt dem Inhalt: Auch der kann ausbleiben, wenn der Kopf schon da ist.
+		const ganz = holen(was, wie).then(async (a) => {
+			if (a.redirected) return a;
+			const text = await a.text();
+			// Kein JSON und kein Kennzeichen: Das sagt nicht Styr, sondern der Proxy davor, auch mit 404. SvelteKit hielte es für eine Absage.
+			if (!a.ok && !von_styr(a) && !/^\s*\{/.test(text)) throw new TypeError('Keine Antwort von Styr');
+			return new Response(text, a);
+		});
+		const zu_lang = new Promise<never>((_, nein) => (uhr = setTimeout(() => nein(new TypeError('Keine Antwort')), frist.ms)));
+		try {
+			return await Promise.race([ganz, zu_lang]);
+		} catch (f) {
+			ganz.catch(() => undefined);
+			frist.controller.abort();
+			throw f;
+		} finally {
+			clearTimeout(uhr);
+		}
+	};
+}
+
+/** Was gerade unterwegs ist, je Formular. */
+const unterwegs = new WeakMap<HTMLFormElement, Set<string>>();
+
+/**
+ * Neues, auf das keine Antwort kam, mit seinem Schlüssel. Vielleicht ist es
+ * trotzdem angekommen: Wer dasselbe gleich noch einmal schickt, schickt
+ * denselben Schlüssel mit. Er ist die Id der neuen Zeile, damit steht sie nur
+ * einmal da. Später ist es wieder etwas Neues.
+ */
+const unklar = new Map<string, { schluessel: string; um: number }>();
+const GLEICH_MS = 2 * 60_000;
+function schluessel_fuer(kennung: string): string {
+	const da = unklar.get(kennung);
+	return da && Math.abs(Date.now() - da.um) < GLEICH_MS ? da.schluessel : neue_id();
+}
+/** Wieder keine Antwort. Vielleicht kam es erst jetzt an, also zählen die zwei Minuten von hier. */
+function unklar_geblieben(schluessel: unknown): { art: 'netz' } {
+	for (const v of unklar.values()) if (v.schluessel === schluessel) v.um = Date.now();
+	return { art: 'netz' };
+}
+/** Es ist angekommen. */
+function geklaert(schluessel: unknown): void {
+	for (const [k, v] of unklar) if (v.schluessel === schluessel) unklar.delete(k);
+}
+
+/** Ist die Antwort da, aber die Seite nicht mehr, zu der sie gehört, führte `update()` dorthin zurück. */
+export function ohne_zuruecksprung(eingang: Eingang, von: URL): Eingang {
+	const { pathname, search } = location;
+	if (pathname === von.pathname && search === von.search) return eingang;
+	// Andere Woche, gleiche Seite: Das Ergebnis gehört noch hierher.
+	if (pathname === von.pathname) return { ...eingang, update: (o) => eingang.update({ ...o, navigate: false }) };
+	return { ...eingang, update: async () => {} };
+}
+
+type Dazu = {
+	/** Vor dem Absenden, etwa um wegzulassen, was niemand geändert hat. */
+	vorher?: (daten: FormData) => void;
+	/** Statt des Hinweises unten, wenn die Verbindung fehlt, etwa für einen Satz im Blatt. */
+	ohne_netz?: () => void;
+};
 
 /**
  * Für `use:enhance`: Scheitert das Absenden am Netz, bleibt die Seite,
@@ -62,22 +224,132 @@ type Nachher = Extract<Awaited<ReturnType<SubmitFunction>>, (...a: never[]) => u
  * `was` darf eine Funktion sein: `use:enhance` liest seinen Wert nur
  * einmal beim Aufbau, der getippte Text steht aber erst beim Absenden
  * fest.
+ *
+ * Legt es etwas Neues an (`zustand` = `NEU`), gilt dasselbe noch einmal
+ * abgeschickt nicht, solange die Antwort fehlt: Zweimal getippt stünde es
+ * sonst zweimal da (2026-12-27).
+ *
+ * Wer inzwischen auf eine andere Seite gegangen ist, bleibt dort.
  */
 export function netz_sicher(
 	was: string | (() => string),
 	nachher?: Nachher,
-	zustand?: string
+	zustand?: string,
+	{ vorher, ohne_netz }: Dazu = {}
 ): SubmitFunction {
-	return () =>
-		async (eingang) => {
-			const { result } = eingang;
-			if (result.type === 'error' && am_netz(result.error)) {
-				keine_verbindung(typeof was === 'function' ? was() : was, zustand);
-				return;
+	return (hinaus) => {
+		vorher?.(hinaus.formData);
+		const laufend = unterwegs.get(hinaus.formElement) ?? new Set<string>();
+		const inhalt = JSON.stringify([...hinaus.formData]);
+		const kennung = `${hinaus.action.pathname}${hinaus.action.search} ${inhalt}`;
+		const von = new URL(location.href);
+		let schluessel = '';
+		if (zustand === NEU) {
+			if (laufend.has(inhalt)) return hinaus.cancel();
+			unterwegs.set(hinaus.formElement, laufend.add(inhalt));
+			schluessel = schluessel_fuer(kennung);
+			hinaus.formData.set('schluessel', schluessel);
+			// Rückt gleich ein anderer Vorschlag an diese Stelle, soll der zweite Tipp ihn nicht treffen.
+			stelle_halten(hinaus.submitter);
+		}
+		const gemeint = typeof was === 'function' ? was() : was;
+		befristen(hinaus);
+		return async (roh) => {
+			const eingang = ohne_zuruecksprung(roh, von);
+			if (zustand === NEU) {
+				if (eingang.result.type === 'error' && am_netz(eingang.result.error)) unklar.set(kennung, { schluessel, um: Date.now() });
+				else geklaert(schluessel);
 			}
-			if (nachher) await nachher(eingang);
-			else await eingang.update();
+			try {
+				if (ohne_netz && location.pathname === von.pathname && eingang.result.type === 'error' && am_netz(eingang.result.error)) return ohne_netz();
+				if (gescheitert(eingang.result, gemeint, zustand)) return;
+				if (eingang.result.type === 'failure' && location.pathname !== von.pathname) {
+					// Dort, wo der Satz stünde, ist niemand mehr.
+					const { fehler } = (eingang.result.data ?? {}) as { fehler?: unknown };
+					return hinweis_zeigen({ text: typeof fehler === 'string' ? fehler : NICHT_GEKLAPPT });
+				}
+				if (nachher) await nachher(eingang);
+				else await uebernehmen(eingang);
+			} finally {
+				laufend.delete(inhalt);
+			}
 		};
+	};
+}
+
+/** Sagt der Seite, solange ein Formular unterwegs ist, damit sie es zeigen kann. */
+export const mit_anzeige =
+	(zeigen: (unterwegs: boolean) => void, absenden: SubmitFunction): SubmitFunction =>
+	async (hinaus) => {
+		let abgebrochen = false;
+		const danach = await absenden({ ...hinaus, cancel: () => ((abgebrochen = true), hinaus.cancel()) });
+		if (abgebrochen) return;
+		zeigen(true);
+		return async (eingang) => {
+			zeigen(false);
+			await danach?.(eingang);
+		};
+	};
+
+/**
+ * Was aus einer Aktion wurde. `netz`: Von Styr kam keine Antwort. Meist ist
+ * dann nichts geschehen, sicher ist es nicht: Ging nur die Antwort verloren,
+ * hat der Server es trotzdem getan. `abgemeldet`: Die Sitzung ist vorbei.
+ */
+export type Ergebnis<T> = { art: 'ok'; daten: T } | { art: 'nein'; fehler: string | null; status: number } | { art: 'netz' } | { art: 'abgemeldet' };
+
+/** Dahin schickt der Server, wen er nicht (mehr) kennt, eine Scanstation zum Koppeln. */
+const ZUR_ANMELDUNG = /\/(anmelden|abgemeldet|einrichten|station\/koppeln)([?#]|$)/;
+
+/**
+ * Schickt eine Formular-Aktion ohne Formular ab. `ziel` ist schon die fertige
+ * Adresse. Antwortet ein Proxy davor oder das WLAN im Hotel, gilt das als
+ * `netz`: Daraus spricht nicht Styr.
+ */
+export async function aktion_rufen<T = Record<string, unknown>>(
+	ziel: string,
+	felder: Record<string, string> | FormData,
+	{ ms = FRIST_MS, bleibt = false, wer }: { ms?: number; /** Auch zustellen, wenn die Seite inzwischen zugeht. */ bleibt?: boolean; /** Nur für diese Person, sonst `abgemeldet`. */ wer?: string } = {}
+): Promise<Ergebnis<T>> {
+	let daten: FormData;
+	if (felder instanceof FormData) daten = felder;
+	else {
+		daten = new FormData();
+		for (const [k, v] of Object.entries(felder)) daten.set(k, v);
+	}
+	let antwort: Response;
+	let text: string;
+	try {
+		antwort = await fetch(ziel, {
+			method: 'POST',
+			body: daten,
+			headers: { accept: 'application/json', 'x-sveltekit-action': 'true', ...(wer ? { 'x-styr-person': wer } : {}) },
+			keepalive: bleibt,
+			signal: AbortSignal.timeout(ms)
+		});
+		text = await antwort.text();
+	} catch {
+		return unklar_geblieben(daten.get('schluessel'));
+	}
+	if (antwort.status === 401) return { art: 'abgemeldet' };
+	try {
+		const r = deserialize(text) as { type?: string; data?: Record<string, unknown>; location?: string };
+		if (r.type === 'success') {
+			geklaert(daten.get('schluessel'));
+			return { art: 'ok', daten: (r.data ?? {}) as T };
+		}
+		// Wer nicht mehr angemeldet ist, wird umgeleitet. Führt eine Aktion danach selbst woandershin, ist sie geschehen.
+		if (r.type === 'redirect') {
+			if (!ZUR_ANMELDUNG.test(r.location ?? '')) return { art: 'ok', daten: {} as T };
+			anmeldeweg = r.location!.replace(/[?#].*/, '');
+			return { art: 'abgemeldet' };
+		}
+		if (r.type === 'failure' || r.type === 'error') return { art: 'nein', fehler: typeof r.data?.fehler === 'string' ? r.data.fehler : null, status: antwort.status };
+	} catch {
+		// Kein JSON von Styr
+	}
+	// Was Styr nicht selbst gesagt hat, sagt der Proxy davor oder das WLAN im Hotel, auch mit 404.
+	return von_styr(antwort) && !antwort.ok ? { art: 'nein', fehler: null, status: antwort.status } : unklar_geblieben(daten.get('schluessel'));
 }
 
 /**
@@ -85,20 +357,11 @@ export function netz_sicher(
  * Leitung, gibt sie nach 25 Sekunden auf. So lange dauert es höchstens, wenn dabei zwei Apps einander fragen (lib/server/klopfen.ts).
  */
 export async function aktion<T = Record<string, unknown>>(ziel: string, felder: Record<string, string>): Promise<{ ok: true; daten: T } | { ok: false; fehler: string }> {
-	const daten = new FormData();
-	for (const [k, v] of Object.entries(felder)) daten.set(k, v);
-	try {
-		const antwort = await fetch(mit_basis(ziel), { method: 'POST', body: daten, headers: { 'x-sveltekit-action': 'true' }, signal: AbortSignal.timeout(25_000) });
-		const r = deserialize(await antwort.text());
-		if (r.type === 'success') return { ok: true, daten: (r.data ?? {}) as T };
-		return { ok: false, fehler: r.type === 'failure' && typeof r.data?.fehler === 'string' ? r.data.fehler : 'Das hat nicht geklappt.' };
-	} catch {
-		return { ok: false, fehler: 'Styr antwortet nicht.' };
-	}
+	const r = await aktion_rufen<T>(mit_basis(ziel), felder, { ms: 25_000 });
+	if (r.art === 'ok') return { ok: true, daten: r.daten };
+	if (r.art === 'abgemeldet') zur_anmeldung();
+	return { ok: false, fehler: r.art === 'nein' ? (r.fehler ?? NICHT_GEKLAPPT) : 'Styr antwortet nicht.' };
 }
-
-/** Für Formulare, die etwas Neues anlegen. */
-export const NEU = 'ist noch nicht eingetragen';
 
 /**
  * Schickt eine Formular-Aktion der Seite ohne Formular ab (aus dem
@@ -110,30 +373,28 @@ export async function absenden(
 	felder: Record<string, string>,
 	was?: string,
 	/** Andere Seite als die jetzige, etwa `/rezepte/<id>`. */
-	pfad = ''
+	pfad = '',
+	/** Legt es etwas an? Dann steht es auch nach dem zweiten Versuch nur einmal da. */
+	{ neu = false }: { neu?: boolean } = {}
 ): Promise<boolean> {
+	const zustand = neu ? NEU : undefined;
 	if (offline()) {
-		keine_verbindung(was);
+		keine_verbindung(was, zustand);
 		return false;
 	}
-	const daten = new FormData();
-	for (const [k, v] of Object.entries(felder)) daten.set(k, v);
-	try {
-		const antwort = await fetch(`${pfad ? mit_basis(pfad) : ''}?/${aktion}`, {
-			method: 'POST',
-			body: daten,
-			headers: { 'x-sveltekit-action': 'true' }
-		});
-		const ergebnis = deserialize(await antwort.text());
-		if (ergebnis.type !== 'success') {
-			hinweis_zeigen({ text: 'Das hat nicht geklappt.' });
-			return false;
-		}
-	} catch (fehler) {
-		if (am_netz(fehler)) keine_verbindung(was);
-		else hinweis_zeigen({ text: 'Das hat nicht geklappt.' });
+	const ziel = `${pfad ? mit_basis(pfad) : ''}?/${aktion}`;
+	const kennung = `${ziel} ${JSON.stringify(felder)}`;
+	const schluessel = schluessel_fuer(kennung);
+	const r = await aktion_rufen(ziel, neu ? { ...felder, schluessel } : felder);
+	if (r.art === 'abgemeldet') {
+		zur_anmeldung();
 		return false;
 	}
-	await neu_laden();
-	return true;
+	if (neu && r.art === 'netz') unklar.set(kennung, { schluessel, um: Date.now() });
+	if (r.art === 'netz') keine_verbindung(was, zustand);
+	else if (r.art === 'nein') hinweis_zeigen({ text: r.fehler ?? NICHT_GEKLAPPT });
+	// Auch dann: Vielleicht kam nur die Antwort nicht an, oder die Zeile gibt es nicht mehr.
+	const geladen = neu_laden();
+	if (r.art === 'ok') await geladen;
+	return r.art === 'ok';
 }

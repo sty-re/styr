@@ -9,14 +9,13 @@
 	import { gilt_fuer, laden_abtrennen, laeden, laden_von } from '#lib/laeden';
 	import { live_verbinden } from '#lib/live';
 	import { cookie_pfad } from '#lib/pfad';
-	import { menge_zeigen } from '#lib/menge';
+	import { menge_genau, menge_zeigen } from '#lib/menge';
 	import { kategorie_name, kategorie_rang, kategorien } from '#lib/kategorien';
 	import { langer_druck } from '#lib/druck';
-	import { NEU, absenden, am_netz, keine_verbindung, netz_sicher } from '#lib/netz';
+	import { NEU, absenden, ergebnis_setzen, netz_sicher, neu_laden } from '#lib/netz';
 	import { senden_oder_merken, wartet_auf } from '#lib/warteschlange.svelte';
-	import { geloescht_melden } from '#lib/rueckgaengig';
+	import { geloescht_melden, zuruecknehmen } from '#lib/rueckgaengig';
 	import { hinweis_zeigen } from '#lib/hinweis.svelte';
-	import type { SubmitFunction } from '$app/forms';
 	import Aktionsblatt from '#lib/components/Aktionsblatt.svelte';
 	import Kontextmenue, { type Auswahl, type Eintrag } from '#lib/components/Kontextmenue.svelte';
 	import Blatt from '#lib/components/Blatt.svelte';
@@ -66,13 +65,12 @@
 		senden_oder_merken({ pfad: '/liste', aktion: 'umschalten', id, felder: { ziel: ziel ? 'ja' : 'nein' } })
 	);
 	type Zeile = (typeof data.posten)[number];
-	/** Steht die Zeile (noch) im Wagen? Während sie wartet: dort, wo sie war. */
 	/** Der Stand des Servers – oder der gemerkte Haken, der noch wartet. */
 	const vom_server = (p: { id: string; erledigt: boolean }) => {
 		const ziel = wartet_auf('/liste', p.id);
 		return ziel === undefined ? p.erledigt : ziel === 'ja';
 	};
-	const im_wagen = (p: Zeile) => (abhaken.wartet(p.id) ? vom_server(p) : abhaken.ist(p.id, vom_server(p)));
+	const im_wagen = (p: Zeile) => abhaken.platz(p.id, vom_server(p));
 	const abgehakt = (p: Zeile) => abhaken.ist(p.id, vom_server(p));
 	/**
 	 * Name der Zeile für VoiceOver und Sprachsteuerung: erst, was zu sehen
@@ -92,8 +90,22 @@
 	}
 	function abhaken_tippen(e: SubmitEvent, p: Zeile) {
 		e.preventDefault();
+		folge ??= data.posten.map((x) => x.id);
 		abhaken.tippen(p.id, vom_server(p));
 	}
+	/**
+	 * Solange Abgehaktes an seiner Stelle wartet, bleibt auch die Reihenfolge:
+	 * Der Server stellt Erledigtes nach hinten. Neues kommt so lange ans Ende.
+	 */
+	let folge = $state.raw<string[] | null>(null);
+	$effect(() => {
+		if (!abhaken.haelt) folge = null;
+	});
+	const geordnet = $derived.by(() => {
+		if (!folge) return data.posten;
+		const rang = new Map(folge.map((id, i) => [id, i]));
+		return data.posten.toSorted((a, b) => (rang.get(a.id) ?? rang.size) - (rang.get(b.id) ?? rang.size));
+	});
 	onMount(() => {
 		// Geht Styr in den Hintergrund, wird nicht mehr gewartet.
 		const weg = () =>
@@ -133,7 +145,7 @@
 		document.cookie = `styr_laden=${schluessel ?? ''}; path=${cookie_pfad('/liste')}; max-age=${schluessel ? 31536000 : 0}; samesite=lax${sicher}`;
 	}
 
-	const alle_offen = $derived(data.posten.filter((p) => !im_wagen(p)));
+	const alle_offen = $derived(geordnet.filter((p) => !im_wagen(p)));
 	const offen = $derived(alle_offen.filter((p) => gilt_fuer(p.laden, filter)));
 	const anderswo = $derived(alle_offen.filter((p) => !gilt_fuer(p.laden, filter)));
 	/* Seit 2026-12-06 immer da, sobald etwas offen ist, mit der Zahl je
@@ -147,7 +159,7 @@
 	const anderswo_bei = $derived(
 		[...new Set(anderswo.map((p) => laden_von(p.laden)?.name).filter(Boolean))].join(' und ')
 	);
-	const erledigt = $derived(data.posten.filter((p) => im_wagen(p)));
+	const erledigt = $derived(geordnet.filter((p) => im_wagen(p)));
 	const ist_leer = $derived(data.posten.length === 0);
 
 	/** Startvorschläge, solange Styr noch nichts kennt. */
@@ -174,7 +186,7 @@
 				wert: d.eingabe !== d.name ? d.eingabe.slice(0, -d.name.length).trim() : undefined,
 				tun: () => {
 					dran_menue = null;
-					void absenden('hinzufuegen', { eingabe: d.eingabe }, `„${d.name}“`);
+					void absenden('hinzufuegen', { eingabe: d.eingabe }, `„${d.name}“`, '', { neu: true });
 				}
 			},
 			{
@@ -322,6 +334,7 @@
 	   „Überall · EDEKA · ALDI“. Einmal aufräumen, danach sitzt es, weil
 	   der Laden am Lebensmittel hängt. Gesendet wird erst bei „Fertig“. */
 	let zuordnen_offen = $state(false);
+	let zuordnen_sendet = $state(false);
 	let zuordnung = $state<Record<string, string | null>>({});
 	const zuordenbar = $derived(
 		[...new Map(alle_offen.filter((p) => p.lebensmittelId).map((p) => [p.lebensmittelId!, p])).values()].sort(
@@ -340,11 +353,16 @@
 				.filter((p) => (zuordnung[p.lebensmittelId!] ?? null) !== (p.laden ?? null))
 				.map((p) => [p.lebensmittelId!, zuordnung[p.lebensmittelId!] ?? ''])
 		);
-		zuordnen_offen = false;
-		if (Object.keys(geaendert).length === 0) return;
 		const n = Object.keys(geaendert).length;
-		if (await absenden('laeden', { zuordnung: JSON.stringify(geaendert) }, 'die Läden'))
-			hinweis_zeigen({ text: n === 1 ? '1 Laden zugeordnet' : `${n} Läden zugeordnet` });
+		if (n === 0) return void (zuordnen_offen = false);
+		if (zuordnen_sendet) return;
+		zuordnen_sendet = true;
+		const da = await absenden('laeden', { zuordnung: JSON.stringify(geaendert) }, 'die Läden');
+		zuordnen_sendet = false;
+		// Hat es nicht geklappt, bleibt das Blatt mit allem, was gewählt ist.
+		if (!da) return;
+		zuordnen_offen = false;
+		hinweis_zeigen({ text: n === 1 ? '1 Laden zugeordnet' : `${n} Läden zugeordnet` });
 	}
 
 	/* --- Einräumen (2026-12-04): Eingekauftes auf den Vorrat buchen ---
@@ -358,33 +376,29 @@
 
 	const sachen = (n: number) => (n === 1 ? '1 Sache' : `${n} Sachen`);
 
-	const eingeraeumt_melden: SubmitFunction = () =>
-		async ({ result, update }) => {
-			if (result.type === 'error' && am_netz(result.error)) {
-				keine_verbindung('der Wagen');
-				return;
-			}
-			await update();
-			if (result.type !== 'success' || !result.data) return;
-			const { geloescht, buchungen, eingeraeumt } = result.data as {
-				geloescht: unknown[];
-				buchungen: unknown[];
-				eingeraeumt: number;
-			};
-			const rest = geloescht.length - eingeraeumt;
+	/** Was gerade im Wagen zu sehen ist, und nur das wird weggeräumt: Vielleicht hakt in diesem Moment noch jemand etwas ab. */
+	const gesehen = $derived(erledigt.map((p) => p.id).join(','));
+
+	const eingeraeumt_melden = netz_sicher('der Wagen', async (eingang) => {
+		const { result } = eingang;
+		await ergebnis_setzen(eingang);
+		if (result.type !== 'success' || !result.data) return;
+		const { geloescht, buchungen, eingeraeumt } = result.data as {
+			geloescht: unknown[];
+			buchungen: unknown[];
+			eingeraeumt: number;
+		};
+		const rest = geloescht.length - eingeraeumt;
+		// Waren beide zugleich dran, hat es der andere schon weggeräumt.
+		if (geloescht.length > 0)
 			hinweis_zeigen({
 				text:
 					`${sachen(eingeraeumt)} in den Vorrat geräumt` +
 					(rest > 0 ? `, ${rest} nur weggeräumt` : ''),
-				rueckgaengig: async () => {
-					await absenden(
-						'einraeumen_zurueck',
-						{ zeilen: JSON.stringify(geloescht), buchungen: JSON.stringify(buchungen) },
-						'der Wagen'
-					);
-				}
+				rueckgaengig: zuruecknehmen('einraeumen_zurueck', { zeilen: JSON.stringify(geloescht), buchungen: JSON.stringify(buchungen) }, 'der Wagen', '/liste')
 			});
-		};
+		await neu_laden();
+	});
 
 	function aufraeumen_tippen(e: MouseEvent) {
 		if (data.einraeumbar === 0) return; // gewöhnliches Absenden
@@ -511,7 +525,7 @@
 	{#each abschnitte as [schluessel, posten] (schluessel)}
 		<section>
 			<h2>{abschnitt_titel(schluessel)}</h2>
-			<ul class="zeilen">
+			<ul class="zeilen" class:gleitet={abhaken.gleitet}>
 				{#each posten as p (p.id)}
 					<li
 						use:langer_druck={(r) => menue_oeffnen(p, r)}
@@ -595,6 +609,7 @@
 						'der Wagen'
 					)}
 				>
+					<input type="hidden" name="gesehen" value={gesehen} />
 					<button type="submit" class="textknopf" onclick={aufraeumen_tippen}>Aufräumen</button>
 				</form>
 				<form
@@ -603,9 +618,11 @@
 					class="versteckt"
 					bind:this={einraeum_formular}
 					use:enhance={eingeraeumt_melden}
-				></form>
+				>
+					<input type="hidden" name="gesehen" value={gesehen} />
+				</form>
 			</div>
-			<ul class="zeilen">
+			<ul class="zeilen" class:gleitet={abhaken.gleitet}>
 				{#each erledigt as p (p.id)}
 					<li
 						use:langer_druck={(r) => menue_oeffnen(p, r)}
@@ -680,7 +697,7 @@
 		<button type="button" class="kopfknopf" onclick={() => (zuordnen_offen = false)}>Abbrechen</button>
 	{/snippet}
 	{#snippet rechts()}
-		<button type="button" class="kopfknopf fett" onclick={zuordnen_sichern}>Fertig</button>
+		<button type="button" class="kopfknopf fett" disabled={zuordnen_sendet} onclick={zuordnen_sichern}>Fertig</button>
 	{/snippet}
 
 	<p class="zuordnen-text">
@@ -747,7 +764,7 @@
 	offen={mengendialog !== null}
 	titel="Menge für „{mengendialog?.bezeichnung ?? ''}“"
 	text="Zum Beispiel 500 g, 2 oder 3 Kisten. Leer heißt: ohne Menge."
-	wert={mengendialog ? menge_zeigen(mengendialog.menge, mengendialog.einheit) : ''}
+	wert={mengendialog ? menge_genau(mengendialog.menge, mengendialog.einheit) : ''}
 	platzhalter="500 g"
 	onsichern={menge_sichern}
 	onschliessen={() => (mengendialog = null)}
@@ -851,6 +868,11 @@
 		from {
 			transform: scale(0.6);
 		}
+	}
+
+	/* Die Zeilen rücken gerade auf: Lieber kein Haken als der falsche. */
+	.gleitet .abhaken {
+		pointer-events: none;
 	}
 
 	/* Abgehakt, aber noch an der alten Stelle (lib/abhaken.svelte.ts). */

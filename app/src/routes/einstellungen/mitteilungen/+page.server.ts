@@ -22,7 +22,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 	return {
 		push_eingerichtet: push_bereit(),
 		push_schluessel: VAPID_PUBLIC_KEY ?? null,
-		geraete: await geraete_von(b.id),
+		geraete: await geraete_von(b.id, true),
 		melden: {
 			morgens: b.meldenMorgens,
 			timer: b.meldenTimer,

@@ -8,7 +8,7 @@ import { frei, ganzzahl, gruppe, id, ja_nein, mehrere, text, zahl } from './feld
 import { kennung, rezept_id } from './kennung';
 import { geplante_portionen } from '../essensplan';
 import { Fachfehler } from '../fehler';
-import { laufende_sitzung, wird_gekocht } from '../kochen';
+import { laufende_sitzung, TIMER_HOECHSTENS_S, wird_gekocht } from '../kochen';
 import { rezept_entfalten } from '../rezept_entfalten';
 import { schritt_finden } from '../rezept_handgriffe';
 import { rezept_vorhanden } from '../rezepte';
@@ -164,7 +164,7 @@ export const befehle = [
 		art: 'schreibend',
 		felder: {
 			rezept: REZEPT,
-			sekunden: ganzzahl('Dauer', { von: 1, bis: 604_800 }),
+			sekunden: ganzzahl('Dauer', { von: 1, bis: TIMER_HOECHSTENS_S }),
 			schritt: frei(SCHRITT)
 		},
 		tun: async (e, z) => {

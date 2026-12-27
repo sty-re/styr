@@ -26,7 +26,7 @@ export const als_fachfehler = (f: unknown): Fachfehler | null =>
 /** Für Formularaktionen: Fachfehler wird `fail()`, alles andere fliegt weiter. */
 export function als_fail(f: unknown) {
 	const fach = als_fachfehler(f);
-	if (fach) return fail(fach.status, { fehler: fach.message });
+	if (fach) return fail(fach.status, { ...fach.daten, fehler: fach.message });
 	throw f;
 }
 

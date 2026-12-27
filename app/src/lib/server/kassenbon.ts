@@ -25,6 +25,7 @@ import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lte, or, sql }
 import { db } from './db';
 import { benutzer, bonMenge, bonName, bonZeile, einkaufsposten, kauf, lebensmittel, vorrat, vorratBuchung } from './db/schema';
 import { bon_schluessel, bon_sperren, eingeraeumte_zeilen, ins_lot, umfeld, zeilen_zuruecknehmen } from './bon_zeilen';
+import { lebensmittel_sperren } from './sperre';
 import { Fachfehler } from './fehler';
 import { lagerorte_lesen, ort_gueltig } from './lagerorte';
 import { lebensmittel_finden } from './lebensmittel';
@@ -313,6 +314,9 @@ async function kaeufe_vermerken(tx: Abfrage, b: Bon, lebensmittelId: string, p: 
 	return { etwas, liste };
 }
 
+/** Alle Lebensmittel, die das Einräumen anfassen könnte. */
+const waren_von = (plan: Geplant[]) => plan.flatMap((p) => [p.lebensmittel?.id, p.listeId]).filter((id) => typeof id === 'string');
+
 /** `zeilen`: was dieser Aufruf eingeräumt hat, dafür gibt es „Rückgängig“. `gebucht`: wie viele davon der Bon selbst bucht. */
 async function einraeumen(tx: Abfrage, b: Bon, o: Einraeumen, nur?: number): Promise<{ gebucht: number; zeilen: number[]; liste: boolean }> {
 	const kasse = kasse_von(b);
@@ -320,7 +324,10 @@ async function einraeumen(tx: Abfrage, b: Bon, o: Einraeumen, nur?: number): Pro
 	const zeilen: number[] = [];
 	const neu = new Set<string>();
 	let liste = false;
-	for (const p of await planen(b, tx)) {
+	const plan = await planen(b, tx);
+	// Trägt jemand dieselbe Ware im selben Moment von Hand ein, stünde sie sonst zweimal da. Hier und nicht erst beim Buchen: Dann wären schon Vorratszeilen fest.
+	await lebensmittel_sperren(tx, waren_von(plan));
+	for (const p of plan) {
 		if (p.drin || (nur !== undefined && p.nr !== nur) || (o.nur_sichere && !p.sicher)) continue;
 		const hinein = p.stand === 'bereit' || p.stand === 'eingeraeumt';
 		// Brot führt der Vorrat nicht, von der Liste geht es trotzdem. Dass es Brot ist, sagt nur der Name, also nicht von selbst.
@@ -423,6 +430,9 @@ export async function bon_merken(b: Bon, nr: number, w: Wahl, o: Omit<Einraeumen
 		const [alt] = await tx.select().from(bonName).where(dieser_name(b, z));
 		const [f] = await tx.select().from(bonZeile).where(and(eq(bonZeile.beleg, b.beleg), eq(bonZeile.nr, nr)));
 		const drin = f !== undefined && f.menge > 0;
+		// Vor dem Zurücknehmen, denn das hält schon Vorratszeilen fest. Wer von Hand einträgt, nimmt erst die Ware und dann die Zeile.
+		const da = await lebensmittel_sperren(tx, [...(f ? [f.lebensmittelId] : []), ...(l ? [l.id] : []), ...waren_von(await planen(b, tx))]);
+		if (l && !da.has(l.id)) throw new Fachfehler('Das ging gerade nicht. Bitte noch einmal versuchen.', 409);
 		// Dasselbe Lebensmittel, nur eine andere Menge: Dann ändert sich die Zeile, und was schon gegessen ist, bleibt gegessen.
 		const nur_menge = drin && l !== null && f.lebensmittelId === l.id && in_einheit(1, einheit, f.einheit) !== null;
 		const zurueck = nur_menge ? { liste: false } : await zeilen_zuruecknehmen(tx, b.beleg, [nr]);

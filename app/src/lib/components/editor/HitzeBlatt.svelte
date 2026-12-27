@@ -1,5 +1,6 @@
 <script lang="ts">
 	/** Hitze: am Herd eine Stufe, im Ofen Grad mit Betriebsart. */
+	import { untrack } from 'svelte';
 	import { hitze_setzen } from '#lib/rezept_bearbeiten';
 	import type { RezeptEditor } from '#lib/rezept_editor.svelte';
 	import { grad_weiter } from '#lib/schrittweite';
@@ -22,8 +23,10 @@
 
 	let ofen = $state(false);
 	$effect(() => {
-		const da = schritt ? editor.dok.schritte.find((x) => x.id === schritt) : null;
-		if (schritt) ofen = da?.grad != null || (da?.platz === 'ofen' && !da.hitze);
+		if (!schritt) return;
+		// Nur beim Öffnen: Solange jemand die Grad neu tippt oder zuerst die Betriebsart wählt, bleibt er im Ofen.
+		const da = untrack(() => editor.dok.schritte.find((x) => x.id === schritt));
+		ofen = da?.grad != null || ARTEN.includes(da?.hitze ?? '') || (da?.platz === 'ofen' && !da.hitze);
 	});
 	const setzen = (grad: number | null, hitze: string | null, gruppe?: string) =>
 		s && editor.aendern((d) => hitze_setzen(d, s.id, { grad, hitze }), gruppe && `hitze:${s.id}`);

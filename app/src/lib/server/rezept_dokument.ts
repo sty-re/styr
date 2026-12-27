@@ -35,12 +35,13 @@ import {
 } from '#lib/rezept_dokument';
 import { einheit_waehlen, name_aufraeumen } from '#lib/eingabe';
 import { einheit_grundform } from '#lib/menge';
+import { LESART, berichtigt } from '#lib/schritt_details';
 import { ist_freitext } from '#lib/rezept_lesen';
 import { rezept_leer } from '#lib/rezept_bearbeiten';
 import { ist_uuid } from '#lib/uuid';
 import { db } from './db';
 import { aufnahme, aufnahmeHandlung, benutzer, lebensmittel, rezept, rezeptFassung, rezeptSchritt, rezeptSchrittBild, rezeptZutat } from './db/schema';
-import { lebensmittel_finden } from './lebensmittel';
+import { gebinde_im_namen, lebensmittel_finden } from './lebensmittel';
 import { melden } from './live';
 import { fotos_aufraeumen } from './schrittbilder';
 import type { Abfrage } from './vorrat';
@@ -63,6 +64,8 @@ export type Dokumentstand = {
 	geaendertAm: Date;
 	geaendertVon: string | null;
 	geaendertAnlass: string | null;
+	/** Womit Zeit und Hitze gelesen sind (`LESART`). `dokument` ist schon berichtigt. */
+	lesart: number;
 	dokument: Rezeptdokument;
 	/** Die letzten Sicherungen, die der Editor nummeriert hat, siehe `rezept.sicherungen`. */
 	sicherungen: { id: string; version: number }[];
@@ -71,6 +74,9 @@ export type Dokumentstand = {
 };
 
 /* --- Lesen ----------------------------------------------------------- */
+
+const gleich = <T>(x: T): T => x;
+const neu_gelesen = <D extends Rezeptdokument>(d: D): D => ({ ...d, schritte: d.schritte.map(berichtigt) });
 
 /** Mehrere Rezepte mit drei Abfragen, `null` heißt alle. Was es nicht gibt, fehlt. */
 export async function dokumente_lesen(ids: string[] | null, q: Abfrage = db): Promise<Dokumentstand[]> {
@@ -103,6 +109,7 @@ export async function dokumente_lesen(ids: string[] | null, q: Abfrage = db): Pr
 				geaendertAm: r.geaendertAm,
 				geaendertVon: r.geaendertVon,
 				geaendertAnlass: r.geaendertAnlass,
+				lesart: r.lesart,
 				dokument: {
 					titel: r.titel,
 					beschreibung: r.beschreibung,
@@ -119,6 +126,7 @@ export async function dokumente_lesen(ids: string[] | null, q: Abfrage = db): Pr
 			}
 		])
 	);
+	const aeltere = new Set(koepfe.filter((r) => r.lesart < LESART).map((r) => r.id));
 	const je_schritt = new Map<string, Zutatzeile[]>();
 	for (const { s, bildTyp } of schritte) {
 		const stand = staende.get(s.rezeptId);
@@ -129,12 +137,9 @@ export async function dokumente_lesen(ids: string[] | null, q: Abfrage = db): Pr
 		stand.dokument.schritte.push({
 			id: s.id,
 			abschnitt: s.abschnitt,
-			text: s.text,
-			dauer_s: s.dauerSekunden,
+			...(aeltere.has(s.rezeptId) ? berichtigt : gleich)({ text: s.text, dauer_s: s.dauerSekunden, grad: s.grad, hitze: s.hitze }),
 			laeuft_allein: s.laeuftAllein,
 			platz: s.platz,
-			grad: s.grad,
-			hitze: s.hitze,
 			nach: s.nach,
 			bildId: s.bildId,
 			unterrezept: s.unterrezeptId ? { id: s.unterrezeptId, faktor: s.unterrezeptFaktor } : null,
@@ -170,6 +175,19 @@ const zutaten_aendern = (d: Rezeptdokument, wie: (z: Zutatzeile) => Zutatzeile):
 	zutaten: d.zutaten.map(wie)
 });
 
+/** Zeigt etwas auf eine Zeile, die es nicht (mehr) gibt, meldet Postgres 23503. */
+const fehlt_etwas = (f: unknown) => (f as { code?: string })?.code === '23503' || (f as { cause?: { code?: string } })?.cause?.code === '23503';
+
+/** Legt jemand in diesem Moment zwei Lebensmittel zusammen, gibt es das eben gefundene beim Schreiben nicht mehr. Dann noch einmal von vorn, mit neu gesuchten Namen. */
+async function notfalls_zweimal<T>(tun: () => Promise<T>): Promise<T> {
+	try {
+		return await tun();
+	} catch (f) {
+		if (!fehlt_etwas(f)) throw f;
+		return tun();
+	}
+}
+
 /** Gibt jeder Zutat ihr Lebensmittel. Läuft über `db`, also nie in einer Transaktion aufrufen. */
 async function lebensmittel_zuordnen(d: Rezeptdokument, bisher: Rezeptdokument | null): Promise<Rezeptdokument> {
 	const zutaten = alle_zutaten(d);
@@ -188,7 +206,13 @@ async function lebensmittel_zuordnen(d: Rezeptdokument, bisher: Rezeptdokument |
 		else if (!z.name || (alt && !alt.lebensmittelId && alt.name === z.name) || ist_freitext(z.name))
 			neu.set(z.id, { ...z, einheit, lebensmittelId: null });
 		else {
-			const l = await lebensmittel_finden(name_aufraeumen(z.name), einheit);
+			const name = name_aufraeumen(z.name);
+			const ganz = await gebinde_im_namen(name, einheit);
+			if (ganz) {
+				neu.set(z.id, { ...z, name: ganz.name, lebensmittelId: ganz.id, einheit: einheit_waehlen(z.menge, null, ganz.standardEinheit) });
+				continue;
+			}
+			const l = await lebensmittel_finden(name, einheit);
 			neu.set(z.id, { ...z, lebensmittelId: l.id, einheit: einheit_waehlen(z.menge, einheit, l.standardEinheit) });
 		}
 	}
@@ -227,6 +251,9 @@ async function fotos_pruefen(tx: Abfrage, id: string, d: Rezeptdokument): Promis
 	return { ...d, bildId: da(d.bildId), schritte: d.schritte.map((s) => (s.bildId && !eigene.has(s.bildId) ? { ...s, bildId: null } : s)) };
 }
 
+/** Wer ein Rezept in ein anderes setzt oder eins löscht, das in einem steckt, ist damit allein. */
+const unterrezepte_sperren = (tx: Abfrage) => tx.execute(sql`select pg_advisory_xact_lock(hashtext('styr:unterrezepte'))`);
+
 /**
  * Rezepte im Rezept: Es muss sie geben, keins steckt in sich selbst, und
  * das Ganze bleibt überschaubar. Ein Entwurf kommt nicht neu hinein.
@@ -235,7 +262,7 @@ async function unterrezepte_pruefen(tx: Abfrage, id: string, d: Rezeptdokument, 
 	const ids = [...new Set(d.schritte.flatMap((s) => s.unterrezept?.id ?? []))];
 	if (ids.length > 0) {
 		// Sonst könnten zwei Rezepte zur selben Zeit einander aufnehmen.
-		await tx.execute(sql`select pg_advisory_xact_lock(hashtext('styr:unterrezepte'))`);
+		await unterrezepte_sperren(tx);
 		const da = await tx.select({ id: rezept.id, entwurf: rezept.entwurf }).from(rezept).where(inArray(rezept.id, ids));
 		const nr = d.schritte.findIndex((s) => s.unterrezept && !da.some((r) => r.id === s.unterrezept!.id));
 		if (nr >= 0) throw new DokumentFehler(`Das Rezept in Schritt ${nr + 1} gibt es nicht mehr.`);
@@ -347,7 +374,8 @@ const kopf = (d: Rezeptdokument) => ({
 	dauerMinuten: d.dauer_minuten,
 	quelle: d.quelle,
 	bildId: d.bildId,
-	fraglich: d.fraglich
+	fraglich: d.fraglich,
+	lesart: LESART
 });
 
 /** Derselbe Inhalt? Namen zählen nur, wo kein Lebensmittel dahintersteht. */
@@ -402,46 +430,52 @@ export async function dokument_sichern(
 	const vorab = await dokument_lesen(id);
 	if (!vorab) return { art: 'fehlt' };
 	if (vorab.version !== version) return { art: 'veraltet', stand: vorab };
-	const geprueft = dokument_pruefen(dokument, grenzen_fuer(vorab.dokument, wie ?? null), vorab.dokument.bildId, vorab.dokument.fraglich);
+	let geprueft = dokument_pruefen(dokument, grenzen_fuer(vorab.dokument, wie ?? null), vorab.dokument.bildId, vorab.dokument.fraglich);
+	// War der Editor schon vor der neuen Lesart offen, schickt er noch die alten Werte.
+	if (vorab.lesart < LESART) geprueft = neu_gelesen(geprueft);
 	const entwurf = vorab.entwurf && !fertig;
 	if (!entwurf && !geprueft.titel) throw new DokumentFehler('Ohne Namen geht es nicht.');
-	const zugeordnet = await lebensmittel_zuordnen(geprueft, vorab.dokument);
 
 	let geaendert = false;
-	const ergebnis = await db.transaction(async (tx): Promise<Gesichert> => {
-		await tx.select({ id: rezept.id }).from(rezept).where(eq(rezept.id, id)).for('update');
-		const bisher = await dokument_lesen(id, tx);
-		if (!bisher) return { art: 'fehlt' };
-		if (bisher.version !== version) return { art: 'veraltet', stand: bisher };
+	const ergebnis = await notfalls_zweimal(async () => {
+		const zugeordnet = await lebensmittel_zuordnen(geprueft, vorab.dokument);
+		return db.transaction(async (tx): Promise<Gesichert> => {
+			// Vor der eigenen Zeile: Setzen zwei zugleich ihre Rezepte ineinander, hielte sonst jeder fest, was der andere braucht.
+			if (zugeordnet.schritte.some((s) => s.unterrezept)) await unterrezepte_sperren(tx);
+			await tx.select({ id: rezept.id }).from(rezept).where(eq(rezept.id, id)).for('update');
+			const bisher = await dokument_lesen(id, tx);
+			if (!bisher) return { art: 'fehlt' };
+			if (bisher.version !== version) return { art: 'veraltet', stand: bisher };
 
-		await fremde_ids_ablehnen(tx, id, zugeordnet);
-		const neu = await fotos_pruefen(tx, id, zugeordnet);
-		const gezaehlt = {
-			version: version + 1,
-			...(sicherung ? { sicherungen: [...bisher.sicherungen, { id: sicherung, version: version + 1 }].slice(-SICHERUNGEN_GEMERKT) } : {})
-		};
-		if (entwurf === bisher.entwurf && gleicher_inhalt(neu, bisher.dokument)) {
+			await fremde_ids_ablehnen(tx, id, zugeordnet);
+			const neu = await fotos_pruefen(tx, id, zugeordnet);
+			const gezaehlt = {
+				version: version + 1,
+				...(sicherung ? { sicherungen: [...bisher.sicherungen, { id: sicherung, version: version + 1 }].slice(-SICHERUNGEN_GEMERKT) } : {})
+			};
+			if (entwurf === bisher.entwurf && gleicher_inhalt(neu, bisher.dokument)) {
+				await dazu?.(tx);
+				if (!neue_version) return { art: 'gesichert', stand: bisher };
+				await tx.update(rezept).set({ ...gezaehlt, geaendertAm: bisher.geaendertAm }).where(eq(rezept.id, id));
+				return { art: 'gesichert', stand: (await dokument_lesen(id, tx))! };
+			}
+			await unterrezepte_pruefen(tx, id, neu, bisher.dokument);
+
+			// Wer im Editor „Fertig“ sagt, beendete sonst die Aufnahme, an der gerade jemand kocht.
+			if (fertig && bisher.entwurf && anlass !== 'aufnahme' && (await wird_aufgenommen(tx, id)))
+				throw new DokumentFehler('Dieses Rezept wird gerade aufgenommen. Fertig wird es dort.');
+
+			await fassung_festhalten(tx, bisher, wer, anlass, jetzt, immer_fassung);
+			await zeilen_schreiben(tx, id, neu);
+			await tx
+				.update(rezept)
+				.set({ ...kopf(neu), ...gezaehlt, entwurf, geaendertAm: new Date(jetzt), geaendertVon: wer, geaendertAnlass: anlass })
+				.where(eq(rezept.id, id));
 			await dazu?.(tx);
-			if (!neue_version) return { art: 'gesichert', stand: bisher };
-			await tx.update(rezept).set({ ...gezaehlt, geaendertAm: bisher.geaendertAm }).where(eq(rezept.id, id));
+			await fotos_aufraeumen(id, tx, jetzt);
+			geaendert = true;
 			return { art: 'gesichert', stand: (await dokument_lesen(id, tx))! };
-		}
-		await unterrezepte_pruefen(tx, id, neu, bisher.dokument);
-
-		// Wer im Editor „Fertig“ sagt, beendete sonst die Aufnahme, an der gerade jemand kocht.
-		if (fertig && bisher.entwurf && anlass !== 'aufnahme' && (await wird_aufgenommen(tx, id)))
-			throw new DokumentFehler('Dieses Rezept wird gerade aufgenommen. Fertig wird es dort.');
-
-		await fassung_festhalten(tx, bisher, wer, anlass, jetzt, immer_fassung);
-		await zeilen_schreiben(tx, id, neu);
-		await tx
-			.update(rezept)
-			.set({ ...kopf(neu), ...gezaehlt, entwurf, geaendertAm: new Date(jetzt), geaendertVon: wer, geaendertAnlass: anlass })
-			.where(eq(rezept.id, id));
-		await dazu?.(tx);
-		await fotos_aufraeumen(id, tx, jetzt);
-		geaendert = true;
-		return { art: 'gesichert', stand: (await dokument_lesen(id, tx))! };
+		});
 	});
 	if (geaendert) melden('rezepte');
 	return ergebnis;
@@ -451,7 +485,8 @@ export async function dokument_sichern(
  * Legt ein Rezept an, auch leer als Entwurf. `dazu` läuft in derselben
  * Transaktion vor den Schritten, für Fotos, auf die sie zeigen. `vorlage`
  * ist das Rezept, von dem dieses eine Kopie ist: Was dort ging, geht auch hier.
- * `danach` läuft zum Schluss, ebenfalls darin.
+ * `danach` läuft zum Schluss, ebenfalls darin. `schon_da` läuft zuerst: Nennt
+ * es eine Id, gibt es das Rezept schon, und es entsteht keins.
  */
 export async function rezept_anlegen(
 	dokument: unknown,
@@ -461,35 +496,43 @@ export async function rezept_anlegen(
 		varianteVon?: string;
 		vorlage?: Rezeptdokument;
 		anlass?: Anlass;
+		/** Die Id vergibt sonst die Datenbank. */
+		id?: string;
+		schon_da?: (tx: Abfrage) => Promise<string | null>;
 		dazu?: (tx: Abfrage, id: string) => Promise<void>;
 		danach?: (tx: Abfrage, id: string) => Promise<void>;
 	}
 ): Promise<string> {
 	const geprueft = dokument_pruefen(dokument, grenzen_fuer(o.vorlage ?? null));
 	if (!o.entwurf && !geprueft.titel) throw new DokumentFehler('Ohne Namen geht es nicht.');
-	const zugeordnet = await lebensmittel_zuordnen(geprueft, null);
-	const id = await db.transaction(async (tx) => {
-		const [r] = await tx
-			.insert(rezept)
-			.values({
-				...kopf(zugeordnet),
-				// Das Foto gibt es noch nicht, es kommt mit `dazu`.
-				bildId: null,
-				entwurf: o.entwurf ?? false,
-				varianteVon: o.varianteVon,
-				angelegtVon: o.wer,
-				geaendertVon: o.wer,
-				geaendertAnlass: o.anlass ?? 'bearbeitet'
-			})
-			.returning({ id: rezept.id });
-		await o.dazu?.(tx, r.id);
-		await fremde_ids_ablehnen(tx, r.id, zugeordnet);
-		const d = await fotos_pruefen(tx, r.id, zugeordnet);
-		await unterrezepte_pruefen(tx, r.id, d, o.vorlage ?? null);
-		await zeilen_schreiben(tx, r.id, d);
-		if (d.bildId) await tx.update(rezept).set({ bildId: d.bildId }).where(eq(rezept.id, r.id));
-		await o.danach?.(tx, r.id);
-		return r.id;
+	const id = await notfalls_zweimal(async () => {
+		const zugeordnet = await lebensmittel_zuordnen(geprueft, null);
+		return db.transaction(async (tx) => {
+			const da = await o.schon_da?.(tx);
+			if (da) return da;
+			const [r] = await tx
+				.insert(rezept)
+				.values({
+					id: o.id,
+					...kopf(zugeordnet),
+					// Das Foto gibt es noch nicht, es kommt mit `dazu`.
+					bildId: null,
+					entwurf: o.entwurf ?? false,
+					varianteVon: o.varianteVon,
+					angelegtVon: o.wer,
+					geaendertVon: o.wer,
+					geaendertAnlass: o.anlass ?? 'bearbeitet'
+				})
+				.returning({ id: rezept.id });
+			await o.dazu?.(tx, r.id);
+			await fremde_ids_ablehnen(tx, r.id, zugeordnet);
+			const d = await fotos_pruefen(tx, r.id, zugeordnet);
+			await unterrezepte_pruefen(tx, r.id, d, o.vorlage ?? null);
+			await zeilen_schreiben(tx, r.id, d);
+			if (d.bildId) await tx.update(rezept).set({ bildId: d.bildId }).where(eq(rezept.id, r.id));
+			await o.danach?.(tx, r.id);
+			return r.id;
+		});
 	});
 	melden('rezepte');
 	return id;
@@ -518,7 +561,10 @@ export async function rezept_wieder_anlegen(id: string, wer: string, jetzt = Dat
  */
 export async function rezept_loeschen(id: string): Promise<void> {
 	if (!ist_uuid(id)) return;
-	await db.transaction((tx) => zeilen_loeschen(tx, id));
+	await db.transaction(async (tx) => {
+		await unterrezepte_sperren(tx);
+		await zeilen_loeschen(tx, id);
+	});
 	melden('rezepte');
 }
 
@@ -572,6 +618,11 @@ export async function leeren_entwurf_loeschen(id: string, auch_aufnahme = false)
 
 /* --- Fassungen und Varianten ------------------------------------------ */
 
+/** Was in einer Fassung steht, Zeit und Hitze so gelesen wie heute. */
+function fassung_auspacken({ lesart = 1, ...inhalt }: Fassungsinhalt): Fassungsinhalt {
+	return lesart < LESART ? neu_gelesen(inhalt) : inhalt;
+}
+
 async function fassung_festhalten(tx: Abfrage, bisher: Dokumentstand, wer: string | null, anlass: Anlass, jetzt: number, immer: boolean | string) {
 	const d = bisher.dokument;
 	// Nur ein Name ist noch kein Stand, den jemand zurückwill.
@@ -587,7 +638,7 @@ async function fassung_festhalten(tx: Abfrage, bisher: Dokumentstand, wer: strin
 		.orderBy(desc(rezeptFassung.nr))
 		.limit(1);
 	if (letzte) {
-		const { vor_dem_umzug: _, ...inhalt } = letzte.inhalt;
+		const { vor_dem_umzug: _, ...inhalt } = fassung_auspacken(letzte.inhalt);
 		if (gleicher_inhalt(inhalt, d)) {
 			if (name && !letzte.name) await tx.update(rezeptFassung).set({ name }).where(eq(rezeptFassung.id, letzte.id));
 			return;
@@ -598,7 +649,7 @@ async function fassung_festhalten(tx: Abfrage, bisher: Dokumentstand, wer: strin
 		nr: (letzte?.nr ?? 0) + 1,
 		name,
 		anlass: (bisher.geaendertAnlass as Anlass | null) ?? 'bearbeitet',
-		inhalt: d,
+		inhalt: { ...d, lesart: LESART },
 		angelegtVon: bisher.geaendertVon,
 		// Wann dieser Stand entstanden ist, nicht wann er abgelöst wurde.
 		angelegtAm: bisher.geaendertAm
@@ -637,7 +688,7 @@ export async function fassung_behalten(rezeptId: string, id: string, dokument: u
 	return db.transaction(async (tx) => {
 		const [r] = await tx.select({ id: rezept.id }).from(rezept).where(eq(rezept.id, rezeptId)).for('update');
 		if (!r) return false;
-		const inhalt = await fotos_pruefen(tx, rezeptId, geprueft);
+		const inhalt = { ...(await fotos_pruefen(tx, rezeptId, geprueft)), lesart: LESART };
 		const [schon] = await tx.select().from(rezeptFassung).where(eq(rezeptFassung.id, id));
 		if (schon) {
 			if (schon.rezeptId !== rezeptId || schon.angelegtVon !== wer) throw new DokumentFehler('Diese Fassung gehört zu etwas anderem.');
@@ -695,7 +746,7 @@ export async function fassung_lesen(rezeptId: string, fassungId: string): Promis
 		.select({ inhalt: rezeptFassung.inhalt })
 		.from(rezeptFassung)
 		.where(and(eq(rezeptFassung.id, fassungId), eq(rezeptFassung.rezeptId, rezeptId)));
-	return f?.inhalt ?? null;
+	return f ? fassung_auspacken(f.inhalt) : null;
 }
 
 /** Eine Fassung gilt wieder. Der Stand davor wird selbst eine, es geht also nichts verloren. */
@@ -716,19 +767,30 @@ export async function fassung_zurueckholen(
 	return dokument_sichern(rezeptId, { ...inhalt, schritte, fraglich: inhalt.fraglich ?? [] }, version, wer, 'zurueckgeholt', { jetzt, wie: inhalt });
 }
 
-/** Eine Kopie zum Abwandeln. null, wenn es das Rezept nicht gibt. */
-export async function variante_anlegen(rezeptId: string, wer: string | null, titel?: string): Promise<string | null> {
+/**
+ * Eine Kopie zum Abwandeln. null, wenn es das Rezept nicht gibt. `id`
+ * vergibt der Editor: Ging nur die Antwort verloren und kommt dieselbe noch
+ * einmal, bleibt es bei der einen Variante.
+ */
+export async function variante_anlegen(rezeptId: string, wer: string | null, titel?: string, id?: string): Promise<string | null> {
 	const stand = await dokument_lesen(rezeptId);
 	if (!stand) return null;
 	const d = stand.dokument;
-	return (await kopie_anlegen(rezeptId, { ...d, titel: (titel ?? `${d.titel.slice(0, 109)} (Variante)`).trim() }, { wer })).id;
+	const schon_da = async (tx: Abfrage): Promise<string | null> => {
+		if (!id) return null;
+		await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`styr:variante:${id}`}))`);
+		const [r] = await tx.select({ von: rezept.varianteVon }).from(rezept).where(eq(rezept.id, id));
+		if (r && r.von !== rezeptId) throw new DokumentFehler('Diese Id gehört zu einem anderen Rezept.');
+		return r ? id : null;
+	};
+	return (await kopie_anlegen(rezeptId, { ...d, titel: (titel ?? `${d.titel.slice(0, 109)} (Variante)`).trim() }, { wer, id, schon_da })).id;
 }
 
 /** Dokument `d` von Rezept `rezeptId` als neues Rezept, mit eigenen Ids und eigenen Fotos. `ids`: alte Id → neue. */
 export async function kopie_anlegen(
 	rezeptId: string,
 	d: Rezeptdokument,
-	o: { wer: string | null; entwurf?: boolean; anlass?: Anlass; danach?: (tx: Abfrage, id: string, ids: Map<string, string>) => Promise<void> }
+	o: { wer: string | null; id?: string; schon_da?: (tx: Abfrage) => Promise<string | null>; entwurf?: boolean; anlass?: Anlass; danach?: (tx: Abfrage, id: string, ids: Map<string, string>) => Promise<void> }
 ): Promise<{ id: string; ids: Map<string, string> }> {
 	const neu = new Map<string, string>();
 	const andere = (id: string) => {

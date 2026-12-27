@@ -272,7 +272,8 @@ export async function sitzung_pruefen(
  * Abmelden (styr-intern #51): Sitzung löschen und ihr Refresh-Token beim
  * Anbieter widerrufen, wenn er dafür einen Endpunkt nennt. Der Widerruf
  * ist ein Versuch – ist der Anbieter nicht erreichbar, ist die Sitzung
- * trotzdem weg.
+ * trotzdem weg. Auf ihn wartet niemand: Hängt der Anbieter, dauerte das
+ * Abmelden sonst zehn Sekunden.
  */
 export const sitzung_beenden = (sitzungs_id: string) => sitzung_beenden_hash(sitzungs_hash(sitzungs_id));
 
@@ -282,12 +283,16 @@ export async function sitzung_beenden_hash(hash: string) {
 		.delete(sitzung)
 		.where(eq(sitzung.id, hash))
 		.returning({ refreshToken: sitzung.refreshToken });
-	if (!weg?.refreshToken || !anmeldung_konfig().oidc) return;
+	if (weg?.refreshToken && anmeldung_konfig().oidc) void widerrufen(weg.refreshToken);
+}
+
+/** Wirft nie. */
+async function widerrufen(refresh_token: string): Promise<void> {
 	try {
 		const konfig = await hole_konfiguration();
 		if (!konfig.serverMetadata().revocation_endpoint) return;
 		await Promise.race([
-			oidc.tokenRevocation(konfig, weg.refreshToken, { token_type_hint: 'refresh_token' }),
+			oidc.tokenRevocation(konfig, refresh_token, { token_type_hint: 'refresh_token' }),
 			new Promise((_, nein) => setTimeout(() => nein(new Error('keine Antwort nach 3 s')), 3000))
 		]);
 	} catch (ursache) {

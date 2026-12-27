@@ -114,6 +114,7 @@ export async function spaeter_zuordnen(
 	wer: Scanner
 ): Promise<void> {
 	const zeit = zeit_lesen(a.zeit) ?? new Date();
+	if (!(await db.$count(produkt, eq(produkt.id, produktId)))) throw new Fachfehler('Diesen Code gibt es nicht mehr.', 404);
 	await in_den_eingang(
 		produktId,
 		richtung_lesen(a.richtung),

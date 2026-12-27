@@ -54,6 +54,7 @@
 
 <script lang="ts">
 	import { tick } from '#lib/haptik';
+	import { stelle_halten } from '#lib/stelle';
 	import type { Snippet } from 'svelte';
 
 	let {
@@ -74,6 +75,8 @@
 	let zieht = $state(false);
 	let huelle: HTMLDivElement | undefined = $state();
 
+	/** Der Finger, der wischt. Ein zweiter zählt nicht mit. */
+	let finger: number | null = null;
 	let start_x = 0;
 	let start_y = 0;
 	let grund = 0;
@@ -92,7 +95,9 @@
 		versatz = seite === 'links' ? BREITE : -BREITE;
 	}
 
-	function ausloesen(aktion: Wischaktion) {
+	function ausloesen(aktion: Wischaktion, knopf?: HTMLElement) {
+		// Die Zeile geht, und die nächste rückt hierher. Ein zweiter Tipp hakte sie sonst ab.
+		stelle_halten(knopf);
 		tick();
 		schliessen();
 		aktion.ausfuehren();
@@ -116,7 +121,8 @@
 	 * den Rand hinauswandert.
 	 */
 	function beginnen(e: PointerEvent) {
-		if (e.pointerType === 'mouse' && e.button !== 0) return;
+		if ((e.pointerType === 'mouse' && e.button !== 0) || finger !== null) return;
+		finger = e.pointerId;
 		start_x = e.clientX;
 		start_y = e.clientY;
 		grund = versatz;
@@ -125,17 +131,34 @@
 
 		window.addEventListener('pointermove', bewegen);
 		window.addEventListener('pointerup', beenden);
-		window.addEventListener('pointercancel', beenden);
+		window.addEventListener('pointercancel', abbrechen);
 	}
 
 	function loesen() {
+		finger = null;
 		window.removeEventListener('pointermove', bewegen);
 		window.removeEventListener('pointerup', beenden);
-		window.removeEventListener('pointercancel', beenden);
+		window.removeEventListener('pointercancel', abbrechen);
+	}
+	// Verschwindet die Zeile mitten im Wischen, löst danach nichts mehr aus.
+	$effect(() => loesen);
+
+	/**
+	 * Das System hat den Finger übernommen: ein Anruf, die Mitteilungen, das
+	 * Scrollen. Das ist kein Loslassen – sonst löschte ein Wischen, das
+	 * niemand zu Ende geführt hat (2026-12-27).
+	 */
+	function abbrechen(e: PointerEvent) {
+		if (e.pointerId !== finger) return;
+		loesen();
+		const quer = richtung === 'quer';
+		richtung = 'unklar';
+		zieht = false;
+		if (quer) versatz = grund;
 	}
 
 	function bewegen(e: PointerEvent) {
-		if (richtung === 'laengs') return;
+		if (e.pointerId !== finger || richtung === 'laengs') return;
 		const dx = e.clientX - start_x;
 		const dy = e.clientY - start_y;
 
@@ -155,7 +178,8 @@
 		versatz = begrenzen(grund + dx);
 	}
 
-	function beenden() {
+	function beenden(e: PointerEvent) {
+		if (e.pointerId !== finger) return;
 		loesen();
 		if (richtung !== 'quer') {
 			richtung = 'unklar';
@@ -229,7 +253,7 @@
 				class="aktion"
 				class:zerstoerend={links.zerstoerend}
 				aria-label={links.vorlesen ?? links.beschriftung}
-				onclick={() => ausloesen(links)}
+				onclick={(e) => ausloesen(links, e.currentTarget)}
 				onfocus={() => oeffnen('links')}
 				onblur={schliessen}
 			>
@@ -245,7 +269,7 @@
 				class="aktion"
 				class:zerstoerend={rechts.zerstoerend}
 				aria-label={rechts.vorlesen ?? rechts.beschriftung}
-				onclick={() => ausloesen(rechts)}
+				onclick={(e) => ausloesen(rechts, e.currentTarget)}
 				onfocus={() => oeffnen('rechts')}
 				onblur={schliessen}
 			>

@@ -10,9 +10,8 @@
 	 * „Use an action sheet … to offer choices related to an intentional
 	 * action“).
 	 */
-	import { deserialize } from '$app/forms';
+	import { aktion_rufen, neu_laden, zur_anmeldung } from '#lib/netz';
 	import { pfad } from '#lib/pfad';
-	import { invalidateAll } from '$app/navigation';
 	import Aktionsblatt from './Aktionsblatt.svelte';
 	import Eingabedialog from './Eingabedialog.svelte';
 
@@ -42,11 +41,15 @@
 		}
 	});
 
-	async function senden(name: string, felder: Record<string, string>) {
-		const form = new FormData();
-		for (const [k, v] of Object.entries(felder)) form.set(k, v);
-		const antwort = await fetch(pfad(`/vorrat?/${name}`), { method: 'POST', body: form, headers: { 'x-sveltekit-action': 'true' } });
-		return deserialize(await antwort.text());
+	/** Schickt es ab. Geht es schief, steht der Grund unter dem Feld, und zurück kommt `null`. */
+	async function senden<T>(name: string, felder: Record<string, string>): Promise<T | null> {
+		const r = await aktion_rufen<T>(pfad(`/vorrat?/${name}`), felder);
+		if (r.art === 'ok') return r.daten;
+		if (r.art === 'abgemeldet') zur_anmeldung();
+		// Vielleicht ging nur die Antwort verloren. Was gilt, steht gleich da, und noch einmal schadet nicht.
+		else if (r.art === 'netz') void neu_laden();
+		fehler = r.art === 'nein' ? (r.fehler ?? 'Das hat nicht geklappt.') : 'Keine Verbindung zu Styr. Bitte noch einmal versuchen.';
+		return null;
 	}
 
 	async function sichern(name: string) {
@@ -56,21 +59,15 @@
 		beschaeftigt = true;
 		fehler = null;
 		try {
-			const r = await senden('umbenennen', { lebensmittel: lebensmittel.id, name });
-			if (r.type === 'failure') {
-				fehler = String((r.data as { fehler?: string } | undefined)?.fehler ?? 'Das hat nicht geklappt.');
-				return;
-			}
-			if (r.type !== 'success') throw new Error();
-			const e = (r.data as { ergebnis: { art: 'umbenannt'; name: string } | { art: 'gibt_es'; ziel: { id: string; name: string } } }).ergebnis;
+			const r = await senden<{ ergebnis: { art: 'umbenannt'; name: string } | { art: 'gibt_es'; ziel: { id: string; name: string } } }>('umbenennen', { lebensmittel: lebensmittel.id, name });
+			if (!r) return;
+			const e = r.ergebnis;
 			if (e.art === 'gibt_es') {
 				vergeben = e.ziel;
 				return;
 			}
-			await invalidateAll();
+			await neu_laden();
 			onfertig(e.name);
-		} catch {
-			fehler = 'Keine Verbindung zu Styr. Nichts geändert.';
 		} finally {
 			beschaeftigt = false;
 		}
@@ -82,20 +79,10 @@
 		beschaeftigt = true;
 		try {
 			const r = await senden('zusammenfuehren', { quelle: lebensmittel.id, ziel: ziel.id });
-			if (r.type !== 'success') {
-				fehler =
-					r.type === 'failure'
-						? String((r.data as { fehler?: string } | undefined)?.fehler ?? 'Das hat nicht geklappt.')
-						: 'Das hat nicht geklappt.';
-				vergeben = null;
-				return;
-			}
 			vergeben = null;
-			await invalidateAll();
+			if (!r) return;
+			await neu_laden();
 			onfertig(ziel.name);
-		} catch {
-			fehler = 'Keine Verbindung zu Styr. Nichts geändert.';
-			vergeben = null;
 		} finally {
 			beschaeftigt = false;
 		}

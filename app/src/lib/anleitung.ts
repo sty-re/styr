@@ -22,9 +22,11 @@ const gleich = (a: string, b: string) => a.replace(/\s+/g, ' ').trim() === b.rep
 export function anleitung_lesen(
 	anleitung: string | null | undefined,
 	zutaten: readonly Zutatzeile[],
-	fotos: readonly Textfoto[] = []
+	fotos: readonly Textfoto[] = [],
+	/** Mehr Schritte entstehen nicht. Der Umzug alter Rezepte kennt keine Grenze. */
+	hoechstens = Infinity
 ): { schritte: Rezeptschritt[]; zutaten: Zutatzeile[]; fotos_ohne: Textfoto[] } {
-	const saetze = handlungen(anleitung);
+	const saetze = handlungen(anleitung).slice(0, hoechstens);
 	const schritte = saetze.map((h) => {
 		const angaben = angaben_aus_text(h.text);
 		return neuer_schritt({ abschnitt: h.teil === 0 ? h.abschnitt : null, text: h.text, ...angaben, ...ablauf_ableiten(h.text, angaben) });

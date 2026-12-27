@@ -1,12 +1,13 @@
 <script lang="ts">
 	/**
 	 * Eine große Zahl mit Minus und Plus, für Menge, Zeit, Hitze und
-	 * Anteil. Die Zahl lässt sich auch antippen und schreiben, „1/2“ und
-	 * „1,5“ gehen beide.
+	 * Anteil. Die Zahl lässt sich auch antippen und schreiben, „1/2“,
+	 * „1 1/2“ und „1,5“ gehen alle. Bei „3-4“ gilt die größere.
 	 */
 	import type { Snippet } from 'svelte';
-	import { menge_lesen } from '#lib/eingabe';
+	import { zahl_tippen } from '#lib/eingabe';
 	import { zahl_zeigen } from '#lib/menge';
+	import { ganz_markieren } from '#lib/nach_dem_tipp';
 	import Symbol from '../Symbol.svelte';
 
 	let {
@@ -36,7 +37,7 @@
 
 	function tippen(t: string) {
 		getippt = t;
-		const n = t.trim() === '' ? null : menge_lesen(t.trim());
+		const n = t.trim() === '' ? null : zahl_tippen(t);
 		if (t.trim() !== '' && n === null) return;
 		onwert(n !== null && ganz ? Math.round(n) : n);
 	}
@@ -60,7 +61,7 @@
 				autocomplete="off"
 				maxlength="8"
 				aria-label={beschriftung}
-				onfocus={(e) => e.currentTarget.select()}
+				onfocus={ganz_markieren}
 				oninput={(e) => tippen(e.currentTarget.value)}
 				onblur={() => (getippt = null)}
 				onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()}

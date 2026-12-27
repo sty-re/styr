@@ -8,10 +8,12 @@
  * Wer worauf wartet (`nach`), bleibt dabei heil: Auf einen gelöschten
  * Schritt wartet niemand mehr, sondern auf das davor.
  */
-import { falten, einheit_waehlen } from './eingabe';
+import { falten } from './eingabe';
 import { ablauf_ableiten, satz_bauen, verb_des_satzes, type Verb } from './verben';
-import { hat_kreis, neue_zutat, neuer_schritt, vorgaenger, type Rezeptdokument, type Rezeptschritt, type Zutatzeile } from './rezept_dokument';
-import { satz_lesen } from './satz_lesen';
+import { HOECHSTENS, hat_kreis, neuer_schritt, vorgaenger, type Rezeptdokument, type Rezeptschritt, type Zutatzeile } from './rezept_dokument';
+import { satz_lesen, stelle_danach } from './satz_lesen';
+import { menge_im_satz_umstellen, mengen_hinten, mengen_mitziehen, mit_menge_im_satz } from './satz_mengen';
+import { mengen_aus_satz } from './satz_zutaten';
 import { angaben_aus_text, angaben_im_text, schritt_details } from './schritt_details';
 import { neue_id } from './uuid';
 
@@ -112,6 +114,14 @@ export function schritt_einfuegen(d: Rezeptdokument, schritt: Rezeptschritt, ste
 	return mit_schritten(d, warten_setzen(schritte, vor));
 }
 
+/** Der erste Schritt eines Abschnitts geht woandershin: Seine Überschrift bleibt beim nächsten, sonst stünde der Rest unter der falschen. */
+function ueberschrift_lassen(schritte: Rezeptschritt[], i: number): Rezeptschritt[] {
+	const { abschnitt } = schritte[i];
+	const danach = schritte[i + 1];
+	if (!abschnitt || !danach || danach.abschnitt) return schritte;
+	return schritte.with(i, { ...schritte[i], abschnitt: null }).with(i + 1, { ...danach, abschnitt });
+}
+
 /** Entfernt Schritte. Was auf einen davon wartete, wartet danach auf das davor. */
 export function schritt_entfernen(d: Rezeptdokument, id: string): Rezeptdokument {
 	const i = stelle_von(d, id);
@@ -119,13 +129,22 @@ export function schritt_entfernen(d: Rezeptdokument, id: string): Rezeptdokument
 	const vor = warten_auf(d.schritte);
 	const statt = vor[i];
 	const neu = vor.map((v) => (v.includes(id) ? v.flatMap((x) => (x === id ? statt : [x])) : v));
-	return mit_schritten(d, warten_setzen(d.schritte.filter((_, j) => j !== i), neu.filter((_, j) => j !== i)));
+	return mit_schritten(d, warten_setzen(ueberschrift_lassen(d.schritte, i).filter((_, j) => j !== i), neu.filter((_, j) => j !== i)));
+}
+
+/** Holt einen gelöschten Schritt zurück. Ist er schon wieder da, ändert sich nichts: Eine Id gibt es nur einmal. */
+export function schritt_zurueckholen(d: Rezeptdokument, schritt: Rezeptschritt, stelle: number): Rezeptdokument {
+	if (stelle_von(d, schritt.id) >= 0) return d;
+	const neu = schritt_einfuegen(d, schritt, stelle);
+	const danach = neu.schritte[stelle_von(neu, schritt.id) + 1];
+	// Seine Überschrift hatte inzwischen der nächste.
+	return schritt.abschnitt && danach?.abschnitt === schritt.abschnitt ? schritt_aendern(neu, danach.id, { abschnitt: null }) : neu;
 }
 
 export function schritt_verschieben(d: Rezeptdokument, von: number, nach: number): Rezeptdokument {
 	const ziel = Math.min(Math.max(0, nach), d.schritte.length - 1);
 	if (von === ziel || !d.schritte[von]) return d;
-	const schritte = [...d.schritte];
+	const schritte = [...ueberschrift_lassen(d.schritte, von)];
 	schritte.splice(ziel, 0, ...schritte.splice(von, 1));
 	return mit_schritten(d, warten_richten(schritte));
 }
@@ -150,20 +169,33 @@ const nennt = (text: string, z: Zutatzeile) =>
 
 /**
  * Teilt einen Schritt an der Stelle im Satz. Zutaten, Zeit und Hitze gehen
- * dorthin, wo der Text sie nennt; das Foto bleibt vorn.
+ * dorthin, wo der Text sie nennt; das Foto bleibt vorn. `getippt` sind die beiden
+ * Hälften, wie sie vor dem Lesen dastanden: „Form fetten, | 200 g Butter rühren“.
  */
-export function schritt_teilen(d: Rezeptdokument, id: string, stelle: number): { dokument: Rezeptdokument; id: string } | null {
+export function schritt_teilen(d: Rezeptdokument, id: string, stelle: number, getippt?: [string, string]): { dokument: Rezeptdokument; id: string } | null {
 	const i = stelle_von(d, id);
 	const s = d.schritte[i];
 	if (!s || s.unterrezept) return null;
 	const vorn = s.text.slice(0, stelle).replace(/[\s,;]+$/, '');
 	const hinten = satz_anfang(s.text.slice(stelle).replace(/^[\s,;.]+/, '').replace(/^(?:und|dann|danach)\s+(?:dann\s+)?/i, ''));
+	if (!vorn.trim() || !hinten) return null;
 	const a = angaben_aus_text(vorn);
 	const b = angaben_aus_text(hinten);
 	const zeit_vorn = a.dauer_s !== null && b.dauer_s === null;
 	const hitze_vorn = (a.grad !== null || a.hitze !== null) && b.grad === null && b.hitze === null;
 	const beide_zeiten = a.dauer_s !== null && b.dauer_s !== null;
-	const zutaten_hinten = s.zutaten.filter((z) => !nennt(vorn, z) && nennt(hinten, z));
+	const zutaten_vorn: Zutatzeile[] = [];
+	const zutaten_hinten: Zutatzeile[] = [];
+	const [davor, dahinter] = getippt ?? [vorn, hinten];
+	const mit = mengen_hinten(s.zutaten, satz_lesen(davor), satz_lesen(dahinter));
+	for (const z of s.zutaten) {
+		const menge = mit.get(z.id);
+		if (menge !== undefined && menge < z.menge!) {
+			zutaten_vorn.push({ ...z, menge: Math.round((z.menge! - menge) * 1000) / 1000, gemessen: null });
+			zutaten_hinten.push({ ...z, id: neue_id(), menge, gemessen: null });
+		} else if (menge !== undefined || (!nennt(vorn, z) && nennt(hinten, z))) zutaten_hinten.push(z);
+		else zutaten_vorn.push(z);
+	}
 	const teil = (text: string, zeit: number | null, hitze: boolean): Partial<Rezeptschritt> => {
 		const h = { grad: hitze ? s.grad : null, hitze: hitze ? s.hitze : null };
 		return { text, dauer_s: zeit, ...h, ...ablauf_ableiten(text, h) };
@@ -175,7 +207,7 @@ export function schritt_teilen(d: Rezeptdokument, id: string, stelle: number): {
 	const vorne: Rezeptschritt = {
 		...s,
 		...teil(vorn, beide_zeiten ? a.dauer_s : zeit_vorn ? s.dauer_s : null, hitze_vorn),
-		zutaten: s.zutaten.filter((z) => !zutaten_hinten.includes(z))
+		zutaten: zutaten_vorn
 	};
 	const vor = warten_auf(d.schritte).map((v) => v.map((x) => (x === id ? neu.id : x)));
 	vor.splice(i + 1, 0, [id]);
@@ -184,9 +216,30 @@ export function schritt_teilen(d: Rezeptdokument, id: string, stelle: number): {
 	return { dokument: mit_schritten(d, warten_setzen(schritte, vor)), id: neu.id };
 }
 
+/**
+ * Enter mitten im Satz. Gelesen wird er noch im Ganzen, sonst wüsste „das
+ * restliche Mehl“ in der zweiten Hälfte nicht, wovon. `vorher` ist der Satz,
+ * bevor jemand darin getippt hat, null: Es hat niemand getippt.
+ */
+export function satz_teilen(d: Rezeptdokument, id: string, stelle: number, vorher: string | null): { dokument: Rezeptdokument; id: string } | null {
+	const gelesen = vorher === null ? d : satz_uebernehmen(d, id, vorher);
+	const [getippt, danach] = [d, gelesen].map((x) => x.schritte[stelle_von(x, id)]?.text ?? '');
+	if (getippt === danach) return schritt_teilen(gelesen, id, stelle);
+	return schritt_teilen(gelesen, id, stelle_danach(getippt, danach, stelle), [getippt.slice(0, stelle), getippt.slice(stelle)]);
+}
+
+/** Zwei Sätze hintereinander, dazwischen ein Punkt. */
+function saetze_verbinden(a: string, b: string): { vorn: string; text: string } {
+	const [vorn, hinten] = [a.trim(), b.trim()];
+	const naht = !vorn || !hinten ? '' : /[.!?:]$/.test(vorn) ? ' ' : '. ';
+	return { vorn: vorn + naht, text: vorn + naht + hinten };
+}
+
 export const verbindbar = (d: Rezeptdokument, id: string) => {
 	const i = stelle_von(d, id);
-	return i > 0 && !d.schritte[i].unterrezept && !d.schritte[i - 1].unterrezept;
+	if (i <= 0 || d.schritte[i].unterrezept || d.schritte[i - 1].unterrezept) return false;
+	// Zu lang nimmt der Server das ganze Rezept nicht mehr an.
+	return saetze_verbinden(d.schritte[i - 1].text, d.schritte[i].text).text.length <= HOECHSTENS.text;
 };
 
 /** Haben beide ein Foto? Einer davon passt nur an den verbundenen Schritt, das muss jemand entscheiden. */
@@ -201,15 +254,19 @@ export function schritt_verbinden(d: Rezeptdokument, id: string, foto: 'vorn' | 
 	const i = stelle_von(d, id);
 	const a = d.schritte[i - 1];
 	const b = d.schritte[i];
-	const vorn = a.text.trim();
-	const naht = !vorn || !b.text.trim() ? '' : /[.!?:]$/.test(vorn) ? ' ' : '. ';
-	const text = vorn + naht + b.text.trim();
+	let saetze = saetze_verbinden(a.text, b.text);
 	const zutaten = [...a.zutaten];
+	let [mit_a, mit_b] = [a.text, b.text];
 	for (const z of b.zutaten) {
 		const j = zutaten.findIndex((x) => falten(x.name) === falten(z.name) && x.einheit === z.einheit && x.menge !== null && z.menge !== null);
-		if (j >= 0) zutaten[j] = { ...zutaten[j], menge: Math.round((zutaten[j].menge! + z.menge!) * 1000) / 1000 };
-		else zutaten.push(z);
+		if (j >= 0) {
+			[mit_a, mit_b] = [mit_menge_im_satz(mit_a, zutaten[j]), mit_menge_im_satz(mit_b, z)];
+			zutaten[j] = { ...zutaten[j], menge: Math.round((zutaten[j].menge! + z.menge!) * 1000) / 1000 };
+		} else zutaten.push(z);
 	}
+	const mit_mengen = saetze_verbinden(mit_a, mit_b);
+	if (mit_mengen.text.length <= HOECHSTENS.text) saetze = mit_mengen;
+	const { vorn, text } = saetze;
 	const eins: Rezeptschritt = {
 		...a,
 		text,
@@ -223,9 +280,9 @@ export function schritt_verbinden(d: Rezeptdokument, id: string, foto: 'vorn' | 
 	};
 	const vor = warten_auf(d.schritte).map((v) => v.map((x) => (x === id ? a.id : x)));
 	vor.splice(i, 1);
-	const schritte = [...d.schritte];
+	const schritte = [...ueberschrift_lassen(d.schritte, i)];
 	schritte.splice(i - 1, 2, eins);
-	return { dokument: mit_schritten(d, warten_setzen(schritte, vor)), id: a.id, stelle: (vorn + naht).length };
+	return { dokument: mit_schritten(d, warten_setzen(schritte, vor)), id: a.id, stelle: vorn.length };
 }
 
 /* --- Satz und Zutaten ------------------------------------------------ */
@@ -242,6 +299,10 @@ export function verb_setzen(s: Rezeptschritt, verb: Verb): Rezeptschritt {
 	return { ...s, text: satz_bauen(verb, namen(s)), platz: verb.platz, laeuft_allein: verb.laeuft_allein };
 }
 
+const maskiert = (name: string) => name.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
+const ganzes_wort = (name: string) => new RegExp(String.raw`(?<![\p{L}\d])${maskiert(name)}(?![\p{L}\d])`, 'gu');
+const nennungen = (text: string, name: string) => text.match(ganzes_wort(name))?.length ?? 0;
+
 /** Setzt oder ergänzt eine Zutat, am Schritt oder (`null`) am Rezept. */
 export function zutat_setzen(d: Rezeptdokument, schrittId: string | null, z: Zutatzeile): Rezeptdokument {
 	const einsetzen = (liste: Zutatzeile[]) => (liste.some((x) => x.id === z.id) ? liste.map((x) => (x.id === z.id ? z : x)) : [...liste, z]);
@@ -252,9 +313,11 @@ export function zutat_setzen(d: Rezeptdokument, schrittId: string | null, z: Zut
 			if (s.id !== schrittId) return s;
 			const alt = s.zutaten.find((x) => x.id === z.id);
 			const neu = mit_zutaten(s, einsetzen(s.zutaten));
-			// Umbenannt, und der Satz ist von Hand: Das eine Wort zieht mit.
-			if (alt && alt.name !== z.name && neu.text === s.text && s.text.split(alt.name).length === 2)
-				neu.text = s.text.replace(alt.name, () => z.name);
+			if (!alt || neu.text !== s.text) return neu;
+			// Der Satz ist von Hand. Nennt er die alte Menge, widerspräche er jetzt der Zeile.
+			if (alt.menge !== null && (alt.menge !== z.menge || alt.einheit !== z.einheit)) neu.text = menge_im_satz_umstellen(neu.text, alt, z, s.zutaten);
+			// Umbenannt: Das eine Wort zieht mit. Nur ganz, aus „Eiweiß“ soll nicht „Eierweiß“ werden.
+			if (alt.name && alt.name !== z.name && nennungen(neu.text, alt.name) === 1) neu.text = neu.text.replace(ganzes_wort(alt.name), () => z.name);
 			return neu;
 		})
 	);
@@ -278,14 +341,10 @@ export function zutat_umhaengen(d: Rezeptdokument, z: Zutatzeile, von: string | 
 export function satz_uebernehmen(d: Rezeptdokument, id: string, vorher: string): Rezeptdokument {
 	const s = d.schritte[stelle_von(d, id)];
 	if (!s || s.unterrezept || s.text.trim() === vorher.trim()) return d;
-	const g = satz_lesen(s.text, vorher);
+	const mitgezogen = mengen_mitziehen(s.zutaten, satz_lesen(vorher), satz_lesen(s.text));
+	const { zutaten, lassen } = mengen_aus_satz(mitgezogen.zutaten, satz_lesen(s.text, vorher), vorher, mitgezogen);
+	const g = satz_lesen(s.text, vorher, lassen);
 	const alt = angaben_aus_text(vorher);
-	const zutaten = [...s.zutaten];
-	for (const z of g.zutaten) {
-		const j = zutaten.findIndex((x) => falten(x.name) === falten(z.name));
-		if (j >= 0) zutaten[j] = { ...zutaten[j], menge: z.menge, einheit: z.einheit ?? einheit_waehlen(z.menge, null, zutaten[j].einheit) };
-		else zutaten.push(neue_zutat({ name: satz_anfang(z.name), menge: z.menge, einheit: z.einheit }));
-	}
 	const neu: Rezeptschritt = { ...s, text: g.text, zutaten };
 	if (g.dauer_s !== alt.dauer_s && g.dauer_s !== null) neu.dauer_s = g.dauer_s;
 	if (g.grad !== alt.grad || g.hitze !== alt.hitze) {

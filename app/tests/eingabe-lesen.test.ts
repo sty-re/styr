@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { db } from '#lib/server/db';
 import { lebensmittel, vorrat } from '#lib/server/db/schema';
-import { eingabe_zerlegen } from '#lib/eingabe';
+import { eingabe_zerlegen, menge_lesen, menge_zerlegen, zahl_tippen } from '#lib/eingabe';
 import { kategorie_raten } from '#lib/kategorie-raten';
 import { namensvarianten } from '#lib/mehrzahl';
 import { aufzaehlung_trennen } from '#lib/sprache';
@@ -62,9 +62,37 @@ describe('Mengen in üblichen Schreibweisen (styr-intern #2)', () => {
 		['1 1/2 l Milch', 1.5, 'l', 'Milch'],
 		['1½ l Milch', 1.5, 'l', 'Milch'],
 		['1,5 kg Zucker', 1.5, 'kg', 'Zucker'],
-		['2 Xylit', 2, null, 'Xylit']
+		['2 Xylit', 2, null, 'Xylit'],
+		// Eine Null vorn: Dann ist der Punkt ein Komma.
+		['0.500 kg Hackfleisch', 0.5, 'kg', 'Hackfleisch'],
+		['1.250 g Kartoffeln', 1250, 'g', 'Kartoffeln'],
+		['2 gehäufte EL Mehl', 2, 'EL', 'Mehl'],
+		// Was groß oder klein ist, steht auf der Einkaufsliste weiter da.
+		['1 kleine Dose Mais', 1, null, 'kleine Dose Mais']
 	])('„%s“', (eingabe, menge, einheit, name) => {
 		expect(eingabe_zerlegen(eingabe)).toEqual({ menge, einheit, name });
+	});
+	it.each([
+		['3–4 Tomaten', 4, null, 'Tomaten'],
+		['1 bis 2 Zwiebeln', 2, null, 'Zwiebeln'],
+		['2 - 3 EL Öl', 3, 'EL', 'Öl'],
+		['200-250g Mehl', 250, 'g', 'Mehl'],
+		['1/2 bis 1 TL Salz', 1, 'TL', 'Salz'],
+		['ein oder zwei Eier', 2, null, 'Eier'],
+		['7-Korn-Brot', null, null, '7-Korn-Brot'],
+		['1-2-3 Backmischung', null, null, '1-2-3 Backmischung']
+	])('nimmt bei einer Spanne die größere Zahl: „%s“', (eingabe, menge, einheit, name) => {
+		expect(eingabe_zerlegen(eingabe)).toEqual({ menge, einheit, name });
+	});
+	it('liest Spannen und Brüche auch in einem Mengenfeld', () => {
+		expect(menge_zerlegen('3-4')).toEqual({ menge: 4, einheit: null });
+		expect(menge_zerlegen('drei bis vier')).toEqual({ menge: 4, einheit: null });
+		expect(['1 1/2', '3-4', '1,5', '½', '1/', 'viel'].map(zahl_tippen)).toEqual([1.5, 4, 1.5, 0.5, null, null]);
+	});
+	it('hält nichts für eine Zahl oder Einheit, was nur jedes Objekt hat', () => {
+		expect(eingabe_zerlegen('2 constructor Milch')).toEqual({ menge: 2, einheit: null, name: 'constructor Milch' });
+		expect(menge_zerlegen('2 __proto__')).toEqual({ menge: 2, einheit: '__proto__' });
+		expect(menge_lesen('constructor')).toBeNull();
 	});
 });
 

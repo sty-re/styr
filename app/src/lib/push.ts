@@ -80,49 +80,93 @@ function schluessel_lesen(base64url: string): Uint8Array {
 	return Uint8Array.from([...roh].map((z) => z.charCodeAt(0)));
 }
 
+/** So lange darf Styr für eine Antwort brauchen. Eine Probe geht erst noch an die Push-Dienste. */
+const FRIST_MS = 10_000;
+const PROBE_FRIST_MS = 25_000;
+async function schicken(weg: string, inhalt?: unknown, frist = FRIST_MS): Promise<Response> {
+	const antwort = await fetch(pfad(weg), {
+		method: 'POST',
+		...(inhalt === undefined ? {} : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(inhalt) }),
+		signal: AbortSignal.timeout(frist)
+	}).catch(() => null);
+	if (!antwort || [502, 503, 504].includes(antwort.status)) throw new Error('Keine Verbindung zu Styr.');
+	return antwort;
+}
+
+/**
+ * Der Service Worker, ohne den es keine Mitteilungen gibt. Ging das Anmelden
+ * beim Start schief, wartete `ready` für immer: deshalb notfalls noch einmal,
+ * und nicht länger als zehn Sekunden warten.
+ */
+async function dienst(): Promise<ServiceWorkerRegistration> {
+	const bereit = (async () => {
+		if (!(await navigator.serviceWorker.getRegistration())) await worker_anmelden();
+		return navigator.serviceWorker.ready;
+	})();
+	let frist: ReturnType<typeof setTimeout> | undefined;
+	const zu_lang = new Promise<never>((_, nein) => (frist = setTimeout(() => nein(new Error()), FRIST_MS)));
+	try {
+		return await Promise.race([bereit, zu_lang]);
+	} catch {
+		throw new Error('Keine Verbindung zu Styr.');
+	} finally {
+		clearTimeout(frist);
+	}
+}
+
+/** Beim Start (routes/+layout.svelte). */
+export const worker_anmelden = () => navigator.serviceWorker.register('/service-worker.js', { type: 'module' });
+
 async function anmeldung_holen(): Promise<PushSubscription | null> {
-	if (!push_moeglich()) return null;
+	// Ohne erteilte Erlaubnis gibt es keine Anmeldung. Die Frage danach
+	// kann in WebKit hängen, deshalb gar nicht erst stellen.
+	if (!push_moeglich() || Notification.permission !== 'granted') return null;
 	const registrierung = await navigator.serviceWorker.getRegistration();
 	return (await registrierung?.pushManager.getSubscription()) ?? null;
 }
 
-/** Was auf diesem Geraet gerade gilt – ohne etwas zu veraendern. */
-export async function zustand_lesen(eingerichtet: boolean): Promise<Zustand> {
+/**
+ * Was auf diesem Geraet gerade gilt – ohne etwas zu veraendern. `bekannt` sind
+ * die Endpunkte, an die Styr schickt: Hat der Push-Dienst das Geraet
+ * abgemeldet, weiß der Browser davon nichts, und es stünde „Ausschalten“ da,
+ * obwohl nie etwas ankommt.
+ */
+export async function zustand_lesen(eingerichtet: boolean, bekannt: string[]): Promise<Zustand> {
 	if (!push_moeglich()) return 'unmoeglich';
 	if (!eingerichtet) return 'nicht_eingerichtet';
 	if (Notification.permission === 'denied') return 'verweigert';
-	return (await anmeldung_holen()) ? 'an' : 'aus';
+	const hier = (await anmeldung_holen())?.endpoint;
+	return hier && bekannt.includes(hier) ? 'an' : 'aus';
 }
 
 /**
  * Erlaubnis holen und anmelden. Muss aus einem Tippen heraus laufen –
  * die Abfrage erscheint sonst nicht (auf iOS ist das zwingend).
  */
-export async function anmelden(oeffentlicher_schluessel: string): Promise<Zustand> {
+export async function anmelden(oeffentlicher_schluessel: string, bekannt: string[]): Promise<Zustand> {
 	if (!push_moeglich()) return 'unmoeglich';
 
 	const erlaubnis = await Notification.requestPermission();
 	if (erlaubnis !== 'granted') return erlaubnis === 'denied' ? 'verweigert' : 'aus';
 
-	// `ready` wartet, bis der von SvelteKit angemeldete Service Worker
-	// wirklich steht – `getRegistration()` kaeme beim ersten Besuch zu
-	// frueh zurueck.
-	const registrierung = await navigator.serviceWorker.ready;
+	// Warten, bis der Service Worker wirklich steht – `getRegistration()`
+	// kaeme beim ersten Besuch zu frueh zurueck.
+	const registrierung = await dienst();
 
-	const anmeldung =
-		(await registrierung.pushManager.getSubscription()) ??
-		(await registrierung.pushManager.subscribe({
-			// Ohne das verweigern alle Browser die Anmeldung: Jeder Push
-			// muss eine sichtbare Meldung zeigen.
-			userVisibleOnly: true,
-			applicationServerKey: schluessel_lesen(oeffentlicher_schluessel) as BufferSource
-		}));
-
-	const antwort = await fetch(pfad('/push/anmelden'), {
-		method: 'POST',
-		headers: { 'content-type': 'application/json' },
-		body: JSON.stringify({ anmeldung: anmeldung.toJSON(), geraetename: geraetename() })
+	let anmeldung = await registrierung.pushManager.getSubscription();
+	// Kennt Styr sie nicht mehr, hat der Push-Dienst sie beendet. Noch einmal dieselbe wäre wieder tot.
+	if (anmeldung && !bekannt.includes(anmeldung.endpoint)) {
+		await anmeldung.unsubscribe().catch(() => false);
+		anmeldung = null;
+	}
+	anmeldung ??= await registrierung.pushManager.subscribe({
+		// Ohne das verweigern alle Browser die Anmeldung: Jeder Push
+		// muss eine sichtbare Meldung zeigen.
+		userVisibleOnly: true,
+		applicationServerKey: schluessel_lesen(oeffentlicher_schluessel) as BufferSource
 	});
+
+	const antwort = await schicken('/push/anmelden', { anmeldung: anmeldung.toJSON(), geraetename: geraetename() });
 	if (!antwort.ok) throw new Error(`Styr hat die Anmeldung nicht angenommen (${antwort.status}).`);
 
 	return 'an';
@@ -133,37 +177,38 @@ export async function abmelden(): Promise<Zustand> {
 	const anmeldung = await anmeldung_holen();
 	if (!anmeldung) return 'aus';
 
-	await fetch(pfad('/push/abmelden'), {
-		method: 'POST',
-		headers: { 'content-type': 'application/json' },
-		body: JSON.stringify({ endpunkt: anmeldung.endpoint })
-	});
+	const antwort = await schicken('/push/abmelden', { endpunkt: anmeldung.endpoint });
+	// Sonst schickte Styr weiter an ein Gerät, das nichts mehr annimmt, und hier stünde „aus“.
+	if (!antwort.ok) throw new Error(`Styr hat das Gerät nicht ausgetragen (${antwort.status}).`);
 	await anmeldung.unsubscribe();
 
 	return 'aus';
 }
 
+/** Hält nie auf: Was der Browser nach zwei Sekunden nicht beantwortet, zählt als `null`. */
+const hoechstens = <T>(p: Promise<T>): Promise<T | null> => Promise.race([p.catch(() => null), new Promise<null>((fertig) => setTimeout(() => fertig(null), 2000))]);
+
 /**
- * Beim Abmelden von Styr (styr-intern #51): die Anmeldung im Browser beenden
- * und den Endpunkt zurückgeben, damit der Server seine Zeile löscht.
- * Hält das Abmelden nie auf: Nach zwei Sekunden geht es ohne weiter.
+ * Abmelden von Styr (styr-intern #51). Der Server beendet die Sitzung und nimmt
+ * dieses Gerät aus den Mitteilungen. Erst wenn das angekommen ist, endet die
+ * Anmeldung auch im Browser: Sonst wären die Mitteilungen aus, und angemeldet
+ * bliebe man trotzdem.
+ *
+ * Nicht als Formular: Lädt die Seite gerade etwas nach, bricht Safari das beim
+ * Wechsel ab, SvelteKit springt auf die alte zurück, und das Abmelden käme nie
+ * an. `false`: Es kam nicht an, alles ist wie vorher.
  */
-export async function geraet_austragen(): Promise<string | null> {
-	if (!push_moeglich()) return null;
-	const versuch = (async () => {
-		const anmeldung = await anmeldung_holen();
-		if (!anmeldung) return null;
-		const endpunkt = anmeldung.endpoint;
-		await anmeldung.unsubscribe().catch(() => false);
-		return endpunkt;
-	})();
-	const zeit = new Promise<null>((fertig) => setTimeout(() => fertig(null), 2000));
-	return Promise.race([versuch, zeit]).catch(() => null);
+export async function vom_konto_abmelden(): Promise<boolean> {
+	const anmeldung = await hoechstens(anmeldung_holen());
+	const koerper = new URLSearchParams({ endpunkt: anmeldung?.endpoint ?? '' });
+	const ab = await fetch(pfad('/abmelden'), { method: 'POST', body: koerper, signal: AbortSignal.timeout(FRIST_MS) }).then((r) => r.ok, () => false);
+	if (ab && anmeldung) await hoechstens(anmeldung.unsubscribe());
+	return ab;
 }
 
 /** Eine Probemitteilung an alle Geraete dieses Benutzers. */
 export async function probe_senden(): Promise<number> {
-	const antwort = await fetch(pfad('/push/probe'), { method: 'POST' });
+	const antwort = await schicken('/push/probe', undefined, PROBE_FRIST_MS);
 	if (!antwort.ok) throw new Error(`Der Versand hat nicht geklappt (${antwort.status}).`);
 	const ergebnis = (await antwort.json()) as { zugestellt: number };
 	return ergebnis.zugestellt;

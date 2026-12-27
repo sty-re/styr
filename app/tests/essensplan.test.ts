@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { db } from '#lib/server/db';
-import { einkaufsposten, lebensmittel, rezept } from '#lib/server/db/schema';
+import { einkaufsposten, essensplan, lebensmittel, rezept, vorrat } from '#lib/server/db/schema';
 import { auf_die_liste, bedarf_fuer, fehlendes } from '#lib/server/essensplan';
 import { woche_ab } from '#lib/termine';
 import { aktion, leeren } from './hilfe';
+import { neue_zutat } from '#lib/rezept_dokument';
+import { rezept_anlegen } from '#lib/server/rezept_dokument';
 import { rezepte_anlegen, vorrat_anlegen } from './daten';
 import { actions as essen, load as essen_laden } from '../src/routes/essen/+page.server';
 
@@ -74,6 +76,14 @@ describe('Essensplan gegen Vorrat', () => {
 		expect(await db.select().from(einkaufsposten)).toHaveLength(3);
 	});
 
+	it('trägt nichts doppelt ein, wenn zwei zugleich tippen', async () => {
+		await planen('Linsensuppe', woche[0]);
+		const bedarf = await bedarf_fuer(woche);
+		const n = await Promise.all([auf_die_liste(bedarf), auf_die_liste(bedarf)]);
+		expect(n.sort()).toEqual([0, 3]);
+		expect(await db.select().from(einkaufsposten)).toHaveLength(3);
+	});
+
 	it('trägt bei knappem Vorrat nur die Lücke ein', async () => {
 		// 500 g Spaghetti da; zwei Gerichte brauchen zusammen 800 g.
 		await planen('Spaghetti Bolognese', woche[0]);
@@ -105,6 +115,86 @@ describe('Essensplan gegen Vorrat', () => {
 		await planen('Rührei', woche[0]);
 		await db.delete(rezept).where(eq(rezept.titel, 'Rührei'));
 		expect(await bedarf_fuer(woche)).toEqual([]);
+	});
+});
+
+describe('Steht schon etwas auf der Liste, aber zu wenig', () => {
+	const milch = async (titel: string, menge: number, datum: string) => {
+		const id = await rezept_anlegen({ titel, portionen: 1, schritte: [], zutaten: [neue_zutat({ name: 'Buttermilch', menge, einheit: 'l' })] }, { wer: null });
+		await aktion(essen, 'planen', { datum, rezept_id: id });
+	};
+	const posten = () =>
+		db
+			.select({ menge: einkaufsposten.menge, einheit: einkaufsposten.einheit })
+			.from(einkaufsposten)
+			.innerJoin(lebensmittel, eq(lebensmittel.id, einkaufsposten.lebensmittelId))
+			.where(eq(lebensmittel.name, 'Buttermilch'));
+
+	it('wächst der Posten auf die nötige Menge, ohne zweiten', async () => {
+		await milch('Lasagne', 0.75, woche[0]);
+		await auf_die_liste(await bedarf_fuer(woche));
+		expect(fehlendes(await bedarf_fuer(woche))).toEqual([]);
+		await milch('Pudding', 0.5, woche[2]);
+		const bedarf = await bedarf_fuer(woche);
+		expect(fehlendes(bedarf)).toMatchObject([{ name: 'Buttermilch', menge: 1.25, stehtAufDerListe: true, aufDerListe: 0.75 }]);
+		expect(await auf_die_liste(bedarf)).toBe(1);
+		expect(await posten()).toEqual([{ menge: 1.25, einheit: 'l' }]);
+		expect(await auf_die_liste(await bedarf_fuer(woche))).toBe(0);
+	});
+
+	it('ohne Menge oder in einer anderen Einheit bleibt es dabei: steht drauf', async () => {
+		await milch('Lasagne', 0.75, woche[0]);
+		await auf_die_liste(await bedarf_fuer(woche));
+		for (const wie of [{ menge: null, einheit: null }, { menge: 1, einheit: 'Packung' }]) {
+			await db.update(einkaufsposten).set(wie);
+			const bedarf = await bedarf_fuer(woche);
+			expect(bedarf).toMatchObject([{ stehtAufDerListe: true, aufDerListe: null }]);
+			expect(await auf_die_liste(bedarf)).toBe(0);
+			expect(await posten()).toEqual([wie]);
+		}
+	});
+
+	it('drei Milliliter zu wenig sind kein Einkauf', async () => {
+		await milch('Lasagne', 0.75, woche[0]);
+		const [l] = await db.select().from(lebensmittel).where(eq(lebensmittel.name, 'Buttermilch'));
+		await db.insert(vorrat).values({ lebensmittelId: l.id, menge: 0.747, einheit: 'l' });
+		expect(await bedarf_fuer(woche)).toMatchObject([{ zustand: 'da' }]);
+		await db.update(vorrat).set({ menge: 0.7 }).where(eq(vorrat.lebensmittelId, l.id));
+		await auf_die_liste(await bedarf_fuer(woche));
+		expect(await posten()).toEqual([{ menge: 0.05, einheit: 'l' }]);
+	});
+});
+
+describe('Einträge im Plan', () => {
+	const eintraege = async () => (await db.select().from(essensplan)).map((e) => ({ id: e.id, datum: e.datum, freitext: e.freitext, portionen: e.portionen }));
+
+	it('herausgenommen und zurückgeholt steht es wieder da, wie es war', async () => {
+		await planen('Rührei', '2026-12-31');
+		await db.update(essensplan).set({ portionen: 8 });
+		const vorher = await eintraege();
+		const r = (await aktion(essen, 'entfernen', { id: vorher[0].id })) as { geloescht: unknown[] };
+		expect(await eintraege()).toEqual([]);
+		// Ein zweiter Tipp auf dasselbe nimmt nichts weiter weg.
+		expect(await aktion(essen, 'entfernen', { id: vorher[0].id })).toMatchObject({ erfolg: true, geloescht: [] });
+		expect(await aktion(essen, 'wiederherstellen', { zeilen: JSON.stringify(r.geloescht) })).toEqual({ erfolg: true });
+		expect(await eintraege()).toEqual(vorher);
+		// Das Rezept ist inzwischen weg: ein Satz, kein Absturz.
+		await aktion(essen, 'entfernen', { id: vorher[0].id });
+		await db.delete(rezept).where(eq(rezept.titel, 'Rührei'));
+		expect(await aktion(essen, 'wiederherstellen', { zeilen: JSON.stringify(r.geloescht) })).toMatchObject({ status: 400 });
+		expect(await aktion(essen, 'wiederherstellen', { zeilen: 'quatsch' })).toMatchObject({ status: 400 });
+	});
+
+	it('„Einen Tag später“ gilt zweimal, wenn zwei zugleich tippen, auch über Silvester', async () => {
+		await planen('Rührei', '2026-12-31');
+		const [{ id }] = await eintraege();
+		await Promise.all([aktion(essen, 'verschieben', { id, um: '1' }), aktion(essen, 'verschieben', { id, um: '1' })]);
+		expect((await eintraege())[0].datum).toBe('2027-01-02');
+	});
+
+	it('eine krumme Id ist kein Serverfehler', async () => {
+		expect(await aktion(essen, 'entfernen', { id: 'krumm' })).toMatchObject({ status: 400 });
+		expect(await aktion(essen, 'verschieben', { id: 'krumm', um: '1' })).toMatchObject({ status: 404 });
 	});
 });
 

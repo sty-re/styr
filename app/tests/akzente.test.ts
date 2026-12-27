@@ -88,10 +88,10 @@ function farben(block: string): Record<string, string> {
 
 describe('Feste Farbpaare aus app.css (styr-intern #44)', () => {
 	const css = readFileSync(new URL('../src/app.css', import.meta.url), 'utf8');
-	const hell = farben(css.slice(css.indexOf(':root {'), css.indexOf('@media (prefers-color-scheme: dark)')));
+	const hell = farben(css.slice(css.indexOf(':root {'), css.indexOf('@media screen and (prefers-color-scheme: dark)')));
 	const dunkel = {
 		...hell,
-		...farben(css.slice(css.indexOf('@media (prefers-color-scheme: dark)'), css.indexOf('@media (prefers-contrast: more)')))
+		...farben(css.slice(css.indexOf('@media screen and (prefers-color-scheme: dark)'), css.indexOf('@media (prefers-contrast: more)')))
 	};
 	const mehr = farben(css.slice(css.indexOf('@media (prefers-contrast: more)')));
 

@@ -2,7 +2,7 @@
  * Essensplan: heute oben, sieben Tage, „Noch besorgen“ darunter
  * (docs/oberflaeche-essen.md).
  */
-import { bereit, expect, neu_laden, oeffnen, test, testname } from './hilfen';
+import { bereit, expect, neu_laden, oeffnen, still, test, testname } from './hilfen';
 import type { Page } from '@playwright/test';
 
 /** Wochentag von heute in Berlin, wie Styr ihn schreibt („Dienstag“). */
@@ -41,6 +41,17 @@ test('vor und zurück um sieben Tage', async ({ page }) => {
 	await expect(tage(page).first().getByRole('link', { name: 'Lasagne' })).toBeVisible();
 });
 
+test('ein langer Rezeptname schiebt „Eintragen“ nicht aus dem Bild', async ({ page }) => {
+	await oeffnen(page, '/essen');
+	const tag = tage(page).nth(2);
+	await tag.getByRole('button', { name: 'Essen planen' }).click();
+	// Eine Auswahl ist gern so breit wie ihr längster Eintrag.
+	await tag.getByRole('combobox', { name: 'Rezept' }).evaluate((wahl: HTMLSelectElement) => wahl.add(new Option('Omas Schokoladen-Kirsch-Torte mit Vanillesahne und gerösteten Mandelblättchen · vor 3 Wochen')));
+	const [karte, knopf, bild] = [await tag.boundingBox(), await tag.getByRole('button', { name: 'Eintragen' }).boundingBox(), await page.evaluate(() => document.documentElement.clientWidth)];
+	expect(karte!.x + karte!.width).toBeLessThanOrEqual(bild);
+	expect(knopf!.x + knopf!.width).toBeLessThan(karte!.x + karte!.width);
+});
+
 test('Planen klappt im Tag auf, schlägt Vergessenes vor, Abbrechen klappt zu', async ({ page }) => {
 	await oeffnen(page, '/essen');
 	// Übermorgen ist in den Testdaten frei. Fest über die Stelle, nicht über
@@ -77,6 +88,80 @@ test('etwas ohne Rezept eintragen und wieder herausnehmen', async ({ page }) => 
 	await herausnehmen.click();
 	await expect(herausnehmen).toHaveCount(0);
 	await expect(page.getByText('4 Essen geplant')).toBeVisible();
+});
+
+test('ein Doppeltipp auf „Eintragen“ plant einmal', async ({ page }) => {
+	const was = testname('Reste');
+	await oeffnen(page, '/essen');
+	const tag = tage(page).nth(2);
+	await tag.getByRole('button', { name: 'Essen planen' }).click();
+	await tag.getByRole('textbox', { name: 'Oder etwas anderes' }).fill(was);
+	await page.route('**/essen?/planen', async (r) => {
+		await new Promise((da) => setTimeout(da, 400));
+		await r.continue();
+	});
+	await tag.getByRole('button', { name: 'Eintragen' }).dblclick();
+	const herausnehmen = page.getByRole('button', { name: `${was} aus dem Plan nehmen` });
+	await expect(herausnehmen).toBeVisible();
+	await still(page);
+	await expect(herausnehmen).toHaveCount(1);
+	await herausnehmen.click();
+	await expect(herausnehmen).toHaveCount(0);
+});
+
+test('ein Doppeltipp auf „×“ nimmt ein Essen heraus, und „Rückgängig“ holt es zurück', async ({ page }) => {
+	const [eins, zwei] = [testname('Suppe'), testname('Nachtisch')];
+	await oeffnen(page, '/essen');
+	const datum = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(new Date(Date.now() + 2 * 86_400_000));
+	for (const freitext of [eins, zwei]) await page.request.post('/api/v1/essensplan', { data: { datum, freitext } });
+	// Was jemand anderes plant, steht da, ohne dass man neu lädt.
+	const weg = (was: string) => page.getByRole('button', { name: `${was} aus dem Plan nehmen` });
+	await expect(weg(zwei)).toBeVisible();
+	await still(page);
+
+	const r = (await weg(eins).boundingBox())!;
+	const [x, y] = [r.x + r.width / 2, r.y + r.height / 2];
+	await page.mouse.click(x, y);
+	await expect(weg(eins)).toHaveCount(0);
+	await page.mouse.click(x, y);
+	await still(page);
+	await expect(weg(zwei)).toBeVisible();
+
+	await expect(page.getByRole('status').filter({ hasText: `„${eins}“ herausgenommen` })).toBeVisible();
+	await page.getByRole('button', { name: 'Rückgängig' }).click();
+	await expect(weg(eins)).toBeVisible();
+	await still(page);
+	for (const was of [eins, zwei]) {
+		await weg(was).click();
+		await expect(weg(was)).toHaveCount(0);
+		// So lange hält lib/stelle.ts die Stelle fest.
+		await page.waitForTimeout(600);
+	}
+});
+
+test('Heute zeigt, was jemand anderes plant, ohne dass man neu lädt', async ({ page }) => {
+	const was = testname('Nachtisch');
+	await oeffnen(page, '/heute');
+	const datum = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(new Date());
+	await page.request.post('/api/v1/essensplan', { data: { datum, freitext: was } });
+	await expect(page.getByRole('main').getByText(was)).toBeVisible();
+	await oeffnen(page, '/essen');
+	const weg = page.getByRole('button', { name: `${was} aus dem Plan nehmen` });
+	await weg.click();
+	await expect(weg).toHaveCount(0);
+});
+
+test('für mehr geplant führt zur Rezeptseite für mehr', async ({ page }) => {
+	await oeffnen(page, '/essen');
+	const { rezepte } = await (await page.request.get('/api/v1/rezepte')).json();
+	const datum = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(new Date(Date.now() + 2 * 86_400_000));
+	await page.request.post('/api/v1/essensplan', { data: { datum, rezept_id: rezepte.find((r: { name: string }) => r.name === 'Pfannkuchen').id, portionen: 8 } });
+	await tage(page).nth(2).getByRole('link', { name: 'Pfannkuchen' }).click();
+	await expect(page.getByRole('listitem').filter({ hasText: /^Mehl/ })).toContainText('500 g');
+	await oeffnen(page, '/essen');
+	const weg = page.getByRole('button', { name: 'Pfannkuchen aus dem Plan nehmen' });
+	await weg.click();
+	await expect(weg).toHaveCount(0);
 });
 
 test('„Noch besorgen“ rechnet Plan gegen Vorrat und Liste', async ({ page }) => {

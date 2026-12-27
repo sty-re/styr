@@ -24,7 +24,7 @@ import { gtin_anzeigen, ist_hauscode } from '#lib/scan';
 import { abschnitte_bilden } from '#lib/orte';
 import { lagerorte_lesen } from '#lib/server/lagerorte';
 import { zeilen_lesen } from '#lib/server/rueckgaengig';
-import { eingang_verwerfen, eingang_zuruecklegen, produkt_lesen } from '#lib/server/scannen';
+import { eingang_verwerfen, eingang_zuruecklegen, produkt_lesen, schluessel_lesen } from '#lib/server/scannen';
 import { tag_gueltig } from '#lib/termine';
 import { ist_uuid } from '#lib/uuid';
 import { code_aktionen } from '#lib/server/codes';
@@ -128,7 +128,8 @@ export const actions: Actions = {
 				{
 					eingabe: String(daten.get('eingabe') ?? '').trim(),
 					ort: String(daten.get('ort') ?? ''),
-					mit_hauscode: daten.get('hauscode') === '1'
+					mit_hauscode: daten.get('hauscode') === '1',
+					schluessel: schluessel_lesen(daten.get('schluessel'))
 				},
 				locals.benutzer?.id
 			);
@@ -172,15 +173,17 @@ export const actions: Actions = {
 		if (haltbar !== '' && !tag_gueltig(haltbar)) {
 			return fail(400, { fehler: 'Das ist kein gültiges Datum.' });
 		}
-		const ort = String(daten.get('ort') ?? '');
+		// Die Seite nennt, was jemand geändert hat. Der Rest bleibt, auch was inzwischen jemand anderes geändert hat. Eine Seite von vorher nennt nichts, dann gilt alles, was sie schickt.
+		const geaendert = daten.get('geaendert');
+		const gilt = (feld: string) => daten.has(feld) && (typeof geaendert !== 'string' || geaendert.split(' ').includes(feld));
 
 		try {
 			await zeile_bearbeiten(
 				id,
 				{
-					mindestmenge: mindest,
-					ort,
-					kategorie: String(daten.get('kategorie') ?? ''),
+					mindestmenge: gilt('mindestmenge') ? mindest : undefined,
+					ort: gilt('ort') ? String(daten.get('ort')) : undefined,
+					kategorie: gilt('kategorie') ? String(daten.get('kategorie')) : '',
 					haltbarBis: !mit_datum ? undefined : haltbar === '' ? null : new Date(haltbar)
 				},
 				locals.benutzer?.id
@@ -211,6 +214,7 @@ export const actions: Actions = {
 		if (menge_roh !== '' && (menge === null || !Number.isFinite(menge) || menge < 0)) {
 			return fail(400, { fehler: 'Bitte eine Zahl eintragen.' });
 		}
+		const vorher = Number(daten.get('menge_vorher') ?? NaN);
 
 		try {
 			await packung_aendern(
@@ -218,6 +222,7 @@ export const actions: Actions = {
 				id,
 				{
 					menge: menge ?? undefined,
+					menge_vorher: Number.isFinite(vorher) ? vorher : undefined,
 					haltbarBis: datum_roh === '' ? null : new Date(datum_roh),
 					datumArt: art,
 					nurMonat: daten.get('nur_monat') === '1'

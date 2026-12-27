@@ -2,13 +2,23 @@
 	import '../app.css';
 	import { flushSync, onMount, untrack } from 'svelte';
 	import { afterNavigate, beforeNavigate, goto, onNavigate } from '$app/navigation';
+	import { nach_tipp_sehen } from '#lib/angetippt';
+	import { doppelklick } from '#lib/doppelklick';
 	import { uebergang } from '#lib/uebergang';
-	import { verbindung_beobachten, liste_merken_lassen } from '#lib/verbindung.svelte';
-	import { page } from '$app/state';
+	import { umschalter_taste } from '#lib/umschalter';
+	import { steht_von_vorhin, verbindung, verbindung_beobachten, liste_merken_lassen } from '#lib/verbindung.svelte';
+	import { navigating, page } from '$app/state';
 	import { bereiche } from '#lib/navigation';
 	import { cookie_pfad, ohne_basis, pfad } from '#lib/pfad';
 	import { kapsel_gross, kapsel_rollen } from '#lib/kapsel';
-	import { keine_verbindung, offline } from '#lib/netz';
+	import { keine_verbindung } from '#lib/netz';
+	import { nachlesen, seite_gewechselt } from '#lib/nachlesen';
+	import { neue_fassung } from '#lib/neue_fassung';
+	import { geht_los, seite_da, start_merken, wechsel_absichern } from '#lib/seitenwechsel';
+	import { begleiten } from '#lib/still';
+	import { antwortet } from '#lib/wecken';
+	import { stand_zeit } from '#lib/stand_zeit';
+	import { worker_anmelden } from '#lib/push';
 	import { merken } from '#lib/verlauf.svelte';
 	import { hinweis_zeigen } from '#lib/hinweis.svelte';
 	import { nachholen } from '#lib/rezept_leitung';
@@ -66,14 +76,33 @@
 		doc.startViewTransition(() => flushSync(() => (seitenleiste = neu)));
 	}
 
+	/* Nach dem Einspielen lädt der nächste Wechsel die neue Fassung (lib/neue_fassung.ts). */
+	beforeNavigate((weg) => neue_fassung(weg, antwortet));
+
 	/*
-	 * Ohne Netz bleibt die Seite stehen, statt in die Fehlerseite von
-	 * Safari zu laufen (2026-12-04, aus der Torterei, lib/netz.ts).
+	 * Ohne Netz, oder wenn Styr gerade neu startet, steht nach dem Tipp da,
+	 * was dort zuletzt stand, oder Styr bleibt, wo es ist – statt in die
+	 * Fehlerseite von Safari oder des Proxys zu laufen (lib/seitenwechsel.ts,
+	 * 2026-12-27; der erste Schutz vom 2026-12-04 kannte nur „kein Netz“).
 	 */
-	beforeNavigate(({ to, type, cancel }) => {
-		if (type === 'leave' || !to || to.url.origin !== location.origin || !offline()) return;
-		cancel();
-		keine_verbindung();
+	onMount(() => {
+		wechsel_absichern({
+			erreichbar: antwortet,
+			von_vorhin: (um) => {
+				steht_von_vorhin(um);
+				hinweis_zeigen({ text: `Keine Verbindung – Stand ${stand_zeit(um)}.` });
+				void nachlesen();
+			},
+			geblieben: () => {
+				keine_verbindung();
+				// Was gerade nachlud, hat der Tipp abgebrochen.
+				void nachlesen();
+			}
+		});
+		return start_merken(begleiten());
+	});
+	$effect(() => {
+		if (navigating.to) geht_los(navigating.to.url);
 	});
 
 	/*
@@ -86,6 +115,8 @@
 
 	afterNavigate(({ from, to }) => {
 		if (to) merken(from?.url ?? null);
+		seite_gewechselt();
+		if (to) seite_da(to.url);
 		if (to && ohne_basis(to.url.pathname) === '/liste') liste_merken_lassen();
 		// Eine andere Seite beginnt mit großer Kapsel, auch wenn sie beim
 		// Zurück an ihrer alten Stelle wieder aufgeht.
@@ -102,7 +133,24 @@
 	 */
 	onMount(() => {
 		if (!('serviceWorker' in navigator) || page.data.basis) return;
-		navigator.serviceWorker.register('/service-worker.js', { type: 'module' });
+		// Geht es jetzt nicht, dann beim nächsten Öffnen.
+		worker_anmelden().catch(() => undefined);
+		// Aus einer Mitteilung, wenn der Service Worker dieses Fenster nicht selbst weiterschicken darf.
+		const hin = (e: MessageEvent<{ art?: string; pfad?: string }>) => {
+			if (e.data?.art === 'oeffnen' && e.data.pfad) void goto(e.data.pfad);
+		};
+		navigator.serviceWorker.addEventListener('message', hin);
+		return () => navigator.serviceWorker.removeEventListener('message', hin);
+	});
+
+	/*
+	 * Verschluckt iOS den Tipp auf eine Mitteilung, bietet Styr sie selbst
+	 * an. Nur ob jemand angemeldet ist, nicht wer: Lädt die Seite nach, soll
+	 * das Nachsehen nicht von vorn beginnen. Unter Ingress gibt es keine.
+	 */
+	const mit_mitteilungen = $derived(Boolean(page.data.benutzer) && !page.data.basis);
+	$effect(() => {
+		if (mit_mitteilungen) return nach_tipp_sehen((ziel) => goto(pfad(ziel)));
 	});
 
 	onMount(() => {
@@ -186,6 +234,7 @@
 	 * sonst bleibt ⌘F die Suche des Browsers.
 	 */
 	function kuerzel(e: KeyboardEvent) {
+		umschalter_taste(e);
 		// ctrl ⌘ S blendet die Seitenleiste ein und aus, wie in den
 		// Programmen von Apple am iPad und am Mac (2026-12-10).
 		if (e.metaKey && e.ctrlKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 's') {
@@ -205,14 +254,10 @@
 			return;
 		}
 		const taste = e.key.toLowerCase();
-		const ziel =
-			taste === 'n'
-				? document.querySelector<HTMLInputElement>(
-						'main form.eingabe input[name]:not([type=hidden]), main #vorschlagsfeld'
-					)
-				: taste === 'f'
-					? document.querySelector<HTMLInputElement>('main input[type=search]')
-					: null;
+		const felder =
+			taste === 'n' ? 'main form.eingabe input[name]:not([type=hidden]), main #vorschlagsfeld' : taste === 'f' ? 'main input[type=search]' : null;
+		// Nur ein sichtbares: Die Spalte mit den Rezepten ist im schmalen Fenster ausgeblendet, ihr Suchfeld steht trotzdem zuerst da.
+		const ziel = felder && [...document.querySelectorAll<HTMLInputElement>(felder)].find((x) => x.getClientRects().length > 0);
 		if (!ziel) return;
 		e.preventDefault();
 		ziel.focus();
@@ -276,6 +321,7 @@
 
 <svelte:window
 	onkeydown={kuerzel}
+	onclickcapture={doppelklick}
 	onpointerdowncapture={() => document.documentElement.classList.add('zeiger')}
 	onkeydowncapture={(e) => {
 		// Fokusrahmen nur für die Tastatur (app.css, `html.zeiger`).

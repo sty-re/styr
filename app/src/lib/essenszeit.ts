@@ -31,9 +31,10 @@ const VORBEI_S = 3 * 3600;
 /** Die nächste Gelegenheit dieser Uhrzeit, als Zeitpunkt in ms. */
 export function naechste_uhrzeit(t: string, jetzt = Date.now()): number {
 	const d = new Date(jetzt);
-	let s = sekunden_am_tag(t) - (d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds());
-	if (s < -VORBEI_S) s += TAG_S;
-	return jetzt + s * 1000;
+	d.setHours(Number(t.slice(0, 2)), Number(t.slice(3)), 0, 0);
+	// Der nächste Kalendertag, nicht 24 Stunden später: In der Nacht der Zeitumstellung ist das eine Stunde Unterschied.
+	if (d.getTime() < jetzt - VORBEI_S * 1000) d.setDate(d.getDate() + 1);
+	return d.getTime();
 }
 
 /** Sekunden seit Mitternacht, auch über den Tag hinaus, als „17:05“. */

@@ -52,8 +52,9 @@
 import { createSubscriber } from 'svelte/reactivity';
 import { geputzt, gleich, zusammenfuehren } from './rezept_abgleich';
 import { geaendertes_bestaetigen } from './fraglich';
-import { rezept_leer, saetze_nachziehen, schritt_aendern } from './rezept_bearbeiten';
-import { alle_fotos, neuer_schritt, neues_dokument, type Rezeptdokument } from './rezept_dokument';
+import { rezept_leer, saetze_nachziehen, schritt_aendern, zutat_setzen } from './rezept_bearbeiten';
+import { alle_fotos, neuer_schritt, neues_dokument, type Rezeptdokument, type Zutatzeile } from './rezept_dokument';
+import { Satzgedaechtnis } from './satz_gedaechtnis';
 import { neue_id } from './uuid';
 
 export type Stand = {
@@ -106,7 +107,12 @@ export type Gemerkt = {
 	/** Unter dieser Id wird der Stand nach einem Streit eine Fassung. Bleibt gleich, bis es geklappt hat. */
 	fassung: string;
 	unterwegs: { id: string; dokument: Rezeptdokument }[];
+	/** Eine Zutat, deren Name gerade getippt wurde, als die App in den Hintergrund ging. */
+	offen?: Offenes;
 };
+type Offenes = { schritt: string | null; zutat: Zutatzeile };
+/** Das Dokument mit dem, was noch im Feld stand. Die Seite dazu gibt es nicht mehr, also gilt es. */
+const mit_offenem = ({ dokument, offen }: Gemerkt): Rezeptdokument => (offen ? zutat_setzen(dokument, offen.schritt, offen.zutat) : dokument);
 /** Die Ablage **einer** Bearbeitung (lib/rezept_ablage.ts). */
 export interface Ablage<S = Gemerkt> {
 	/** Dokument und Fotos in einem Zug, fertig erst nach dem Abschluss. `null` räumt weg. `ohne`: Datensätze, die darin aufgingen. */
@@ -178,6 +184,8 @@ export class RezeptEditor {
 	#zurueck: Rezeptdokument[] = [];
 	#vor: Rezeptdokument[] = [];
 	#gruppe: { name: string; bis: number } | null = null;
+	/** Liest getippte Sätze und kennt die von vorhin. */
+	readonly saetze = new Satzgedaechtnis();
 
 	#zustand: Zustand = 'gesichert';
 	#fehler: string | null = null;
@@ -191,6 +199,11 @@ export class RezeptEditor {
 	#von: string | null = null;
 	/** Kam es dabei zum Streit? */
 	#streit = false;
+	/** Wie oft ein fremder Stand dabei Eigenes vom Schirm genommen hat. */
+	#verdraengt = 0;
+	/** Der Stand, bevor eine Fassung zurückkam. Er zieht mit um wie der Verlauf. */
+	#vor_fassung: Rezeptdokument | null = null;
+	#offen: Offenes | null = null;
 	/** Wie viele Sicherungen der Server von hier angenommen hat. */
 	#angenommen = 0;
 
@@ -228,7 +241,7 @@ export class RezeptEditor {
 		this.#sagen = o.sagen ?? (() => {});
 		this.#verkleinern = o.verkleinern ?? (async (b) => b);
 		const g = o.gemerkt?.stand;
-		this.#dok = (g ?? stand).dokument;
+		this.#dok = g ? mit_offenem(g) : stand.dokument;
 		this.#basis = g?.basis ?? stand.dokument;
 		this.#version = (g ?? stand).version;
 		this.#entwurf = (g ?? stand).entwurf;
@@ -307,6 +320,11 @@ export class RezeptEditor {
 	get streit() {
 		return this.#streit;
 	}
+	/** Zählt weiter, wenn ein fremder Stand Eigenes vom Schirm genommen hat. Wer gerade tippt, schriebe sonst in dessen Satz weiter. */
+	get verdraengt() {
+		this.#abonnieren();
+		return this.#verdraengt;
+	}
 	/** Was der Server nicht annimmt und deshalb hier hängen bleibt. */
 	get haengt(): string | null {
 		if (this.#zustand === 'abgelehnt') return this.#fehler;
@@ -331,6 +349,14 @@ export class RezeptEditor {
 		}
 		this.#gruppe = gruppe === undefined ? null : { name: gruppe, bis: jetzt + GRUPPE_MS };
 		this.#vor = [];
+		this.#dok = neu;
+		this.#anstossen();
+	}
+
+	/** Gehört noch zur letzten Änderung, „Rückgängig“ nimmt beides in einem Zug. */
+	ergaenzen(neu: Rezeptdokument) {
+		if (this.#zurueck.length === 0) return this.aendern(neu);
+		if (gleich(neu, this.#dok)) return;
 		this.#dok = neu;
 		this.#anstossen();
 	}
@@ -385,14 +411,21 @@ export class RezeptEditor {
 		})();
 	}
 
-	/** Schreibt sofort, ohne auf einen laufenden Schreibvorgang zu warten: für den Moment, in dem die Seite geht. */
-	sofort_merken() {
+	/** Schreibt sofort, ohne auf einen laufenden Schreibvorgang zu warten: für den Moment, in dem die Seite geht. `offen`: was noch in einem Feld steht. Es kommt nur ins Gerät. */
+	sofort_merken(offen: Offenes | null = null) {
+		this.#offen = offen;
 		if (!this.#zu) void this.#ablegen();
+	}
+	/** Die Seite ist wieder da, und mit ihr das Feld. */
+	offenes_vergessen() {
+		if (!this.#offen) return;
+		this.#offen = null;
+		this.merken();
 	}
 
 	/** `halb`: Ein Foto wird noch gelesen, der Rest liegt da. */
 	async #ablegen(): Promise<'da' | 'halb' | 'nein' | 'abgemeldet'> {
-		const sauber = this.sauber;
+		const sauber = this.sauber && !this.#offen;
 		// Alles oben: Der Speicher der Seite braucht die Bilder auch nicht mehr. Ein abgelehntes schon, Wiederholen kann es zurückholen.
 		if (sauber) for (const f of this.#fotos.values()) if (f.zustand === 'da') f.bytes = null;
 		const fotos = new Map<string, Foto>();
@@ -407,7 +440,7 @@ export class RezeptEditor {
 		const e = await this.#ablage.schreiben(
 			sauber
 				? null
-				: { version: this.#version, entwurf: this.#entwurf, dokument, basis: this.#basis, fassung: this.#fassung, unterwegs: this.#unterwegs },
+				: { version: this.#version, entwurf: this.#entwurf, dokument, basis: this.#basis, fassung: this.#fassung, unterwegs: this.#unterwegs, ...(this.#offen ? { offen: this.#offen } : {}) },
 			fotos,
 			aufgegangen
 		);
@@ -682,6 +715,8 @@ export class RezeptEditor {
 		};
 		this.#zurueck = stapel(this.#zurueck);
 		this.#vor = stapel(this.#vor);
+		const davor = this.#vor_fassung && zieh(this.#vor_fassung);
+		this.#vor_fassung = davor && !(fremd && davor.streit) ? davor.dokument : null;
 	}
 
 	/** Jemand anderes hat gesichert. Siehe oben: beides, oder der eigene Stand wird eine Fassung. */
@@ -715,6 +750,7 @@ export class RezeptEditor {
 		this.#verlauf_umziehen((d) => zusammenfuehren(basis, geputzt(d), stand.dokument), true);
 		this.#gruppe = null;
 		this.#streit = true;
+		this.#verdraengt++;
 		this.#fassung = neue_id();
 		this.#uebernehmen(stand);
 		this.merken();
@@ -787,7 +823,7 @@ export class RezeptEditor {
 		return this.#nacheinander(async () => {
 			const angekommen = g.unterwegs.findLast((u) => this.#sicherungen.some((s) => s.id === u.id));
 			const basis = angekommen?.dokument ?? g.basis;
-			const deins = geputzt(g.dokument);
+			const deins = geputzt(mit_offenem(g));
 			const e = zusammenfuehren(basis, deins, geputzt(this.#dok));
 			const neue = [...fotos.keys()].filter((x) => !this.#fotos.has(x));
 			this.#fotos_aufnehmen(fotos);
@@ -817,6 +853,7 @@ export class RezeptEditor {
 
 	/** Eine Fassung gilt wieder, oder sonst ein Stand vom Server. Rückgängig führt zurück. */
 	ersetzen(stand: Stand) {
+		this.#vor_fassung = this.#dok;
 		this.#zurueck.push(this.#dok);
 		this.#vor = [];
 		this.#gruppe = null;
@@ -824,6 +861,14 @@ export class RezeptEditor {
 		this.#uebernehmen(stand);
 		this.merken();
 	}
+
+	/** Nimmt genau das zurück, auch wenn danach schon jemand getippt hat. `rueckgaengig()` nähme dann nur das Getippte. */
+	fassung_zuruecknehmen = () => {
+		const davor = this.#vor_fassung;
+		this.#vor_fassung = null;
+		this.gruppe_beenden();
+		if (davor) this.aendern(davor);
+	};
 
 	async wieder_da() {
 		await this.#fotos_hochladen();

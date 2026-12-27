@@ -49,6 +49,7 @@ const AUSNAHMEN: Record<string, string> = {
 	'/station/koppeln?/default': 'Koppeln: das Gerät an der Wand bekommt sein Cookie',
 	'POST /push/anmelden': 'Mitteilungen auf diesem Gerät: braucht dessen Push-Schlüssel',
 	'POST /push/abmelden': 'Mitteilungen auf diesem Gerät: braucht dessen Push-Schlüssel',
+	'POST /push/zuletzt': 'Mitteilungen auf diesem Gerät: ändert nichts, fragt nur, was es zuletzt bekam',
 	'/verbinden?/bestaetigen': 'Bestätigt „styr anmelden“: soll ein Mensch im Browser tun',
 	'/verbinden?/ablehnen': 'Lehnt „styr anmelden“ ab: soll ein Mensch im Browser tun',
 	'POST /anmelden/cli': 'Anfang von „styr anmelden“: hat noch keinen Schlüssel',
@@ -161,14 +162,18 @@ const ABMELDEN = 'schluessel.abmelden';
  * Name dort. In Klammern steht, warum es keins gibt.
  */
 const FELDER_ANDERS: Record<string, Record<string, string>> = {
+	'/liste?/hinzufuegen': { schluessel: '(erkennt dieselbe Eingabe wieder, wenn nur die Antwort verloren ging)' },
+	'/vorrat?/hinzufuegen': { schluessel: '(wie bei der Liste)' },
 	'/liste?/menge': { id: 'posten' },
-	'/liste?/umschalten': { id: 'posten', ziel: 'erledigt' },
+	'/liste?/umschalten': { id: 'posten', ziel: 'erledigt', schluessel: '(erkennt einen nachgesendeten Haken wieder)' },
+	'/liste?/aufraeumen': { gesehen: '(der Befehl meint alles Abgehakte)' },
+	'/liste?/einraeumen': { gesehen: '(der Befehl meint alles Abgehakte)' },
 	'/liste?/entfernen': { id: 'posten' },
 	'/liste?/kategorie': { id: 'lebensmittel' },
 	'/liste?/laden': { id: 'lebensmittel' },
 	'/vorrat?/aendern': { id: 'vorrat', schritt: 'menge' },
 	'/vorrat?/charge_zurueck': { buchung: 'buchung_id' },
-	'/vorrat?/bearbeiten': { id: 'vorrat', haltbar_bis: '(nur noch von alten Seiten, sonst vorrat.packung_aendern)' },
+	'/vorrat?/bearbeiten': { id: 'vorrat', geaendert: '(ein Befehl schickt nur, was sich ändert)', haltbar_bis: '(nur noch von alten Seiten, sonst vorrat.packung_aendern)' },
 	'/vorrat?/charge_sichern': { id: 'packung_id', datum: 'haltbar_bis', art: 'datum_art' },
 	'/vorrat?/charge_loeschen': { id: 'packung_id' },
 	'/vorrat?/entfernen': { id: 'vorrat' },
@@ -209,9 +214,9 @@ const FELDER_ANDERS: Record<string, Record<string, string>> = {
 	'/vorrat/station?/anzahl': { buchung: 'buchung_id' },
 	'/vorrat/station?/rueckgaengig': { buchung: 'buchung_id' },
 	'/vorrat/station?/falsch': { buchung: 'buchung_id' },
-	'/essen?/planen': { rezept_id: 'rezept' },
+	'/essen?/planen': { rezept_id: 'rezept', schluessel: '(wie bei der Liste)' },
 	'/essen?/auf_die_liste': { ab: 'von' },
-	'/rezepte/[id]?/planen': { liste: 'fehlendes_auf_die_liste' },
+	'/rezepte/[id]?/planen': { liste: 'fehlendes_auf_die_liste', schluessel: '(wie bei der Liste)' },
 	'/einstellungen/mitteilungen?/schalten': { welcher: 'welche' },
 	'/einstellungen/kurzbefehle?/widerrufen': { id: 'schluessel_id' },
 	'/einstellungen/personen?/widerrufen': { id: 'einladung_id' },
@@ -590,7 +595,7 @@ describe('Ausführen', () => {
 			['essensplan.planen', { datum: '2026-02-31', freitext: 'x' }, /gültiger Tag/],
 			['vorrat.rueckgaengig', { buchung_id: '1' }, /UUID/],
 			['rezepte.anlegen', { titel: 'x', schritte: [{ dauer_minuten: 5 }] }, /„text“ fehlt/],
-			['liste.wiederherstellen', { zeilen: [{ id: 'kaputt', freitext: 'x' }] }, /passen nicht/]
+			['liste.wiederherstellen', { zeilen: [{ id: 'kaputt', freitext: 'x' }] }, /keine Zeilen der Einkaufsliste/]
 		];
 		for (const [name, eingabe, satz] of faelle) {
 			const r = await befehl(t, name, eingabe);

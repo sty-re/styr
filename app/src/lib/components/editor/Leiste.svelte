@@ -182,6 +182,8 @@
 		height: 40px;
 		border-radius: 9px;
 		background: var(--ruhend);
+		/* Das Kästchen wächst nicht mit, bei sehr großer Schrift ragte die Zahl sonst hinaus. */
+		font-size: min(1em, 24px);
 		font-weight: 600;
 		font-variant-numeric: tabular-nums;
 		transition: scale 0.15s ease-out;

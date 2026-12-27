@@ -8,7 +8,7 @@
 	import Aktionsblatt from '#lib/components/Aktionsblatt.svelte';
 	import Schalter from '#lib/components/Schalter.svelte';
 	import { hinweis_zeigen } from '#lib/hinweis.svelte';
-	import { am_netz, keine_verbindung } from '#lib/netz';
+	import { NEU, mit_anzeige, netz_sicher, uebernehmen } from '#lib/netz';
 	import { kurzdatum, tag_verschieben } from '#lib/termine';
 	import Symbol from '#lib/components/Symbol.svelte';
 	import { pfad } from '#lib/pfad';
@@ -16,7 +16,9 @@
 	import Kochmodus from '#lib/components/Kochmodus.svelte';
 	import VerbrauchBlatt from '#lib/components/VerbrauchBlatt.svelte';
 	import { page } from '$app/state';
+	import { onMount } from 'svelte';
 	import { goto, replaceState, afterNavigate } from '$app/navigation';
+	import { live_verbinden } from '#lib/live';
 	import { anleitung_schreiben } from '#lib/anleitung';
 	import { schritt_anzeige } from '#lib/kochseiten';
 	import { dauer_text, zutat_marke } from '#lib/schritt_details';
@@ -78,6 +80,11 @@
 	/* Kochmodus (2026-12-04): ganzer Bildschirm, ein Schritt nach dem
 	   anderen, das Display bleibt an. lib/components/Kochmodus.svelte. */
 	let kochen = $state(false);
+	/** Wann der Kochmodus hier zuletzt aufging. */
+	let kocht_seit = 0;
+	$effect(() => {
+		if (kochen) kocht_seit = Date.now();
+	});
 	/** Der dritte Knopf: „Einkaufen“, oder was stattdessen gilt. */
 	const einkauf = $derived(
 		data.einkaufsstand === 'da'
@@ -140,8 +147,13 @@
 	let verbrauch: VerbrauchBlatt | undefined = $state();
 	let von_heute = false;
 
-	afterNavigate(({ from }) => {
-		kochen = false;
+	/* Ändert jemand das Rezept, während diese Seite im Hintergrund liegt,
+	   kocht man sonst danach mit den Mengen von vorhin (2026-12-27). */
+	onMount(() => live_verbinden('rezepte'));
+
+	afterNavigate(({ from, to }) => {
+		// Kommt nur eine neue Zahl Portionen, bleibt er offen: Vielleicht ging er eben erst auf.
+		if (from?.params?.id !== to?.params?.id) kochen = false;
 		// „Mitkochen“ unter Heute führt gleich in den Kochmodus. Die Adresse
 		// danach ohne Zusatz, sonst öffnete ihn auch jedes Neuladen.
 		if (page.url.searchParams.has('kochen')) {
@@ -156,7 +168,7 @@
 			const url = new URL(page.url.href);
 			url.searchParams.delete('verbraucht');
 			replaceState(url, page.state);
-			void verbrauch?.oeffnen(false);
+			void verbrauch?.oeffnen();
 		}
 	});
 
@@ -304,21 +316,17 @@
 		action="?/einkaufen"
 		hidden
 		bind:this={einkaufsformular}
-		use:enhance={() => {
-			kauft = true;
-			return async ({ result, update }) => {
-				kauft = false;
-				if (result.type === 'error' && am_netz(result.error)) {
-					keine_verbindung('die Einkaufsliste');
-					return;
-				}
+		use:enhance={mit_anzeige(
+			(ja) => (kauft = ja),
+			netz_sicher('die Einkaufsliste', async (eingang) => {
+				const { result } = eingang;
 				if (result.type === 'success') {
 					const n = Number((result.data as { eingetragen?: number })?.eingetragen ?? 0);
 					hinweis_zeigen({ text: n === 0 ? 'Steht schon alles auf der Liste.' : n === 1 ? '1 Sache auf der Liste' : `${n} Sachen auf der Liste` });
-				} else hinweis_zeigen({ text: 'Das hat nicht geklappt.' });
-				await update({ reset: false });
-			};
-		}}
+				} else if (result.type === 'failure') hinweis_zeigen({ text: 'Das hat nicht geklappt.' });
+				await uebernehmen(eingang, { reset: false });
+			})
+		)}
 	>
 		<input type="hidden" name="portionen" value={portionen} />
 	</form>
@@ -436,22 +444,26 @@
 	</section>
 </Seite>
 
-<Kochmodus
-	offen={kochen}
-	rezept={data.kochen}
-	bild={data.rezept.hatBild ? bildadresse : null}
-	ich={data.benutzer
-		? { id: data.benutzer.id, name: data.benutzer.anzeigename, farbe: data.benutzer.farbe, bildUrl: data.benutzer.bildUrl }
-		: null}
-	waage={data.waage}
-	onschliessen={() => (kochen = false)}
-	onverbrauch={data.im_vorrat
-		? () => {
-				kochen = false;
-				void verbrauch?.oeffnen(true);
-			}
-		: undefined}
-/>
+<!-- Je Rezept ein eigener: Wer beim Kochen auf „Zeit ist um“ eines anderen tippt, nähme sonst Seite und Haken dorthin mit. -->
+{#key data.rezept.id}
+	<Kochmodus
+		offen={kochen}
+		rezept={data.kochen}
+		gewaehlt={portionen}
+		bild={data.rezept.hatBild ? bildadresse : null}
+		ich={data.benutzer
+			? { id: data.benutzer.id, name: data.benutzer.anzeigename, farbe: data.benutzer.farbe, bildUrl: data.benutzer.bildUrl }
+			: null}
+		waage={data.waage}
+		onschliessen={() => (kochen = false)}
+		onverbrauch={data.im_vorrat
+			? () => {
+					kochen = false;
+					void verbrauch?.oeffnen(Date.now() - kocht_seit);
+				}
+			: undefined}
+	/>
+{/key}
 <VerbrauchBlatt
 	bind:this={verbrauch}
 	rezeptId={data.rezept.id}
@@ -490,29 +502,31 @@
 		method="POST"
 		action="?/planen"
 		class="planblatt"
-		use:enhance={() => {
-			plan_sendet = true;
-			plan_fehler = null;
-			return async ({ result, update }) => {
-				plan_sendet = false;
-				if (result.type === 'success') {
-					const d = result.data as { geplant: string; eingetragen: number };
-					plan_offen = false;
-					hinweis_zeigen({
-						text:
-							`Für ${tag_kurz(d.geplant)} geplant` +
-							(d.eingetragen > 0 ? `, ${d.eingetragen} auf der Liste` : '')
-					});
-					await update({ reset: false, invalidateAll: true });
-				} else if (result.type === 'failure') {
-					plan_fehler = String((result.data as { fehler?: string })?.fehler ?? 'Das hat nicht geklappt.');
-				} else if (am_netz(result.type === 'error' ? result.error : null)) {
-					plan_fehler = 'Keine Verbindung – noch nichts geplant.';
-				} else {
-					plan_fehler = 'Das hat nicht geklappt.';
-				}
-			};
-		}}
+		use:enhance={mit_anzeige(
+			(ja) => {
+				plan_sendet = ja;
+				if (ja) plan_fehler = null;
+			},
+			netz_sicher(
+				'das Essen',
+				async (eingang) => {
+					const { result } = eingang;
+					if (result.type === 'failure') return void (plan_fehler = String((result.data as { fehler?: string })?.fehler ?? 'Das hat nicht geklappt.'));
+					if (result.type === 'success') {
+						const d = result.data as { geplant: string; eingetragen: number };
+						plan_offen = false;
+						hinweis_zeigen({
+							text:
+								`Für ${tag_kurz(d.geplant)} geplant` +
+								(d.eingetragen > 0 ? `, ${d.eingetragen} auf der Liste` : '')
+						});
+					}
+					await uebernehmen(eingang, { reset: false });
+				},
+				NEU,
+				{ ohne_netz: () => (plan_fehler = 'Keine Verbindung – noch nichts geplant.') }
+			)
+		)}
 	>
 		<input type="hidden" name="datum" value={plan_tag ?? ''} />
 		<input type="hidden" name="portionen" value={portionen} />
@@ -548,9 +562,11 @@
 					min={danach_ab}
 					value={plan_danach}
 					onchange={(e) => {
-						const v = (e.currentTarget as HTMLInputElement).value;
-						if (v) plan_tag = v;
+						// Chrome meldet beim Tippen jede Ziffer, aus „2“ wird erst einmal das Jahr 2. Das gilt nicht und bleibt stehen.
+						const v = e.currentTarget.value;
+						if (v >= danach_ab) plan_tag = v;
 					}}
+					onblur={(e) => (e.currentTarget.value = plan_danach)}
 				/>
 			</label>
 			<Schalter text="Fehlendes gleich auf die Liste" bind:checked={plan_liste} disabled={data.fehlt.length === 0} />
@@ -815,6 +831,8 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 4px;
+		min-width: 0;
+		overflow-wrap: anywhere;
 		padding: 3px 10px;
 		border-radius: 999px;
 		/* --ruhend, nicht --flaeche: Rechts in der geteilten Ansicht ist
@@ -866,6 +884,8 @@
 
 	.zutatenkopf {
 		display: flex;
+		/* Bei großer Schrift auf dem kleinen iPhone passt beides nicht nebeneinander. */
+		flex-wrap: wrap;
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--raum-2);
@@ -1061,5 +1081,40 @@
 		color: var(--signal-leer);
 		font-size: var(--unterzeile);
 		padding: var(--raum-2) var(--raum-4) 0;
+	}
+
+	@media print {
+		.knopfreihe,
+		.textknopf,
+		.stand,
+		.status,
+		.zutatenkopf :global(.portionen button) {
+			display: none;
+		}
+
+		/* Mit `overflow: hidden` oder als Flexbox bricht Safari eine Liste nicht um, sondern schiebt sie ganz auf die nächste Seite. */
+		.zeilen {
+			overflow: visible;
+			border: none;
+		}
+
+		.schritte {
+			display: block;
+		}
+
+		.zutat {
+			min-height: 0;
+			padding: var(--raum-1);
+			break-inside: avoid;
+		}
+
+		.schritte > li {
+			margin-bottom: var(--raum-4);
+			break-inside: avoid;
+		}
+
+		h2 {
+			break-after: avoid;
+		}
 	}
 </style>

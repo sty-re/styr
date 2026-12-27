@@ -31,6 +31,7 @@ import type { Vorschlag } from './saetze_glaetten';
 import { am_netz, offline } from './netz';
 import { pfad } from './pfad';
 import { Ablagen, ist_aufnahme, type Datensatz, type EineAblage, type Irgendeiner, type Uebernommen } from './rezept_ablage';
+import { rezept_leer } from './rezept_bearbeiten';
 import type { Anlass, Fassungsinhalt, Rezeptdokument } from './rezept_dokument';
 import { RezeptEditor, type Antwort, type Foto, type Gemerkt, type Leitung, type Scheitern, type Sicherung, type Stand } from './rezept_editor.svelte';
 import type { Aufnahmeantwort } from './server/aufnahme_weg';
@@ -52,7 +53,8 @@ type Mit<T> = ({ art: 'da' } & T) | Scheitern;
 export interface Editorleitung extends Leitung, Lesewege {
 	/** `nur_leer`: bloß einen Entwurf, in dem noch nichts steht. */
 	loeschen(nur_leer?: boolean): Promise<Mit<object>>;
-	variante(): Promise<Mit<{ id: string }>>;
+	/** `version`: von welchem Stand. Ging nur die Antwort verloren, gibt ein zweiter Versuch am selben Stand dieselbe Variante. */
+	variante(version: number): Promise<Mit<{ id: string }>>;
 	fassungen(): Promise<Mit<{ liste: Fassungszeile[] }>>;
 	fassung(id: string): Promise<Mit<{ inhalt: Fassungsinhalt }>>;
 	benennen(id: string, name: string): Promise<Mit<object>>;
@@ -61,7 +63,7 @@ export interface Editorleitung extends Leitung, Lesewege {
 	/** Die Schritte eines anderen Rezepts, für den Zeitplan. */
 	ablauf(rezept: string): Promise<Mit<{ schritte: Ablaufschritt[] }>>;
 	/** Holt ein Rezept von einer Webseite. `neu`: Es kam eben dazu. */
-	importieren(link: string): Promise<Mit<{ id: string; neu: boolean }>>;
+	importieren(link: string): Promise<Mit<{ id: string; neu: boolean; /** Was nicht mehr hineinpasste, in einem Satz. */ fehlt: string | null }>>;
 }
 /** `hinweis`: Es ging nichts hinaus. Eingerichtet sind andere Empfänger, als die Person kennt (lib/ki_hinweise.svelte.ts). */
 export type Gelesenes<T> = Mit<T> | { art: 'hinweis' };
@@ -217,6 +219,7 @@ export function seite_im(browser: Browser) {
 		const getan = (a: { status: number; inhalt: any } | Scheitern) => nur_wenn(a, (x) => (x?.erfolg === true ? {} : null));
 		const stand = (a: { status: number; inhalt: any } | Scheitern): Antwort =>
 			'art' in a ? a : ist_stand(a.inhalt) ? { art: a.status === 409 ? 'veraltet' : 'gesichert', stand: a.inhalt } : { art: 'netz' };
+		let letzte_variante = { version: -1, id: '' };
 		return {
 			sichern: async (s: Sicherung) => stand(await fragen(hier('/dokument'), mit('PUT', s), kern)),
 			async lesen() {
@@ -233,23 +236,37 @@ export function seite_im(browser: Browser) {
 				return ist_stand(a.inhalt) ? { art: 'stand', stand: a.inhalt } : { art: 'netz' };
 			},
 			loeschen: async (nur_leer = false) => getan(await fragen(hier(`/dokument${nur_leer ? '?leer' : ''}`), { method: 'DELETE', keepalive: true }, kern)),
-			variante: async () => nur_wenn(await fragen(hier('/variante'), mit('POST', {}), kern), (x) => (typeof x?.id === 'string' ? { id: x.id } : null)),
+			async variante(version) {
+				if (letzte_variante.version !== version) letzte_variante = { version, id: neue_id() };
+				const a = nur_wenn(await fragen(hier('/variante'), mit('POST', { id: letzte_variante.id }), kern), (x) => (typeof x?.id === 'string' ? { id: x.id as string } : null));
+				// Angekommen: Das nächste Mal ist es eine neue.
+				if (a.art === 'da') letzte_variante = { version: -1, id: '' };
+				return a;
+			},
 			fassungen: async () => nur_wenn(await fragen(hier('/fassungen')), (x) => (Array.isArray(x) ? { liste: x } : null)),
 			fassung: async (f) => nur_wenn(await fragen(hier(`/fassungen/${f}`)), (x) => (Array.isArray(x?.schritte) ? { inhalt: x } : null)),
 			benennen: async (f, name) => getan(await fragen(hier(`/fassungen/${f}`), mit('PATCH', { name }))),
 			zurueckholen: async (f, version) => stand(await fragen(hier(`/fassungen/${f}`), mit('POST', { version }))),
 			ablauf: async (rezept) => nur_wenn(await fragen(`/rezepte/${rezept}/ablauf`), (x) => (Array.isArray(x) ? { schritte: x } : null)),
 			importieren: async (link) =>
-				nur_wenn(await fragen('/rezepte/neu', mit('POST', { link }), { geduld: IMPORT_GEDULD_MS }), (x) => (typeof x?.id === 'string' ? { id: x.id, neu: x.neu === true } : null)),
+				nur_wenn(await fragen('/rezepte/neu', mit('POST', { link }), { geduld: IMPORT_GEDULD_MS }), (x) =>
+					typeof x?.id === 'string' ? { id: x.id, neu: x.neu === true, fehlt: typeof x.fehlt === 'string' ? x.fehlt : null } : null
+				),
 			...lesewege_fuer(id, wer, hinweise)
 		};
 	}
 
+	/** Unter dieser Id entsteht das nächste leere Rezept. Sie gilt, bis eine Antwort da ist: Ging nur die verloren, bleibt es auch beim zweiten Versuch bei einem Entwurf. */
+	let naechstes = neue_id();
 	/** Legt einen leeren Entwurf an und gibt seine Id zurück. */
 	async function neues_rezept(wer: string): Promise<Mit<{ id: string }>> {
-		const a = await fragen_fuer(wer, null)('/rezepte/neu', mit('POST', {}));
+		const id = naechstes;
+		const a = await fragen_fuer(wer, id)('/rezepte/neu', mit('POST', { id }));
 		if ('art' in a) return a;
-		return typeof a.inhalt?.id === 'string' ? { art: 'da', id: a.inhalt.id } : { art: 'netz' };
+		if (!ist_stand(a.inhalt)) return { art: 'netz' };
+		naechstes = neue_id();
+		// Der von vorhin kam doch an, und jemand hat ihn inzwischen benutzt.
+		return rezept_leer(a.inhalt.dokument) ? { art: 'da', id } : neues_rezept(wer);
 	}
 
 	/** Dasselbe für eine Aufnahme (lib/aufnahme.svelte.ts). */

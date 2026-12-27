@@ -147,7 +147,7 @@
  * dark-mode.md > Text: "Soften the color of white backgrounds" – der
  * Haupttext ist #F2F2F7, nicht reines Weiss.
  */
-@media (prefers-color-scheme: dark) {
+@media screen and (prefers-color-scheme: dark) {
 	:root {
 		--flaeche-tief: #000000; /* base */
 		--flaeche: #1c1c1e; /* elevated */
@@ -195,7 +195,7 @@
 		--akzent-voll: #074553;
 		--zerstoerend: #a4262c; /* Weiß darauf 7.3:1 */
 	}
-	@media (prefers-color-scheme: dark) {
+	@media screen and (prefers-color-scheme: dark) {
 		:root {
 			--text-zweit: #d1d1d6;
 			--text-dritt: #d1d1d6;
@@ -261,7 +261,7 @@
 	--kapsel-unten: max(16px, calc(env(safe-area-inset-bottom) - 16px));
 }
 
-@media (prefers-color-scheme: dark) {
+@media screen and (prefers-color-scheme: dark) {
 	:root {
 		--glas: rgb(44 44 48 / 0.6);
 		--glas-dick: rgb(30 30 32 / 0.8);
@@ -513,6 +513,16 @@ html.einstellungen-offen body {
 	overflow: hidden;
 }
 
+/* Am Rechner gilt das auch für Menüs und Rückfragen: Das Mausrad rollte sonst
+   die Seite unter ihnen weg. Am Telefon nicht, dort muss iOS ein Feld über die
+   Tastatur schieben können. */
+@media (pointer: fine) {
+	/* Nur an html: Mit body zusammen rollte body statt des Fensters, und Kopf und Navigation klebten nicht mehr. */
+	html:has(dialog:modal) {
+		overflow: hidden;
+	}
+}
+
 /* Schieben wie in einer iOS-Navigation (2026-12-05, lib/uebergang.ts).
    Die Leiste mit den Bereichen bleibt stehen (eigener Name), nur die
    Seite bewegt sich. Ohne View Transitions oder bei reduzierter Bewegung
@@ -565,5 +575,37 @@ html.einstellungen-offen body {
 	from {
 		transform: translateX(-30%);
 		filter: brightness(0.92);
+	}
+}
+
+/* Aufs Papier kommt nur der Inhalt, über die ganze Breite und immer hell: Die
+   dunklen Farben oben gelten nur am Bildschirm (2026-12-27). Was nur eine Seite
+   betrifft, steht bei ihr. */
+@media print {
+	.navigation,
+	.rand-unten,
+	[data-titelleiste],
+	.geteilt > .spalte {
+		display: none !important;
+	}
+
+	.geruest,
+	.geteilt,
+	.geteilt > .inhalt {
+		display: block !important;
+		min-height: 0 !important;
+		padding: 0 !important;
+		overflow: visible !important;
+	}
+
+	main {
+		display: block !important;
+		overflow: visible !important;
+	}
+
+	.seite {
+		display: block !important;
+		max-width: none !important;
+		padding: 0 !important;
 	}
 }

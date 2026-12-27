@@ -20,7 +20,7 @@ import { menge_glaetten, zeit_glaetten } from './glaetten';
 import { gleiche_einheit, menge_zeigen } from './menge';
 import { gleich } from './rezept_abgleich';
 import { schritt_entfernen, warten_auf, warten_setzen } from './rezept_bearbeiten';
-import { menge_umrechnen, text_umrechnen, zutat_umrechnen } from './portionen';
+import { menge_umrechnen, satz_umrechnen, satz_zurueckrechnen, zutat_umrechnen } from './portionen';
 import { alle_zutaten, hat_kreis, nur_vorhandenes, vorgaenger, type Rezeptdokument, type Rezeptschritt, type Zutatzeile } from './rezept_dokument';
 import { dauer_text } from './schritt_details';
 import { neue_id } from './uuid';
@@ -174,6 +174,7 @@ function stellen(
 		tun
 	});
 	const zurueck = (z: Zutatzeile): Zutatzeile => zutat_umrechnen(z, 1 / faktor);
+	const satz_zurueck = (s: Rezeptschritt, x: Rezeptdokument) => satz_umrechnen(s, 1 / faktor, alle_zutaten(x));
 	/** Eine Zutat aus der Aufnahme, wie sie ins Rezept kommt: geglättet und auf seine Portionen. */
 	const fuers_rezept = (z: Zutatzeile): Zutatzeile => {
 		const id = neue_id();
@@ -239,7 +240,7 @@ function stellen(
 	/* --- Schritte ------------------------------------------------------ */
 
 	function schritt_zeilen(s: Rezeptschritt, v: Rezeptschritt, o: Rezeptschritt | null): Stelle[] {
-		const alt = o ?? { ...v, id: '', text: text_umrechnen(v.text, 1 / faktor), unterrezept: v.unterrezept && { ...v.unterrezept, faktor: v.unterrezept.faktor / faktor } };
+		const alt = o ?? { ...v, id: '', text: satz_zurueck(v, von), unterrezept: v.unterrezept && { ...v.unterrezept, faktor: v.unterrezept.faktor / faktor } };
 		const wo = satz(s);
 		const setzen = (teil: Partial<Rezeptschritt>) => (r: Rezeptdokument) => void Object.assign(schritt_im(r, alt.id) ?? {}, teil);
 		const neue: Stelle[] = [];
@@ -253,7 +254,9 @@ function stellen(
 		const ablauf = anderes(s, v, ['platz', 'laeuft_allein']);
 		const folgt = [verb_des_satzes(s.text, s.zutaten.map((z) => z.name)), ablauf_ableiten(s.text, s)].some((x) => x && x.platz === s.platz && x.laeuft_allein === s.laeuft_allein);
 		const mit_satz = s.text !== v.text && folgt;
-		if (s.text !== v.text) angabe('text', 'Text', { text: text_umrechnen(s.text, 1 / faktor), ...(mit_satz ? ablauf : {}) }, (x) => x.text, 'text');
+		// Steht im Rezept noch der Satz, aus dem der gekochte entstand, bleibt davon, was niemand angefasst hat.
+		const satz_neu = o && satz_umrechnen(o, faktor, alle_zutaten(original)) === v.text ? satz_zurueckrechnen(s, 1 / faktor, alle_zutaten(d), v.text, o.text) : satz_zurueck(s, d);
+		if (s.text !== v.text) angabe('text', 'Text', { text: satz_neu, ...(mit_satz ? ablauf : {}) }, (x) => x.text, 'text');
 		if (!mit_satz) angabe('ablauf', 'Ablauf', ablauf, ablauf_text);
 		angabe('hitze', 'Hitze', anderes(s, v, ['grad', 'hitze']), hitze_text);
 		if (!gleich(s.unterrezept, v.unterrezept)) {
@@ -295,7 +298,7 @@ function stellen(
 		const neu: Rezeptschritt = {
 			...s,
 			id,
-			text: text_umrechnen(s.text, 1 / faktor),
+			text: satz_zurueck(s, d),
 			nach: null,
 			dauer_s: zeit_gekocht(s, v, von_hand),
 			dauer_gemessen_s: null,

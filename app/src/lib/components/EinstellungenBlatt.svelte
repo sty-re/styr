@@ -3,7 +3,8 @@
 	import { fade, fly } from 'svelte/transition';
 	import { cubicOut, quintOut } from 'svelte/easing';
 	import { page } from '$app/state';
-	import { goto, preloadData, pushState, refreshAll } from '$app/navigation';
+	import { goto, preloadData, pushState } from '$app/navigation';
+	import { neu_laden as seite_laden } from '#lib/netz';
 	import { pfad as mit_basis } from '#lib/pfad';
 	import {
 		RAHMEN,
@@ -67,8 +68,9 @@
 
 	/** Daten einer Ebene holen: "/einstellungen" oder ein Untermenü. */
 	async function laden(pfad: string): Promise<boolean> {
-		const r = await preloadData(mit_basis(pfad));
-		if (r.type !== 'loaded') return false;
+		const r = await preloadData(mit_basis(pfad)).catch(() => null);
+		// Eine Fehlerseite ist auch „geladen“. Sie gehört nicht ins Blatt.
+		if (r?.type !== 'loaded' || r.status >= 400) return false;
 		if (pfad === '/einstellungen') {
 			if (ist_einstellungen_daten(r.data)) {
 				daten = {
@@ -93,8 +95,13 @@
 	async function oeffnen(pfad: string) {
 		if (laedt || !UNTERMENUES[pfad]) return;
 		laedt = true;
+		const von = unter;
 		try {
-			if (!(await laden(pfad))) {
+			const da = await laden(pfad);
+			// Inzwischen zugemacht oder woanders: Dann kommt nichts mehr nach.
+			if (!offen || unter !== von) return;
+			if (!da) {
+				// Als Seite: Dort steht, was nicht geht, und ohne Netz bleibt alles, wie es ist (lib/seitenwechsel.ts).
 				await goto(mit_basis(pfad));
 				return;
 			}
@@ -104,9 +111,6 @@
 				einstellungen_tiefe: blatt_tiefe() + 1,
 				einstellungen_zurueck: unter ? UNTERMENUES[unter] : 'Einstellungen'
 			});
-		} catch {
-			// Kein Netz: goto zeigt den Hinweis (Layout, beforeNavigate).
-			await goto(mit_basis(pfad));
 		} finally {
 			laedt = false;
 		}
@@ -121,11 +125,9 @@
 		},
 		neu_laden: async () => {
 			// Erst alles (Avatar, Akzent, Zahl am Symbol, die Seite darunter),
-			// dann die Ebene im Blatt. refreshAll, nicht invalidateAll: Das
-			// setzt in SvelteKit 3 page.state zurück und schlösse das Blatt.
-			// Beide verwerfen den Vorab-Ladespeicher, sonst käme der alte
-			// Stand zurück.
-			await refreshAll();
+			// dann die Ebene im Blatt. Beide verwerfen den Vorab-Ladespeicher,
+			// sonst käme der alte Stand zurück.
+			await seite_laden();
 			await laden(unter ?? '/einstellungen');
 		},
 		oeffnen: (pfad) => void oeffnen(pfad)
@@ -149,7 +151,7 @@
 			form = null;
 			inhalt?.scrollTo(0, 0);
 			// Zurück auf der ersten Ebene: Werte können sich im Untermenü geändert haben.
-			void laden(u ?? '/einstellungen').catch(() => {});
+			void laden(u ?? '/einstellungen');
 		});
 	});
 
@@ -250,6 +252,12 @@
 		if (verlauf_y.length > 5) verlauf_y.shift();
 	}
 
+	/** Das System hat den Finger übernommen, etwa für die Mitteilungen: kein Loslassen, das Blatt bleibt. */
+	function zug_abbruch() {
+		zieht = false;
+		zug = 0;
+	}
+
 	function zug_ende() {
 		if (!zieht) return;
 		zieht = false;
@@ -302,16 +310,20 @@
 			y0 = null;
 			zug_ende();
 		};
+		const abbruch = () => {
+			y0 = null;
+			if (zieht) zug_abbruch();
+		};
 		knoten.addEventListener('touchstart', start, { passive: true });
 		knoten.addEventListener('touchmove', weiter, { passive: false });
 		knoten.addEventListener('touchend', ende);
-		knoten.addEventListener('touchcancel', ende);
+		knoten.addEventListener('touchcancel', abbruch);
 		return {
 			destroy() {
 				knoten.removeEventListener('touchstart', start);
 				knoten.removeEventListener('touchmove', weiter);
 				knoten.removeEventListener('touchend', ende);
-				knoten.removeEventListener('touchcancel', ende);
+				knoten.removeEventListener('touchcancel', abbruch);
 			}
 		};
 	}
@@ -358,7 +370,7 @@
 			onpointerdown={zeiger_runter}
 			onpointermove={zeiger_weiter}
 			onpointerup={zug_ende}
-			onpointercancel={zug_ende}
+			onpointercancel={zug_abbruch}
 		>
 			{#if unter}
 				<button
@@ -425,7 +437,7 @@
 			onpointerdown={zeiger_runter}
 			onpointermove={zeiger_weiter}
 			onpointerup={zug_ende}
-			onpointercancel={zug_ende}
+			onpointercancel={zug_abbruch}
 		>
 			<span class="griff" aria-hidden="true"></span>
 		</div>

@@ -136,8 +136,8 @@ export function akzent_css(): string {
 	const kontrast_dunkel = AKZENTE.map((a) => `${sel(a)}{--akzent:${a.kontrast_dunkel};--akzent-voll:${a.kontrast_dunkel}}`).join('');
 	return (
 		hell +
-		`@media (prefers-color-scheme: dark){${dunkel}}` +
+		`@media screen and (prefers-color-scheme: dark){${dunkel}}` +
 		`@media (prefers-contrast: more){${kontrast_hell}}` +
-		`@media (prefers-contrast: more) and (prefers-color-scheme: dark){${kontrast_dunkel}}`
+		`@media screen and (prefers-contrast: more) and (prefers-color-scheme: dark){${kontrast_dunkel}}`
 	);
 }

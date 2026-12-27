@@ -11,6 +11,7 @@ import { essensplan, rezept } from './db/schema';
 import { auf_die_liste, bedarf_fuer, bedarf_fuer_rezept, fehlendes, type Bedarf } from './essensplan';
 import { Fachfehler } from './fehler';
 import { liste_geaendert, melden } from './live';
+import { zeilen_anlegen } from './rueckgaengig';
 import { ab_heute, heute_als_text, tag_gueltig, tag_verschieben } from '#lib/termine';
 import { name_aufraeumen } from '#lib/eingabe';
 import { ist_uuid } from '#lib/uuid';
@@ -125,7 +126,7 @@ async function naechste_position(datum: string): Promise<number> {
 
 /** Plant ein Rezept oder Freitext. Ist beides da, gilt das Rezept. `portionen` ohne Angabe: wie im Rezept. */
 export async function essen_planen(
-	e: { datum: string; rezept_id?: string | null; freitext?: string | null; portionen?: unknown },
+	e: { datum: string; rezept_id?: string | null; freitext?: string | null; portionen?: unknown; /** Vom Gerät: Mit derselben Id steht es nur einmal im Plan, auch wenn die erste Antwort verloren ging. */ id?: string | null },
 	benutzerId: string | undefined
 ) {
 	const { datum } = e;
@@ -138,9 +139,10 @@ export async function essen_planen(
 	if (rezeptId && !ist_uuid(rezeptId)) throw new Fachfehler('Ungültige rezept_id.');
 	const info = rezeptId ? await rezept_info(rezeptId) : null;
 
-	const [angelegt] = await db
+	const [neu] = await db
 		.insert(essensplan)
 		.values({
+			id: e.id && ist_uuid(e.id) ? e.id : undefined,
 			datum,
 			rezeptId,
 			freitext: rezeptId ? null : freitext,
@@ -148,7 +150,10 @@ export async function essen_planen(
 			position: await naechste_position(datum),
 			angelegtVon: benutzerId ?? null
 		})
+		.onConflictDoNothing()
 		.returning();
+	const angelegt = neu ?? (await db.select().from(essensplan).where(eq(essensplan.id, e.id!)))[0];
+	if (!angelegt) throw new Fachfehler('Das ging gerade nicht. Bitte noch einmal versuchen.', 409);
 	melden('essensplan');
 	return eintrag_zeigen({ ...angelegt, titel: info?.titel, hatBild: info?.hatBild });
 }
@@ -226,18 +231,32 @@ export async function essen_aendern(id: string, d: Record<string, unknown>) {
 	return eintrag_zeigen({ ...aktualisiert, titel: info?.titel, hatBild: info?.hatBild });
 }
 
-/** Ein Tag früher oder später. */
+/** Ein Tag früher oder später. In einem Zug: Tippen zwei zugleich, gelten beide. */
 export async function essen_verschieben(id: string, um: number) {
-	const [e] = await db.select({ datum: essensplan.datum }).from(essensplan).where(eq(essensplan.id, id));
+	const [e] = ist_uuid(id)
+		? await db.update(essensplan).set({ datum: sql`${essensplan.datum} + ${um}::int` }).where(eq(essensplan.id, id)).returning({ id: essensplan.id })
+		: [];
 	if (!e) throw new Fachfehler(EINTRAG_FEHLT, 404);
-	await db.update(essensplan).set({ datum: tag_verschieben(e.datum, um) }).where(eq(essensplan.id, id));
 	melden('essensplan');
 }
 
-export async function essen_entfernen(id: string): Promise<boolean> {
-	const weg = await db.delete(essensplan).where(eq(essensplan.id, id)).returning({ id: essensplan.id });
-	if (weg.length > 0) melden('essensplan');
-	return weg.length > 0;
+/** Gibt zurück, was herausgenommen wurde, für „Rückgängig“. null: Den Eintrag gibt es nicht. */
+export async function essen_entfernen(id: string): Promise<typeof essensplan.$inferSelect | null> {
+	const [weg] = ist_uuid(id) ? await db.delete(essensplan).where(eq(essensplan.id, id)).returning() : [];
+	if (weg) melden('essensplan');
+	return weg ?? null;
+}
+
+/** Legt herausgenommene Einträge wieder an ihre Stelle, `zeilen` aus `zeilen_pruefen()`. */
+export async function essen_zuruecklegen(zeilen: Record<string, unknown>[]): Promise<number> {
+	try {
+		const n = await zeilen_anlegen(essensplan, zeilen);
+		if (n > 0) melden('essensplan');
+		return n;
+	} catch {
+		// Das Rezept ist inzwischen gelöscht, oder die Zeilen sind keine von uns.
+		throw new Fachfehler('Das lässt sich nicht zurückholen.');
+	}
 }
 
 /** Trägt ein, was fehlt, und meldet es. Gibt zurück, wie viele Posten es waren. */

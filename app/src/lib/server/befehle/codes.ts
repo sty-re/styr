@@ -82,7 +82,7 @@ export const befehle = [
 		art: 'schreibend',
 		felder: {
 			lebensmittel: kennung('Lebensmittel'),
-			je_scan: text('Menge je Scan, etwa „1 Brot“ oder „6 Stück“', { hoechstens: 60 }),
+			je_scan: text('Menge je Scan, etwa „1 Stück“ oder „500 g“', { hoechstens: 60 }),
 			ort: frei(text('Lagerort: Schlüssel oder Name', { hoechstens: 60 }))
 		},
 		deckt: ['/vorrat?/hauscode_neu', '/vorrat/codes?/hauscode_neu'],

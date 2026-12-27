@@ -21,6 +21,7 @@ import {
 	jsonb,
 	pgTable,
 	primaryKey,
+	smallint,
 	text,
 	timestamp,
 	uniqueIndex,
@@ -726,6 +727,13 @@ export const rezept = pgTable(
 		sicherungen: jsonb('sicherungen').$type<{ id: string; version: number }[]>().notNull().default([]),
 		/** Was noch jemand nachsehen soll, siehe `Rezeptdokument.fraglich`. */
 		fraglich: jsonb('fraglich').$type<string[]>().notNull().default([]),
+		/**
+		 * Mit welcher Lesart von Zeit und Hitze es gesichert ist (2026-12-27,
+		 * `LESART` in lib/schritt_details.ts). Ältere werden beim Lesen
+		 * berichtigt. Wer 1 ist, sagt die Datenbank selbst, auch nach einem
+		 * Zurückspielen.
+		 */
+		lesart: smallint('lesart').notNull().default(1),
 		/** Noch nicht „Fertig“: steht nur in der Übersicht unter „Entwürfe“. */
 		entwurf: boolean('entwurf').notNull().default(false),
 		varianteVon: uuid('variante_von').references((): AnyPgColumn => rezept.id, { onDelete: 'set null' }),
@@ -1005,6 +1013,20 @@ export const gekocht = pgTable(
 	},
 	(t) => [index('gekocht_rezept_idx').on(t.rezeptId, t.gekochtAm)]
 );
+
+/**
+ * Eine laufende Kochsitzung (2026-12-27), damit sie einen Neustart übersteht:
+ * Sonst klingelte ein Timer nie, wenn Styr eingespielt wird, während das
+ * Handy gesperrt daneben liegt. Gelesen wird sie nur beim Start, geführt
+ * wird sie im Speicher (lib/server/kochen.ts).
+ */
+export const kochsitzung = pgTable('kochsitzung', {
+	rezeptId: uuid('rezept_id')
+		.primaryKey()
+		.references(() => rezept.id, { onDelete: 'cascade' }),
+	stand: jsonb('stand').notNull(),
+	geaendertAm: timestamp('geaendert_am', { withTimezone: true }).notNull().defaultNow()
+});
 
 /* ------------------------------------------------------------------ */
 /* Push                                                                */

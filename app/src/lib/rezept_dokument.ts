@@ -68,6 +68,8 @@ export type Anlass = 'bearbeitet' | 'gekocht' | 'aufnahme' | 'zurueckgeholt';
 
 /** Was eine Fassung festhält: das ganze Dokument. */
 export type Fassungsinhalt = Rezeptdokument & {
+	/** Womit Zeit und Hitze darin gelesen sind (`LESART` in schritt_details.ts). Fehlt es, ist es die erste. */
+	lesart?: number;
 	/** Nur in der ersten Fassung umgezogener Rezepte (lib/server/rezept_umzug.ts): der Stand davor, wie er in der Datenbank stand. */
 	vor_dem_umzug?: {
 		anleitung: string;
@@ -78,6 +80,7 @@ export type Fassungsinhalt = Rezeptdokument & {
 };
 
 export const HOECHSTENS = { schritte: 200, zutaten: 300, text: 2000, titel: 120, name: 200, kurz: 60 } as const;
+export const MENGE_HOECHSTENS = 1_000_000;
 const TAG_S = 86_400;
 
 export const neuer_schritt = (teil: Partial<Rezeptschritt> = {}): Rezeptschritt => ({
@@ -202,7 +205,7 @@ function zutat_pruefen(x: unknown): Zutatzeile {
 		id: id(z.id, was),
 		lebensmittelId: id_oder_null(z.lebensmittelId, `Das Lebensmittel von ${was}`),
 		name: name ?? '',
-		menge: zahl(z.menge, `Die Menge von ${was}`, 0, 1_000_000),
+		menge: zahl(z.menge, `Die Menge von ${was}`, 0, MENGE_HOECHSTENS),
 		einheit: text(z.einheit, `Die Einheit von ${was}`, HOECHSTENS.kurz),
 		skaliert: z.skaliert !== false,
 		ersatz: text(z.ersatz, `Der Ersatz für ${was}`, HOECHSTENS.name),

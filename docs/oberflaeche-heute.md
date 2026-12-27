@@ -20,8 +20,8 @@ Schritt und die Restzeit der Timer (höchstens zwei, der nächste zuerst).
 Ein Tipp öffnet den Kochmodus auf demselben Schritt
 (`/rezepte/<id>?kochen=1`, der Zusatz verschwindet gleich aus der
 Adresse). Niemand wird ungefragt hineingezogen. Getönt wie das Essen von
-heute und als einzige Kachel mit gefülltem Knopf. Die Seite hört dafür
-auf den Live-Kanal `kochen`. Regeln in
+heute und als einzige Kachel mit gefülltem Knopf. Die Seite hört auf
+`kochen`, `essensplan`, `vorrat` und `liste`. Regeln in
 [architektur.md](architektur.md), „Mitkochen“.
 
 ## Kachel „… gekocht“ (2026-12-14)
@@ -34,7 +34,8 @@ nach „Abbrechen“. Ist alles von heute gekocht, ersetzt sie die Kachel mit
 dem geplanten Essen, sonst stünde die Lasagne doppelt da, einmal davon mit
 „Es fehlt“. Sie verschwindet auf allen Geräten, sobald einer geantwortet
 hat, sonst nach zwei Tagen, und kommt nur, wenn etwas davon im Vorrat
-steht. Wird das Rezept gerade wieder gekocht, zeigt Heute nur „Mitkochen“.
+steht. Wird das Rezept gerade wieder gekocht, zeigt Heute nur „Mitkochen“,
+läuft nur noch die Uhr, steht beides da.
 Regeln in [architektur.md](architektur.md), „Nach dem Kochen abbuchen“.
 
 ## Namen und Foto (2026-12-13)

@@ -120,26 +120,35 @@
 		if (breit) void tick().then(() => bahnen?.querySelector('.block.an')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
 	});
 
-	let zug = $state<{ id: string; x: number; y: number; dx: number; dy: number; an: boolean } | null>(null);
+	/** `wer`: die Nummer des Fingers, der zieht. */
+	let zug = $state<{ id: string; wer: number; x: number; y: number; dx: number; dy: number; an: boolean } | null>(null);
 	let bahnen: HTMLElement | undefined = $state();
 
 	function runter(e: PointerEvent & { currentTarget: HTMLElement }, id: string) {
 		if (e.button !== 0) return;
+		// Zwei Finger wollen vergrößern, nicht umplanen.
+		if (zug) return void (zug = null);
 		e.currentTarget.setPointerCapture(e.pointerId);
-		zug = { id, x: e.clientX, y: e.clientY, dx: 0, dy: 0, an: false };
+		zug = { id, wer: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0, an: false };
 	}
 	function bewegt(e: PointerEvent) {
-		if (!zug) return;
+		if (e.pointerId !== zug?.wer) return;
 		zug.dx = e.clientX - zug.x;
 		zug.dy = e.clientY - zug.y;
 		if (Math.hypot(zug.dx, zug.dy) > 5) zug.an = true;
 	}
+	let gezogen = false;
 	function los(e: PointerEvent) {
+		if (e.pointerId !== zug?.wer) return;
 		const z = zug;
 		zug = null;
-		if (!z?.an) return;
-		const lage = plan.zeilen.find((x) => x.id === z.id)!;
-		const s = schritte.find((x) => x.id === z.id)!;
+		const lage = plan.zeilen.find((x) => x.id === z.id);
+		const s = schritte.find((x) => x.id === z.id);
+		// Mit der Maus kommt nach dem Loslassen noch ein Klick. Er gehört zum Ziehen.
+		gezogen = z.an;
+		setTimeout(() => (gezogen = false));
+		// Nicht gezogen, oder jemand hat ihn inzwischen gelöscht.
+		if (!z.an || !lage || !s) return;
 		const ziel = [...(bahnen?.querySelectorAll<HTMLElement>('[data-spur]') ?? [])].find((el) => {
 			const r = el.getBoundingClientRect();
 			return e.clientY >= r.top && e.clientY < r.bottom;
@@ -220,8 +229,8 @@
 									onpointerdown={(e) => runter(e, b.s.id)}
 									onpointermove={bewegt}
 									onpointerup={los}
-									onpointercancel={() => (zug = null)}
-									onclick={() => onwahl(b.s.id)}
+									onpointercancel={(e) => e.pointerId === zug?.wer && (zug = null)}
+									onclick={() => gezogen || onwahl(b.s.id)}
 								>
 									{#if wort}<span class="titel">{wort}</span>{' '}<span class="dauer">{lang}</span>
 									{:else if w >= 20}<span class="titel nr">{b.nr}</span>{/if}

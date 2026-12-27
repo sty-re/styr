@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import { einheit_fuer, menge_zeigen } from '#lib/menge';
+	import { einheit_fuer, menge_genau, menge_zeigen, zahl_genau } from '#lib/menge';
 	import {
 		ort_name as ort_name_in,
 		abschnitt_name as abschnitt_name_in,
@@ -26,15 +26,14 @@
 	import Seitenkopf from '#lib/components/Seitenkopf.svelte';
 	import Symbol from '#lib/components/Symbol.svelte';
 	import Wischzeile from '#lib/components/Wischzeile.svelte';
-	import { geloescht_melden } from '#lib/rueckgaengig';
-	import { NEU, absenden, am_netz, keine_verbindung, netz_sicher, offline } from '#lib/netz';
+	import { geloescht_melden, zuruecknehmen } from '#lib/rueckgaengig';
+	import { NEU, aktion_rufen, keine_verbindung, netz_sicher, neu_laden, uebernehmen as daten_uebernehmen, zur_anmeldung } from '#lib/netz';
 	import { zuletzt } from '#lib/zuletzt.svelte';
 	import { hinweis_zeigen } from '#lib/hinweis.svelte';
 	import { langer_druck } from '#lib/druck';
 	import Blatt from '#lib/components/Blatt.svelte';
 	import Kontextmenue, { type Eintrag } from '#lib/components/Kontextmenue.svelte';
-	import { onMount } from 'svelte';
-	import { deserialize } from '$app/forms';
+	import { onDestroy, onMount, tick } from 'svelte';
 	import { live_verbinden } from '#lib/live';
 	import { zahl_zeigen } from '#lib/menge';
 	import { packung_zeigen } from '#lib/produktname';
@@ -45,7 +44,6 @@
 	import Eingabedialog from '#lib/components/Eingabedialog.svelte';
 	import CodeBearbeiten from '#lib/components/CodeBearbeiten.svelte';
 	import ProduktFoto from '#lib/components/ProduktFoto.svelte';
-	import { invalidateAll } from '$app/navigation';
 	import { Waagenblick, gramm_zeigen } from '#lib/waage.svelte';
 	import { ziel_gramm } from '#lib/kochseiten';
 	import type { PageData, ActionData } from './$types';
@@ -98,23 +96,17 @@
 
 	/** Eine Formular-Aktion dieser Seite ohne Formular; gibt die Daten zurück oder null. */
 	async function waage_senden(aktion: string, felder: Record<string, string>, was: string) {
-		if (offline()) {
-			keine_verbindung(was);
-			return null;
+		const r = await aktion_rufen(`?/${aktion}`, felder);
+		if (r.art === 'ok') return r.daten;
+		if (r.art === 'abgemeldet') zur_anmeldung();
+		else if (r.art === 'netz') keine_verbindung(was);
+		else {
+			const text = r.fehler ?? 'Das hat nicht geklappt.';
+			// Ist das Blatt noch nicht oder nicht mehr da, läse es dort niemand.
+			if (wiegen) w_fehler = text;
+			else hinweis_zeigen({ text });
 		}
-		const daten = new FormData();
-		for (const [k, v] of Object.entries(felder)) daten.set(k, v);
-		try {
-			const antwort = await fetch(`?/${aktion}`, { method: 'POST', body: daten, headers: { 'x-sveltekit-action': 'true' } });
-			const r = deserialize(await antwort.text());
-			if (r.type === 'success') return (r.data ?? {}) as Record<string, unknown>;
-			w_fehler = String((r.type === 'failure' && (r.data as { fehler?: string } | undefined)?.fehler) || 'Das hat nicht geklappt.');
-			return null;
-		} catch (f) {
-			if (am_netz(f)) keine_verbindung(was);
-			else hinweis_zeigen({ text: 'Das hat nicht geklappt.' });
-			return null;
-		}
+		return null;
 	}
 
 	async function wiegen_starten(e: Eintrag_) {
@@ -149,11 +141,7 @@
 		const was = `„${z.name}“`;
 		hinweis_zeigen({
 			text: nachher === null ? `${was} übernommen` : `${was}: ${menge_zeigen(nachher, z.einheit)}`,
-			rueckgaengig: buchung
-				? async () => {
-						await absenden('charge_zurueck', { buchung }, was);
-					}
-				: undefined
+			rueckgaengig: buchung ? zuruecknehmen('charge_zurueck', { buchung }, was, '/vorrat') : undefined
 		});
 	}
 
@@ -169,8 +157,8 @@
 		// Erledigt: auch das Blatt der Zeile darunter geht zu.
 		wiegen = null;
 		blatt = null;
-		await invalidateAll();
 		uebernommen_melden(w.zeile, typeof r.nachher === 'number' ? r.nachher : null, typeof r.buchung === 'string' ? r.buchung : null);
+		await neu_laden();
 	}
 
 	/* Der Knopf an der Waage war schneller: Blatt zu, gebucht ist es schon. */
@@ -241,33 +229,27 @@
 	/** Antwort der Station nach dem Zuordnen aus der Kamera: Das Ergebnis zeigt wieder das Kamera-Blatt. */
 	function kamera_gebucht(e: ScanErgebnis | null) {
 		e_blatt = null;
-		void invalidateAll();
+		void neu_laden();
 		kamera?.ergebnis_zeigen(e);
 	}
 
 	/** „Später zuordnen“ aus der Kamera: Der Scan wartet im Eingang. */
 	async function kamera_spaeter() {
 		if (!e_blatt || !e_kamera) return;
-		const daten = new FormData();
-		daten.set('produkt', e_blatt.id);
-		daten.set('richtung', e_kamera.richtung);
-		daten.set('schluessel', e_kamera.schluessel);
-		daten.set('zeit', e_kamera.zeit);
-		daten.set('geraet', 'kamera');
-		try {
-			const antwort = await fetch(pfad('/vorrat/station?/spaeter'), {
-				method: 'POST',
-				body: daten,
-				headers: { 'x-sveltekit-action': 'true' }
-			});
-			if (deserialize(await antwort.text()).type !== 'success') throw new Error();
-			const code = e_blatt.code;
-			e_blatt = null;
-			kamera?.ergebnis_zeigen({ art: 'eingang', code }); // Der Scanner bleibt offen und sagt, wo der Scan ist.
-			await invalidateAll();
-		} catch {
-			keine_verbindung('Der Scan', 'ist nicht im Eingang');
-		}
+		const { code } = e_blatt;
+		const r = await aktion_rufen(pfad('/vorrat/station?/spaeter'), {
+			produkt: e_blatt.id,
+			richtung: e_kamera.richtung,
+			schluessel: e_kamera.schluessel,
+			zeit: e_kamera.zeit,
+			geraet: 'kamera'
+		});
+		if (r.art === 'abgemeldet') return zur_anmeldung();
+		if (r.art === 'netz') return keine_verbindung('Der Scan', 'ist nicht im Eingang');
+		if (r.art === 'nein') return void (e_fehler = r.fehler ?? 'Das hat nicht geklappt.');
+		e_blatt = null;
+		kamera?.ergebnis_zeigen({ art: 'eingang', code }); // Der Scanner bleibt offen und sagt, wo der Scan ist.
+		await neu_laden();
 	}
 
 	function zuordnen_zeigen(p: ProduktAnzeige, scans: number) {
@@ -275,28 +257,20 @@
 		e_scans = scans;
 		e_wahl = p.vorschlaege[0]?.id ?? '';
 		e_name = e_wahl ? '' : p.neuerName;
-		e_je_scan = `${zahl_zeigen(p.menge)} ${einheit_fuer(p.menge, p.einheit)}`;
+		e_je_scan = menge_genau(p.menge, p.einheit);
 		e_ort = p.ort;
 		e_fehler = null;
 		e_kamera = null;
 	}
 
 	async function eingang_oeffnen(produktId: string, scans: number) {
-		const daten = new FormData();
-		daten.set('produkt', produktId);
-		try {
-			const antwort = await fetch('?/eingang_oeffnen', {
-				method: 'POST',
-				body: daten,
-				headers: { 'x-sveltekit-action': 'true' }
-			});
-			const r = deserialize(await antwort.text());
-			if (r.type !== 'success' || !r.data) throw new Error();
-			zuordnen_zeigen(r.data.produkt as ProduktAnzeige, scans);
-		} catch {
-			e_fehler = null;
-			keine_verbindung('Der Eingang', 'ist unverändert');
-		}
+		const r = await aktion_rufen<{ produkt?: ProduktAnzeige }>('?/eingang_oeffnen', { produkt: produktId });
+		if (r.art === 'ok' && r.daten.produkt) return zuordnen_zeigen(r.daten.produkt, scans);
+		if (r.art === 'abgemeldet') return zur_anmeldung();
+		if (r.art === 'netz') return keine_verbindung('Der Eingang');
+		// Vermutlich hat ihn inzwischen jemand zugeordnet.
+		hinweis_zeigen({ text: (r.art === 'nein' && r.fehler) || 'Das hat nicht geklappt.' });
+		await neu_laden();
 	}
 	/** Fürs Blatt: bleibt stehen, bis es hinausgefahren ist. `e_kamera` setzt erst `zuordnen_zeigen` zurück. */
 	const e_gezeigt = zuletzt(() => e_blatt);
@@ -350,16 +324,13 @@
 	async function hauscode_sichern(je_scan: string) {
 		if (!hc_fuer) return;
 		hc_beschaeftigt = true;
-		const ok = await absenden(
-			'hauscode_neu',
-			{ lebensmittel: hc_fuer.lebensmittelId, je_scan, ort: hc_fuer.ort ?? '' },
-			'Der Hauscode'
-		);
+		const r = await aktion_rufen('?/hauscode_neu', { lebensmittel: hc_fuer.lebensmittelId, je_scan, ort: hc_fuer.ort ?? '' });
 		hc_beschaeftigt = false;
-		if (ok) {
-			hc_fuer = null;
-			hinweis_zeigen({ text: 'Hauscode angelegt – drucken unter „Hauscodes“.' });
-		} else hc_fehler = 'Bitte Menge und Einheit angeben, etwa „1 Brot“.';
+		if (r.art === 'abgemeldet') return zur_anmeldung();
+		if (r.art !== 'ok') return void (hc_fehler = r.art === 'netz' ? 'Keine Verbindung. Bitte noch einmal versuchen.' : (r.fehler ?? 'Das hat nicht geklappt.'));
+		hc_fuer = null;
+		hinweis_zeigen({ text: 'Hauscode angelegt – drucken unter „Hauscodes“.' });
+		await neu_laden();
 	}
 
 	/* --- Suche (2026-12-07) --------------------------------------------
@@ -443,16 +414,39 @@
 	const achtung_in = (liste: typeof aufbereitet) => liste.filter(braucht).length;
 	const achtung = $derived(achtung_in(aufbereitet));
 
+	/**
+	 * Wer mehrmals auf „+“ tippt, füllt vielleicht auf, was oben fehlte.
+	 * Verschwände es dort gleich, rückte alles hoch, und der nächste Tipp träfe
+	 * die Ware darunter (2026-12-27). Also bleibt der Abschnitt stehen, bis eine
+	 * Weile niemand mehr getippt hat.
+	 */
+	let steht = $state.raw<string[] | null>(null);
+	let steht_uhr: ReturnType<typeof setTimeout> | undefined;
+	function stehen_lassen(knopf: HTMLElement) {
+		steht ??= nachschub.map((e) => e.id);
+		clearTimeout(steht_uhr);
+		steht_uhr = setTimeout(async () => {
+			const davor = knopf.getBoundingClientRect().top;
+			steht = null;
+			await tick();
+			// Und auch dann bleibt er unter dem Finger, soweit sich die Seite rollen lässt.
+			if (knopf.isConnected) window.scrollBy({ top: knopf.getBoundingClientRect().top - davor, behavior: 'instant' });
+		}, 4000);
+	}
+	onDestroy(() => clearTimeout(steht_uhr));
+
 	/* --- Braucht Nachschub (2026-12-13) --------------------------------
 	   Gesammelt oben, vorher über alle Orte verteilt. Zuerst, was alle
 	   ist, sonst nach Namen. Was auf die Liste kommt, bleibt stehen und
 	   sagt das, damit unter dem Finger nichts wegrückt. */
 	const nachschub = $derived(
-		aufbereitet.filter(braucht).sort((a, b) => Number(b.zustand === 'leer') - Number(a.zustand === 'leer'))
+		steht
+			? steht.flatMap((id) => aufbereitet.find((e) => e.id === id) ?? [])
+			: aufbereitet.filter(braucht).sort((a, b) => Number(b.zustand === 'leer') - Number(a.zustand === 'leer'))
 	);
 	/** Je Lebensmittel nur einmal: Zwei Orte ergeben einen Posten. */
 	const nachschub_offen = $derived([
-		...new Map(nachschub.filter((e) => !e.stehtAufDerListe).map((e) => [e.lebensmittelId, e])).values()
+		...new Map(nachschub.filter((e) => braucht(e) && !e.stehtAufDerListe).map((e) => [e.lebensmittelId, e])).values()
 	]);
 
 	/**
@@ -519,12 +513,24 @@
 	let b_fehler = $state<string | null>(null);
 	let loesch_im_blatt: HTMLFormElement | undefined = $state();
 
+	const mindest_text = (e: Eintrag_) => (e.mindestmenge == null ? '' : String(e.mindestmenge).replace('.', ','));
 	function aendern(e: Eintrag_) {
 		blatt = e;
 		b_fehler = null;
-		b_mindest = e.mindestmenge == null ? '' : String(e.mindestmenge).replace('.', ',');
+		b_mindest = mindest_text(e);
 		b_ort = e.ort ?? 'sonstiges';
 		b_kategorie = e.kategorie;
+	}
+	/**
+	 * Sagt dem Server, was jemand geändert hat, der Rest bleibt dort, wie er ist.
+	 * Sonst überschriebe das Blatt, was inzwischen jemand anderes geändert hat.
+	 * Die übrigen Werte gehen trotzdem mit: Eine Fassung von Styr vor dem
+	 * 2026-12-27 leert, was fehlt.
+	 */
+	function geaendertes_nennen(d: FormData) {
+		if (!blatt) return;
+		const neu = { mindestmenge: b_mindest.trim() !== mindest_text(blatt), ort: b_ort !== (blatt.ort ?? 'sonstiges'), kategorie: b_kategorie !== blatt.kategorie };
+		d.set('geaendert', Object.entries(neu).filter(([, ja]) => ja).map(([feld]) => feld).join(' '));
 	}
 	/** Fürs Blatt: bleibt stehen, bis es hinausgefahren ist. */
 	const b_gezeigt = zuletzt(() => blatt);
@@ -542,6 +548,8 @@
 	let p_datum = $state('');
 	let p_monat = $state(false);
 	let p_menge = $state('');
+	/** Die Menge, die im Blatt stand. Nur wenn jemand sie ändert, geht sie mit, zusammen mit dieser: Hat inzwischen jemand etwas herausgenommen, sagt Styr es. */
+	let p_menge_da = $state(0);
 	let p_fehler = $state<string | null>(null);
 	const packung_zu = () => (packung = null);
 
@@ -550,38 +558,40 @@
 		p_art = c.datumArt ?? 'mhd';
 		p_datum = c.haltbarBis?.slice(0, 10) ?? '';
 		p_monat = c.nurMonat;
-		p_menge = zahl_zeigen(c.menge);
+		p_menge = zahl_genau(c.menge);
+		p_menge_da = c.menge;
 		p_fehler = null;
+	}
+
+	function menge_nur_geaendert(d: FormData) {
+		if (packung && p_menge.trim() === zahl_genau(packung.c.menge)) d.delete('menge');
+		else d.set('menge_vorher', String(p_menge_da));
 	}
 
 	const packung_text = (z: Eintrag_, c: Packung) =>
 		`${menge_zeigen(c.menge, z.einheit)} ${c.haltbarBis ? datum_kurz({ bis: c.haltbarBis, art: c.datumArt, nurMonat: c.nurMonat }) : 'ohne Datum'}`;
 
+	/** Zweimal getippt: Der zweite fände sie nicht mehr, und sein Fehler nähme das „Rückgängig“ des ersten weg. */
+	let packung_geht: string | null = null;
 	async function packung_loeschen(z: Eintrag_, c: Packung) {
+		if (packung_geht === c.id) return;
 		const was = `„${z.name}“`;
-		if (offline()) return keine_verbindung(was);
-		const daten = new FormData();
-		daten.set('id', c.id);
-		daten.set('vorrat', z.id);
+		packung_geht = c.id;
 		try {
-			const antwort = await fetch('?/charge_loeschen', { method: 'POST', body: daten, headers: { 'x-sveltekit-action': 'true' } });
-			const r = deserialize(await antwort.text());
-			if (r.type !== 'success') return hinweis_zeigen({ text: 'Das hat nicht geklappt.' });
+			const r = await aktion_rufen('?/charge_loeschen', { id: c.id, vorrat: z.id });
+			if (r.art === 'abgemeldet') return zur_anmeldung();
+			if (r.art === 'netz') return keine_verbindung(was);
+			if (r.art === 'nein') return hinweis_zeigen({ text: r.fehler ?? 'Das hat nicht geklappt.' });
 			packung = null;
-			await invalidateAll();
-			const buchung = r.data?.buchung;
+			const { buchung } = r.daten;
 			hinweis_zeigen({
 				text: `${packung_text(z, c)} gelöscht`,
-				rueckgaengig:
-					typeof buchung === 'string'
-						? async () => {
-								await absenden('charge_zurueck', { buchung }, was);
-							}
-						: undefined
+				rueckgaengig: typeof buchung === 'string' ? zuruecknehmen('charge_zurueck', { buchung }, was, '/vorrat') : undefined
 			});
-		} catch (f) {
-			if (am_netz(f)) keine_verbindung(was);
-			else hinweis_zeigen({ text: 'Das hat nicht geklappt.' });
+			await neu_laden();
+		} finally {
+			// Mit „Rückgängig“ kommt dieselbe Packung wieder, und dann soll man sie auch wieder löschen können.
+			packung_geht = null;
 		}
 	}
 
@@ -731,7 +741,7 @@
 						<div class="was">
 							<button type="button" class="text" onclick={() => aendern(e)}>
 								<span class="name">{e.name}</span>
-								<span class="grund" class:dringend={e.zustand === 'leer' || e.stufe === 'abgelaufen'}>{grund(e)}</span>
+								<span class="grund" class:dringend={e.zustand === 'leer' || e.stufe === 'abgelaufen'}>{grund(e) || '\u00a0'}</span>
 								<span class="nur-vorlesen">, ändern</span>
 							</button>
 							<span class="menge">{menge_zeigen(e.menge, e.einheit)}</span>
@@ -856,7 +866,7 @@
 										<form method="POST" action="?/aendern" use:enhance={netz_sicher(`„${e.name}“`)}>
 											<input type="hidden" name="id" value={e.id} />
 											<input type="hidden" name="schritt" value={-schritt_fuer(e.einheit)} />
-											<button type="submit" aria-label="Weniger {e.name}" disabled={e.menge <= 0}>
+											<button type="submit" aria-label="Weniger {e.name}" disabled={e.menge <= 0} onclick={(k) => stehen_lassen(k.currentTarget)}>
 												<Symbol name="minus" groesse="18px" />
 											</button>
 										</form>
@@ -864,7 +874,7 @@
 										<form method="POST" action="?/aendern" use:enhance={netz_sicher(`„${e.name}“`)}>
 											<input type="hidden" name="id" value={e.id} />
 											<input type="hidden" name="schritt" value={schritt_fuer(e.einheit)} />
-											<button type="submit" aria-label="Mehr {e.name}">
+											<button type="submit" aria-label="Mehr {e.name}" onclick={(k) => stehen_lassen(k.currentTarget)}>
 												<Symbol name="plus" groesse="18px" />
 											</button>
 										</form>
@@ -925,7 +935,8 @@
 			action="?/bearbeiten"
 			use:enhance={netz_sicher(
 				() => `„${b.name}“`,
-				async ({ result, update }) => {
+				async (eingang) => {
+					const { result } = eingang;
 					// Ein Fehler gehört ins Blatt, nicht unter das Feld oben (styr-intern #21).
 					if (result.type === 'failure') {
 						b_fehler = String((result.data as { fehler?: string } | undefined)?.fehler ?? 'Das hat nicht geklappt.');
@@ -933,8 +944,10 @@
 					}
 					b_fehler = null;
 					if (result.type === 'success') blatt = null;
-					await update({ reset: false });
-				}
+					await daten_uebernehmen(eingang, { reset: false });
+				},
+				undefined,
+				{ vorher: geaendertes_nennen }
 			)}
 		>
 			<input type="hidden" name="id" value={b.id} />
@@ -1112,15 +1125,21 @@
 			action="?/charge_sichern"
 			use:enhance={netz_sicher(
 				() => `„${z.name}“`,
-				async ({ result, update }) => {
+				async (eingang) => {
+					const { result } = eingang;
 					if (result.type === 'failure') {
-						p_fehler = String((result.data as { fehler?: string } | undefined)?.fehler ?? 'Das hat nicht geklappt.');
+						const f = result.data as { fehler?: string; menge?: number } | undefined;
+						p_fehler = f?.fehler ?? 'Das hat nicht geklappt.';
+						// Jetzt weiß er es. Noch einmal „Sichern“ gilt.
+						if (typeof f?.menge === 'number') p_menge_da = f.menge;
 						return;
 					}
 					p_fehler = null;
 					if (result.type === 'success') packung = null;
-					await update({ reset: false });
-				}
+					await daten_uebernehmen(eingang, { reset: false });
+				},
+				undefined,
+				{ vorher: menge_nur_geaendert }
 			)}
 		>
 			<input type="hidden" name="id" value={c.id} />
@@ -1161,7 +1180,7 @@
 	titel="Hauscode anlegen"
 	text="Was zählt ein Scan an der Station?"
 	wert={hc_fuer?.wert ?? ''}
-	platzhalter="1 Brot"
+	platzhalter="1 Stück"
 	aktion="Anlegen"
 	fehler={hc_fehler}
 	beschaeftigt={hc_beschaeftigt}
@@ -1209,7 +1228,8 @@
 		action="?/hinzufuegen"
 		use:enhance={netz_sicher(
 			() => `„${eingabe.trim()}“`,
-			async ({ result, update }) => {
+			async (eingang) => {
+				const { result } = eingang;
 				// Der Fehler („Wie viel?“) gehört ins Blatt; das Feld bleibt
 				// stehen, damit nur die Zahl dazu muss.
 				if (result.type === 'failure') {
@@ -1232,7 +1252,7 @@
 					eingabe = '';
 					suche = '';
 				}
-				await update({ reset: false });
+				await daten_uebernehmen(eingang, { reset: false });
 			},
 			NEU
 		)}
@@ -1287,7 +1307,7 @@
 	{#if e_gezeigt.wert}
 		{@const p = e_gezeigt.wert}
 		<div class="eingang-kopf mit-foto">
-			<ProduktFoto produktId={p.id} bind:foto={e_gezeigt.wert.foto} groesse={72} aenderbar quelle_zeigen ongeaendert={() => invalidateAll()} />
+			<ProduktFoto produktId={p.id} bind:foto={e_gezeigt.wert.foto} groesse={72} aenderbar quelle_zeigen ongeaendert={neu_laden} />
 			<p class="blatt-fussnote">
 				<strong>{p.bezeichnung ?? 'Unbekannter Code'}</strong>{#if p.packung}{`, ${packung_zeigen(p.packung)}`}{/if}<br />
 				Code {p.code}{#if p.marke}{` · ${p.marke}`}{/if} ·
@@ -1298,7 +1318,8 @@
 			id="eingangsformular"
 			method="POST"
 			action={e_kamera ? pfad('/vorrat/station?/zuordnen') : '?/eingang_zuordnen'}
-			use:enhance={netz_sicher('Der Eingang', async ({ result, update }) => {
+			use:enhance={netz_sicher('Der Eingang', async (eingang) => {
+				const { result } = eingang;
 				if (result.type === 'failure') {
 					e_fehler = String((result.data as { fehler?: string } | undefined)?.fehler ?? 'Das hat nicht geklappt.');
 					return;
@@ -1307,8 +1328,8 @@
 					kamera_gebucht(result.type === 'success' ? ((result.data?.ergebnis as ScanErgebnis | null) ?? null) : null);
 					return;
 				}
-				e_blatt = null;
-				await update({ reset: false });
+				if (result.type === 'success') e_blatt = null;
+				await daten_uebernehmen(eingang, { reset: false });
 			})}
 		>
 			{#if e_kamera}

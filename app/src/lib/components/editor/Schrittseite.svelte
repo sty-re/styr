@@ -8,22 +8,23 @@
 	 * Verben an. Die Frage ist das Textfeld selbst. Einen Schritt gibt es
 	 * erst, sobald etwas darin steht.
 	 */
-	import type { Snippet } from 'svelte';
+	import { untrack, type Snippet } from 'svelte';
 	import { feld_beginnt } from '#lib/feld_verlauf';
 	import { ist_fraglich } from '#lib/fraglich';
 	import { menge_zeigen } from '#lib/menge';
 	import { pfad } from '#lib/pfad';
+	import { gleich } from '#lib/rezept_abgleich';
 	import {
-		satz_uebernehmen,
 		schritt_aendern,
 		schritt_einfuegen,
 		schritt_entfernen,
-		schritt_teilen,
+		satz_teilen,
 		stelle_von,
 		verb_setzen
 	} from '#lib/rezept_bearbeiten';
 	import { HOECHSTENS, neuer_schritt, type Rezeptdokument, type Rezeptschritt } from '#lib/rezept_dokument';
 	import type { RezeptEditor } from '#lib/rezept_editor.svelte';
+	import { endet_in_zutat } from '#lib/satz_lesen';
 	import { dauer_text } from '#lib/schritt_details';
 	import { VERBEN, eigenes_verb, type Verb } from '#lib/verben';
 	import Symbol from '../Symbol.svelte';
@@ -118,7 +119,30 @@
 		editor.gruppe_beenden();
 		const alt = vorher;
 		vorher = null;
-		if (da && alt !== null) editor.aendern((d) => satz_uebernehmen(d, id, alt));
+		if (!da || alt === null) return;
+		const davor = editor.dok;
+		const gelesen = editor.saetze.lesen(davor, id, alt);
+		// „Anbraten“ setzt nur den Platz am Herd. Als eigener Schritt täte der nächste Tipp auf „Rückgängig“ scheinbar nichts.
+		const sichtbar = (d: Rezeptdokument) => ({ ...d.schritte.find((s) => s.id === id), platz: null, laeuft_allein: false });
+		if (gleich(sichtbar(davor), sichtbar(gelesen))) editor.ergaenzen(gelesen);
+		else editor.aendern(gelesen);
+	}
+	/** Der Klick kommt, bevor das Feld verlassen ist: Erst lesen, dann öffnen. Sonst zeigte das Blatt den Stand von vorher. */
+	const erst_lesen = <E extends Event>(tun: (e: E) => void) => (e: E) => {
+		uebernehmen();
+		tun(e);
+	};
+	/** Hat das Lesen die angetippte Zeile gerade gestrichen, gibt es nichts zu öffnen. */
+	const zutat_auf = (z: string) => editor.dok.schritte.some((s) => s.zutaten.some((x) => x.id === z)) && onzutat({ schritt: id, id: z });
+	/**
+	 * Die App geht in den Hintergrund, vielleicht für immer: Ausgewertet wird
+	 * trotzdem noch, nur nicht mitten im Wort. Aus „500 g Zuck“ entstünde sonst
+	 * ein Lebensmittel „Zuck“. Gesichert ist der Satz so oder so.
+	 */
+	export function zwischendurch() {
+		const an = feld?.schreibt_an() ?? null;
+		if (an !== null && (an < schritt.text.length || endet_in_zutat(schritt.text, vorher ?? ''))) return;
+		uebernehmen();
 	}
 	function tippen(text: string) {
 		vorher ??= schritt.text;
@@ -133,12 +157,15 @@
 			onweiter();
 			return;
 		}
-		const t = schritt_teilen(editor.dok, id, cursor);
-		if (!t) return;
+		const t = satz_teilen(editor.dok, id, cursor, vorher);
+		if (!t) {
+			uebernehmen();
+			onweiter();
+			return;
+		}
 		editor.gruppe_beenden();
-		const alt = vorher;
 		vorher = null;
-		editor.aendern(alt === null ? t.dokument : satz_uebernehmen(satz_uebernehmen(t.dokument, id, alt), t.id, alt));
+		editor.aendern(t.dokument);
 		onsprung(t.id, 0);
 	}
 
@@ -162,6 +189,7 @@
 	$effect(() => {
 		void id;
 		alle = false;
+		untrack(() => feld?.anderer_satz());
 	});
 	const angebot = $derived([...VERBEN, ...verben.map(eigenes_verb)]);
 	const gezeigt = $derived(alle ? angebot : angebot.slice(0, VORN));
@@ -180,8 +208,9 @@
 		};
 	});
 
+	/* Passt es bei großer Schrift nicht in eine Zeile, bricht es vor der Betriebsart um, nicht mitten in „Ober-/Unterhitze“ (U+2060 klebt). */
 	const hitze_text = $derived(
-		schritt.grad !== null ? [`${schritt.grad} °C`, schritt.hitze].filter(Boolean).join(' ') : (schritt.hitze?.replace(/^kleine Hitze$/, 'klein').replace(/^mittlere Hitze$/, 'mittel').replace(/^starke Hitze$/, 'stark') ?? null)
+		schritt.grad !== null ? [`${schritt.grad} °C`, schritt.hitze?.replace('-/', '-\u2060/')].filter(Boolean).join(' ') : (schritt.hitze?.replace(/^kleine Hitze$/, 'klein').replace(/^mittlere Hitze$/, 'mittel').replace(/^starke Hitze$/, 'stark') ?? null)
 	);
 </script>
 
@@ -203,7 +232,7 @@
 		{#if schritt.abschnitt}<p class="abschnitt">{schritt.abschnitt}</p>{/if}
 		{#if schritt.unterrezept}
 			<p class="anderes">{titel_von(schritt.unterrezept.id)}</p>
-			<button type="button" class="ed-zeile" onclick={() => onanteil(id)}>
+			<button type="button" class="ed-zeile" onclick={erst_lesen(() => onanteil(id))}>
 				<span>Anteil</span><span class="ed-wert">{anteil_text(schritt.unterrezept.faktor)}</span>
 			</button>
 		{:else}
@@ -226,7 +255,7 @@
 			{#if ohne_satz}
 				<ul class="verben" aria-label="Was passiert">
 					{#each gezeigt as v (v.name)}<li><button type="button" onclick={() => verb_nehmen(v)}>{v.name}</button></li>{/each}
-					<li><button type="button" onclick={onrezept}>Anderes Rezept</button></li>
+					<li><button type="button" onclick={erst_lesen(onrezept)}>Anderes Rezept</button></li>
 					{#if !alle}<li><button type="button" onclick={() => (alle = true)}>Weitere</button></li>{/if}
 				</ul>
 			{/if}
@@ -235,7 +264,7 @@
 			<ul class="ed-zeilen" aria-label="Zu diesem Schritt">
 				{#each schritt.zutaten as z (z.id)}
 					<li class:ed-fraglich={ist_fraglich(editor.dok, z.id)}>
-						<button type="button" class="ed-zeile" onclick={() => onzutat({ schritt: id, id: z.id })}>
+						<button type="button" class="ed-zeile" onclick={erst_lesen(() => zutat_auf(z.id))}>
 							<span>{z.name}{#if z.ersatz}<span class="ed-klein">oder {z.ersatz}</span>{/if}</span>
 							<span class="ed-wert">{z.einheit === 'Stück' ? menge_zeigen(z.menge, null) : menge_zeigen(z.menge, z.einheit)}</span>
 						</button>
@@ -244,12 +273,12 @@
 				{/each}
 				{#if hitze_text}
 					<li>
-						<button type="button" class="ed-zeile" onclick={() => onhitze(id)}><span>Hitze</span><span class="ed-wert">{hitze_text}</span></button>
+						<button type="button" class="ed-zeile" onclick={erst_lesen(() => onhitze(id))}><span>Hitze</span><span class="ed-wert">{hitze_text}</span></button>
 					</li>
 				{/if}
 				{#if schritt.dauer_s !== null}
 					<li>
-						<button type="button" class="ed-zeile" onclick={() => onzeit(id)}><span>Zeit</span><span class="ed-wert">{dauer_text(schritt.dauer_s)}</span></button>
+						<button type="button" class="ed-zeile" onclick={erst_lesen(() => onzeit(id))}><span>Zeit</span><span class="ed-wert">{dauer_text(schritt.dauer_s)}</span></button>
 					</li>
 				{/if}
 			</ul>
@@ -257,11 +286,11 @@
 		{#if da && !ohne_satz}
 			<div class="ed-aktionen">
 				{#if !schritt.unterrezept}
-					<button type="button" class="ed-aktion" onclick={() => onzutat({ schritt: id, id: null })}><Symbol name="plus" groesse="1.15em" />Zutat</button>
-					{#if schritt.dauer_s === null}<button type="button" class="ed-aktion" onclick={() => onzeit(id)}><Symbol name="uhr" groesse="1.2em" />Zeit</button>{/if}
-					{#if !hitze_text}<button type="button" class="ed-aktion" onclick={() => onhitze(id)}><Symbol name="hitze" groesse="1.2em" />Hitze</button>{/if}
+					<button type="button" class="ed-aktion" onclick={erst_lesen(() => onzutat({ schritt: id, id: null }))}><Symbol name="plus" groesse="1.15em" />Zutat</button>
+					{#if schritt.dauer_s === null}<button type="button" class="ed-aktion" onclick={erst_lesen(() => onzeit(id))}><Symbol name="uhr" groesse="1.2em" />Zeit</button>{/if}
+					{#if !hitze_text}<button type="button" class="ed-aktion" onclick={erst_lesen(() => onhitze(id))}><Symbol name="hitze" groesse="1.2em" />Hitze</button>{/if}
 					{#if !schritt.bildId}<button type="button" class="ed-aktion" onclick={(e) => wahl?.oeffnen(e.currentTarget)}><Symbol name="foto" groesse="1.25em" />Foto</button>{/if}
-					{#if wiegbar}<button type="button" class="ed-aktion" onclick={() => onzutat({ schritt: id, id: null, wiegen: true })}><Symbol name="waage" groesse="1.2em" />Wiegen</button>{/if}
+					{#if wiegbar}<button type="button" class="ed-aktion" onclick={erst_lesen(() => onzutat({ schritt: id, id: null, wiegen: true }))}><Symbol name="waage" groesse="1.2em" />Wiegen</button>{/if}
 				{/if}
 				<button type="button" class="ed-aktion rechts" aria-label="Schritt {nr}, mehr" onclick={(e) => onmenue(id, e.currentTarget.getBoundingClientRect())}>
 					<Symbol name="mehr" groesse="1.4em" />
