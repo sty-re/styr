@@ -54,7 +54,7 @@ selbst gehostet, als App auf iPhone und iPad.</p>
 
 - **Heute:** Styr öffnet mit dem Essen des Tages, dem, was dafür fehlt, und dem, was im Vorrat zur Neige geht.
 - **Einkaufsliste:** eine Liste für alle, nach Abteilungen des Ladens geordnet. Wer abhakt, hakt es für alle ab, ohne Neuladen.
-- **Vorrat:** Bestände nach Orten, mit Mindestmengen und Haltbarkeit. Was zur Neige geht, kommt mit einem Tipp auf die Liste. Strichcodes liest die Kamera oder eine [Scanstation](https://docs.sty.re/scanstation/) am Regal.
+- **Vorrat:** Bestände nach Orten, mit Mindestmengen und Haltbarkeit. Was zur Neige geht, kommt mit einem Tipp auf die Liste. Strichcodes liest die Kamera oder eine [Scanstation](https://docs.sty.re/scanstation/) am Regal, Kassenbons liest [Kvit](#rund-um-styr).
 - **Essensplan:** rechnet die Woche gegen den Vorrat und sagt, was noch zu besorgen ist.
 - **Rezepte:** zeigen, was sich mit dem Vorrat kochen lässt. Schritt für Schritt schreiben, von Rezeptseiten holen oder beim Kochen [aufnehmen](https://docs.sty.re/rezepte-aufnehmen/), mit Fotos, Portionen und Zeitplan. Kochmodus mit Timern auf mehreren Geräten zugleich.
 - **Mitteilungen:** morgens, was es zu essen gibt, was fehlt und was bald abläuft, und wenn beim Kochen ein Timer um ist.
@@ -137,6 +137,7 @@ Oberflächentests, steht unter [Mitwirken](https://docs.sty.re/mitwirken/).
 
 - [styr-homeassistant](https://github.com/sty-re/styr-homeassistant): App und Integration für Home Assistant
 - [styr-waage](https://github.com/sty-re/styr-waage): eine Küchenwaage, die mit Styr spricht (Entwurf)
+- [Kvit](https://github.com/bryggers#der-schornsteinfeger-war-da): App für Post und Rechnungen aus Paperless-ngx, räumt auch [Kassenbons](docs/kassenbon.md) in den Vorrat (noch nicht öffentlich)
 
 ## Lizenz
 
