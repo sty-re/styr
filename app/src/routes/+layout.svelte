@@ -3,7 +3,8 @@
 	import { flushSync, onMount, untrack } from 'svelte';
 	import { afterNavigate, beforeNavigate, goto, onNavigate } from '$app/navigation';
 	import { nach_tipp_sehen } from '#lib/angetippt';
-	import { doppelklick } from '#lib/doppelklick';
+	import { aufgesetzt, doppelklick, gehalten } from '#lib/doppelklick';
+	import { nicht_oeffnen } from '#lib/fallen';
 	import { uebergang } from '#lib/uebergang';
 	import { umschalter_taste } from '#lib/umschalter';
 	import { steht_von_vorhin, verbindung, verbindung_beobachten, liste_merken_lassen } from '#lib/verbindung.svelte';
@@ -322,8 +323,14 @@
 <svelte:window
 	onkeydown={kuerzel}
 	onclickcapture={doppelklick}
-	onpointerdowncapture={() => document.documentElement.classList.add('zeiger')}
+	ondragover={nicht_oeffnen}
+	ondrop={nicht_oeffnen}
+	onpointerdowncapture={(e) => {
+		aufgesetzt(e);
+		document.documentElement.classList.add('zeiger');
+	}}
 	onkeydowncapture={(e) => {
+		gehalten(e);
 		// Fokusrahmen nur für die Tastatur (app.css, `html.zeiger`).
 		if (e.key === 'Tab' || e.key.startsWith('Arrow')) document.documentElement.classList.remove('zeiger');
 	}}

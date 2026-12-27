@@ -132,6 +132,8 @@
 		window.addEventListener('pointermove', bewegen);
 		window.addEventListener('pointerup', beenden);
 		window.addEventListener('pointercancel', abbrechen);
+		window.addEventListener('keydown', escape, true);
+		window.addEventListener('contextmenu', zuruecklegen, true);
 	}
 
 	function loesen() {
@@ -139,6 +141,8 @@
 		window.removeEventListener('pointermove', bewegen);
 		window.removeEventListener('pointerup', beenden);
 		window.removeEventListener('pointercancel', abbrechen);
+		window.removeEventListener('keydown', escape, true);
+		window.removeEventListener('contextmenu', zuruecklegen, true);
 	}
 	// Verschwindet die Zeile mitten im Wischen, löst danach nichts mehr aus.
 	$effect(() => loesen);
@@ -155,6 +159,22 @@
 		richtung = 'unklar';
 		zieht = false;
 		if (quer) versatz = grund;
+	}
+
+	/** Escape und die rechte Maustaste brechen ab, wie überall am Mac. Der Klick beim Loslassen meint dann nichts mehr (`gewischt`). */
+	function zuruecklegen() {
+		if (richtung !== 'quer') return;
+		loesen();
+		richtung = 'unklar';
+		zieht = false;
+		versatz = grund;
+	}
+	function escape(e: KeyboardEvent) {
+		if (e.key !== 'Escape' || richtung !== 'quer') return;
+		// Das Blatt, in dem die Zeile steht, meint es nicht.
+		e.preventDefault();
+		e.stopImmediatePropagation();
+		zuruecklegen();
 	}
 
 	function bewegen(e: PointerEvent) {

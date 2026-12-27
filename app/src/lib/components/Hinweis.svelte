@@ -1,7 +1,7 @@
 <script lang="ts">
 	/** Der Hinweis aus lib/hinweis.svelte.ts, am iPhone über der Tab-Leiste. */
 	import { fly } from 'svelte/transition';
-	import { hinweis, hinweis_weg, type Hinweis } from '#lib/hinweis.svelte';
+	import { hinweis, hinweis_halten, hinweis_weg, type Hinweis } from '#lib/hinweis.svelte';
 	import { stelle_halten } from '#lib/stelle';
 
 	const ruhig =
@@ -42,27 +42,38 @@
 	 * Neben einem offenen Blatt ist für den Finger alles tot, auch was davor
 	 * liegt: Man sah „Rückgängig“ und tippte ins Leere (2026-12-27). Deshalb
 	 * zieht der Hinweis in das oberste Blatt um, noch bevor er erscheint, und
-	 * wieder hinaus, wenn es zugeht.
+	 * wieder hinaus, sobald es zugeht: Bliebe er bis zum Schluss, verschwände er
+	 * mit ihm und blinkte.
 	 */
-	let heim: ParentNode | null = null;
+	/** Sein Platz sonst, zwischen Inhalt und Leiste. Am Ende der Seite fände Tab ihn erst nach allen Bereichen. */
+	let heim: Comment | undefined;
+	/** Unterwegs hinaus (lib/dialog.ts). */
+	const geht = (d: HTMLDialogElement) => !d.open || d.classList.contains('schliesst');
+	function oberstes(): HTMLDialogElement | null {
+		const offen = [...document.querySelectorAll<HTMLDialogElement>('dialog:modal')].filter((d) => !geht(d));
+		const oben = document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.closest('dialog');
+		return (oben && offen.includes(oben) ? oben : offen.at(-1)) ?? null;
+	}
 	function umziehen() {
 		if (!platz) return false;
-		heim ??= platz.parentNode;
-		const oben = document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.closest('dialog');
-		const ziel = oben?.matches(':modal') ? oben : heim;
-		if (!ziel || platz.parentNode === ziel) return false;
-		ziel.append(platz);
+		if (!heim) platz.before((heim = document.createComment('')));
+		const ziel = oberstes();
+		if (platz.isConnected && platz.closest('dialog') === ziel) return false;
+		if (ziel) ziel.append(platz);
+		else heim.after(platz);
 		return true;
 	}
 	$effect.pre(() => {
 		if (!hinweis.aktuell || !platz) return;
 		umziehen();
 		const hier = platz;
-		// Manche Blätter verschwinden samt Inhalt, ohne „close“ zu melden. Deshalb nachsehen.
+		// Manche Blätter verschwinden samt Inhalt, ohne sich zu melden. Deshalb nachsehen.
 		const uhr = setInterval(() => {
-			if (hier.isConnected && (hier.closest('dialog')?.open ?? true)) return;
-			if (umziehen()) nach_vorn();
-		}, 150);
+			const blatt = hier.closest('dialog');
+			if ((!hier.isConnected || (blatt && geht(blatt))) && umziehen()) nach_vorn();
+			// Ging erst nach ihm ein Blatt auf, liegt er darunter und wartet. Darüber verdeckte er dessen Knöpfe.
+			hinweis_halten(!!knopf_hier?.matches(':hover') || oberstes() !== hier.closest('dialog'));
+		}, 100);
 		return () => clearInterval(uhr);
 	});
 
@@ -83,7 +94,7 @@
 		>
 			<span>{hinweis.aktuell.text}</span>
 			{#if tun}
-				<button type="button" bind:this={knopf_hier} onpointerdown={() => (gemeint = hinweis.aktuell)} onclick={druecken}>{knopf}</button>
+				<button type="button" bind:this={knopf_hier} onpointerdown={() => ((gemeint = hinweis.aktuell), hinweis_halten(true))} onclick={druecken}>{knopf}</button>
 			{/if}
 		</div>
 	{/if}

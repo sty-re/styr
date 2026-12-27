@@ -582,11 +582,19 @@ ab oder bucht darauf. Deshalb:
   (`lib/nach_dem_tipp.ts`). Mit der Maus verliert ein Feld den Fokus schon beim
   Drücken, und der Klick ginge sonst ins Leere.
 - **Ein Doppelklick gilt dem, was der erste traf** (`lib/doppelklick.ts`, einmal
-  am Fenster). Liegt unter dem zweiten etwas anderes, zählt er nicht. Knöpfe,
-  die sofort gehen, halten ihre Stelle zusätzlich fest (`lib/stelle.ts`), das
-  hilft auch gegen Gesten.
-- **Der Grund neben einem Blatt schließt erst nach einer halben Sekunde**
-  (`lib/dialog.ts`).
+  am Fenster). Liegt unter dem zweiten etwas anderes, zählt er nicht, auch
+  nicht neben einem Blatt. Mit der Maus sagt das System, ob es einer war, denn
+  zwei einfache Klicks sind gemeint. Knöpfe, die sofort gehen, halten ihre
+  Stelle zusätzlich fest (`lib/stelle.ts`), das hilft auch gegen Gesten.
+- **Eine gehaltene Taste drückt einmal** (`gehalten()` in derselben Datei).
+  Sonst löste Enter aus, was nach dem ersten Mal an derselben Stelle steht.
+- **Escape und die rechte Maustaste brechen das Ziehen einer Zeile ab**
+  (`Wischzeile.svelte`). Bisher galt es beim Loslassen trotzdem.
+- **Der Hinweis unten** zieht in ein offenes Blatt um, damit sich „Rückgängig“
+  dort drücken lässt, und beim Schließen wieder hinaus. Geht das Blatt erst
+  nach ihm auf, wartet er darunter, und seine Zeit steht so lange.
+- **Eine Datei, die ins Fenster fällt**, öffnet der Browser nicht mehr anstelle
+  von Styr (`lib/fallen.ts`). Der Editor nimmt Bilder weiter selbst an.
 - **Kein Knopf schiebt sich unter einen anderen.** „Wiederholen“ steht im
   Editor von Anfang an ausgegraut neben „Rückgängig“. Käme es erst nach dem
   ersten Tipp, stellte der zweite alles wieder her.

@@ -2,6 +2,20 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2026-12-27: **Maus und Tastatur, zweiter Durchgang.** Dieselben Bausteine
+  sind jetzt auch in den Nachbar-Apps, und was dort auffiel, kommt hierher
+  zurück:
+  - Enter etwas zu lange gehalten drückte noch einmal, und zwar das, was
+    danach an derselben Stelle stand. Eine gehaltene Taste drückt jetzt einmal.
+  - Escape bricht das Ziehen einer Zeile ab. Bisher war sie beim Loslassen
+    trotzdem abgehakt oder gelöscht.
+  - Kam „Rückgängig“, während ein Blatt zuging, verschwand es kurz und kam
+    wieder. Geht ein Blatt erst danach auf, wartet der Hinweis darunter.
+  - Der Schutz gegen Doppelklicks verschluckte auch, was VoiceOver am Mac
+    kurz nacheinander an derselben Stelle drückt.
+  - Fällt eine Datei neben den Editor, öffnet der Browser sie nicht mehr
+    anstelle von Styr.
+
 - 2026-12-27: **Mitteilungen antippen, nachgebessert.** Nimmt iOS den Tipp
   nicht an, bietet Styr die Mitteilung unten mit „Ansehen“ an. Das kam
   auch im offenen Kochmodus, wo „Zeit ist um“ schon oben steht, und
