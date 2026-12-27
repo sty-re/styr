@@ -2,6 +2,15 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2026-12-27: **Mitteilungen antippen, nachgebessert.** Nimmt iOS den Tipp
+  nicht an, bietet Styr die Mitteilung unten mit „Ansehen“ an. Das kam
+  auch im offenen Kochmodus, wo „Zeit ist um“ schon oben steht, und
+  verdeckte zehn Sekunden lang „Weiter“. Und führte „Ansehen“ zu einem
+  anderen Rezept, blieb ein offenes Blatt liegen: „Auf den Plan“ hätte
+  dann das falsche eingetragen. Beides ist behoben. Wie das Antippen auf
+  iPhone und iPad geht, steht in [architektur.md](architektur.md)
+  („Push-Mitteilungen“).
+
 - 2026-12-27: **Durchgang gegen Fehler.** Styr einmal ganz gelesen und
   durchgespielt: mit gestörter Leitung, zwei Geräten zugleich, Neustart und
   Wechsel der Fassung unter der offenen App, um Mitternacht, mit drei Jahren

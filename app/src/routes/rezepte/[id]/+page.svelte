@@ -153,7 +153,9 @@
 
 	afterNavigate(({ from, to }) => {
 		// Kommt nur eine neue Zahl Portionen, bleibt er offen: Vielleicht ging er eben erst auf.
-		if (from?.params?.id !== to?.params?.id) kochen = false;
+		// Bei einem anderen Rezept geht alles zu: „Ansehen“ unten führt auch über ein offenes
+		// Blatt hinweg dorthin, und „Auf den Plan“ plante sonst das falsche.
+		if (from?.params?.id !== to?.params?.id) kochen = plan_offen = frage = nach_zutat = false;
 		// „Mitkochen“ unter Heute führt gleich in den Kochmodus. Die Adresse
 		// danach ohne Zusatz, sonst öffnete ihn auch jedes Neuladen.
 		if (page.url.searchParams.has('kochen')) {
@@ -463,16 +465,16 @@
 				}
 			: undefined}
 	/>
+	<VerbrauchBlatt
+		bind:this={verbrauch}
+		rezeptId={data.rezept.id}
+		portionen={data.kochen.portionen}
+		onzu={() => {
+			if (von_heute) history.back();
+			von_heute = false;
+		}}
+	/>
 {/key}
-<VerbrauchBlatt
-	bind:this={verbrauch}
-	rezeptId={data.rezept.id}
-	portionen={data.kochen.portionen}
-	onzu={() => {
-		if (von_heute) history.back();
-		von_heute = false;
-	}}
-/>
 
 <NachZutat
 	offen={nach_zutat}

@@ -214,6 +214,8 @@ Einstellungen. Bis dahin stand es fest auf 17 pt.
       derselben Stelle.
 - [ ] Steht Styr stattdessen noch auf „Rezepte“, kommt unten „Zuletzt
       gemeldet: …“. „Ansehen“ führt hin.
+- [ ] Im Kochmodus das iPhone sperren, bis der Timer um ist, die Mitteilung
+      wegwischen und entsperren: Oben steht „Zeit ist um“, unten nichts.
 
 ## Netz weg (2026-12-27)
 

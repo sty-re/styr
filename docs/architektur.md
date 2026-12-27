@@ -203,6 +203,22 @@ privaten Netz erreichbar ist und das Gerät gerade nicht darin. Beim
 Antippen öffnet sich die App und braucht dann den Weg zu Styr, sonst
 sieht man die Meldung, kommt aber nicht hinein.
 
+**Der Tipp auf iPhone und iPad** (seit 2026-12-27): Der Service Worker
+nennt iOS mit `navigate` die Adresse, und iOS öffnet sie selbst. Über
+`notificationclick` geht der Tipp dort verloren, sobald Styr schon läuft
+([WebKit 268797](https://bugs.webkit.org/show_bug.cgi?id=268797)); andere
+Browser nehmen diesen Weg weiter. Lag Styr stundenlang im Hintergrund,
+lässt iOS manchmal auch die Adresse fallen. Darum fragt die Seite, wenn
+sie wieder nach vorn kommt, den Server (`/push/zuletzt`), was dieses
+Gerät seitdem bekam, und bietet das Neueste an, das nicht mehr in der
+Mitteilungszentrale liegt (`lib/angetippt.ts`). Der Server hält das nur
+im Speicher. Ein Zwischenspeicher im Service Worker hilft nicht: Eine
+über ihr Symbol geöffnete App sieht ihn auf iOS nicht.
+
+**Gleiche Marke ersetzt auf iOS nichts.** Der Service Worker nimmt die
+vorige deshalb selbst weg. In den ersten 30 Sekunden lässt iOS das nicht
+zu.
+
 ## Service Worker: Push und ein enger Offline-Weg (2026-12-05)
 
 Bis 2026-12-05 diente der Service Worker nur den Mitteilungen. Seitdem

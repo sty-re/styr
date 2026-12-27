@@ -81,7 +81,7 @@ describe('Die Seite', () => {
 	let kam: Gemeldet[], liegt: string[], sicht: () => void;
 	const gefragt = vi.fn();
 	const oeffnen = vi.fn();
-	const dokument = { visibilityState: 'visible', addEventListener: (_: string, h: () => void) => (sicht = h), removeEventListener: () => {} };
+	const dokument = { visibilityState: 'visible', addEventListener: (_: string, h: () => void) => (sicht = h), removeEventListener: () => {}, querySelector: (_: string): object | null => null };
 	const M = (nr: string, titel: string): Gemeldet => ({ nr, titel, pfad: `/alarm/${nr}` });
 	async function seite(geraet: object = IPHONE, pfad = '/regeln') {
 		vi.useFakeTimers({ now: new Date('2026-12-24T10:00:00Z') });
@@ -126,6 +126,23 @@ describe('Die Seite', () => {
 		kam = [M('7', 'Platte fast voll')];
 		await weg_und_zurueck();
 		expect(angebot()).toEqual([]);
+	});
+
+	it('schweigt im Kochmodus über dessen eigenen Timer, dort steht er schon oben', async () => {
+		const faelle = [
+			{ auf: '/rezepte/7', offen: true, soll: 0 },
+			{ auf: '/rezepte/7', offen: false, soll: 1 },
+			{ auf: '/rezepte/8', offen: true, soll: 1 }
+		];
+		for (const { auf, offen, soll } of faelle) {
+			hinweis_zeigen.mockClear();
+			await seite(IPHONE, auf);
+			dokument.querySelector = (was) => (offen && was === 'dialog.kochmodus[open]' ? {} : null);
+			kam = [{ nr: '7', titel: 'Zeit ist um: Lasagne', pfad: '/rezepte/7?kochen=1' }];
+			await weg_und_zurueck();
+			expect(angebot(), `${auf}, Kochmodus ${offen ? 'offen' : 'zu'}`).toHaveLength(soll);
+		}
+		dokument.querySelector = () => null;
 	});
 
 	it('kommt iOS ihr zuvor oder geht man gleich wieder, fragt sie nicht', async () => {

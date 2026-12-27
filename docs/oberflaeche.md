@@ -383,6 +383,13 @@ in den Geräteeinstellungen zurücknehmen lässt. Und wer Styr auf dem
 iPhone im Safari-Tab öffnet, liest, dass es Mitteilungen nur in der
 Fassung vom Home-Bildschirm gibt.
 
+**„Zuletzt gemeldet: …“** steht unten, wenn iOS den Tipp auf eine
+Mitteilung wohl verschluckt hat, „Ansehen“ führt hin. Von selbst springt
+Styr nicht: Angetippt und weggewischt sieht für die App gleich aus
+([architektur.md](architektur.md), „Push-Mitteilungen“). Wer schon dort
+ist, sieht den Hinweis nicht. Das gilt auch im Kochmodus, wenn dessen
+Timer um ist.
+
 Eine **Zahl am Symbol** gibt es nicht mehr. Sie zählte fällige
 Aufgaben; die Einkaufsliste wird nie „fertig“, eine Zahl dort wäre
 Dauerrauschen. Eine Zahl, die ein Gerät noch trägt, nimmt Styr beim

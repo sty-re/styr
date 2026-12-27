@@ -24,6 +24,14 @@ export type Gemeldet = { nr: string; pfad: string; titel: string; marke?: string
 /** Öffnet iOS die Seite selbst, ist diese hier bis dahin weg. */
 const GEDULD_MS = 900;
 
+/**
+ * Der Kochmodus nimmt sein `?kochen=1` gleich wieder aus der Adresse. Dass die
+ * Zeit um ist, steht dort schon oben, und der Hinweis verdeckte „Weiter“.
+ */
+const schon_dort = (ziel: string) =>
+	ziel === location.pathname + location.search ||
+	(ziel === `${location.pathname}?kochen=1` && document.querySelector('dialog.kochmodus[open]') !== null);
+
 /** Aus einem Effekt. Nur in der App vom Home-Bildschirm von iPhone und iPad, woanders kommt der Tipp an. */
 export function nach_tipp_sehen(oeffnen: (pfad: string) => unknown): () => void {
 	const vom_home_bildschirm = (navigator as { standalone?: boolean }).standalone === true && navigator.maxTouchPoints > 1;
@@ -41,7 +49,7 @@ export function nach_tipp_sehen(oeffnen: (pfad: string) => unknown): () => void 
 		if (!alle.length) return;
 		const da = new Set((await dienst.getNotifications()).map((n) => (n.data as { nr?: string } | null)?.nr));
 		const m = alle.find((x) => !da.has(x.nr));
-		if (!m || document.visibilityState !== 'visible' || m.pfad === location.pathname + location.search) return;
+		if (!m || document.visibilityState !== 'visible' || schon_dort(m.pfad)) return;
 		hinweis_zeigen({ text: `Zuletzt gemeldet: „${m.titel}“`, ansehen: () => void oeffnen(m.pfad) });
 	}
 

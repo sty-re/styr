@@ -89,7 +89,8 @@ test('wer Portionen tippt und sofort kocht, kocht für diese Zahl, und der Kochm
 	const m = modus(page, 'Pfannkuchen');
 	await expect(m.getByText('Für 6 Portionen')).toBeVisible();
 	await expect(m.getByRole('button', { name: 'Mehl 375 g' })).toBeVisible();
-	await page.unroute('**/__data.json*');
+	// Eine gebremste Anfrage kann noch unterwegs sein.
+	await page.unrouteAll({ behavior: 'wait' });
 	await oben_fertig(page, 'Pfannkuchen');
 });
 
@@ -190,4 +191,50 @@ test('ein laufender Timer überlebt „Fertig“ und steht unter Heute', async (
 	if (offen.art === 'offen') await page.request.post(`/rezepte/${id}/verbrauch`, { data: { art: 'abbuchen', id: offen.verbrauch.id, posten: [], leer: [] } });
 	await oeffnen(page, '/heute');
 	await expect(page.getByRole('link', { name: /Linsen-Dal gekocht/ })).toHaveCount(0);
+});
+
+/**
+ * Verschluckt iOS den Tipp auf eine Mitteilung, bietet Styr sie unten an
+ * (lib/angetippt.ts). Nachgebaut ist nur, was der Browser am iPhone und der
+ * Server dazu sagen; was der Server sich merkt, prüft tests/angetippt.test.ts.
+ */
+test.describe('iOS verschluckt den Tipp auf „Zeit ist um“', () => {
+	test.use({ serviceWorkers: 'block' });
+
+	test('„Ansehen“ führt in den Kochmodus, das Blatt des alten Rezepts geht zu, und dort bleibt es still', async ({ page }) => {
+		await page.addInitScript(() => {
+			const dienst = { pushManager: { getSubscription: async () => ({ endpoint: 'https://push.example.org/anna' }) }, getNotifications: async () => [] };
+			const nachgebaut = { getRegistration: async () => dienst, register: async () => dienst, ready: Promise.resolve(dienst), addEventListener: () => {}, removeEventListener: () => {} };
+			for (const [was, wert] of Object.entries({ standalone: true, maxTouchPoints: 5, serviceWorker: nachgebaut })) Object.defineProperty(navigator, was, { configurable: true, get: () => wert });
+		});
+		const lasagne = await rezept_oeffnen(page, 'Lasagne');
+		await rezept_oeffnen(page, 'Pfannkuchen');
+		await page.route('**/push/zuletzt', (r) => r.fulfill({ json: [{ nr: '1', titel: 'Zeit ist um: Lasagne', pfad: `/rezepte/${lasagne}?kochen=1` }] }));
+		const weg_und_zurueck = async () => {
+			const gefragt = page.waitForResponse('**/push/zuletzt');
+			for (const wie of ['hidden', 'visible'])
+				await page.evaluate((w) => {
+					Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => w });
+					document.dispatchEvent(new Event('visibilitychange'));
+				}, wie);
+			await gefragt;
+		};
+		const plan = page.getByRole('dialog', { name: 'Auf den Plan' });
+		await page.getByRole('button', { name: 'Planen' }).click();
+		await expect(plan).toBeVisible();
+
+		await weg_und_zurueck();
+		const hinweis = page.getByText('Zuletzt gemeldet: „Zeit ist um: Lasagne“');
+		await expect(hinweis).toBeVisible();
+		await page.getByRole('button', { name: 'Ansehen', exact: true }).click();
+		await expect(modus(page, 'Lasagne')).toBeVisible();
+		await expect(plan).toBeHidden();
+
+		await weg_und_zurueck();
+		await page.waitForTimeout(400);
+		await expect(hinweis).toBeHidden();
+		await oben_fertig(page, 'Lasagne');
+		await expect(modus(page, 'Lasagne')).toBeHidden();
+		await expect(plan).toBeHidden();
+	});
 });
