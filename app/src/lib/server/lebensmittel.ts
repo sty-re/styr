@@ -23,7 +23,8 @@ import { ist_uuid } from '#lib/uuid';
 import { Fachfehler } from './fehler';
 import { melden } from './live';
 
-export type Gefunden = { id: string; standardEinheit: string };
+/** `neu`: Es gab noch keins, dieses ist eben erst angelegt worden. */
+export type Gefunden = { id: string; standardEinheit: string; neu?: boolean };
 
 /**
  * Sucht ein Lebensmittel am Namen und legt es an, wenn es neu ist.
@@ -74,7 +75,7 @@ export async function lebensmittel_finden(
 		.returning({ id: lebensmittel.id, standardEinheit: lebensmittel.standardEinheit });
 
 	// Leer: Jemand hat es im selben Moment angelegt, dann gilt seins.
-	return angelegt ?? (await suchen())!;
+	return angelegt ? { ...angelegt, neu: true } : (await suchen())!;
 }
 
 /**

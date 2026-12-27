@@ -2,6 +2,31 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2026-12-27: **Kassenbons in den Vorrat.** Eine andere App liest den Bon, etwa
+  Kvit, und räumt ihn über sechs neue Befehle `kassenbon.…` ein, auch MCP und
+  CLI können es ([kassenbon.md](kassenbon.md)).
+  - Styr merkt sich je Ladenkette, was „G&G SPAGHETTI“ im Haushalt ist, und
+    wie viel. Neues und Mengen, die der Bon nicht sagt, bleiben liegen, bis es
+    jemand sagt.
+  - Nichts zählt doppelt, egal ob Bon, Liste oder Station zuerst kommt
+    (`lib/server/bon_zeilen.ts`), und was zwischendurch verbraucht ist, bleibt
+    verbraucht. Räumt die Station nach dem Bon ein, gilt ihr Scan, und im
+    Ruhezustand entnimmt sie nicht, was der Bon eben gebracht hat.
+  - Zurücknehmen stellt Vorrat, Liste und Käufe her. Der von der Liste
+    genommene Posten hängt dafür jetzt am Kauf (`kauf_loslassen()`).
+  - Behoben, betraf auch die Station: Nach dem Zusammenführen zweier
+    Lebensmittel ließen sich Buchungen von davor nicht mehr richtig
+    zurücknehmen. Das Umhängen steht im Journal jetzt als `umzug` statt „von
+    Hand“.
+  - Ebenso behoben: Stellte jemand an der Station die Anzahl zweimal kleiner,
+    und die gescannte Packung war schon leer, ging der Bestand beim zweiten Mal
+    hoch. Und wer eine gelöschte Vorratszeile zurückholte, konnte danach nichts
+    mehr zurücknehmen, was davor gebucht war.
+  - Einstellungen › Verbindungen zeigt Kvit, sobald es sich gemeldet hat.
+    Trennen beendet dessen Schlüssel.
+  - Migration 0039: Tabellen `bon_name`, `bon_zeile`, `bon_deckung` und
+    `bon_menge`, Spalten an `kauf`, `vorrat_buchung` und `verbindung`.
+
 - 2026-12-24: **Nach Pleje geht es über Safari.** Vom Home-Bildschirm aus
   öffnete die Kachel „zu pflegen“ Pleje in einem Fenster innerhalb von
   Styr, und man war dort nicht angemeldet. Jetzt übernimmt Safari, ab

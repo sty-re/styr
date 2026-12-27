@@ -100,7 +100,8 @@ export async function posten_umschalten(
 			erledigt: einkaufsposten.erledigt,
 			lebensmittelId: einkaufsposten.lebensmittelId,
 			menge: einkaufsposten.menge,
-			einheit: einkaufsposten.einheit
+			einheit: einkaufsposten.einheit,
+			hinzugefuegtAm: einkaufsposten.hinzugefuegtAm
 		})
 		.from(einkaufsposten)
 		.where(eq(einkaufsposten.id, id))
@@ -129,6 +130,7 @@ export async function posten_umschalten(
 				postenId: id,
 				menge: vorher.menge,
 				einheit: vorher.einheit,
+				notiertAm: vorher.hinzugefuegtAm,
 				gekauftVon: benutzerId ?? null
 			})
 			.onConflictDoNothing();

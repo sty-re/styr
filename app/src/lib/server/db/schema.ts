@@ -15,10 +15,12 @@ import {
 	customType,
 	date,
 	doublePrecision,
+	foreignKey,
 	index,
 	integer,
 	jsonb,
 	pgTable,
+	primaryKey,
 	text,
 	timestamp,
 	uniqueIndex,
@@ -424,7 +426,7 @@ export const vorratBuchung = pgTable(
 		einheit: text('einheit').notNull(),
 		ort: text('ort'),
 		produktId: uuid('produkt_id').references(() => produkt.id, { onDelete: 'set null' }),
-		/** `station`, `kamera`, `hand`, `liste`, `kochen` oder `waage`. */
+		/** `station`, `kamera`, `hand`, `liste`, `kochen`, `waage`, `bon` oder `umzug` (Lebensmittel zusammengeführt). */
 		quelle: text('quelle').notNull(),
 		benutzerId: uuid('benutzer_id').references(() => benutzer.id, { onDelete: 'set null' }),
 		/** Name der Station („HWR“), wenn sie gebucht hat. */
@@ -452,11 +454,16 @@ export const vorratBuchung = pgTable(
 		 * Rückgängig eine geleerte und gelöschte Charge wieder anlegen.
 		 * Leer bei Buchungen vor dem 2026-12-18.
 		 */
-		chargen: jsonb('chargen')
+		chargen: jsonb('chargen'),
+		/** Kennung des Kassenbons, der gebucht hat (Quelle `bon`, lib/server/bon_zeilen.ts). */
+		beleg: text('beleg')
 	},
 	(t) => [
 		uniqueIndex('vorrat_buchung_schluessel_idx').on(t.schluessel),
+		index('vorrat_buchung_beleg_idx').on(t.beleg),
 		index('vorrat_buchung_zeit_idx').on(t.zeitpunkt),
+		/** Jeder Scan und jede Zeile eines Kassenbons fragt, was rund um einen Einkauf gebucht ist (bon_zeilen.ts › umfeld). */
+		index('vorrat_buchung_lebensmittel_idx').on(t.lebensmittelId, t.zeitpunkt),
 		index('vorrat_buchung_vorrat_idx').on(t.vorratId),
 		index('vorrat_buchung_gekocht_idx').on(t.gekochtId)
 	]
@@ -486,6 +493,113 @@ export const scanEingang = pgTable(
 	(t) => [
 		uniqueIndex('scan_eingang_schluessel_idx').on(t.schluessel),
 		index('scan_eingang_produkt_idx').on(t.produktId)
+	]
+);
+
+/**
+ * Was ein Name auf dem Kassenbon bei uns ist (2026-12-26,
+ * lib/server/kassenbon.ts), das Gegenstück zu `produkt` für Codes:
+ * „G&G SPAGHETTI 500G“ bei EDEKA sind 500 g Spaghetti. Steht erst da, wenn
+ * es ein Mensch bestätigt hat, danach fragt niemand mehr.
+ */
+export const bonName = pgTable(
+	'bon_name',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		/** Die Kette, vereinheitlicht (`laden_kennung()`), leer ohne Angabe. Derselbe Name kann anderswo etwas anderes sein. */
+		laden: text('laden').notNull(),
+		/** Nur Buchstaben und Ziffern, groß: Leerzeichen und Punkte liest niemand zweimal gleich. */
+		kennung: text('kennung').notNull(),
+		/** Wie er zuletzt gedruckt war, zum Zeigen. */
+		text: text('text').notNull(),
+		/** Leer: kommt nie in den Vorrat (Brötchen, Blumen). */
+		lebensmittelId: uuid('lebensmittel_id').references(() => lebensmittel.id, { onDelete: 'cascade' }),
+		/** Was ein Stück auf dem Bon im Vorrat ist: 500 g, 1 Packung. Leer bei Gewogenem, das in g oder kg geführt wird. */
+		menge: doublePrecision('menge'),
+		einheit: text('einheit'),
+		/** `menge` gilt je Kilo: Bananen werden gewogen, im Vorrat zählen sie als Stück. */
+		jeKilo: boolean('je_kilo').notNull().default(false),
+		/** Wohin es kommt, wenn es noch keine Vorratszeile hat. */
+		ort: text('ort'),
+		/** Darf eine Vorratszeile anlegen, wenn es keine gibt: Das hat jemand so gesagt. Löscht jemand die Zeile, ist es vorbei (bestand.ts › zeile_loeschen). */
+		anlegen: boolean('anlegen').notNull().default(false),
+		/** Das Lebensmittel entstand erst dafür. War es ein Irrtum, geht es wieder mit. */
+		lebensmittelNeu: boolean('lebensmittel_neu').notNull().default(false),
+		/** Was hier stand, bevor es zuletzt jemand sagte, für Rückgängig (kassenbon.ts › Vorher). */
+		vorher: jsonb('vorher'),
+		angelegtAm: timestamp('angelegt_am', { withTimezone: true }).notNull().defaultNow(),
+		zuletztAm: timestamp('zuletzt_am', { withTimezone: true }).notNull().defaultNow()
+	},
+	(t) => [uniqueIndex('bon_name_idx').on(t.laden, t.kennung), index('bon_name_lebensmittel_idx').on(t.lebensmittelId)]
+);
+
+/**
+ * Was ein Kassenbon eingeräumt hat, je Zeile (2026-12-26, lib/server/bon_zeilen.ts).
+ * `menge` ist, was die Zeile im Ganzen ausmacht. Was davon andere eingeräumt
+ * haben, steht in `bon_deckung`, den Rest bucht der Bon selbst.
+ */
+export const bonZeile = pgTable(
+	'bon_zeile',
+	{
+		/** Kennung beim Absender: „kvit:1234“. */
+		beleg: text('beleg').notNull(),
+		nr: integer('nr').notNull(),
+		lebensmittelId: uuid('lebensmittel_id')
+			.notNull()
+			.references(() => lebensmittel.id, { onDelete: 'cascade' }),
+		/** 0: Es ging nur von der Einkaufsliste, der Vorrat führt es nicht. */
+		menge: doublePrecision('menge').notNull(),
+		einheit: text('einheit').notNull(),
+		/** Wie viele Stück das auf dem Bon sind. Daran misst sich, was in einer anderen Einheit gebucht ist. */
+		anzahl: doublePrecision('anzahl').notNull().default(1),
+		ort: text('ort'),
+		/** Wann an der Kasse. Was drumherum gebucht wurde, gehört dazu (lib/kassenbon.ts › zeiten). */
+		kasseAm: timestamp('kasse_am', { withTimezone: true }).notNull(),
+		/** Die Uhrzeit stand auf dem Bon. Sonst ist es der Beginn des Tages. */
+		genau: boolean('genau').notNull(),
+		am: timestamp('am', { withTimezone: true }).notNull().defaultNow()
+	},
+	(t) => [primaryKey({ columns: [t.beleg, t.nr] }), index('bon_zeile_lebensmittel_idx').on(t.lebensmittelId, t.kasseAm)]
+);
+export type BonZeileRow = typeof bonZeile.$inferSelect;
+
+/**
+ * Wie viel es auf diesem einen Bon ist, wenn jemand die Menge berichtigt hat:
+ * drei Packungen statt zwei. Fürs nächste Mal gilt das nicht, dafür steht in
+ * `bon_name`, was ein Stück ist.
+ */
+export const bonMenge = pgTable(
+	'bon_menge',
+	{
+		beleg: text('beleg').notNull(),
+		nr: integer('nr').notNull(),
+		/** Liest der Absender den Bon neu und zählt anders, gilt es für diese Nummer nicht mehr. */
+		kennung: text('kennung').notNull(),
+		menge: doublePrecision('menge').notNull(),
+		einheit: text('einheit').notNull(),
+		am: timestamp('am', { withTimezone: true }).notNull().defaultNow()
+	},
+	(t) => [primaryKey({ columns: [t.beleg, t.nr] })]
+);
+
+/** Wie viel einer fremden Buchung (Liste, Station, Kamera, Hand) welche Zeile welches Bons deckt. Jedes Gramm zählt nur einmal. */
+export const bonDeckung = pgTable(
+	'bon_deckung',
+	{
+		buchungId: uuid('buchung_id')
+			.notNull()
+			.references(() => vorratBuchung.id, { onDelete: 'cascade' }),
+		beleg: text('beleg').notNull(),
+		nr: integer('nr').notNull(),
+		/** In der Einheit der Buchung. */
+		menge: doublePrecision('menge').notNull(),
+		/** Dasselbe in der Einheit der Zeile. */
+		zaehlt: doublePrecision('zaehlt').notNull()
+	},
+	(t) => [
+		primaryKey({ columns: [t.buchungId, t.beleg, t.nr] }),
+		foreignKey({ columns: [t.beleg, t.nr], foreignColumns: [bonZeile.beleg, bonZeile.nr] }).onDelete('cascade'),
+		index('bon_deckung_zeile_idx').on(t.beleg, t.nr)
 	]
 );
 
@@ -557,8 +671,16 @@ export const kauf = pgTable(
 		 * frischen Einkauf, auch nachdem „Aufräumen“ die Posten gelöscht hat.
 		 */
 		eingeraeumtAm: timestamp('eingeraeumt_am', { withTimezone: true }),
-		/** `liste` oder `station`: Nur was die Liste eingeräumt hat, hält die Station beim Entnehmen auf. */
-		eingeraeumtDurch: text('eingeraeumt_durch')
+		/** `liste`, `station`, `kamera` oder `bon`: Nur was die Liste eingeräumt hat, hält die Station beim Entnehmen auf. */
+		eingeraeumtDurch: text('eingeraeumt_durch'),
+		/** Der Kassenbon, auf dem dieser Kauf stand (2026-12-26, lib/server/kassenbon.ts). Führt der Vorrat es nicht, bleibt `eingeraeumt_am` leer. */
+		beleg: text('beleg'),
+		/** Stand nirgends abgehakt, nur auf dem Bon: Nimmt ihn jemand zurück, geht die Zeile weg. */
+		belegAngelegt: boolean('beleg_angelegt').notNull().default(false),
+		/** Der Posten, den der Bon dabei von der Liste nahm, für Rückgängig. */
+		postenZurueck: jsonb('posten_zurueck'),
+		/** Seit wann es auf der Liste stand. Erst nach der Kasse notiert, ist es ein anderer Einkauf. Leer bei Käufen von vor dem 2026-12-27. */
+		notiertAm: timestamp('notiert_am', { withTimezone: true })
 	},
 	(t) => [
 		index('kauf_lebensmittel_idx').on(t.lebensmittelId, t.gekauftAm),
@@ -1053,8 +1175,9 @@ export const haushalt = pgTable('haushalt', {
 });
 
 /**
- * Andere Apps, mit denen Styr verbunden ist (lib/server/verbund.ts,
- * docs/api.md › Verbund). Bisher nur `pleje`, die Pflege von Haus und Technik.
+ * Andere Apps, mit denen Styr verbunden ist (docs/api.md › Verbund):
+ * `pleje`, die Pflege von Haus und Technik (lib/server/verbund.ts), und
+ * `kvit`, das Kassenbons liest (lib/server/kvit.ts).
  */
 export const verbindung = pgTable('verbindung', {
 	app: text('app').primaryKey(),
@@ -1069,6 +1192,12 @@ export const verbindung = pgTable('verbindung', {
 	instanzId: text('instanz_id'),
 	/** Kennt die andere App Styr auch? */
 	gegenseitig: boolean('gegenseitig').notNull().default(false),
+	/**
+	 * Nur `kvit`: mit welchem Schlüssel von Styr die App hereinkommt
+	 * (2026-12-26). Styr fragt dort nie an, `schluessel` ist dann leer. Wird
+	 * er widerrufen, ist auch die Verbindung weg.
+	 */
+	schluesselId: uuid('schluessel_id').references(() => apiSchluessel.id, { onDelete: 'cascade' }),
 	geaendertAm: timestamp('geaendert_am', { withTimezone: true }).notNull().defaultNow()
 });
 export type Verbindung = typeof verbindung.$inferSelect;
@@ -1082,4 +1211,5 @@ export type RezeptZutat = typeof rezeptZutat.$inferSelect;
 export type Essensplan = typeof essensplan.$inferSelect;
 export type Produkt = typeof produkt.$inferSelect;
 export type VorratBuchung = typeof vorratBuchung.$inferSelect;
+export type BonName = typeof bonName.$inferSelect;
 export type VorratCharge = typeof vorratCharge.$inferSelect;

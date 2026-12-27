@@ -38,7 +38,7 @@ Alle Fehlerantworten liefern JSON mit dem Feld `fehler`:
 
 ### Instanz & Heute
 
-- **`GET /api/v1/info`** – Kennung der App (`app`, immer `styr`), Styr-Version (`version`), stabile Instanz-ID (`instanz_id`, einmalig als UUID in `haushalt` gespeichert), optionaler Haushaltsname (`haushalt_name` aus Datenbank oder `HAUSHALT_NAME`), Adresse für Browser (`link` aus `ORIGIN`), Seite in Home Assistant (`ha_pfad`, nur als Home-Assistant-App) sowie aktive Dienste (`funktionen`: `web_push`, `ha_spiegelung`, `metriken`, `open_food_facts`, `rezepte_lesen`, `sprache`, `oidc`).
+- **`GET /api/v1/info`** – Kennung der App (`app`, immer `styr`), Styr-Version (`version`), stabile Instanz-ID (`instanz_id`, einmalig als UUID in `haushalt` gespeichert), optionaler Haushaltsname (`haushalt_name` aus Datenbank oder `HAUSHALT_NAME`), Adresse für Browser (`link` aus `ORIGIN`), Seite in Home Assistant (`ha_pfad`, nur als Home-Assistant-App) sowie aktive Dienste (`funktionen`: `web_push`, `ha_spiegelung`, `metriken`, `open_food_facts`, `rezepte_lesen`, `sprache`, `kassenbons`, `oidc`).
 - **`GET /api/v1/heute`** (optional `?tage=0..365`) – Tagesüberblick wie auf der Seite **Heute**: heutiges Essen (`essen_heute`), fehlende Zutaten dafür (`fehlt_fuer_heute`), Anzahl und Namen offener Listenposten, Nachschubbedarf im Vorrat, bald ablaufende Lebensmittel (`ablaufend`, Standard 7 Tage Vorschau und `ablaufend_anzahl` ≤ 2 Tage; mit `?tage=N` gelten `N` Tage für Liste und Anzahl), 3-Tage-Vorschau (`woche`), „Bald wieder dran“ und laufendes Kochen (`kochen[*].rezept_id`).
 
 ### Einkaufsliste
@@ -74,7 +74,7 @@ Alle Fehlerantworten liefern JSON mit dem Feld `fehler`:
 
 Damit sich Styr und Pleje (Pflege von Haus und Technik) gegenseitig kennen, genügt eine Eingabe auf einer Seite. Die eine App meldet sich mit einem gültigen Schlüssel bei der anderen und stellt ihr dabei einen eigenen aus. Pleje spricht dasselbe Protokoll. Code: `lib/server/verbund.ts`, Oberfläche: Einstellungen › Verbindungen.
 
-- **`GET /api/v1/verbund`** – `{ "pleje": { "stand": "verbunden" | "aus" | "fehler", "url", "gegenseitig" } }`.
+- **`GET /api/v1/verbund`** – `{ "pleje": { "stand": "verbunden" | "aus" | "fehler", "url", "gegenseitig" }, "kvit": { "stand": "verbunden" | "aus", "url" } }`.
 - **`POST /api/v1/verbund`** – Pleje meldet sich:
   ```json
   { "app": "pleje", "url": "https://pleje.example.net", "schluessel": "pleje_…",
@@ -83,6 +83,8 @@ Damit sich Styr und Pleje (Pflege von Haus und Technik) gegenseitig kennen, gen�
   Styr fragt unter `url` mit `GET /api/v1/info` nach und speichert nur, wenn dort Pleje antwortet, sonst **422**. Ist schon eine andere Instanz verbunden, **409**, mit `"ersetzen": true` geht es trotzdem. Antwort: `{ "app": "styr", "instanz_id", "version", "link", "ha_pfad", "gegenseitig": true }`.
   Mit `brauche_schluessel: true` enthält die Antwort zusätzlich `schluessel`, einen eigenen Systemschlüssel „Pleje“. Das braucht Pleje, wenn es sich mit einem geliehenen Schlüssel meldet, etwa weil Home Assistant vermittelt hat. Jeder Schlüssel, der im Verbund entsteht, endet mit der Person oder dem Schlüssel, über den verbunden wurde, denn sie haben bestimmt, wohin er geht. Ein abgelöster gilt weiter, bis Pleje den neuen benutzt (`/api/v1/info` zählt nicht dazu): Melden sich beide im selben Moment oder geht eine Antwort verloren, bleibt so niemand mit einem toten Schlüssel zurück. Ohne Schlüssel, nur mit einer Sitzung, gibt es keinen im Tausch (**403**).
 - **`DELETE /api/v1/verbund/pleje`** – trennt und widerruft den Schlüssel, den Styr dafür ausgestellt hat. Von Hand angelegte Schlüssel bleiben. Styr trennt erst bei sich und sagt dann Pleje Bescheid, außer der Aufruf kam mit genau diesem Schlüssel. Ist der inzwischen abgelöst, galt das Trennen der Verbindung davor und ändert nichts. Trennt jemand mitten in einer Anmeldung, kennen sich am Ende beide oder keiner: Verbindung und Schlüssel ändern sich nur zusammen (`verbund_sperren()` in `lib/server/api_schluessel.ts`).
+
+**Kvit** (Belege neben Paperless) liest Kassenbons und räumt sie hier ein, alles Weitere in [kassenbon.md](kassenbon.md). Es geht nur in eine Richtung: Kvit kommt mit einem Schlüssel herein, den jemand in Styr angelegt hat, und meldet sich damit einmal an, damit die Verbindung zu sehen und zu trennen ist. `POST` mit `{ "app": "kvit", "url": "https://kvit.example.net" }` antwortet wie `GET /api/v1/info`, ohne Schlüssel **403**. `DELETE /api/v1/verbund/kvit` trennt, und der Schlüssel, mit dem sich Kvit angemeldet hat, gilt nicht mehr.
 
 Verbunden liest Pleje den Vorrat an Batterien und setzt fehlende auf die Einkaufsliste. Styr zeigt auf „Heute“ die Zahl der fälligen Aufgaben (`GET {url}/api/v1/heute`, `lib/server/pflege.ts`), wartet dafür aber nie länger als gut eine Sekunde.
 

@@ -72,7 +72,7 @@ und der Befehl STREIN schalten von Hand um.
 - Der eingeräumte Posten geht aus dem Wagen der Liste (styr-intern #69). Ein
   Rückgängig legt ihn zurück.
 - Hat „Einräumen“ auf der Liste denselben Kauf schon gebucht, bucht
-  die Station **nichts**. Sie zeigt „Schon über die Liste eingeräumt“
+  die Station **nichts**. Sie zeigt „Schon eingeräumt“
   und bietet „Trotzdem entnehmen“ an. Sie kann nicht wissen, ob gerade
   jemand einräumt oder schon wieder etwas nimmt.
 

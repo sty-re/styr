@@ -12,6 +12,7 @@
  * schon gemacht hat.
  */
 import { and, asc, desc, eq, gt, gte, inArray, isNull } from 'drizzle-orm';
+import { bon_sperren } from './bon_zeilen';
 import { db } from './db';
 import {
 	benutzer,
@@ -255,6 +256,8 @@ export async function verbrauch_abbuchen(
 	leer: string[]
 ): Promise<Abgebucht> {
 	const ergebnis = await db.transaction(async (tx): Promise<Abgebucht> => {
+		// Mehrere Vorratszeilen in einem Zug: Räumt zugleich ein Kassenbon ein, warteten sonst beide aufeinander.
+		await bon_sperren(tx);
 		const [g] = await tx
 			.select()
 			.from(gekocht)
@@ -298,6 +301,7 @@ export async function verbrauch_abbuchen(
 /** Alles auf einmal zurück; danach ist die Frage wieder offen. */
 export async function verbrauch_zurueck(rezeptId: string, gekochtId: string): Promise<boolean> {
 	const ging = await db.transaction(async (tx) => {
+		await bon_sperren(tx);
 		const [g] = await tx
 			.select({ id: gekocht.id })
 			.from(gekocht)

@@ -255,6 +255,19 @@ describe('Buchen mit Chargen', () => {
 		await zuruecknehmen(raus_r.buchung.id);
 		expect((await stimmt(v.id)).menge).toBe(6);
 	});
+
+	it('Stepper zweimal weniger, obwohl die gescannte Packung schon leer ist: Der Bestand geht nicht hoch', async () => {
+		const v = await zeile((await ding()).id);
+		await ein(v.id, 5);
+		const r = gebucht(await buchen({ vorratId: v.id, menge: 4, quelle: 'station', jeScan: 1, anzahl: 4, charge: mit('2027-03-14') }));
+		await raus(v.id, 4);
+		expect(await chargen(v.id)).toEqual([[5, null]]);
+		// Was wegfällt, kommt jetzt aus der Packung daneben, beide Male.
+		expect((await anzahl_aendern(r.buchung.id, 3))?.nachher).toBe(4);
+		expect((await anzahl_aendern(r.buchung.id, 2))?.nachher).toBe(3);
+		await zuruecknehmen(r.buchung.id);
+		expect((await stimmt(v.id)).menge).toBe(1);
+	});
 });
 
 describe('Zeilen von vor den Chargen', () => {

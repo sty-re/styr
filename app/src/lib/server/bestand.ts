@@ -7,8 +7,9 @@
  */
 import { and, asc, desc, eq, gte, inArray, isNull, ne, sql } from 'drizzle-orm';
 import { db } from './db';
-import { einkaufsposten, lebensmittel, produkt, vorrat, vorratBuchung, vorratCharge } from './db/schema';
-import { datum_setzen, entnahme_reihenfolge, merkmale_setzen, OHNE_MERKMALE } from './chargen';
+import { bonName, einkaufsposten, lebensmittel, produkt, vorrat, vorratBuchung, vorratCharge } from './db/schema';
+import { bon_sperren } from './bon_zeilen';
+import { bewegen, datum_setzen, entnahme_reihenfolge, merkmale_setzen, nachfuehren, OHNE_MERKMALE } from './chargen';
 import { hauscode_anlegen } from './codes';
 import { Fachfehler } from './fehler';
 import { lagerorte_lesen } from './lagerorte';
@@ -422,12 +423,26 @@ export async function packung_loeschen(vorratId: string, id: string, benutzerId:
 	return r.art === 'gebucht' ? r.buchung.id : null;
 }
 
-/** Löscht eine Zeile. Die Chargen gehen mit (cascade) und kommen mit Rückgängig wieder. */
+/** So viele Buchungen einer gelöschten Zeile gehen mit und kommen mit Rückgängig wieder. Ältere nimmt niemand mehr zurück. */
+const HOECHSTENS_BUCHUNGEN = 200;
+type AlteBuchung = { id: string; menge: number };
+const gilt_mit = (b: { menge: number; zurueckgenommenAm: Date | null }) => (b.zurueckgenommenAm ? 0 : b.menge);
+
+/**
+ * Löscht eine Zeile. Die Chargen gehen mit (cascade) und kommen mit Rückgängig
+ * wieder, ebenso die Verbindung zum Journal: Ohne sie ließe sich danach nichts
+ * mehr zurücknehmen, was vor dem Löschen gebucht war. `menge` dabei sagt, was
+ * sich bis zum Rückgängig noch geändert hat.
+ */
 export async function zeile_loeschen(id: string) {
 	const geloescht = await db.transaction(async (tx) => {
+		await bon_sperren(tx);
 		const chargen = await tx.select().from(vorratCharge).where(eq(vorratCharge.vorratId, id));
+		const buchungen: AlteBuchung[] = (await tx.select().from(vorratBuchung).where(eq(vorratBuchung.vorratId, id)).orderBy(desc(vorratBuchung.zeitpunkt)).limit(HOECHSTENS_BUCHUNGEN)).map((b) => ({ id: b.id, menge: gilt_mit(b) }));
 		const zeilen = await tx.delete(vorrat).where(eq(vorrat.id, id)).returning();
-		return zeilen.map((z) => ({ ...z, chargen }));
+		// Wer es aus dem Vorrat nimmt, will es dort nicht: Der nächste Kassenbon legt es nicht wieder an.
+		for (const z of zeilen) await tx.update(bonName).set({ anlegen: false }).where(eq(bonName.lebensmittelId, z.lebensmittelId));
+		return zeilen.map((z) => ({ ...z, chargen, buchungen }));
 	});
 	vorrat_geaendert();
 	return geloescht;
@@ -442,9 +457,33 @@ export async function zeilen_wiederherstellen(roh: unknown): Promise<number> {
 	if (n === 0) return 0;
 	const chargen = (roh as { chargen?: unknown }[]).flatMap((z) => (Array.isArray(z?.chargen) ? z.chargen : []));
 	await zeilen_anlegen(vorratCharge, zeilen_pruefen(vorratCharge, chargen));
+	for (const z of roh as { id: string; lebensmittelId: string; buchungen?: unknown }[]) {
+		const alte = Array.isArray(z?.buchungen) ? z.buchungen.filter((x): x is AlteBuchung => ist_uuid(x?.id ?? '') && Number.isFinite(x.menge)).slice(0, HOECHSTENS_BUCHUNGEN) : [];
+		if (alte.length > 0) await journal_anhaengen(z, alte);
+	}
 	vorrat_geaendert();
 	return n;
 }
+
+/**
+ * Das Journal gehört wieder zur Zeile. Hat inzwischen jemand einen Scan
+ * zurückgenommen, oder ist die Buchung eines Kassenbons geschrumpft, weil die
+ * Ware neu gescannt wurde, steht das nur dort: Die Zeile kam ja zurück, wie sie war.
+ */
+const journal_anhaengen = (z: { id: string; lebensmittelId: string }, alte: AlteBuchung[]) =>
+	db.transaction(async (tx) => {
+		await bon_sperren(tx);
+		const davor = new Map(alte.map((b) => [b.id, b.menge]));
+		const jetzt = await tx
+			.update(vorratBuchung)
+			.set({ vorratId: z.id })
+			.where(and(inArray(vorratBuchung.id, [...davor.keys()]), isNull(vorratBuchung.vorratId), eq(vorratBuchung.lebensmittelId, z.lebensmittelId)))
+			.returning();
+		const anders = jetzt.reduce((s, b) => s + gilt_mit(b) - davor.get(b.id)!, 0);
+		if (Math.abs(anders) < 0.0005) return;
+		await bewegen(tx, z.id, anders);
+		await nachfuehren(tx, z.id);
+	});
 
 /** Mehrere Zeilen auf die Einkaufsliste (`nachkaufen()`). Gelöschte und schon Eingetragene zählen nicht. */
 export async function mehrere_nachkaufen(ids: string[], benutzerId: string | undefined): Promise<number> {

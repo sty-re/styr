@@ -265,7 +265,7 @@
 				einraeumen: letzter_code ?? undefined
 			};
 		} else if (e.art === 'schon_eingeraeumt') {
-			anzeige = { art: 'meldung', farbe: 'knapp', titel: e.name, text: 'Schon über die Liste eingeräumt. Nichts gebucht.' };
+			anzeige = { art: 'meldung', farbe: 'knapp', titel: e.name, text: 'Schon eingeräumt. Nichts gebucht.' };
 		} else if (e.art === 'schon_da') {
 			anzeige = { art: 'meldung', farbe: 'knapp', titel: e.name, text: 'Diese Packung ist schon im Vorrat. Nichts gebucht.' };
 		} else if (e.art === 'unbekannt' && scan) {

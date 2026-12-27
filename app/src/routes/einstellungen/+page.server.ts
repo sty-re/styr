@@ -11,6 +11,7 @@ import { waagen_an, waagen_lesen } from '#lib/server/waage_geraet';
 import { lagerorte_lesen } from '#lib/server/lagerorte';
 import { anmeldung_konfig } from '#lib/server/anmeldung_konfig';
 import { push_bereit } from '#lib/server/push';
+import { kvit_lesen } from '#lib/server/kvit';
 import { pleje_lesen } from '#lib/server/pflege';
 import { count, isNull } from 'drizzle-orm';
 
@@ -35,7 +36,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 		waagen: waagen_an() ? (await waagen_lesen()).length : null,
 		lagerorte: (await lagerorte_lesen()).length,
 		personen: (await db.select({ n: count() }).from(benutzer).where(isNull(benutzer.entferntAm)))[0].n,
-		verbindungen: (await pleje_lesen()) ? 'Pleje' : '',
+		verbindungen: [(await pleje_lesen()) && 'Pleje', (await kvit_lesen()) && 'Kvit'].filter(Boolean).join(', '),
 		anmeldung: b?.passwortHash
 			? 'Passwort'
 			: b?.oidcSub

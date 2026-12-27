@@ -11,7 +11,8 @@
 	/**
 	 * Verbindungen: Pleje mit Adresse und Schlüssel, Home Assistant mit dem
 	 * Weg dorthin. Bei Pleje genügt es, auf einer Seite zu verbinden, die
-	 * andere bekommt es mit (lib/server/verbund.ts).
+	 * andere bekommt es mit (lib/server/verbund.ts). Kvit steht erst da, wenn
+	 * es sich gemeldet hat (lib/server/kvit.ts): Eingerichtet wird es dort.
 	 */
 	type Antwort = { fehler?: string; url?: string; verbunden?: boolean; grund?: string | null } | null;
 	let { data, form }: { data: PageData; form: Antwort } = $props();
@@ -22,6 +23,8 @@
 	let prueft = $state(false);
 	let frage = $state(false);
 	let form_trennen: HTMLFormElement | undefined = $state();
+	let frage_kvit = $state(false);
+	let form_kvit: HTMLFormElement | undefined = $state();
 
 	/* Je Person. Scheitert das Speichern, springt der Schalter zurück. */
 	let form_kachel: HTMLFormElement | undefined = $state();
@@ -127,6 +130,22 @@
 	{/if}
 </section>
 
+{#if data.kvit}
+	<section>
+		<h2>Kvit</h2>
+		<div class="karte">
+			<div class="zeile">
+				<span class="spalte">{kurz(data.kvit.url)}</span>
+				<span class="wert">verbunden</span>
+			</div>
+			<a class="zeile akzent" href={data.kvit.url} target="_blank" rel="noopener noreferrer external" onclick={nach_safari}>Kvit öffnen</a>
+			<button type="button" class="zeile rot knopfzeile" onclick={() => (frage_kvit = true)}>Verbindung trennen</button>
+		</div>
+		<p class="fussnote">Kvit liest Kassenbons und räumt sie in den Vorrat ein. Ob es vorher fragt, steht dort in den Einstellungen.</p>
+		<form method="POST" action={pfad('/einstellungen/verbindungen?/kvit_trennen')} use:enhance={aktion} bind:this={form_kvit} hidden></form>
+	</section>
+{/if}
+
 <section>
 	<h2>Home Assistant</h2>
 	<div class="karte">
@@ -159,6 +178,22 @@
 		}
 	]}
 	onabbrechen={() => (frage = false)}
+/>
+
+<Aktionsblatt
+	offen={frage_kvit}
+	nachricht="Kvit kann dann keine Kassenbons mehr einräumen. Der Vorrat und was Styr zu den Bons gelernt hat, bleiben."
+	aktionen={[
+		{
+			text: 'Verbindung trennen',
+			zerstoerend: true,
+			tun: () => {
+				frage_kvit = false;
+				form_kvit?.requestSubmit();
+			}
+		}
+	]}
+	onabbrechen={() => (frage_kvit = false)}
 />
 
 <style>

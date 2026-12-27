@@ -139,7 +139,13 @@ const DARF_HAUSHALT = [
 	'essensplan.auf_die_liste',
 	'rezepte.liste',
 	'rezepte.zeigen',
-	'rezepte.bild_zeigen'
+	'rezepte.bild_zeigen',
+	'kassenbon.wissen',
+	'kassenbon.abgleichen',
+	'kassenbon.einraeumen',
+	'kassenbon.merken',
+	'kassenbon.vergessen',
+	'kassenbon.zuruecknehmen'
 ];
 /** Sich selbst widerrufen darf jeder Schlüssel einer Person. */
 const ABMELDEN = 'schluessel.abmelden';
@@ -244,6 +250,13 @@ describe('Rechte', () => {
 		await ruf('essensplan.zeigen', { von: '2030-01-01' });
 		await ruf('essensplan.auf_die_liste');
 		await ruf('essensplan.entfernen', { id: eintrag.id });
+		const bon = { beleg: 'test:1', laden: 'EDEKA', tag: new Date().toISOString().slice(0, 10), zeilen: [{ nr: 1, text: 'WEIZENMEHL', name: 'Mehl' }] };
+		await ruf('kassenbon.wissen');
+		await ruf('kassenbon.merken', { ...bon, nr: 1, lebensmittel: 'Mehl', menge: '1000 g' });
+		await ruf('kassenbon.abgleichen', bon);
+		await ruf('kassenbon.einraeumen', bon);
+		await ruf('kassenbon.zuruecknehmen', { beleg: bon.beleg });
+		await ruf('kassenbon.vergessen', { ...bon, nr: 1 });
 		return erg;
 	}
 

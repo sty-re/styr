@@ -11,9 +11,9 @@
  *   Eingang (`scan_eingang`), dort wird am iPhone zugeordnet.
  * - **Richtung „auto“** (Ruhezustand): Gibt es einen frischen Kauf dieses
  *   Lebensmittels, der noch nicht eingeräumt ist, wird eingeräumt, und die
- *   Station beginnt eine Einräum-Runde. Hat „Einräumen“ auf der Liste ihn
- *   schon gebucht, bucht die Station nichts und sagt es („Schon über die
- *   Liste eingeräumt“) – sie kann nicht wissen, ob jemand gerade einräumt
+ *   Station beginnt eine Einräum-Runde. Hat „Einräumen“ auf der Liste oder
+ *   ein Kassenbon ihn schon gebucht, bucht die Station nichts und sagt es
+ *   („Schon eingeräumt“) – sie kann nicht wissen, ob jemand gerade einräumt
  *   oder schon wieder entnimmt (styr-intern #58). Sonst wird entnommen.
  * - **Entnehmen heißt verbraucht** (Entscheidung, styr-intern #57): Der
  *   Vorrat zählt, was ungeöffnet da ist.
@@ -56,12 +56,13 @@ import {
 	buchen,
 	nachkauf_pruefen,
 	offener_kauf,
-	ueber_liste_eingeraeumt,
+	schon_gebuchter_kauf,
 	vorrat_geaendert,
 	zeile_waehlen,
 	zuruecknehmen,
 	type Abfrage
 } from './vorrat';
+import { bon_sperren, verrechnen } from './bon_zeilen';
 import { lebensmittel_finden } from './lebensmittel';
 import { foto_von, fotos_von, type ProduktFoto } from './produktbild';
 import { gtin_anzeigen } from '#lib/scan';
@@ -365,6 +366,7 @@ type Gebucht =
 /** Bucht einen Scan eines zugeordneten Produkts. In einer Transaktion. */
 async function produkt_buchen(p: Produkt & { lebensmittelId: string }, e: Buchen): Promise<{ g: Gebucht; liste: boolean }> {
 	return db.transaction(async (tx) => {
+		await bon_sperren(tx);
 		if (e.schluessel) {
 			const [da] = await tx.select().from(vorratBuchung).where(eq(vorratBuchung.schluessel, e.schluessel)).limit(1);
 			if (da) return { g: { art: 'gebucht', buchung: da, runde: false, ausDemWagen: false, aufDieListe: false, doppelt: true }, liste: false };
@@ -379,7 +381,7 @@ async function produkt_buchen(p: Produkt & { lebensmittelId: string }, e: Buchen
 			if (k) {
 				richtung = 'ein';
 				runde = true;
-			} else if (await ueber_liste_eingeraeumt(p.lebensmittelId, seit, tx)) {
+			} else if (await schon_gebuchter_kauf(p.lebensmittelId, seit, tx)) {
 				return { g: { art: 'schon_eingeraeumt' }, liste: false };
 			} else {
 				richtung = 'aus';
@@ -443,6 +445,8 @@ async function produkt_buchen(p: Produkt & { lebensmittelId: string }, e: Buchen
 				.set({ eingeraeumtAm: new Date(), eingeraeumtDurch: e.geraet })
 				.where(eq(kauf.id, k.id));
 		}
+		// Hat ein Kassenbon dieselbe Ware schon eingeräumt, gilt der Scan, und die Buchung des Bons schrumpft.
+		if (richtung === 'ein') await verrechnen(tx, r.buchung.id);
 		const nachkauf = richtung === 'aus' ? await nachkauf_pruefen(r.buchung, tx) : null;
 		const [buchung] = nachkauf
 			? await tx.select().from(vorratBuchung).where(eq(vorratBuchung.id, r.buchung.id))

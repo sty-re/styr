@@ -1,13 +1,18 @@
 import { fail } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { pflege_zeigen_setzen } from '#lib/server/profil';
+import { kvit_lesen, kvit_trennen } from '#lib/server/kvit';
 import { VerbundFehler, pleje_stand, trennen, verbinden } from '#lib/server/verbund';
 
-/** Verbindungen zu anderen Apps (lib/server/verbund.ts), für den ganzen Haushalt. */
-export const load: PageServerLoad = async ({ locals }) => ({
-	pleje: await pleje_stand(),
-	pflege_zeigen: locals.benutzer?.pflegeZeigen ?? true
-});
+/** Verbindungen zu anderen Apps (lib/server/verbund.ts, kvit.ts), für den ganzen Haushalt. */
+export const load: PageServerLoad = async ({ locals }) => {
+	const kvit = await kvit_lesen();
+	return {
+		pleje: await pleje_stand(),
+		pflege_zeigen: locals.benutzer?.pflegeZeigen ?? true,
+		kvit: kvit && { url: kvit.url, seit: kvit.geaendertAm.toISOString() }
+	};
+};
 
 export const actions: Actions = {
 	/** Prüft Adresse und Schlüssel, sichert nur bei Erfolg und meldet Styr gleich bei Pleje an. */
@@ -44,6 +49,12 @@ export const actions: Actions = {
 	trennen: async ({ locals }) => {
 		if (!locals.benutzer) return fail(401, { fehler: 'Nicht angemeldet.' });
 		await trennen();
+		return { getrennt: true };
+	},
+
+	kvit_trennen: async ({ locals }) => {
+		if (!locals.benutzer) return fail(401, { fehler: 'Nicht angemeldet.' });
+		await kvit_trennen();
 		return { getrennt: true };
 	}
 };

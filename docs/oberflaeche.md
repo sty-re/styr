@@ -287,7 +287,7 @@ Der aktive Tab trägt ein gefülltes Symbol („Prefer filled symbols“),
 die übrigen eine Strichfassung. Die Symbole sind `aria-hidden`; die
 Beschriftung steht immer daneben.
 
-**Links nach Pleje** (Kachel auf „Heute“, Einstellungen › Verbindungen)
+**Links nach Pleje und Kvit** (Kachel auf „Heute“, Einstellungen › Verbindungen)
 bekommen `onclick={nach_safari}` (`lib/nach_safari.ts`): Vom
 Home-Bildschirm aus öffnete iOS sie sonst in einem Fenster innerhalb von
 Styr, ohne die Anmeldung aus Safari. Direkt in eine andere App vom

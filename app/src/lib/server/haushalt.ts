@@ -61,6 +61,8 @@ export async function instanz_info() {
 			rezepte_lesen: ki_konfig().lesen !== null,
 			/** Gesprochenes aufschreiben. */
 			sprache: ki_konfig().sprache !== null,
+			/** Kassenbons einräumen (docs/kassenbon.md). Immer an; ältere Fassungen kennen es nicht. */
+			kassenbons: true,
 			oidc
 		}
 	};

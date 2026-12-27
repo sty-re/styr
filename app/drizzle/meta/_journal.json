@@ -274,6 +274,13 @@
       "when": 1798030120337,
       "tag": "0038_fragliches_und_hinweise",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1798331602097,
+      "tag": "0039_kassenbon",
+      "breakpoints": true
     }
   ]
 }

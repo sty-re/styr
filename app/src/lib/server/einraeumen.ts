@@ -25,7 +25,8 @@ import { einkaufsposten, kauf, lebensmittel, vorrat } from './db/schema';
 import { gleiche_einheit } from '#lib/menge';
 import { ist_uuid } from '#lib/uuid';
 import { Fachfehler } from './fehler';
-import { buchen, zuruecknehmen, type Abfrage } from './vorrat';
+import { bon_sperren, verrechnen } from './bon_zeilen';
+import { buchen, eben_vom_bon, zuruecknehmen, type Abfrage } from './vorrat';
 import { zeilen_anlegen } from './rueckgaengig';
 import { liste_geaendert, melden } from './live';
 
@@ -66,6 +67,10 @@ export async function einraeumen_planen(
 		.where(inArray(vorrat.lebensmittelId, ids))
 		.orderBy(desc(vorrat.geaendertAm));
 
+	// Hat ein Kassenbon dasselbe eben irgendwo eingeräumt, geht diese Zeile vor.
+	const vom_bon = await eben_vom_bon(ids, q);
+	zeilen.sort((a, b) => Number(vom_bon.includes(b.id)) - Number(vom_bon.includes(a.id)));
+
 	const summe = new Map<string, number>();
 	const gebucht: string[] = [];
 	for (const p of im_wagen) {
@@ -95,15 +100,18 @@ export async function einraeumen_planen(
  * „liste“, und jeder gebuchte Kauf gilt als eingeräumt
  * (`kauf.eingeraeumt_am`, styr-intern #58): Scannt danach jemand dieselben
  * Sachen an der Station, bucht sie nicht noch einmal ab, sondern sagt
- * „Schon über die Liste eingeräumt“.
+ * „Schon eingeräumt“.
  */
 export async function einraeumen(benutzerId: string | undefined) {
 	return db.transaction(async (tx) => {
+		await bon_sperren(tx);
 		const plan = await einraeumen_planen(tx);
 		const buchungen: Buchung[] = [];
+		// Dieselbe Zeit an Buchung und Kauf: Daran erkennt ein Kassenbon, welcher Einkauf es war (bon_zeilen.ts).
+		const jetzt = new Date();
 		for (const b of plan.buchungen) {
 			const r = await buchen(
-				{ vorratId: b.vorratId, menge: b.menge, quelle: 'liste', benutzerId: benutzerId ?? null },
+				{ vorratId: b.vorratId, menge: b.menge, quelle: 'liste', benutzerId: benutzerId ?? null, zeitpunkt: jetzt },
 				tx
 			);
 			if (r.art === 'gebucht') buchungen.push({ ...b, buchungId: r.buchung.id });
@@ -111,9 +119,11 @@ export async function einraeumen(benutzerId: string | undefined) {
 		if (plan.posten.length > 0) {
 			await tx
 				.update(kauf)
-				.set({ eingeraeumtAm: new Date(), eingeraeumtDurch: 'liste' })
+				.set({ eingeraeumtAm: jetzt, eingeraeumtDurch: 'liste' })
 				.where(inArray(kauf.postenId, plan.posten));
 		}
+		// Hat ein Kassenbon dasselbe schon eingeräumt, schrumpft seine Buchung.
+		for (const b of buchungen) await verrechnen(tx, b.buchungId);
 		const geloescht = await tx
 			.delete(einkaufsposten)
 			.where(eq(einkaufsposten.erledigt, true))
@@ -145,6 +155,7 @@ export async function einraeumen_und_melden(benutzerId: string | undefined) {
  */
 export async function einraeumen_zuruecknehmen(buchungen: string[], zeilen: Record<string, unknown>[]): Promise<number> {
 	await db.transaction(async (tx: Abfrage) => {
+		await bon_sperren(tx);
 		for (const id of buchungen) await zuruecknehmen(id, tx);
 		if (zeilen.length > 0) {
 			await tx

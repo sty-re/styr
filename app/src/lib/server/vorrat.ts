@@ -30,8 +30,9 @@
  * werden aus den Chargen nachgeführt, das Journal trägt die bewegten
  * Chargen in `chargen`.
  */
-import { and, desc, eq, gte, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNull, sql } from 'drizzle-orm';
 import { db } from './db';
+import { bon_sperren, leere_zeile_entfernen, verrechnen, zeilen_zuruecknehmen } from './bon_zeilen';
 import { Fachfehler } from './fehler';
 import {
 	einkaufsposten,
@@ -53,6 +54,7 @@ import {
 	hat_charge,
 	nachfuehren,
 	OHNE_MERKMALE,
+	stand,
 	summe,
 	zugang,
 	zurueck,
@@ -64,8 +66,8 @@ import {
 /** `db` oder die laufende Transaktion – bei einer einzigen Verbindung (PGlite) wichtig. */
 export type Abfrage = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
 
-/** `kamera`: Scan mit der iPhone-Kamera auf der Vorratsseite (styr-intern #76); `kochen`: verbrauch.ts; `waage`: gewogen (lib/server/waage.ts). */
-export type Quelle = 'station' | 'hand' | 'liste' | 'kamera' | 'kochen' | 'waage';
+/** `kamera`: Scan mit der iPhone-Kamera auf der Vorratsseite (styr-intern #76); `kochen`: verbrauch.ts; `waage`: gewogen (lib/server/waage.ts); `bon`: vom Kassenbon (lib/server/kassenbon.ts); `umzug`: zwei Lebensmittel zusammengeführt, nichts kam dazu (zusammenfuehren.ts). */
+export type Quelle = 'station' | 'hand' | 'liste' | 'kamera' | 'kochen' | 'waage' | 'bon' | 'umzug';
 
 const runden = (x: number) => Math.round(x * 1000) / 1000;
 
@@ -91,6 +93,8 @@ export type BuchenEingabe = {
 	kaufId?: string | null;
 	postenZurueck?: unknown;
 	gekochtId?: string | null;
+	/** Kennung des Kassenbons (Quelle `bon`). */
+	beleg?: string | null;
 	zeitpunkt?: Date;
 	/** Datum, Art, Los, Seriennummer aus dem Code (styr-intern #81). Ohne: Charge ohne Datum, Entnahme die älteste zuerst. */
 	charge?: Merkmale | null;
@@ -230,6 +234,7 @@ export async function buchen(e: BuchenEingabe, q?: Abfrage): Promise<Gebucht> {
 				kaufId: e.kaufId ?? null,
 				postenZurueck: e.postenZurueck ?? null,
 				gekochtId: e.gekochtId ?? null,
+				beleg: e.beleg ?? null,
 				chargen: teile,
 				zeileAngelegt,
 				...(e.zeitpunkt ? { zeitpunkt: e.zeitpunkt } : {})
@@ -289,6 +294,30 @@ function posten_aus_json(roh: unknown): typeof einkaufsposten.$inferInsert | nul
 	};
 }
 
+/** Legt einen von der Liste genommenen Posten zurück. `true`, wenn es einen gab. */
+export async function posten_zuruecklegen(roh: unknown, tx: Abfrage): Promise<boolean> {
+	const posten = posten_aus_json(roh);
+	if (posten) await tx.insert(einkaufsposten).values(posten).onConflictDoNothing();
+	return posten !== null;
+}
+
+/**
+ * Der Kauf gehört nicht mehr zu seinem Kassenbon: Sein Posten kommt zurück
+ * auf die Liste, und was nur auf dem Bon stand, gilt nicht mehr als gekauft.
+ * Hat ihn inzwischen jemand an der Station eingeräumt, ist er gekauft, und
+ * der Posten bleibt weg. `true`, wenn sich die Liste geändert hat.
+ */
+export async function kauf_loslassen(k: typeof kauf.$inferSelect, tx: Abfrage): Promise<boolean> {
+	const los = { beleg: null, belegAngelegt: false, postenZurueck: null };
+	if (k.eingeraeumtDurch !== null && k.eingeraeumtDurch !== 'bon') {
+		await tx.update(kauf).set(los).where(eq(kauf.id, k.id));
+		return false;
+	}
+	if (k.belegAngelegt) await tx.delete(kauf).where(eq(kauf.id, k.id));
+	else await tx.update(kauf).set({ ...los, eingeraeumtAm: null, eingeraeumtDurch: null }).where(eq(kauf.id, k.id));
+	return posten_zuruecklegen(k.postenZurueck, tx);
+}
+
 export type Zurueckgenommen = {
 	art: 'zurueck' | 'schon' | 'fehlt';
 	buchung?: VorratBuchung;
@@ -305,6 +334,10 @@ export type Zurueckgenommen = {
  */
 export async function zuruecknehmen(buchungId: string, q?: Abfrage): Promise<Zurueckgenommen> {
 	return in_transaktion(q, async (tx) => {
+		// Vielleicht rechnet gerade ein Kassenbon mit dieser Buchung (bon_zeilen.ts). Die Sperre dafür zuerst, vor jeder Zeile.
+		const [vorab] = await tx.select({ quelle: vorratBuchung.quelle }).from(vorratBuchung).where(eq(vorratBuchung.id, buchungId));
+		const mit_bon = vorab !== undefined && vorab.quelle !== 'kochen';
+		if (mit_bon) await bon_sperren(tx);
 		const [b] = await tx
 			.select()
 			.from(vorratBuchung)
@@ -313,29 +346,22 @@ export async function zuruecknehmen(buchungId: string, q?: Abfrage): Promise<Zur
 		if (!b) return { art: 'fehlt', liste: false };
 		if (b.zurueckgenommenAm) return { art: 'schon', buchung: b, liste: false };
 
-		if (b.vorratId) {
-			const [z] = await tx
-				.select({ id: vorrat.id, menge: vorrat.menge, haltbarBis: vorrat.haltbarBis, geaendertAm: vorrat.geaendertAm })
-				.from(vorrat)
-				.where(eq(vorrat.id, b.vorratId))
-				.for('update');
-			if (z) {
-				await angleichen(tx, z);
-				// Mit Chargen im Journal genau diese zurück, sonst (Buchung von vor styr-intern #80) die Menge.
-				const teile = chargen_lesen(b.chargen);
-				if (teile) await zurueck(tx, z.id, teile);
-				else await bewegen(tx, z.id, -b.menge);
-				const { menge: neu } = await nachfuehren(tx, z.id, { geaendertAm: new Date() });
-				if (b.zeileAngelegt && neu === 0) await tx.delete(vorrat).where(eq(vorrat.id, z.id));
-			}
+		// Vom Kassenbon gebucht: Damit ist diese Zeile des Bons wieder nicht eingeräumt.
+		const nr = b.quelle === 'bon' && b.beleg ? Number(b.schluessel?.split(':').at(-1)) : NaN;
+		if (b.beleg && Number.isInteger(nr)) {
+			const { liste } = await zeilen_zuruecknehmen(tx, b.beleg, [nr]);
+			const [neu] = await tx.select().from(vorratBuchung).where(eq(vorratBuchung.id, b.id));
+			return { art: 'zurueck', buchung: neu, liste };
 		}
+		if (mit_bon) {
+			// Erst zählt sie nicht mehr, und ein Bon, den sie deckte, bucht wieder selbst. Dann geht der Bestand zurück. Andersherum
+			// ginge verloren, was schon verbraucht ist.
+			await tx.update(vorratBuchung).set({ zurueckgenommenAm: new Date() }).where(eq(vorratBuchung.id, b.id));
+			await verrechnen(tx, b.id);
+		}
+		const neu = await umkehren(tx, b);
 
-		let liste = false;
-		const posten = posten_aus_json(b.postenZurueck);
-		if (posten) {
-			await tx.insert(einkaufsposten).values(posten).onConflictDoNothing();
-			liste = true;
-		}
+		let liste = await posten_zuruecklegen(b.postenZurueck, tx);
 		if (b.kaufId) {
 			await tx
 				.update(kauf)
@@ -349,14 +375,81 @@ export async function zuruecknehmen(buchungId: string, q?: Abfrage): Promise<Zur
 				.returning({ id: einkaufsposten.id });
 			if (weg.length > 0) liste = true;
 		}
-
-		const [neu] = await tx
-			.update(vorratBuchung)
-			.set({ zurueckgenommenAm: new Date() })
-			.where(eq(vorratBuchung.id, b.id))
-			.returning();
+		if (b.vorratId) await leere_zeile_entfernen(tx, b.vorratId);
 		return { art: 'zurueck', buchung: neu, liste };
 	});
+}
+
+/**
+ * Nimmt den Bestand einer Buchung zurück und vermerkt es im Journal, mehr
+ * nicht. Der Schlüssel eines Kassenbons ist danach wieder frei, der eines
+ * Scans nicht: Den schickt ein Gerät vielleicht noch einmal.
+ */
+export async function umkehren(tx: Abfrage, b: VorratBuchung, { zeile_behalten = false } = {}): Promise<VorratBuchung> {
+	// Eine Buchung vom Bon, die auf 0 geschrumpft ist, hat nichts mehr im Bestand.
+	const z = b.vorratId && !(b.quelle === 'bon' && b.zurueckgenommenAm) ? await zeile_sperren(tx, b.vorratId) : null;
+	if (z) {
+		// Mit Chargen im Journal genau diese zurück, sonst (Buchung von vor styr-intern #80) die Menge.
+		const teile = chargen_lesen(b.chargen);
+		if (teile) await zurueck(tx, z.id, teile);
+		else await bewegen(tx, z.id, -b.menge);
+		const { menge } = await nachfuehren(tx, z.id, { geaendertAm: new Date() });
+		if (b.zeileAngelegt && menge === 0 && !zeile_behalten && !(await bon_darauf(tx, z.id))) await tx.delete(vorrat).where(eq(vorrat.id, z.id));
+	}
+	const [neu] = await tx
+		.update(vorratBuchung)
+		.set({ zurueckgenommenAm: new Date(), ...(b.quelle === 'bon' ? { schluessel: null } : {}) })
+		.where(eq(vorratBuchung.id, b.id))
+		.returning();
+	return neu;
+}
+
+/** Sperrt eine Vorratszeile und gleicht ihre Chargen an. `null`: Es gibt sie nicht mehr. */
+async function zeile_sperren(tx: Abfrage, vorratId: string): Promise<{ id: string; menge: number } | null> {
+	const [z] = await tx
+		.select({ id: vorrat.id, menge: vorrat.menge, haltbarBis: vorrat.haltbarBis, geaendertAm: vorrat.geaendertAm })
+		.from(vorrat)
+		.where(eq(vorrat.id, vorratId))
+		.for('update');
+	if (z) await angleichen(tx, z);
+	return z ?? null;
+}
+
+const bon_darauf = async (tx: Abfrage, vorratId: string) =>
+	(await tx.$count(vorratBuchung, and(eq(vorratBuchung.vorratId, vorratId), eq(vorratBuchung.quelle, 'bon'), isNull(vorratBuchung.zurueckgenommenAm)))) > 0;
+
+/** Bewegt den Bestand einer Buchung um `diff` und gibt ihre Chargen danach zurück. `vorzeichen`: Zugang oder Entnahme. */
+async function nachbuchen(tx: Abfrage, vorratId: string, teile: ChargenTeil[], vorzeichen: number, diff: number): Promise<ChargenTeil[]> {
+	if (diff === 0) return teile;
+	if (Math.sign(diff) === vorzeichen) {
+		// Mehr derselben Art: Zugang in dieselbe Charge (ohne Seriennummer –
+		// die gehört der einen Packung), Entnahme die älteste zuerst.
+		const erste = teile[0];
+		const m: Merkmale | null = erste
+			? {
+					haltbarBis: erste.haltbarBis ? new Date(erste.haltbarBis) : null,
+					datumArt: erste.datumArt,
+					nurMonat: erste.nurMonat,
+					los: erste.los,
+					serie: null
+				}
+			: null;
+		return zusammenlegen([...teile, ...(await bewegen(tx, vorratId, diff, m))]);
+	}
+	// Weniger: von hinten aus den bewegten Chargen zurücknehmen. Was dabei schon einmal aus einer anderen Packung kam, weil die eigene
+	// leer war, steht mit umgekehrtem Vorzeichen darin und ist keine, aus der sich noch etwas nehmen ließe.
+	let rest = Math.abs(diff);
+	const rueck: ChargenTeil[] = [];
+	for (const t of teile.filter((t) => Math.sign(t.menge) === vorzeichen).reverse()) {
+		if (rest <= 0) break;
+		const n = Math.min(Math.abs(t.menge), rest);
+		rueck.unshift({ ...t, menge: Math.sign(t.menge) * n });
+		rest = runden(rest - n);
+	}
+	const zurueckbewegt = await zurueck(tx, vorratId, rueck);
+	// Buchung von vor styr-intern #80 ohne Teile: die Menge wie bisher.
+	const sonst = rest > 0 ? await bewegen(tx, vorratId, Math.sign(diff) * rest) : [];
+	return zusammenlegen([...teile, ...zurueckbewegt, ...sonst]);
 }
 
 /**
@@ -370,62 +463,59 @@ export async function anzahl_aendern(
 ): Promise<{ buchung: VorratBuchung; nachher: number } | null> {
 	if (!(anzahl >= 1) || anzahl > 999) return null;
 	return in_transaktion(q, async (tx) => {
+		await bon_sperren(tx);
 		const [b] = await tx
 			.select()
 			.from(vorratBuchung)
 			.where(eq(vorratBuchung.id, buchungId))
 			.for('update');
 		if (!b || b.zurueckgenommenAm || !b.vorratId || !b.jeScan || b.menge === 0) return null;
-		const [z] = await tx
-			.select({ id: vorrat.id, menge: vorrat.menge, haltbarBis: vorrat.haltbarBis, geaendertAm: vorrat.geaendertAm })
-			.from(vorrat)
-			.where(eq(vorrat.id, b.vorratId))
-			.for('update');
+		const z = await zeile_sperren(tx, b.vorratId);
 		if (!z) return null;
-		await angleichen(tx, z);
-
-		const ziel = Math.sign(b.menge) * anzahl * b.jeScan;
-		const diff = runden(ziel - b.menge);
-		const teile = chargen_lesen(b.chargen) ?? [];
-		let neue_teile = teile;
-		if (diff !== 0 && Math.sign(diff) === Math.sign(b.menge)) {
-			// Mehr derselben Art: Zugang in dieselbe Charge (ohne Seriennummer –
-			// die gehört der einen Packung), Entnahme die älteste zuerst.
-			const erste = teile[0];
-			const m: Merkmale | null = erste
-				? {
-						haltbarBis: erste.haltbarBis ? new Date(erste.haltbarBis) : null,
-						datumArt: erste.datumArt,
-						nurMonat: erste.nurMonat,
-						los: erste.los,
-						serie: null
-					}
-				: null;
-			neue_teile = zusammenlegen([...teile, ...(await bewegen(tx, z.id, diff, m))]);
-		} else if (diff !== 0) {
-			// Weniger: von hinten aus den bewegten Chargen zurücknehmen.
-			let rest = Math.abs(diff);
-			const rueck: ChargenTeil[] = [];
-			for (const t of [...teile].reverse()) {
-				if (rest <= 0) break;
-				const n = Math.min(Math.abs(t.menge), rest);
-				rueck.unshift({ ...t, menge: Math.sign(t.menge) * n });
-				rest = runden(rest - n);
-			}
-			const zurueckbewegt = await zurueck(tx, z.id, rueck);
-			// Buchung von vor styr-intern #80 ohne Teile: die Menge wie bisher.
-			const sonst = rest > 0 ? await bewegen(tx, z.id, Math.sign(diff) * rest) : [];
-			neue_teile = zusammenlegen([...teile, ...zurueckbewegt, ...sonst]);
-		}
+		const diff = runden(Math.sign(b.menge) * anzahl * b.jeScan - b.menge);
+		const chargen = await nachbuchen(tx, z.id, chargen_lesen(b.chargen) ?? [], Math.sign(b.menge), diff);
 		const { menge: nachher } = await nachfuehren(tx, z.id, { geaendertAm: new Date() });
-		const gebucht = runden(b.menge + (nachher - z.menge));
 		const [neu] = await tx
 			.update(vorratBuchung)
-			.set({ menge: gebucht, anzahl, chargen: neue_teile })
+			.set({ menge: runden(b.menge + (nachher - z.menge)), anzahl, chargen })
 			.where(eq(vorratBuchung.id, b.id))
 			.returning();
-		return { buchung: neu, nachher };
+		// Steht dieselbe Ware auf einem Kassenbon, ändert sich dessen Buchung mit.
+		await verrechnen(tx, b.id);
+		return { buchung: neu, nachher: (await stand(tx, z.id)).menge };
 	});
+}
+
+/**
+ * Bringt die eigene Buchung eines Kassenbons auf `soll` (bon_zeilen.ts).
+ * Bewegt wird nur der Unterschied: Was inzwischen jemand entnommen hat, bleibt
+ * entnommen, und ein Datum, das jemand an die Packung schrieb, bleibt daran.
+ * Bei 0 gilt sie als zurückgenommen, bis sie wieder wächst.
+ */
+export async function buchung_setzen(tx: Abfrage, b: VorratBuchung, soll: number): Promise<void> {
+	const gilt = b.zurueckgenommenAm === null;
+	let teile = gilt ? (chargen_lesen(b.chargen) ?? []) : [];
+	// Hat jemand die Vorratszeile gelöscht, ändert sich nur das Journal.
+	const z = b.vorratId ? await zeile_sperren(tx, b.vorratId) : null;
+	if (z) {
+		teile = await nachbuchen(tx, z.id, teile, 1, runden(soll - (gilt ? b.menge : 0)));
+		await nachfuehren(tx, z.id, { geaendertAm: new Date() });
+	}
+	// War nichts mehr da, was sie hätte zurückgeben können, trägt sie trotzdem nicht mehr als ihre Menge.
+	let zuviel = runden(summe(teile) - soll);
+	const chargen = teile
+		.reverse()
+		.map((t) => {
+			const weg = Math.min(t.menge, Math.max(0, zuviel));
+			zuviel = runden(zuviel - weg);
+			return { ...t, menge: runden(t.menge - weg) };
+		})
+		.filter((t) => t.menge > 0)
+		.reverse();
+	await tx
+		.update(vorratBuchung)
+		.set(soll > 0 ? { menge: soll, chargen, zurueckgenommenAm: null } : { zurueckgenommenAm: new Date() })
+		.where(eq(vorratBuchung.id, b.id));
 }
 
 /**
@@ -558,7 +648,8 @@ export async function nachkauf_pruefen(
  *
  * - Zugang: die zuletzt geänderte Zeile **derselben Einheit**, sonst keine
  *   (dann legt der Aufrufer eine neue an – auch neben einer Zeile in
- *   anderer Einheit; Styr rechnet nicht um).
+ *   anderer Einheit; Styr rechnet nicht um). Hat ein Kassenbon das eben
+ *   irgendwo eingeräumt, geht die vor (`eben_vom_bon()`).
  * - Entnahme: nur Zeilen derselben Einheit mit Bestand, die am Ort der
  *   Station zuerst, dann die zuletzt geänderte.
  */
@@ -578,13 +669,31 @@ export async function zeile_waehlen(
 		.where(eq(vorrat.lebensmittelId, lebensmittelId))
 		.orderBy(desc(vorrat.geaendertAm));
 	const passend = zeilen.filter((z) => gleiche_einheit(z.einheit, einheit));
-	if (richtung === 'ein') return passend[0]?.id ?? null;
+	if (richtung === 'ein') {
+		const vom_bon = passend.length > 1 ? await eben_vom_bon([lebensmittelId], q) : [];
+		return (passend.find((z) => vom_bon.includes(z.id)) ?? passend[0])?.id ?? null;
+	}
 	const mit_bestand = passend.filter((z) => z.menge > 0);
 	if (charge && (charge.haltbarBis || charge.los || charge.serie) && mit_bestand.length > 1) {
 		const nach_ort = [...mit_bestand.filter((z) => z.ort === ort_station), ...mit_bestand.filter((z) => z.ort !== ort_station)];
 		for (const z of nach_ort) if (await hat_charge(q, z.id, charge)) return z.id;
 	}
 	return (mit_bestand.find((z) => z.ort === ort_station) ?? mit_bestand[0])?.id ?? null;
+}
+
+/**
+ * In welche Vorratszeilen Kassenbons in den letzten beiden Tagen etwas
+ * eingeräumt haben, die jüngsten zuerst. Kommt dieselbe Ware danach über
+ * Station oder Liste, gehört sie dorthin: Der Bon nimmt seine Menge in dieser
+ * Zeile zurück, und in einer anderen läge sie sonst doppelt.
+ */
+export async function eben_vom_bon(lebensmittelIds: string[], q: Abfrage = db): Promise<string[]> {
+	const l = await q
+		.select({ id: vorratBuchung.vorratId })
+		.from(vorratBuchung)
+		.where(and(inArray(vorratBuchung.lebensmittelId, lebensmittelIds), eq(vorratBuchung.quelle, 'bon'), isNull(vorratBuchung.zurueckgenommenAm), gte(vorratBuchung.zeitpunkt, new Date(Date.now() - 2 * 86_400_000))))
+		.orderBy(desc(vorratBuchung.zeitpunkt));
+	return l.flatMap((b) => b.id ?? []);
 }
 
 /** Ein frischer Kauf dieses Lebensmittels seit `seit`, der noch nicht eingeräumt ist (älteste zuerst). */
@@ -600,8 +709,8 @@ export async function offener_kauf(lebensmittelId: string, seit: Date, q: Abfrag
 	return k ?? null;
 }
 
-/** Ein frischer Kauf seit `seit`, den „Einräumen“ auf der Liste schon gebucht hat. */
-export async function ueber_liste_eingeraeumt(lebensmittelId: string, seit: Date, q: Abfrage = db) {
+/** Ein frischer Kauf seit `seit`, den „Einräumen“ auf der Liste oder ein Kassenbon schon gebucht hat. */
+export async function schon_gebuchter_kauf(lebensmittelId: string, seit: Date, q: Abfrage = db) {
 	const [k] = await q
 		.select({ id: kauf.id })
 		.from(kauf)
@@ -609,7 +718,7 @@ export async function ueber_liste_eingeraeumt(lebensmittelId: string, seit: Date
 			and(
 				eq(kauf.lebensmittelId, lebensmittelId),
 				gte(kauf.gekauftAm, seit),
-				eq(kauf.eingeraeumtDurch, 'liste')
+				inArray(kauf.eingeraeumtDurch, ['liste', 'bon'])
 			)
 		)
 		.limit(1);

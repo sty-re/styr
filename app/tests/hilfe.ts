@@ -10,7 +10,7 @@ export async function leeren() {
 	await db.execute(sql`
 		truncate table benutzer, sitzung, lebensmittel, vorrat, einkaufsposten, rezept,
 		rezept_schritt_bild, rezept_zutat, essensplan, push_anmeldung, haushalt, api_schluessel, kauf,
-		produkt, vorrat_buchung, scan_eingang, station, produkt_bild, gekocht, einladung, lagerort, verbindung, waage, waage_firmware restart identity cascade
+		produkt, bon_name, bon_menge, vorrat_buchung, scan_eingang, station, produkt_bild, gekocht, einladung, lagerort, verbindung, waage, waage_firmware restart identity cascade
 	`);
 }
 

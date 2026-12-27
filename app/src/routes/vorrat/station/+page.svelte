@@ -294,7 +294,7 @@
 					art: 'meldung',
 					farbe: 'knapp',
 					titel: e.name,
-					text: 'Schon über die Liste eingeräumt. Nichts gebucht.',
+					text: 'Schon eingeräumt. Nichts gebucht.',
 					nochmal: s ? { ...s, name: e.name } : undefined
 				},
 				15_000

@@ -41,6 +41,7 @@ import {
 } from '../profil';
 import { push_bereit } from '../push';
 import { koppelangaben, station_anlegen, station_entfernen, stationen_an, stationen_zeigen } from '../station_geraet';
+import { kvit_lesen, kvit_trennen } from '../kvit';
 import { pleje_stand, trennen, verbinden } from '../verbund';
 import { AKZENTE } from '#lib/akzente';
 import { bereich_name } from '#lib/schluesselbereiche';
@@ -533,17 +534,22 @@ const kalender = [
 const verbindungen = [
 	befehl({
 		name: 'verbindungen.zeigen',
-		beschreibung: 'Ob Styr mit Pleje (Pflege von Haus und Technik) verbunden ist. Fragt dort kurz nach.',
+		beschreibung: 'Ob Styr mit Pleje (Pflege von Haus und Technik) und Kvit (Kassenbons) verbunden ist. Fragt bei Pleje kurz nach.',
 		art: 'lesend',
 		aussenwelt: true,
 		felder: {},
-		tun: async (_e, z) => ({ pleje: await pleje_stand(), pflege_zeigen: person(z).pflegeZeigen }),
-		anzeige: ({ pleje: p, pflege_zeigen }) =>
+		tun: async (_e, z) => {
+			const k = await kvit_lesen();
+			return { pleje: await pleje_stand(), pflege_zeigen: person(z).pflegeZeigen, kvit: k && { url: k.url } };
+		},
+		anzeige: ({ pleje: p, pflege_zeigen, kvit }) => [
 			p.stand === 'aus'
 				? 'Styr ist nicht mit Pleje verbunden.'
 				: p.stand === 'fehler'
 					? `Verbunden mit Pleje (${p.url}), aber: ${p.fehler}`
-					: `Verbunden mit Pleje (${p.url})${p.gegenseitig ? '' : ', nur in eine Richtung'}. Die Kachel auf Heute ist ${an_aus(pflege_zeigen)}.`
+					: `Verbunden mit Pleje (${p.url})${p.gegenseitig ? '' : ', nur in eine Richtung'}. Die Kachel auf Heute ist ${an_aus(pflege_zeigen)}.`,
+			kvit && `Kassenbons kommen aus Kvit (${kvit.url}).`
+		]
 	}),
 	befehl({
 		name: 'verbindungen.verbinden',
@@ -565,17 +571,17 @@ const verbindungen = [
 	}),
 	befehl({
 		name: 'verbindungen.trennen',
-		beschreibung: 'Trennt Styr und Pleje auf beiden Seiten.',
+		beschreibung: 'Trennt Styr und Pleje auf beiden Seiten, oder Kvit: Dann gilt der Schlüssel nicht mehr, mit dem es hereinkommt.',
 		art: 'zerstoerend',
 		idempotent: true,
 		aussenwelt: true,
-		felder: {},
-		deckt: ['/einstellungen/verbindungen?/trennen', 'DELETE /api/v1/verbund/[app]'],
-		tun: async () => {
-			await trennen();
-			return { getrennt: true };
+		felder: { app: frei(auswahl('Welche App, Standard pleje', ['pleje', 'kvit'])) },
+		deckt: ['/einstellungen/verbindungen?/trennen', '/einstellungen/verbindungen?/kvit_trennen', 'DELETE /api/v1/verbund/[app]'],
+		tun: async (e) => {
+			await (e.app === 'kvit' ? kvit_trennen() : trennen());
+			return { getrennt: true, app: e.app ?? 'pleje' };
 		},
-		anzeige: () => 'Styr und Pleje sind getrennt.'
+		anzeige: (r) => `Styr und ${r.app === 'kvit' ? 'Kvit' : 'Pleje'} sind getrennt.`
 	}),
 	befehl({
 		name: 'verbindungen.kachel',

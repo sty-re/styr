@@ -591,6 +591,13 @@ weggeräumt, und der Hinweis sagt, wie viel davon in den Vorrat ging.
 Wer einen Code zuordnet, will das Ding im Vorrat führen. Siehe
 „Scanstation“.
 
+**Vom Kassenbon (2026-12-26)** gilt dieselbe Regel: Er füllt auf, was der
+Vorrat führt, und Neues nimmt auf, wer es einmal sagt. Gelesen wird der Bon
+von einer anderen App, Styr bekommt Namen und Mengen, keine Preise. Verworfen:
+in Styr lesen (Kvit hat Bild, Texterkennung und Modell schon), und jede Zeile
+ungefragt anlegen. Gebucht wird höchstens, was über Liste, Station oder Hand
+noch nicht eingeräumt ist ([kassenbon.md](kassenbon.md)).
+
 ## Scanstation (2026-12-06)
 
 Ein Handscanner im HWR bucht Vorrat ein und aus

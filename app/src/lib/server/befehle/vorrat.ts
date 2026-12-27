@@ -39,7 +39,7 @@ const PACKUNG = {
 	Haltbar: (p: Packung) => (p.haltbarBis ? datum_kurz({ bis: p.haltbarBis, art: p.datumArt, nurMonat: p.nurMonat }) : 'ohne Datum'),
 	Los: (p: Packung) => p.los
 };
-const WOMIT: Record<string, string> = { hand: 'von Hand', station: 'Scanstation', kamera: 'Kamera', liste: 'Einkauf', kochen: 'beim Kochen', waage: 'Waage' };
+const WOMIT: Record<string, string> = { hand: 'von Hand', station: 'Scanstation', kamera: 'Kamera', liste: 'Einkauf', kochen: 'beim Kochen', waage: 'Waage', bon: 'Kassenbon', umzug: 'zusammengeführt' };
 
 export const befehle = [
 	befehl({

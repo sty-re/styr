@@ -72,7 +72,7 @@ Knopfdruck auf die Liste (`app/src/lib/server/essensplan.ts`).
 Einheiten um** (auf andere Portionen schon, `lib/portionen.ts`) – beides bewusst, siehe
 [docs/architektur.md](docs/architektur.md). Einzige Ausnahme seit
 2026-12-18 (styr-intern #83): Das Gewicht aus einem GS1-Code (immer kg) wird beim
-Scan mit `in_einheit()` in g umgerechnet; `gleiche_einheit('g', 'kg')`
+Scan mit `in_einheit()` in g umgerechnet, seit 2026-12-26 auch das vom Kassenbon; `gleiche_einheit('g', 'kg')`
 bleibt falsch. Abgebucht wird nur von
 Hand, nach dem Kochen über das Blatt „Verbraucht“ (seit 2026-12-14,
 `lib/server/verbrauch.ts`), an der **Scanstation** (`/vorrat/station`), mit der **iPhone-Kamera** auf der Vorratsseite, die
@@ -132,9 +132,18 @@ in `lib/verben.ts`.
 in `app/src/lib/server/codes.ts`, dort auch das Anlegen von
 **Hauscodes** (`STRH0001`, eigene Codes für Ware ohne Strichcode,
 [docs/scanstation.md](docs/scanstation.md)). Nicht in einer Seite
-nachbauen: Zusammenführen muss Vorrat, Liste, Käufe, Journal, Codes und
-Rezeptzutaten mitnehmen, sonst bleibt etwas am gelöschten Lebensmittel
-hängen.
+nachbauen: Zusammenführen muss Vorrat, Liste, Käufe, Journal, Codes,
+gemerkte Bon-Namen und Rezeptzutaten mitnehmen, sonst bleibt etwas am
+gelöschten Lebensmittel hängen.
+
+**Kassenbons** liest eine andere App (Kvit) oder ein Assistent, Styr ordnet
+zu und bucht: `lib/server/kassenbon.ts`, Regeln in `lib/kassenbon.ts`,
+alles dazu in [docs/kassenbon.md](docs/kassenbon.md). Preise nimmt Styr nicht
+an, und eine Menge, die der Bon nicht sagt, rät es nicht. Wer auf anderem Weg
+einräumt, ruft in derselben Transaktion zuerst `bon_sperren()` und danach
+`verrechnen()` auf (`lib/server/bon_zeilen.ts`), sonst zählt die Ware doppelt.
+Eine Buchung wird größer oder kleiner, indem man den Unterschied bewegt, nie
+zurücknehmen und neu machen: Dabei verschwände, was inzwischen verbraucht ist.
 
 Die **Akzentfarbe wählt jeder selbst** (Einstellungen, acht Farben,
 Standard Petrol mit dem Schlüssel `petrol`). Die Palette steht einmal in
@@ -298,6 +307,7 @@ Werte liest der Server beim Start. Lokal bauen mit
 | [docs/oberflaechentests.md](docs/oberflaechentests.md) | Playwright-Tests: Ausführen, Geräte, Regeln für neue Tests, bekannte Befunde, Grenzen |
 | [docs/pruefliste-iphone.md](docs/pruefliste-iphone.md) | Was nur am Gerät zu prüfen ist, zum Abhaken |
 | [docs/scanstation.md](docs/scanstation.md) | Scanstation: Entscheidungen (styr-intern #57–#87), Open Food Facts, Scanner einstellen, Offenes |
+| [docs/kassenbon.md](docs/kassenbon.md) | Kassenbons in den Vorrat: Befehle, Zuordnen, Mengen, nichts doppelt, Verbindung mit Kvit |
 | [docs/waage.md](docs/waage.md) | Küchenwaage: Wege unter `/waage/v1/`, was der Geräteschlüssel öffnet, Entscheidungen, Tor ins Hausnetz |
 | [docs/aufnehmen.md](docs/aufnehmen.md) | Rezepte beim Kochen aufnehmen, mit und ohne Waage: Wege, Entscheidungen, Glätten, Nachkochen, ohne Netz |
 | [docs/station-pi.md](docs/station-pi.md) | Scanstation auf einem Raspberry Pi als Kiosk |

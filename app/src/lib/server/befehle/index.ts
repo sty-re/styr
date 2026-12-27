@@ -20,6 +20,7 @@ import { befehle as codes } from './codes';
 import { befehle as einstellungen } from './einstellungen';
 import { befehle as essensplan } from './essensplan';
 import { befehle as heute } from './heute';
+import { befehle as kassenbon } from './kassenbon';
 import { befehle as kochen } from './kochen';
 import { befehle as lebensmittel } from './lebensmittel';
 import { befehle as lesen } from './lesen';
@@ -43,6 +44,7 @@ export const BEFEHLE: readonly Befehl[] = [
 	...lebensmittel,
 	...scan,
 	...codes,
+	...kassenbon,
 	...waage,
 	...einstellungen
 ];

@@ -468,13 +468,14 @@ describe('/api/v1/verbund', () => {
 	});
 
 	it('zeigt den Stand und trennt', async () => {
+		const kvit = { stand: 'aus', url: null };
 		const get = async () => (await verbund_get({ locals: haushalt_mit_system } as never)).json();
-		expect(await get()).toEqual({ pleje: { stand: 'aus', url: null, gegenseitig: false } });
+		expect(await get()).toEqual({ pleje: { stand: 'aus', url: null, gegenseitig: false }, kvit });
 		await annehmen({ url, schluessel: SCHLUESSEL, link: null, brauche_schluessel: false, ersetzen: false });
-		expect(await get()).toEqual({ pleje: { stand: 'verbunden', url, gegenseitig: true } });
+		expect(await get()).toEqual({ pleje: { stand: 'verbunden', url, gegenseitig: true }, kvit });
 		expect((await verbund_delete({ params: { app: 'vink' }, locals: haushalt_mit_system } as never)).status).toBe(404);
 		expect((await verbund_delete({ params: { app: 'pleje' }, locals: haushalt_mit_system } as never)).status).toBe(200);
-		expect(await get()).toEqual({ pleje: { stand: 'aus', url: null, gegenseitig: false } });
+		expect(await get()).toEqual({ pleje: { stand: 'aus', url: null, gegenseitig: false }, kvit });
 	});
 
 	it('geht mit dem Schlüssel einer Person genauso', async () => {

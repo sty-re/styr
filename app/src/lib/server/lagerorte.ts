@@ -14,7 +14,7 @@
 import { and, asc, count, eq, gt, inArray, sql } from 'drizzle-orm';
 import { db } from './db';
 import { Fachfehler } from './fehler';
-import { lagerort, produkt, station, vorrat } from './db/schema';
+import { bonName, lagerort, produkt, station, vorrat } from './db/schema';
 import type { Abfrage } from './vorrat';
 import { abschnitt_suess, ORTE_MAX, ORTE_START, SONSTIGES, type Ort } from '#lib/orte';
 
@@ -169,6 +169,8 @@ export async function lagerort_entfernen(schluessel: string, ziel: string | null
 			await tx.update(produkt).set({ ort: ziel }).where(eq(produkt.ort, schluessel));
 			await tx.update(station).set({ ort: ziel }).where(eq(station.ort, schluessel));
 		}
+		// Ein gemerkter Bon-Name hält keinen Ort am Leben. Ohne Ziel gilt für ihn wieder die Vorauswahl.
+		await tx.update(bonName).set({ ort: ziel }).where(eq(bonName.ort, schluessel));
 		await tx.delete(lagerort).where(eq(lagerort.schluessel, schluessel));
 		if (ort.vorauswahl) {
 			const rest = orte.filter((o) => o.schluessel !== schluessel);

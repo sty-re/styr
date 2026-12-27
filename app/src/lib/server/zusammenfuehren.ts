@@ -18,15 +18,16 @@
  */
 import { and, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import { db } from './db';
+import { bon_sperren, ins_lot } from './bon_zeilen';
 import { Fachfehler } from './fehler';
-import { einkaufsposten, kauf, lebensmittel, produkt, rezept, rezeptZutat, vorrat, vorratBuchung } from './db/schema';
+import { bonName, bonZeile, einkaufsposten, kauf, lebensmittel, produkt, rezept, rezeptZutat, vorrat, vorratBuchung } from './db/schema';
 import { name_aufraeumen } from '#lib/eingabe';
 import { gleiche_einheit } from '#lib/menge';
 import { namensvarianten } from '#lib/mehrzahl';
 import { melden } from './live';
 import { wissen_vergessen } from './aufnahme_wissen';
 import { buchen, vorrat_geaendert, type Abfrage } from './vorrat';
-import { angleichen, chargen_laden, merkmale_von } from './chargen';
+import { angleichen, chargen_laden, chargen_lesen, merkmale_von } from './chargen';
 import { lebensmittel_in_fassungen_ersetzen } from './rezept_dokument';
 
 export class UmbenennFehler extends Fachfehler {}
@@ -75,6 +76,7 @@ export async function lebensmittel_umbenennen(id: string, roh: string): Promise<
 export async function lebensmittel_zusammenfuehren(quelleId: string, zielId: string, benutzerId: string | null): Promise<{ name: string }> {
 	if (quelleId === zielId) throw new UmbenennFehler('Das ist dasselbe Lebensmittel.');
 	const ergebnis = await db.transaction(async (tx) => {
+		await bon_sperren(tx);
 		const beide = await tx
 			.select({ id: lebensmittel.id, name: lebensmittel.name })
 			.from(lebensmittel)
@@ -96,7 +98,13 @@ export async function lebensmittel_zusammenfuehren(quelleId: string, zielId: str
 			// werden eine, das früheste Datum führt `buchen()` an der Zeile nach.
 			await angleichen(tx, q);
 			for (const c of await chargen_laden(tx, q.id)) {
-				if (c.menge > 0) await buchen({ vorratId: z.id, menge: c.menge, quelle: 'hand', benutzerId, charge: merkmale_von(c) }, tx);
+				if (!(c.menge > 0)) continue;
+				const r = await buchen({ vorratId: z.id, menge: c.menge, quelle: 'umzug', benutzerId, charge: merkmale_von(c) }, tx);
+				// Die Buchungen, mit denen es einmal kam, ziehen mit um. Gälte diese auch, ließe sich dieselbe Ware zweimal zurücknehmen.
+				if (r.art === 'gebucht') await tx.update(vorratBuchung).set({ zurueckgenommenAm: new Date() }).where(eq(vorratBuchung.id, r.buchung.id));
+				// Das Journal kennt die Packung unter ihrer alten Kennung. Wer eine Buchung zurücknimmt, soll dieselbe treffen und nicht die mit Datum daneben.
+				const [neu] = (r.art === 'gebucht' && chargen_lesen(r.buchung.chargen)) || [];
+				if (neu) await tx.update(vorratBuchung).set({ chargen: sql`replace(${vorratBuchung.chargen}::text, ${c.id}::text, ${neu.chargeId}::text)::jsonb` }).where(eq(vorratBuchung.vorratId, q.id));
 			}
 			await tx
 				.update(vorrat)
@@ -105,6 +113,8 @@ export async function lebensmittel_zusammenfuehren(quelleId: string, zielId: str
 					notiz: z.notiz ?? q.notiz
 				})
 				.where(eq(vorrat.id, z.id));
+			// Was früher dort gebucht wurde, lässt sich danach hier zurücknehmen.
+			await tx.update(vorratBuchung).set({ vorratId: z.id, zeileAngelegt: false }).where(eq(vorratBuchung.vorratId, q.id));
 			await tx.delete(vorrat).where(eq(vorrat.id, q.id));
 		}
 
@@ -120,6 +130,8 @@ export async function lebensmittel_zusammenfuehren(quelleId: string, zielId: str
 		await tx.update(einkaufsposten).set({ lebensmittelId: zielId }).where(eq(einkaufsposten.lebensmittelId, quelleId));
 
 		await tx.update(produkt).set({ lebensmittelId: zielId }).where(eq(produkt.lebensmittelId, quelleId));
+		await tx.update(bonName).set({ lebensmittelId: zielId }).where(eq(bonName.lebensmittelId, quelleId));
+		await tx.update(bonName).set({ vorher: sql`jsonb_set(${bonName.vorher}, '{name,lebensmittelId}', to_jsonb(${zielId}::text))` }).where(sql`${bonName.vorher} #>> '{name,lebensmittelId}' = ${quelleId}`);
 		// Neue Version: Ein Editor, der das Rezept offen hat, sicherte sonst die alte Zuordnung zurück.
 		const rezepte = tx.select({ id: rezeptZutat.rezeptId }).from(rezeptZutat).where(eq(rezeptZutat.lebensmittelId, quelleId));
 		await tx
@@ -130,6 +142,14 @@ export async function lebensmittel_zusammenfuehren(quelleId: string, zielId: str
 		await lebensmittel_in_fassungen_ersetzen(quelleId, zielId, tx);
 		await tx.update(kauf).set({ lebensmittelId: zielId }).where(eq(kauf.lebensmittelId, quelleId));
 		await tx.update(vorratBuchung).set({ lebensmittelId: zielId }).where(eq(vorratBuchung.lebensmittelId, quelleId));
+		await tx.update(bonZeile).set({ lebensmittelId: zielId }).where(eq(bonZeile.lebensmittelId, quelleId));
+		// Posten, die beim Einräumen von der Liste gingen: Nimmt es jemand zurück, gehören sie zum Ziel.
+		const umhaengen = (spalte: typeof kauf.postenZurueck | typeof vorratBuchung.postenZurueck) => sql`jsonb_set(${spalte}, '{lebensmittelId}', to_jsonb(${zielId}::text))`;
+		await tx.update(kauf).set({ postenZurueck: umhaengen(kauf.postenZurueck) }).where(sql`${kauf.postenZurueck}->>'lebensmittelId' = ${quelleId}`);
+		await tx.update(vorratBuchung).set({ postenZurueck: umhaengen(vorratBuchung.postenZurueck) }).where(sql`${vorratBuchung.postenZurueck}->>'lebensmittelId' = ${quelleId}`);
+
+		// Eben als „H-Milch“ vom Bon und als „Milch“ gescannt: Jetzt ist es dieselbe Ware.
+		await ins_lot(tx, zielId, [new Date()]);
 
 		await tx.delete(lebensmittel).where(eq(lebensmittel.id, quelleId));
 		return { name: ziel.name };
@@ -153,6 +173,7 @@ export async function waise_entfernen(id: string | null, q: Abfrage = db): Promi
 		q.select({ x: einkaufsposten.id }).from(einkaufsposten).where(eq(einkaufsposten.lebensmittelId, id)).limit(1),
 		q.select({ x: rezeptZutat.id }).from(rezeptZutat).where(eq(rezeptZutat.lebensmittelId, id)).limit(1),
 		q.select({ x: produkt.id }).from(produkt).where(eq(produkt.lebensmittelId, id)).limit(1),
+		q.select({ x: bonName.id }).from(bonName).where(eq(bonName.lebensmittelId, id)).limit(1),
 		q.select({ x: kauf.id }).from(kauf).where(eq(kauf.lebensmittelId, id)).limit(1),
 		q
 			.select({ x: vorratBuchung.id })

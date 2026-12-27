@@ -627,8 +627,17 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [pleje]
+                required: [pleje, kvit]
                 properties:
+                  kvit:
+                    type: object
+                    required: [stand, url]
+                    properties:
+                      stand:
+                        type: string
+                        enum: [aus, verbunden]
+                      url:
+                        type: [string, 'null']
                   pleje:
                     type: object
                     required: [stand, url, gegenseitig]
@@ -653,22 +662,25 @@ paths:
         Pleje nennt seine Adresse und stellt Styr einen Schlüssel aus. Styr fragt dort nach und
         speichert nur, wenn wirklich Pleje antwortet. Hat sich Pleje mit einem geliehenen Schlüssel
         gemeldet (Home Assistant vermittelt), holt es sich mit `brauche_schluessel` einen eigenen.
+        Kvit nennt nur seine Adresse, denn es fragt immer selbst (docs/kassenbon.md). Die Antwort
+        ist dann dieselbe wie bei `GET /api/v1/info`.
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [app, url, schluessel]
+              required: [app, url]
               properties:
                 app:
                   type: string
-                  enum: [pleje]
+                  enum: [pleje, kvit]
                 url:
                   type: string
                   description: Unter dieser Adresse erreicht Styr die App.
                 schluessel:
                   type: string
+                  description: Nur bei `pleje`, dort nötig.
                 link:
                   type: [string, 'null']
                   description: Adresse für Browser.
@@ -687,7 +699,7 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [app, instanz_id, version, link, ha_pfad, gegenseitig]
+                required: [app, instanz_id, version, link, ha_pfad]
                 properties:
                   app:
                     type: string
@@ -736,7 +748,7 @@ paths:
           required: true
           schema:
             type: string
-            enum: [pleje]
+            enum: [pleje, kvit]
       responses:
         '200':
           description: Getrennt
@@ -1032,7 +1044,7 @@ components:
           description: Seite in Home Assistant, wenn Styr dort als App läuft.
         funktionen:
           type: object
-          required: [web_push, ha_spiegelung, metriken, open_food_facts, rezepte_lesen, sprache, oidc]
+          required: [web_push, ha_spiegelung, metriken, open_food_facts, rezepte_lesen, sprache, kassenbons, oidc]
           properties:
             web_push:
               type: boolean
@@ -1048,6 +1060,9 @@ components:
             sprache:
               type: boolean
               description: Gesprochenes aufschreiben.
+            kassenbons:
+              type: boolean
+              description: Kennt die Befehle `kassenbon.…`.
             oidc:
               type: boolean
 
