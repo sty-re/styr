@@ -19,11 +19,12 @@ import { liste_spiegeln } from './ha';
  * sowie `essensplan` und `rezepte` (für `/api/v1/ereignisse`).
  * Seit 2026-12-18 auch `waage`: ein neues Gewicht, Auftrag oder Angebot der
  * Küchenwaage (lib/server/waage.ts). Seit 2026-12-23 `aufnahme`: Beim
- * Aufnehmen ist etwas geschehen (lib/server/aufnahme.ts).
+ * Aufnehmen ist etwas geschehen (lib/server/aufnahme.ts). Und `klopfen`: Eine
+ * andere App möchte sich verbinden, oder nicht mehr (lib/server/klopfen.ts).
  */
-export type Bereich = 'liste' | 'vorrat' | 'kochen' | 'essensplan' | 'rezepte' | 'waage' | 'aufnahme';
+export type Bereich = 'liste' | 'vorrat' | 'kochen' | 'essensplan' | 'rezepte' | 'waage' | 'aufnahme' | 'klopfen';
 
-const BEREICHE = new Set<string>(['liste', 'vorrat', 'kochen', 'essensplan', 'rezepte', 'waage', 'aufnahme']);
+const BEREICHE = new Set<string>(['liste', 'vorrat', 'kochen', 'essensplan', 'rezepte', 'waage', 'aufnahme', 'klopfen']);
 
 /** Strukturierte Ereignisse auf dem gemeinsamen Bus (für `/api/v1/ereignisse`). */
 export type Ereignis =
@@ -33,7 +34,7 @@ export type Ereignis =
 	| { art: 'essensplan'; daten: Record<string, never> }
 	| { art: 'rezepte'; daten: Record<string, never> }
 	/** Nur für `/live` und die Waage selbst, nicht für `/api/v1/ereignisse`. */
-	| { art: 'waage' | 'aufnahme'; daten: Record<string, never> }
+	| { art: 'waage' | 'aufnahme' | 'klopfen'; daten: Record<string, never> }
 	| {
 			art: 'bestand_unter_minimum';
 			daten: {

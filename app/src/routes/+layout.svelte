@@ -17,6 +17,7 @@
 	import Aktualisieren from '#lib/components/Aktualisieren.svelte';
 	import Hinweis from '#lib/components/Hinweis.svelte';
 	import EinstellungenBlatt from '#lib/components/EinstellungenBlatt.svelte';
+	import Klopft from '#lib/components/Klopft.svelte';
 
 	let { children } = $props();
 
@@ -376,6 +377,7 @@
 		<Aktualisieren />
 		<Hinweis />
 		<EinstellungenBlatt />
+		{#if !station}<Klopft />{/if}
 	{/if}
 
 	<main>

@@ -46,7 +46,9 @@ Mitteilungen gehen über Web Push und nur bei **zwei** Anlässen, für wen
 das einschaltet: morgens, was es heute zu essen gibt und was dafür
 fehlt, dazu seit dem 2026-12-18 was heute oder morgen abläuft, auch ohne
 Essen, aber in derselben einen Mitteilung (`lib/server/morgen.ts`, styr-intern #86), und seit dem 2026-12-14, wenn beim
-Kochen ein Timer um ist (`lib/server/kochen.ts`). Eine Zahl am
+Kochen ein Timer um ist (`lib/server/kochen.ts`). Dazu kommt eine, wenn
+Pleje anklopft (`lib/server/klopfen.ts`): Dann steht gerade jemand davor
+und wartet auf die Antwort. Eine Zahl am
 App-Symbol gibt es nicht mehr. Eingeschaltet wird je Gerät unter
 Einstellungen → Mitteilungen, auf dem iPhone nur in der Fassung vom
 Home-Bildschirm. Der Service Worker (`src/service-worker.ts`)

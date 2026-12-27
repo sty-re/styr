@@ -37,7 +37,8 @@ export const GET: RequestHandler = ({ request, locals }) => {
 
 			const abmelden = zuhoeren_ereignisse((ereignis) => {
 				// Die Küchenwaage meldet jedes Gewicht, eine Aufnahme jeden Handgriff; das gehört nicht in die Schnittstelle v1.
-				if (ereignis.art === 'waage' || ereignis.art === 'aufnahme') return;
+				// Und dass es klopft, geht nur die offenen Seiten etwas an.
+				if (ereignis.art === 'waage' || ereignis.art === 'aufnahme' || ereignis.art === 'klopfen') return;
 				schreiben(`event: ${ereignis.art}\ndata: ${JSON.stringify(ereignis.daten)}\n\n`);
 			});
 			const herz = setInterval(() => schreiben(': herzschlag\n\n'), HERZSCHLAG_MS);

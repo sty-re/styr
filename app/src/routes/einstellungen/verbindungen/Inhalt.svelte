@@ -1,18 +1,25 @@
 <script lang="ts">
+	import { onMount, tick } from 'svelte';
 	import { enhance } from '$app/forms';
 	import Aktionsblatt from '#lib/components/Aktionsblatt.svelte';
+	import Anklopfen from '#lib/components/Anklopfen.svelte';
 	import Schalter from '#lib/components/Schalter.svelte';
 	import Symbol from '#lib/components/Symbol.svelte';
-	import { einstellungs_aktion, rahmen_holen } from '#lib/einstellungen';
+	import { einstellungs_aktion, neu_laden_holen, rahmen_holen } from '#lib/einstellungen';
+	import { ERLAUBT } from '#lib/klopfen';
 	import { nach_safari } from '#lib/nach_safari';
+	import { NAMEN } from '#lib/nachbar';
 	import { pfad } from '#lib/pfad';
+	import type { Gefunden } from '#lib/server/klopfen';
 	import type { PageData } from './$types';
 
 	/**
 	 * Verbindungen: Pleje mit Adresse und Schlüssel, Home Assistant mit dem
 	 * Weg dorthin. Bei Pleje genügt es, auf einer Seite zu verbinden, die
-	 * andere bekommt es mit (lib/server/verbund.ts). Kvit steht erst da, wenn
-	 * es sich gemeldet hat (lib/server/kvit.ts): Eingerichtet wird es dort.
+	 * andere bekommt es mit (lib/server/verbund.ts). Steht Pleje nebenan,
+	 * klopft Styr an, und niemand muss etwas kopieren (lib/server/klopfen.ts).
+	 * Kvit steht erst da, wenn es sich gemeldet hat (lib/server/kvit.ts):
+	 * Eingerichtet wird es dort.
 	 */
 	type Antwort = { fehler?: string; url?: string; verbunden?: boolean; grund?: string | null } | null;
 	let { data, form }: { data: PageData; form: Antwort } = $props();
@@ -36,10 +43,36 @@
 		form_kachel.requestSubmit();
 	}
 
+	/** Wer unter einer Nachbaradresse antwortet. Kommt nach: Die Seite wartet nicht darauf. */
+	let gefunden = $state<Gefunden[]>([]);
+	/** Doch mit Adresse und Schlüssel: bei einer älteren Fassung oder wenn Pleje woanders steht. */
+	let von_hand = $state<{ adresse: string } | null>(null);
+	const nebenan = $derived(p.stand === 'aus' && !von_hand && !form?.fehler ? gefunden : []);
+	let klopft_an = $state<Gefunden | null>(null);
+	const neu_laden = neu_laden_holen();
+	onMount(async () => {
+		const r = await fetch(pfad('/einstellungen/verbindungen/klopfen')).catch(() => null);
+		if (r?.ok) gefunden = (await r.json()).gefunden;
+	});
+	let feld_adresse: HTMLInputElement | undefined = $state();
+	let feld_schluessel: HTMLInputElement | undefined = $state();
+	async function selbst_eintragen(adresse: string) {
+		von_hand = { adresse };
+		await tick();
+		(adresse ? feld_schluessel : feld_adresse)?.focus();
+	}
+
 	const kurz = (url: string) => url.replace(/^https?:\/\//, '');
 
 	/** Im Einstellungsblatt geht das Untermenü dort auf, statt die Seite zu wechseln. */
 	const rahmen = rahmen_holen();
+	// Als Seite lädt Klopft.svelte sie mit, das Blatt hat seine eigenen Daten.
+	onMount(() => {
+		if (!rahmen) return;
+		const neu = () => void rahmen.neu_laden();
+		window.addEventListener(ERLAUBT, neu);
+		return () => window.removeEventListener(ERLAUBT, neu);
+	});
 	function zu_den_schluesseln(e: MouseEvent) {
 		if (!rahmen || e.metaKey || e.ctrlKey || e.shiftKey) return;
 		e.preventDefault();
@@ -48,8 +81,29 @@
 </script>
 
 <section>
-	<h2>Pleje</h2>
-	{#if p.stand === 'aus'}
+	<h2>{nebenan.length ? 'Gefunden' : 'Pleje'}</h2>
+	{#if nebenan.length}
+		<div class="karte">
+			{#each nebenan as n (n.app)}
+				<div class="zeile fund">
+					<img src={pfad(`/apps/${n.app}.svg`)} alt="" width="40" height="40" />
+					<span class="spalte">
+						<span>{NAMEN[n.app]}</span>
+						<span class="klein adresse">{kurz(n.url)}</span>
+					</span>
+					<button type="button" class="verbinden" aria-label="{NAMEN[n.app]} verbinden" onclick={() => (n.klopfen ? (klopft_an = n) : void selbst_eintragen(n.url))}>Verbinden</button>
+				</div>
+			{/each}
+			<button type="button" class="zeile knopfzeile" onclick={() => void selbst_eintragen('')}>
+				<span>Andere Adresse …</span>
+				<span class="wert"><Symbol name="winkel-rechts" groesse="0.95em" /></span>
+			</button>
+		</div>
+		<p class="fussnote">
+			Unter der Nachbaradresse gefunden. Verbunden ist es erst, wenn du es dort erlaubst. Danach zeigt Styr auf „Heute“, was zu
+			pflegen ist, und Pleje kennt den Vorrat an Batterien und setzt fehlende auf die Einkaufsliste.
+		</p>
+	{:else if p.stand === 'aus'}
 		<form
 			method="POST"
 			action={pfad('/einstellungen/verbindungen?/verbinden')}
@@ -69,7 +123,8 @@
 						type="url"
 						name="url"
 						inputmode="url"
-						value={form?.url ?? ''}
+						value={form?.url ?? von_hand?.adresse ?? ''}
+						bind:this={feld_adresse}
 						placeholder="https://pleje.example.net"
 						autocapitalize="none"
 						autocomplete="off"
@@ -79,7 +134,7 @@
 				</label>
 				<label class="zeile">
 					<span>Schlüssel</span>
-					<input type="password" name="schluessel" placeholder="pleje_…" autocomplete="off" required />
+					<input type="password" name="schluessel" placeholder="pleje_…" autocomplete="off" required bind:this={feld_schluessel} />
 				</label>
 				<button class="zeile akzent knopfzeile" disabled={prueft}>{prueft ? 'Prüft …' : 'Verbinden'}</button>
 			</div>
@@ -163,6 +218,8 @@
 		Bereich „Haushalt (API v1)“. Läuft Styr als App in Home Assistant, richtet sich das von selbst ein.
 	</p>
 </section>
+
+<Anklopfen bei={klopft_an} onschliessen={() => (klopft_an = null)} onverbunden={neu_laden} onvonhand={() => void selbst_eintragen(gefunden[0]?.url ?? '')} />
 
 <Aktionsblatt
 	offen={frage}
@@ -272,6 +329,56 @@
 		flex-direction: column;
 		min-width: 0;
 		overflow-wrap: anywhere;
+	}
+
+	/* Bleiben Name und Adresse keine 7,5em, rückt der Knopf darunter. */
+	.fund {
+		flex-wrap: wrap;
+		justify-content: flex-start;
+		row-gap: var(--raum-2);
+	}
+
+	.fund img {
+		flex: none;
+		border-radius: 23%;
+	}
+
+	.fund .spalte {
+		flex: 1 1 min(7.5em, 100% - 40px - var(--raum-4));
+	}
+
+	/* Eine Adresse bricht um, wo es sein muss, aber nie mit einem Trennstrich: Der sähe aus, als gehörte er dazu. */
+	.adresse {
+		hyphens: none;
+		overflow-wrap: anywhere;
+	}
+
+	.verbinden {
+		flex: none;
+		margin-left: auto;
+		min-height: 34px;
+		padding: var(--raum-1) var(--raum-4);
+		border: 0;
+		border-radius: var(--radius-rund);
+		background: var(--akzent-leise);
+		color: var(--akzent);
+		font: inherit;
+		font-size: var(--unterzeile);
+		font-weight: 600;
+		cursor: pointer;
+	}
+
+	@media (prefers-reduced-motion: no-preference) {
+		.fund {
+			animation: auftauchen 0.5s cubic-bezier(0.32, 0.72, 0, 1) both;
+		}
+	}
+
+	@keyframes auftauchen {
+		from {
+			opacity: 0;
+			transform: translateY(8px);
+		}
 	}
 
 	.klein {

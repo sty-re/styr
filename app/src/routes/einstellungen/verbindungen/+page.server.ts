@@ -1,5 +1,8 @@
-import { fail } from '@sveltejs/kit';
+import { fail, type RequestEvent } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
+import type { Benutzer } from '#lib/server/db/schema';
+import { als_fail } from '#lib/server/fehler';
+import { ablehnen, erlauben, ist_partner, klopfen, zuruecknehmen, type Lage } from '#lib/server/klopfen';
 import { pflege_zeigen_setzen } from '#lib/server/profil';
 import { kvit_lesen, kvit_trennen } from '#lib/server/kvit';
 import { VerbundFehler, pleje_stand, trennen, verbinden } from '#lib/server/verbund';
@@ -14,20 +17,37 @@ export const load: PageServerLoad = async ({ locals }) => {
 	};
 };
 
+/** Die Adresse von Ingress gilt nur für diese Sitzung. */
+const vorschlag = (e: Pick<RequestEvent, 'locals' | 'url'>) => (e.locals.ingressPfad ? null : e.url.origin);
+
+/** Anklopfen statt Schlüssel kopieren (lib/server/klopfen.ts). */
+const am_klopfen = (tun: (app: 'pleje', d: { nr: number; url: string }, ich: Benutzer) => Promise<Lage | void>) => async (e: RequestEvent) => {
+	if (!e.locals.benutzer) return fail(401, { fehler: 'Nicht angemeldet.' });
+	const d = await e.request.formData();
+	const app = d.get('app');
+	if (!ist_partner(app)) return fail(400, { fehler: 'Diese App kennt Styr nicht.' });
+	try {
+		return (await tun(app, { nr: Number(d.get('nr')), url: String(d.get('url') ?? '') }, e.locals.benutzer)) ?? { ok: true };
+	} catch (f) {
+		return als_fail(f);
+	}
+};
+
 export const actions: Actions = {
+	klopfen: am_klopfen((app, { url }, ich) => klopfen(app, url, ich)),
+	klopfen_zurueck: am_klopfen((app) => zuruecknehmen(app)),
+	klopfen_erlauben: am_klopfen((app, { nr }, ich) => erlauben(app, nr, ich)),
+	klopfen_ablehnen: am_klopfen((app, { nr }) => ablehnen(app, nr)),
+
 	/** Prüft Adresse und Schlüssel, sichert nur bei Erfolg und meldet Styr gleich bei Pleje an. */
-	verbinden: async ({ request, locals, url }) => {
+	verbinden: async (e) => {
+		const { request, locals } = e;
 		if (!locals.benutzer) return fail(401, { fehler: 'Nicht angemeldet.' });
 		const daten = await request.formData();
 		const adresse = String(daten.get('url') ?? '').slice(0, 300);
 		try {
 			const r = await verbinden(
-				{
-					url: adresse,
-					schluessel: String(daten.get('schluessel') ?? ''),
-					// Die Adresse von Ingress gilt nur für diese Sitzung.
-					vorschlag: locals.ingressPfad ? null : url.origin
-				},
+				{ url: adresse, schluessel: String(daten.get('schluessel') ?? ''), vorschlag: vorschlag(e) },
 				{ von: locals.benutzer.id }
 			);
 			return { verbunden: true, grund: r.gegenseitig ? null : r.grund };

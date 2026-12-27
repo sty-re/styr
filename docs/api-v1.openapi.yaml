@@ -770,6 +770,150 @@ paths:
         '404':
           $ref: '#/components/responses/NichtGefunden'
 
+  /api/v1/anklopfen:
+    get:
+      tags: [Info]
+      operationId: anklopfenLesen
+      summary: Wohnt hier Styr, und machte es auf?
+      description: Ohne Anmeldung. Mehr erfährt hier niemand.
+      security: []
+      parameters:
+        - name: von
+          in: query
+          description: Die eigene Adresse dessen, der anklopfen möchte.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Ja
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [app, nachbar]
+                properties:
+                  app:
+                    type: string
+                    const: styr
+                  nachbar:
+                    type: boolean
+                    description: Machte Styr auf, wenn es von `von` klopft?
+    post:
+      tags: [Info]
+      operationId: anklopfen
+      summary: Pleje möchte sich verbinden
+      description: >
+        Ohne Anmeldung. Es zählt nur die Adresse, die Styr für Pleje selbst ausrechnet, und dort
+        fragt es nach, ob der Schlüssel einer vom Klopfen ist. Danach steht in Styr eine Frage,
+        bis jemand sie beantwortet oder die Zeit um ist.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [app, url, schluessel, zahl]
+              properties:
+                app:
+                  type: string
+                  enum: [pleje]
+                url:
+                  type: string
+                  description: Die eigene Adresse des Absenders.
+                schluessel:
+                  type: string
+                  description: Der vom Klopfen. Beim Absender sagt `GET /api/v1/info` dazu `bereich` `klopfen`.
+                zahl:
+                  type: string
+                  pattern: '^[1-9][0-9]$'
+                  description: Steht auf beiden Bildschirmen, damit man sie vergleicht.
+                wer:
+                  type: string
+                  description: Benutzername dessen, der getippt hat.
+      responses:
+        '200':
+          description: Die Frage steht da
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [app, bis]
+                properties:
+                  app:
+                    type: string
+                    const: styr
+                  bis:
+                    type: string
+                    format: date-time
+        '400':
+          $ref: '#/components/responses/UngueltigeAnfrage'
+        '403':
+          description: Diese Adresse ist kein Nachbar
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Fehler'
+        '409':
+          description: Styr ist schon mit einem anderen Pleje verbunden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Fehler'
+        '422':
+          description: Unter `url` klopft gerade kein Pleje mit diesem Schlüssel
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Fehler'
+        '429':
+          description: Es hat gerade zu oft geklopft, oder Styr fragt schon zwanzigmal zugleich beim Nachbarn nach
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Fehler'
+    delete:
+      tags: [Info]
+      operationId: anklopfenAbsagen
+      summary: Daraus wird nichts
+      description: >
+        Ohne Anmeldung, in beide Richtungen: Drüben klopft niemand mehr, oder dort hat jemand
+        abgelehnt. Es zählt nur der Schlüssel, mit dem geklopft wurde.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [app, schluessel]
+              properties:
+                app:
+                  type: string
+                  enum: [pleje]
+                schluessel:
+                  type: string
+                gescheitert:
+                  type: boolean
+                  description: Jemand hat erlaubt, aber es ging nicht.
+      responses:
+        '200':
+          description: Verstanden
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [app, erledigt]
+                properties:
+                  app:
+                    type: string
+                    const: styr
+                  erledigt:
+                    type: boolean
+                    description: Gehörte der Schlüssel zu einem Klopfen, das noch offen war?
+        '400':
+          $ref: '#/components/responses/UngueltigeAnfrage'
+
   /api/v1/ereignisse:
     get:
       tags: [Ereignisse]
@@ -1023,7 +1167,7 @@ components:
 
     InfoAntwort:
       type: object
-      required: [app, version, instanz_id, haushalt_name, link, ha_pfad, funktionen]
+      required: [app, version, instanz_id, haushalt_name, link, ha_pfad, funktionen, bereich]
       properties:
         app:
           type: string
@@ -1039,6 +1183,10 @@ components:
         link:
           type: [string, 'null']
           description: Adresse für Browser (`ORIGIN`), leer ohne eigene Adresse.
+        bereich:
+          type: [string, 'null']
+          enum: [haushalt, alles, klopfen, null]
+          description: Was der benutzte Schlüssel darf, `null` mit einer Sitzung.
         ha_pfad:
           type: [string, 'null']
           description: Seite in Home Assistant, wenn Styr dort als App läuft.

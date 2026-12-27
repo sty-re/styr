@@ -18,11 +18,17 @@
  * zweites, überflüssiges Nachladen aus. Das ist gewollt einfach: Ein
  * Abgleich der Seitendaten kostet ein paar Kilobyte, eine Absenderkennung
  * durch jedes Formular zu reichen kostete Übersicht.
+ *
+ * `klopfen` gilt auf jeder Seite: Eine andere App möchte sich verbinden. Darum
+ * kümmert sich components/Klopft.svelte im Rahmen, nicht die Seite.
  */
 import { neu_laden } from './netz';
 import { pfad } from './pfad';
 
 type Bereich = 'liste' | 'vorrat' | 'kochen' | 'waage';
+
+/** Ereignis am Fenster, wenn der Kanal `klopfen` meldet. */
+export const ES_KLOPFT = 'styr:klopfen';
 
 /** Mehrere Ereignisse kurz hintereinander („Aufräumen“, „Auf die Liste“) = ein Nachladen. */
 const BUENDELN_MS = 300;
@@ -68,6 +74,7 @@ export function live_verbinden(bereich: Bereich, nebenbei: Partial<Record<Bereic
 			if (verbindungen > 1) nachladen();
 		});
 		quelle.addEventListener(bereich, nachladen);
+		quelle.addEventListener('klopfen', () => window.dispatchEvent(new Event(ES_KLOPFT)));
 		for (const [b, fn] of Object.entries(nebenbei)) quelle.addEventListener(b, fn);
 	};
 

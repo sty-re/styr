@@ -80,6 +80,23 @@ export function netz_sicher(
 		};
 }
 
+/**
+ * Wie `absenden`, aber mit dem, was dabei herauskam: die Daten der Aktion oder der Satz, mit dem sie scheiterte. Lädt nichts nach. Hängt die
+ * Leitung, gibt sie nach 25 Sekunden auf. So lange dauert es höchstens, wenn dabei zwei Apps einander fragen (lib/server/klopfen.ts).
+ */
+export async function aktion<T = Record<string, unknown>>(ziel: string, felder: Record<string, string>): Promise<{ ok: true; daten: T } | { ok: false; fehler: string }> {
+	const daten = new FormData();
+	for (const [k, v] of Object.entries(felder)) daten.set(k, v);
+	try {
+		const antwort = await fetch(mit_basis(ziel), { method: 'POST', body: daten, headers: { 'x-sveltekit-action': 'true' }, signal: AbortSignal.timeout(25_000) });
+		const r = deserialize(await antwort.text());
+		if (r.type === 'success') return { ok: true, daten: (r.data ?? {}) as T };
+		return { ok: false, fehler: r.type === 'failure' && typeof r.data?.fehler === 'string' ? r.data.fehler : 'Das hat nicht geklappt.' };
+	} catch {
+		return { ok: false, fehler: 'Styr antwortet nicht.' };
+	}
+}
+
 /** Für Formulare, die etwas Neues anlegen. */
 export const NEU = 'ist noch nicht eingetragen';
 

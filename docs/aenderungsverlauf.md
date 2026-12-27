@@ -2,6 +2,14 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2026-12-27: **Anklopfen statt Schlüssel kopieren.** Unterscheiden sich die
+  Adressen nur im Namen, findet Styr Pleje selbst (Einstellungen ›
+  Verbindungen). „Verbinden“ antippen, in Pleje die Zahl vergleichen und
+  erlauben, fertig. Umgekehrt klopft Pleje auch bei Styr an. Dann fragt Styr
+  auf jeder Seite und schickt eine Mitteilung (`lib/server/klopfen.ts`,
+  [api.md](api.md#anklopfen)). Bei einem älteren Pleje steht wenigstens die
+  Adresse schon da.
+
 - 2026-12-27: **Kassenbons in den Vorrat.** Eine andere App liest den Bon, etwa
   Kvit, und räumt ihn über sechs neue Befehle `kassenbon.…` ein, auch MCP und
   CLI können es ([kassenbon.md](kassenbon.md)).

@@ -100,7 +100,7 @@ export const befehl_zeigen = (b: Awaited<ReturnType<typeof verzeichnis>>[number]
 
 /** Wer die Anfrage schickt. Nur mit Schlüssel: Eine Sitzung im Browser gibt keine Befehle. */
 export function zugriff_lesen(locals: App.Locals, url: URL, signal?: AbortSignal): Zugriff {
-	if (!locals.apiSchluessel || !locals.apiBereich) {
+	if (!locals.apiSchluessel || !locals.apiBereich || locals.apiBereich === 'klopfen') {
 		throw new Fachfehler('Hier geht es nur mit einem Schlüssel (Authorization: Bearer styr_…).', 401);
 	}
 	return {

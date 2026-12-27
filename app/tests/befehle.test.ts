@@ -56,6 +56,12 @@ const AUSNAHMEN: Record<string, string> = {
 	'POST /rezepte/[id]/fassungen': 'Editor: hebt einen Stand auf, der beim gleichzeitigen Bearbeiten verlor. Ein Befehl bekommt stattdessen 409 mit dem neuen Stand',
 	'POST /waage/v1/koppeln': 'Die Waage selbst: löst ihren Koppelcode ein',
 	'POST /waage/v1/melden': 'Die Waage selbst: meldet Gewicht und Knopf',
+	'/einstellungen/verbindungen?/klopfen': 'Anklopfen: Ein Mensch vergleicht die Zahl auf zwei Bildschirmen. Ein Befehl verbindet mit einem Schlüssel',
+	'/einstellungen/verbindungen?/klopfen_zurueck': 'Anklopfen: wie oben',
+	'/einstellungen/verbindungen?/klopfen_erlauben': 'Anklopfen: soll ein Mensch im Browser tun',
+	'/einstellungen/verbindungen?/klopfen_ablehnen': 'Anklopfen: soll ein Mensch im Browser tun',
+	'POST /api/v1/anklopfen': 'Pleje klopft an: hat noch keinen Schlüssel',
+	'DELETE /api/v1/anklopfen': 'Pleje nimmt es zurück: hat noch keinen Schlüssel',
 	'POST /api/v1/befehle/[name]': 'Führt die Befehle selbst aus',
 	'POST /api/mcp': 'Führt die Befehle selbst aus'
 };

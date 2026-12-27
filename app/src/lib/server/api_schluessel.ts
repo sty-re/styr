@@ -14,11 +14,12 @@
  *   keine Seite, nur an die schmale Schnittstelle (hooks.server.ts).
  */
 import { createHash, randomBytes } from 'node:crypto';
-import { and, desc, eq, inArray, lt, or, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, inArray, lt, ne, or, sql, type SQL } from 'drizzle-orm';
 import { db } from './db';
 import { apiSchluessel, benutzer, verbindung, type Benutzer } from './db/schema';
 import { Fachfehler } from './fehler';
 import { alle_stroeme_schliessen } from './live';
+import { KLOPFEN_MS } from '#lib/nachbar';
 import { ist_uuid } from '#lib/uuid';
 
 const VORSATZ = 'styr_';
@@ -57,13 +58,15 @@ export const HOECHSTENS = 10;
 export const API_BEREICHE = ['liste', 'haushalt', 'alles'] as const;
 export type ApiBereich = (typeof API_BEREICHE)[number];
 export type SystemBereich = Exclude<ApiBereich, 'alles'>;
+/** Dazu der vom Anklopfen (klopfen.ts): Er taugt nur dazu, sich zu verbinden (hooks.server.ts), und endet nach fünf Minuten. */
+export type SchluesselBereich = ApiBereich | 'klopfen';
 
 export const ist_api_bereich = (wert: unknown): wert is ApiBereich =>
 	(API_BEREICHE as readonly unknown[]).includes(wert);
 
 /** Schließt der Bereich eines Schlüssels den verlangten ein? */
-export const bereich_reicht = (hat: ApiBereich, braucht: ApiBereich): boolean =>
-	API_BEREICHE.indexOf(hat) >= API_BEREICHE.indexOf(braucht);
+export const bereich_reicht = (hat: SchluesselBereich, braucht: ApiBereich): boolean =>
+	hat !== 'klopfen' && API_BEREICHE.indexOf(hat) >= API_BEREICHE.indexOf(braucht);
 
 /**
  * Ein Schlüssel für eine Person. Entstand er über einen anderen (`ueber`,
@@ -111,7 +114,7 @@ export async function schluessel_ausstellen(benutzerId: string, name_roh: string
  * mit `fuer` und seiner Herkunft: Endet der Schlüssel `ueber` oder wird die
  * Person `von` entfernt, endet auch dieser.
  */
-export async function system_schluessel_anlegen(name: string, bereich: SystemBereich = 'haushalt', verbund: { fuer?: 'pleje' } & Herkunft = {}, tx: Tx = db) {
+export async function system_schluessel_anlegen(name: string, bereich: SystemBereich | 'klopfen' = 'haushalt', verbund: { fuer?: 'pleje' } & Herkunft = {}, tx: Tx = db) {
 	const klartext = VORSATZ + randomBytes(24).toString('base64url');
 	const [zeile] = await tx
 		.insert(apiSchluessel)
@@ -159,7 +162,7 @@ export async function system_schluessel_liste() {
 			zuletztBenutztAm: apiSchluessel.zuletztBenutztAm
 		})
 		.from(apiSchluessel)
-		.where(eq(apiSchluessel.system, true))
+		.where(and(eq(apiSchluessel.system, true), ne(apiSchluessel.bereich, 'klopfen')))
 		.orderBy(desc(apiSchluessel.angelegtAm));
 }
 
@@ -235,6 +238,15 @@ export const verbund_schluessel_aufraeumen = () =>
 /** Eben ausgestellt, aber nie angekommen: wieder weg. */
 export const schluessel_verwerfen = (id: string) => db.delete(apiSchluessel).where(eq(apiSchluessel.id, id));
 
+/** Der Schlüssel vom Anklopfen hat ausgedient. Unter derselben Sperre, unter der Pleje sich einträgt: Danach kommt es damit nicht mehr herein. */
+export const klopfschluessel_verwerfen = (id: string) =>
+	db.transaction(async (tx) => {
+		await verbund_sperren(tx);
+		await tx.delete(apiSchluessel).where(eq(apiSchluessel.id, id));
+	});
+/** Beim Start: Was von einem Anklopfen übrig ist. Wer klopfte, weiß davon nichts mehr. */
+export const klopfschluessel_loeschen = () => db.delete(apiSchluessel).where(eq(apiSchluessel.bereich, 'klopfen'));
+
 export const schluessel_da = async (id: string, tx: Tx) => (await tx.$count(apiSchluessel, eq(apiSchluessel.id, id))) > 0;
 
 /** Wer etwas im Verbund entstehen ließ: eine Person, ein Schlüssel oder beides. */
@@ -252,7 +264,7 @@ export type SchluesselTreffer = {
 	name: string;
 	system: boolean;
 	benutzer: Benutzer | null;
-	bereich: ApiBereich;
+	bereich: SchluesselBereich;
 	herkunft: SchluesselHerkunft;
 };
 
@@ -281,6 +293,9 @@ export async function schluessel_aufloesen(klartext: string, { probe = false } =
 	// Entstand er genau, während die Person entfernt wurde, ist er noch da und gilt trotzdem nicht.
 	if (treffer.benutzer?.entferntAm || treffer.aussteller_weg) return null;
 
+	const wer = { id: s.id, name: s.name, system: s.system, benutzer: treffer.benutzer, herkunft: { id: s.id, fuer: s.fuer, von: s.benutzerId ?? s.angelegtVon, ueber: s.ueberId } };
+	if (s.bereich === 'klopfen') return Date.now() - s.angelegtAm.getTime() < KLOPFEN_MS ? { ...wer, bereich: 'klopfen' } : null;
+
 	const zuletzt = s.zuletztBenutztAm?.getTime() ?? 0;
 	if (Date.now() - zuletzt > 60_000) {
 		await db.update(apiSchluessel).set({ zuletztBenutztAm: new Date() }).where(eq(apiSchluessel.id, s.id));
@@ -289,14 +304,7 @@ export async function schluessel_aufloesen(klartext: string, { probe = false } =
 	let bereich: ApiBereich = ist_api_bereich(s.bereich) ? s.bereich : 'liste';
 	// „alles“ handelt als Person. Ein Systemschlüssel hat keine.
 	if (s.system && bereich === 'alles') bereich = 'haushalt';
-	return {
-		id: s.id,
-		name: s.name,
-		system: s.system,
-		benutzer: treffer.benutzer,
-		bereich,
-		herkunft: { id: s.id, fuer: s.fuer, von: s.benutzerId ?? s.angelegtVon, ueber: s.ueberId }
-	};
+	return { ...wer, bereich };
 }
 
 /**

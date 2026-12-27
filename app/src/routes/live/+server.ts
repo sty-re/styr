@@ -7,6 +7,7 @@
  * halten. Angemeldet sein muss man wie überall (hooks.server.ts).
  */
 import type { RequestHandler } from './$types';
+import { gaeste } from '#lib/server/klopfen';
 import { strom_registrieren, zuhoeren } from '#lib/server/live';
 
 const HERZSCHLAG_MS = 25_000;
@@ -28,6 +29,8 @@ export const GET: RequestHandler = ({ request }) => {
 			// Erst einmal sagen, dass die Leitung steht, und wie lange der
 			// Browser nach einem Abriss warten soll, bevor er neu verbindet.
 			schreiben('retry: 3000\n: verbunden\n\n');
+			// Klopft es schon, erfährt es auch, wer die Seite erst jetzt öffnet.
+			void gaeste().then((g) => g.length && schreiben('event: klopfen\ndata: {}\n\n'));
 
 			const abmelden = zuhoeren((bereich) => schreiben(`event: ${bereich}\ndata: {}\n\n`));
 			const herz = setInterval(() => schreiben(': herzschlag\n\n'), HERZSCHLAG_MS);

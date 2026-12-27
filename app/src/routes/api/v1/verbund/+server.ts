@@ -8,6 +8,7 @@ import type { RequestHandler } from './$types';
 import { json_objekt, v1_zugang } from '#lib/server/api_v1';
 import { als_antwort } from '#lib/server/fehler';
 import { instanz_info } from '#lib/server/haushalt';
+import { mit_klopfschluessel } from '#lib/server/klopfen';
 import { kvit_annehmen, kvit_lesen } from '#lib/server/kvit';
 import { annehmen, pleje_stand } from '#lib/server/verbund';
 
@@ -23,24 +24,31 @@ export const GET: RequestHandler = async ({ locals }) => {
 };
 
 export const POST: RequestHandler = async ({ request, locals }) => {
-	const zugang = v1_zugang(locals);
+	const zugang = v1_zugang(locals, { klopfen: true });
 	if (!zugang.ok) return zugang.antwort;
 	const k = await json_objekt(request);
 	if (!k.ok) return k.antwort;
 	const d = k.daten;
 	if (d.app !== 'pleje' && d.app !== 'kvit') return json({ fehler: 'Styr verbindet sich nur mit „pleje“ und „kvit“.' }, { status: 400 });
 	if (typeof d.url !== 'string' || (d.app === 'pleje' && typeof d.schluessel !== 'string')) return json({ fehler: '„url“ und „schluessel“ sind nötig.' }, { status: 400 });
+	const mit = locals.apiSchluessel ?? null;
+	const klopft = locals.apiBereich === 'klopfen' && mit;
+	if (klopft && d.app !== 'pleje') return json({ fehler: 'Mit dem Schlüssel vom Anklopfen trägt sich nur Pleje ein.' }, { status: 403 });
 	try {
 		if (d.app === 'kvit') {
-			await kvit_annehmen({ url: d.url, instanz_id: typeof d.instanz_id === 'string' ? d.instanz_id.slice(0, 100) : null }, locals.apiSchluessel ?? null);
+			await kvit_annehmen({ url: d.url, instanz_id: typeof d.instanz_id === 'string' ? d.instanz_id.slice(0, 100) : null }, mit);
 			return json(await instanz_info());
 		}
-		return json(
-			await annehmen(
-				{ url: d.url, schluessel: d.schluessel as string, link: typeof d.link === 'string' ? d.link : null, brauche_schluessel: d.brauche_schluessel === true, ersetzen: d.ersetzen === true },
-				locals.apiSchluessel ?? null
-			)
-		);
+		const angebot = {
+			url: d.url,
+			schluessel: (d.schluessel as string).trim(),
+			link: typeof d.link === 'string' ? d.link : null,
+			brauche_schluessel: d.brauche_schluessel === true,
+			ersetzen: d.ersetzen === true,
+			// Hier hat jemand auf „Verbinden“ getippt und drüben jemand auf „Erlauben“. Mehr als das gibt dieser Schlüssel nicht her.
+			...(klopft ? { brauche_schluessel: true, ersetzen: false } : {})
+		};
+		return json(await (klopft ? mit_klopfschluessel('pleje', klopft.id, angebot.schluessel, (dort) => annehmen({ ...angebot, url: dort }, mit)) : annehmen(angebot, mit)));
 	} catch (f) {
 		return als_antwort(f);
 	}

@@ -20,7 +20,7 @@ Jeder Schlüssel hat einen **Geltungsbereich (`bereich`)**:
 | `alles` | dazu alle Befehle unter `/api/v1/befehle` und `/api/mcp` | Kommandozeile `styr`, Assistenten (MCP). Handelt als die Person, der der Schlüssel gehört |
 
 - Ein Schlüssel mit Bereich `liste` erhält auf jedem Endpunkt unter `/api/v1/` außer `/api/v1/befehle` **HTTP 403** mit einer klaren Fehlermeldung (`{"fehler": "…"}`).
-- Ohne gültigen Schlüssel (und ohne Browser-Sitzung) liefert jeder Endpunkt **HTTP 401**.
+- Ohne gültigen Schlüssel (und ohne Browser-Sitzung) liefert jeder Endpunkt **HTTP 401**. Einzige Ausnahme ist [Anklopfen](#anklopfen).
 - Ungültige UUIDs in Pfaden oder Nutzlasten liefern überall einheitlich **HTTP 400**.
 - Systemschlüssel (`system = true`, `benutzer_id = null`, z. B. von der Home-Assistant-App angelegt) funktionieren ohne zugeordnete Person, bekommen den Bereich `alles` nie und blockieren keine Ersteinrichtung; sie erscheinen unter **Einstellungen › Kurzbefehle** und können dort widerrufen werden.
 - **`GET /metrics`** liefert Zahlen für Prometheus ([architektur.md](architektur.md)). Es verlangt einen Schlüssel, egal mit welchem Bereich; eine Browser-Sitzung genügt dort nicht.
@@ -38,7 +38,7 @@ Alle Fehlerantworten liefern JSON mit dem Feld `fehler`:
 
 ### Instanz & Heute
 
-- **`GET /api/v1/info`** – Kennung der App (`app`, immer `styr`), Styr-Version (`version`), stabile Instanz-ID (`instanz_id`, einmalig als UUID in `haushalt` gespeichert), optionaler Haushaltsname (`haushalt_name` aus Datenbank oder `HAUSHALT_NAME`), Adresse für Browser (`link` aus `ORIGIN`), Seite in Home Assistant (`ha_pfad`, nur als Home-Assistant-App) sowie aktive Dienste (`funktionen`: `web_push`, `ha_spiegelung`, `metriken`, `open_food_facts`, `rezepte_lesen`, `sprache`, `kassenbons`, `oidc`).
+- **`GET /api/v1/info`** – Kennung der App (`app`, immer `styr`), Styr-Version (`version`), stabile Instanz-ID (`instanz_id`, einmalig als UUID in `haushalt` gespeichert), optionaler Haushaltsname (`haushalt_name` aus Datenbank oder `HAUSHALT_NAME`), Adresse für Browser (`link` aus `ORIGIN`), Seite in Home Assistant (`ha_pfad`, nur als Home-Assistant-App) sowie aktive Dienste (`funktionen`: `web_push`, `ha_spiegelung`, `metriken`, `open_food_facts`, `rezepte_lesen`, `sprache`, `kassenbons`, `oidc`) und was der benutzte Schlüssel darf (`bereich`, `null` mit einer Sitzung).
 - **`GET /api/v1/heute`** (optional `?tage=0..365`) – Tagesüberblick wie auf der Seite **Heute**: heutiges Essen (`essen_heute`), fehlende Zutaten dafür (`fehlt_fuer_heute`), Anzahl und Namen offener Listenposten, Nachschubbedarf im Vorrat, bald ablaufende Lebensmittel (`ablaufend`, Standard 7 Tage Vorschau und `ablaufend_anzahl` ≤ 2 Tage; mit `?tage=N` gelten `N` Tage für Liste und Anzahl), 3-Tage-Vorschau (`woche`), „Bald wieder dran“ und laufendes Kochen (`kochen[*].rezept_id`).
 
 ### Einkaufsliste
@@ -87,6 +87,24 @@ Damit sich Styr und Pleje (Pflege von Haus und Technik) gegenseitig kennen, gen�
 **Kvit** (Belege neben Paperless) liest Kassenbons und räumt sie hier ein, alles Weitere in [kassenbon.md](kassenbon.md). Es geht nur in eine Richtung: Kvit kommt mit einem Schlüssel herein, den jemand in Styr angelegt hat, und meldet sich damit einmal an, damit die Verbindung zu sehen und zu trennen ist. `POST` mit `{ "app": "kvit", "url": "https://kvit.example.net" }` antwortet wie `GET /api/v1/info`, ohne Schlüssel **403**. `DELETE /api/v1/verbund/kvit` trennt, und der Schlüssel, mit dem sich Kvit angemeldet hat, gilt nicht mehr.
 
 Verbunden liest Pleje den Vorrat an Batterien und setzt fehlende auf die Einkaufsliste. Styr zeigt auf „Heute“ die Zahl der fälligen Aufgaben (`GET {url}/api/v1/heute`, `lib/server/pflege.ts`), wartet dafür aber nie länger als gut eine Sekunde.
+
+### Anklopfen
+
+Verbinden, ohne einen Schlüssel zu kopieren. Unterscheiden sich die Adressen nur im Namen (`styr.example.net`, `pleje.example.net`), finden sich beide selbst. Die eine App klopft an und gibt einen Schlüssel mit, der nur zum Verbinden taugt. In der anderen tippt jemand „Erlauben“, dann tauscht sie ihn über den Verbund gegen einen eigenen (`brauche_schluessel`). Pleje spricht dasselbe Protokoll. Code: `lib/server/klopfen.ts`, in Pleje, Styr und Vink dieselbe Datei, ebenso `lib/nachbar.ts` und `lib/server/kurz.ts`; was in Styr anders ist, steht in `klopfen_hier.ts`.
+
+- **`GET /api/v1/anklopfen?von=https://pleje.example.net`** – `{ "app": "styr", "nachbar": true }`. `nachbar` sagt, ob Styr aufmachte, wenn es von dort klopft. Mehr erfährt hier niemand.
+- **`POST /api/v1/anklopfen`** – Pleje klopft an:
+  ```json
+  { "app": "pleje", "url": "https://pleje.example.net", "schluessel": "pleje_…", "zahl": "47", "wer": "anna" }
+  ```
+  Es geht ohne Anmeldung, deshalb zählt nur, wer wirklich nebenan wohnt und gerade klopft: `url` muss die Adresse sein, die Styr für Pleje selbst ausrechnet, sonst **403**. Dort fragt es mit `schluessel` nach, und `GET /api/v1/info` muss `"bereich": "klopfen"` sagen, sonst **422**. `zahl` ist zweistellig und steht auf beiden Bildschirmen, damit man sie vergleicht. `wer` ist freiwillig: Heißt hier jemand so, geht die Mitteilung nur an diese Person, sonst an alle. Antwort: `{ "app": "styr", "bis": "2026-12-27T10:04:30.000Z" }`, so lange steht die Frage da. Ist schon ein anderes Pleje verbunden, **409**, nach zehnmal Klopfen in zehn Minuten **429**; wer sich nicht ausweist, zählt nicht mit. **429** auch, wenn Styr gerade zwanzigmal zugleich beim Nachbarn nachfragt.
+- **`DELETE /api/v1/anklopfen`** mit `{ "app", "schluessel" }` – daraus wird nichts, in beide Richtungen: wenn drüben niemand mehr klopft und wenn dort jemand ablehnt. Mit `"gescheitert": true` sollte es sein, ging aber nicht. Es zählt nur der Schlüssel, mit dem geklopft wurde.
+
+Der Schlüssel vom Klopfen (`bereich` `klopfen`) öffnet nur `GET /api/v1/info` und den Verbund mit Pleje (`POST`, `DELETE`), sonst **403**. Eintragen kann Pleje sich damit einmal, danach **409**, und als seine Adresse gilt die, bei der geklopft wurde, gleich was in `url` steht. Trennt es damit, endet nur, was über ihn kam. Er endet nach fünf Minuten, beim Abbrechen und beim Neustart, auch wenn die Verbindung steht.
+
+Wer auf „Verbinden“ tippt, vertraut der Adresse daneben, und nur dort klopft es. „Erlauben“ schützt die App, bei der es klopft: Was unter der Nachbaradresse steht, könnte sich auch selbst eintragen. Deshalb tauscht Styr nur einen ganzen Namen. Aus `styr-mueller.duckdns.org` wird kein `pleje-mueller.duckdns.org`, das könnte sich jeder holen. `pleje.duckdns.org` kann trotzdem jemand anderem gehören, deshalb steht die Adresse auf beiden Seiten dabei.
+
+Eine Absage geht bis zu viermal hinaus, wenn sie nicht ankommt. Sie trennt nur, was über dieses Klopfen kam: Bis dahin kann längst wieder jemand verbunden haben.
 
 ### Befehle und MCP
 

@@ -11,7 +11,7 @@ import {
 } from '#lib/server/auth';
 import { anmeldung_konfig } from '#lib/server/anmeldung_konfig';
 import { abgleich_wenn_faellig, alle_wenn_faellig } from '#lib/server/abgleich';
-import { bereich_reicht, schluessel_aufloesen } from '#lib/server/api_schluessel';
+import { bereich_reicht, klopfschluessel_loeschen, schluessel_aufloesen } from '#lib/server/api_schluessel';
 import { STATION_COOKIE, station_darf, station_pruefen, stationen_an, stations_cookie_optionen } from '#lib/server/station_geraet';
 import { koppeln_bremsen, waage_pruefen, waagen_an } from '#lib/server/waage_geraet';
 import { akzent_css, akzent_oder_standard } from '#lib/akzente';
@@ -75,6 +75,7 @@ export const init: ServerInit = async () => {
 	const lesen = ki_beschreiben();
 	if (lesen) console.log(`Styr: ${lesen}`);
 	await rezepte_umziehen();
+	void klopfschluessel_loeschen().catch((f) => console.warn('Styr: Schlüssel vom Anklopfen blieben liegen:', fuers_log(f)));
 	metriken_starten();
 	morgen_starten();
 	if (off_an()) {
@@ -234,22 +235,29 @@ const einlass: Handle = async ({ event, resolve }) => {
 	 * `/api/liste` und `/metrics`, für `/api/v1/` ist der Bereich `haushalt`
 	 * nötig. Die Befehle (`/api/v1/befehle`, `/api/mcp`) prüfen den Bereich je
 	 * Befehl selbst (lib/server/befehle/). Ohne Schlüssel gilt unter `/api/`
-	 * wie überall die Sitzung.
+	 * wie überall die Sitzung. Nur zum Anklopfen braucht es nichts von beidem.
 	 */
 	const ist_api = event.url.pathname.startsWith('/api/');
 	const ist_metrics = event.url.pathname === '/metrics';
 	const ist_api_v1 = event.url.pathname === '/api/v1' || event.url.pathname.startsWith('/api/v1/');
 	const ist_befehl = /^\/api\/v1\/befehle(\/|$)/.test(event.url.pathname);
+	// Pleje von nebenan hat noch keinen Schlüssel (lib/server/klopfen.ts).
+	if (event.url.pathname === '/api/v1/anklopfen') return fertigen(await resolve(event));
 	if (ist_api || ist_metrics) {
 		const kopf = event.request.headers.get('authorization')?.match(/^Bearer\s+(\S+)$/i);
 		if (kopf) {
 			const treffer = await schluessel_aufloesen(kopf[1], { probe: event.url.pathname === '/api/v1/info' });
 			if (!treffer) return json({ fehler: 'Dieser Schlüssel gilt nicht (mehr).' }, { status: 401 });
+			// Der vom Anklopfen (lib/server/klopfen.ts) taugt nur zum Verbinden.
+			const klopft = treffer.bereich === 'klopfen';
+			if (klopft && !['GET /api/v1/info', 'POST /api/v1/verbund', 'DELETE /api/v1/verbund/pleje'].includes(`${event.request.method} ${event.url.pathname}`)) {
+				return json({ fehler: 'Dieser Schlüssel taugt nur zum Verbinden.' }, { status: 403 });
+			}
 			if (treffer.benutzer) event.locals.benutzer = treffer.benutzer;
 			if (treffer.system) event.locals.apiSystem = { id: treffer.id, name: treffer.name };
 			event.locals.apiBereich = treffer.bereich;
 			event.locals.apiSchluessel = treffer.herkunft;
-			if (ist_api_v1 && !ist_befehl && !bereich_reicht(treffer.bereich, 'haushalt')) {
+			if (ist_api_v1 && !ist_befehl && !klopft && !bereich_reicht(treffer.bereich, 'haushalt')) {
 				return json(
 					{
 						fehler:

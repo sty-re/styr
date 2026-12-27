@@ -21,8 +21,9 @@ export type ApiV1Zugang =
  * - Ohne Benutzer und ohne Systemschlüssel: 401
  * - Schlüssel mit Bereich `liste`: 403 mit klarer Meldung
  * - Sitzung (ohne `apiBereich`) oder Schlüssel ab Bereich `haushalt`: erlaubt
+ * - Schlüssel vom Anklopfen (lib/server/klopfen.ts): nur, wo `klopfen` steht
  */
-export function v1_zugang(locals: App.Locals): ApiV1Zugang {
+export function v1_zugang(locals: App.Locals, { klopfen = false } = {}): ApiV1Zugang {
 	if (!locals.benutzer && !locals.apiSystem) {
 		return {
 			ok: false,
@@ -32,7 +33,7 @@ export function v1_zugang(locals: App.Locals): ApiV1Zugang {
 			)
 		};
 	}
-	if (locals.apiBereich && !bereich_reicht(locals.apiBereich, 'haushalt')) {
+	if (locals.apiBereich && !(klopfen && locals.apiBereich === 'klopfen') && !bereich_reicht(locals.apiBereich, 'haushalt')) {
 		return {
 			ok: false,
 			antwort: json(
