@@ -137,7 +137,7 @@ Oberflächentests, steht unter [Mitwirken](https://docs.sty.re/mitwirken/).
 
 - [styr-homeassistant](https://github.com/sty-re/styr-homeassistant): App und Integration für Home Assistant
 - [styr-waage](https://github.com/sty-re/styr-waage): eine Küchenwaage, die mit Styr spricht (Entwurf)
-- [Kvit](https://github.com/bryggers#der-schornsteinfeger-war-da): App für Post und Rechnungen aus Paperless-ngx, räumt auch [Kassenbons](docs/kassenbon.md) in den Vorrat (noch nicht öffentlich)
+- [Kvit](https://github.com/bryggers/kvit): App für Post und Rechnungen aus Paperless-ngx, räumt auch [Kassenbons](docs/kassenbon.md) in den Vorrat
 
 ## Lizenz
 
