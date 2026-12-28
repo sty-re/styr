@@ -70,6 +70,16 @@ jobs:
 
   vitest:
     runs-on: ubuntu-24.04
+    # Wenn wirklich zwei zugleich buchen, zeigt das nur ein echtes PostgreSQL:
+    # PGlite kennt bloß eine Verbindung und überspringt diese Tests.
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_DB: test
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -h 127.0.0.1 -U postgres -d test" --health-interval 5s --health-timeout 3s --health-retries 10
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -79,6 +89,13 @@ jobs:
           cache-dependency-path: app/package-lock.json
       - run: npm ci
       - run: npm test
+      # Nacheinander, beide leeren dieselbe Datenbank. Übersprungen gilt hier als Fehler.
+      - name: Zugleich, mit echtem PostgreSQL
+        env:
+          TEST_POSTGRES: postgres://postgres@127.0.0.1:5432/test
+        run: |
+          npx vitest run --no-file-parallelism --reporter=default --reporter=json --outputFile=/tmp/zugleich.json tests/zugleich.test.ts tests/kassenbon_zugleich.test.ts
+          jq -e '.numPassedTests > 0 and .numPendingTests == 0' /tmp/zugleich.json
       - run: npm test
         working-directory: cli
 
