@@ -2,6 +2,9 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2026-12-28: **Installation mit Docker Compose.** Die Standarddatei sichert nachts die Datenbank
+  und die Schlüssel. Einstellungen stehen in `.env`. Apps auf demselben Rechner finden sich
+  auch über ihre Standardports. Die Dateien fürs Anklopfen kommen aus Pleje.
 - 2026-12-28: **Dunkles Symbol für den Home-Bildschirm.** Wer das Symbol auch im hellen Stil dunkel haben möchte,
   öffnet in Safari `/dunkel/farbe.html` und fügt das Zeichen in der App-Farbe hinzu.
   Das bisherige Symbol bleibt unverändert.

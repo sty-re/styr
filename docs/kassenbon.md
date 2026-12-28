@@ -193,8 +193,11 @@ Kauf gehört dann dem Scan (`kaeufe_uebergeben()`).
 
 ## Mit Kvit verbinden
 
-Unterscheiden sich die Adressen nur im Namen (`styr.example.net`,
-`kvit.example.net`), steht die andere App in den Einstellungen unter
+Ein Beispiel für Styr und Kvit. Auf einem Rechner genügt ein gemeinsamer Hostname
+oder eine IP mit den Standardports (Styr 3000, Pleje 3100, Vink 3300, Kvit 3400).
+Auch getrennte Namen wie `styr.example.net` und `kvit.example.net` gehen.
+Beide Adressen müssen aus den Containern erreichbar sein. Prüfe vor dem Verbinden
+die angezeigte Adresse und vergleiche die Zahl auf beiden Seiten. Dann steht die andere App in den Einstellungen unter
 „Gefunden“. „Verbinden“ antippen, drüben die Zahl vergleichen und erlauben.
 Der Schlüssel, den Kvit dabei bekommt, öffnet nur die Befehle oben, wie das
 geht, steht in [api.md](api.md#anklopfen).

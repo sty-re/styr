@@ -11,7 +11,33 @@ Alles, was in Styr steht, liegt in der Datenbank, auch die Fotos von Rezepten, P
 
 Die Befehle gehen von der Compose-Datei aus der [Installation](/installation/) aus und laufen im Ordner mit der `docker-compose.yml`. Compose nennt die Volumes dort `styr_postgres` und `styr_geheim`.
 
-## Sichern
+## Nächtliche Sicherung
+
+Mit der Standarddatei läuft ein dritter Dienst. Er sichert zwischen 3 und 4 Uhr
+die mitgelieferte Datenbank und das Volume `geheim`. Er prüft den Dump und
+löscht erst nach einer erfolgreichen Sicherung Stände ab 30 Tagen.
+Pro Tag gibt es einen Stand. Vorzeitig sichern geht mit
+`docker compose run --rm sicherung jetzt`. Die Meldungen stehen in
+`docker compose logs sicherung`.
+
+Kopiere `sicherungen/`, die Compose-Datei und deine `.env` regelmäßig
+verschlüsselt auf einen anderen Rechner. Die Dateien enthalten Schlüssel.
+Für eine externe Datenbank brauchst du eine eigene Sicherung.
+
+Auf einem leeren Rechner vor dem ersten Start die Dateien zurückkopieren.
+Das Datum aus `sicherungen/styr-JJJJ-MM-TT` einsetzen.
+
+```sh
+docker compose run --rm sicherung zurueck 2026-12-28
+docker compose up -d
+```
+
+Der erste Befehl startet die Datenbank, prüft die Prüfsummen und spielt den
+Stand in einer Transaktion ein. Die Datenbank behält ihr neues Passwort.
+Die Schlüssel für Mitteilungen kommen aus der Sicherung. Bei vorhandenen
+Tabellen bricht der Befehl ab.
+
+## Alternative mit eigener Sicherung
 
 Die Datenbank, im laufenden Betrieb. `umask 077` sorgt dafür, dass nur du die Dateien lesen kannst:
 

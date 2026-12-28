@@ -24,63 +24,43 @@ services:
         condition: service_healthy
     ports:
       - ${STYR_PORT:-3000}:3000
+    env_file:
+      - path: .env
+        required: false
     environment:
       # Die Adresse, unter der Styr im Browser aufgerufen wird. SvelteKit
       # lehnt Formulare von anderen Adressen ab.
       ORIGIN: ${ORIGIN:-http://localhost:${STYR_PORT:-3000}}
       TZ: ${TZ:-Europe/Berlin}
-      BODY_SIZE_LIMIT: 10M
+      BODY_SIZE_LIMIT: ${BODY_SIZE_LIMIT:-10M}
       # Nur hinter einem Reverse-Proxy: x-forwarded-for. Dann bremst Styr
       # falsche Passwörter je Gerät und nicht für alle zusammen.
       ADDRESS_HEADER: ${ADDRESS_HEADER:-}
       XFF_DEPTH: ${XFF_DEPTH:-1}
-      # DATABASE_URL baut start.sh aus /geheim/db_passwort. Wer eine
-      # eigene Datenbank nimmt, setzt sie hier.
-      # DATABASE_URL: postgres://styr:passwort@host:5432/styr
-      #
-      # Freiwillig:
-      # Anmeldung über einen OIDC-Anbieter (Authentik, Keycloak, …).
-      # OIDC_ISSUER: https://auth.example.org/application/o/styr/
-      # OIDC_CLIENT_ID: styr
-      # OIDC_CLIENT_SECRET: ...
-      #
-      # Kontaktadresse für Web Push. Ohne Angabe die eigene https-Adresse.
-      # VAPID_SUBJECT: mailto:admin@example.org
-      #
-      # Einkaufsliste nach Home Assistant spiegeln (nur in diese Richtung).
-      # HA_BASIS: https://homeassistant.example.org
-      # HA_TOKEN: ...
-      # HA_LISTE: todo.einkaufsliste
-      #
-      # Zahlen im Prometheus-Textformat jede Minute an diese Adresse.
-      # METRIK_URL: http://victoriametrics:8428/api/v1/import/prometheus
-      #
-      # Unbekannte Strichcodes bei Open Food Facts nachschlagen.
-      # OPEN_FOOD_FACTS: an
-      # Kontakt in der Kennung bei Anfragen an Open Food Facts.
-      # OFF_KONTAKT: admin@example.org
-      #
-      # Scanstationen: ein festes Gerät mit Handscanner am Vorrat.
-      # STATIONEN: an
-      #
-      # Küchenwaagen, die über WLAN mit Styr sprechen.
-      # WAAGEN: an
-      #
-      # Rezepte von Fotos und aus Text lesen lassen, mit eigenem Schlüssel
-      # bei claude oder openai. Die Fotos und Texte gehen dorthin.
-      # KI_ANBIETER: claude
-      # KI_SCHLUESSEL: ...
-      # Oder ganz im eigenen Netz, etwa mit Ollama:
-      # KI_ANBIETER: kompatibel
-      # KI_ADRESSE: http://ollama:11434/v1
-      # KI_MODELL: qwen3-vl:8b
-      # Gesprochenes aufschreiben, auch mit einem eigenen Whisper-Server.
-      # KI_SPRACHE_ADRESSE: https://api.openai.com/v1
-      # KI_SPRACHE_SCHLUESSEL: ...
+      # Weitere Einstellungen kommen in .env neben dieser Datei.
     volumes:
       - geheim:/geheim
     logging:
       options: { max-size: '20m', max-file: '3' }
+
+  sicherung:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGDATABASE: styr
+      TZ: ${TZ:-Europe/Berlin}
+    volumes:
+      - geheim:/geheim
+      - ./sicherungen:/sicherungen
+    configs:
+      - nachtprogramm
+    entrypoint: [sh, /nachtprogramm]
+    command: [nacht]
+    logging:
+      options: { max-size: '5m', max-file: '2' }
 
   db:
     image: postgres:18-alpine
@@ -131,3 +111,68 @@ services:
 volumes:
   postgres:
   geheim:
+
+configs:
+  nachtprogramm:
+    content: |
+      # Läuft in postgres:18-alpine. Die Compose-Datei enthält dieses Skript vollständig.
+      set -eu
+      umask 077
+      export PGHOST=db PGUSER="$$PGDATABASE" PGCONNECT_TIMEOUT=10
+      export PGPASSWORD="$$(cat /geheim/db_passwort)"
+      cd /sicherungen
+
+      fehler() { echo "Sicherung: $$*" >&2; exit 1; }
+      pruefen() {
+          pg_restore --list "$$1/daten.dump" > /tmp/inhalt
+          grep -q ' TABLE public ' /tmp/inhalt || fehler "Keine Tabellen im Dump."
+          pg_restore --file=/dev/null "$$1/daten.dump"
+          test -s "$$1/geheim/db_passwort" || fehler "Datenbank-Passwort fehlt."
+      }
+      sichern() {
+          tag=$$(date +%F)
+          ziel="$$PGDATABASE-$$tag"
+          test ! -e "$$ziel" || fehler "Für heute gibt es schon eine Sicherung."
+          teil=$$(mktemp -d .teil-XXXXXXXX)
+          trap 'rm -rf "$$teil"' EXIT
+          pg_dump --format=custom --file="$$teil/daten.dump"
+          cp -a /geheim "$$teil/geheim"
+          pruefen "$$teil"
+          (cd "$$teil" && sha256sum daten.dump geheim/* > SHA256SUMS)
+          mv -T "$$teil" "$$ziel"
+          trap - EXIT
+          echo "$$ziel gesichert."
+          find . -mindepth 1 -maxdepth 1 -type d -name "$$PGDATABASE-????-??-??" -mtime +29 -exec rm -rf '{}' ';'
+      }
+      zurueck() {
+          case "$$1" in
+              [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;;
+              *) fehler "Datum als JJJJ-MM-TT angeben." ;;
+          esac
+          ziel="$$PGDATABASE-$$1"
+          (cd "$$ziel" && sha256sum -c SHA256SUMS >/dev/null)
+          pruefen "$$ziel"
+          # Die neue Datenbank hat ihr eigenes, bereits gültiges Passwort.
+          anzahl=$$(psql -XAt -v ON_ERROR_STOP=1 -c "select count(*) from pg_tables where schemaname not in ('pg_catalog','information_schema')")
+          test "$$anzahl" = 0 && test ! -e /geheim/vapid.json || fehler "Nur in eine leere Installation zurückspielen."
+          if test -f "$$ziel/geheim/vapid.json"; then
+              cp -p "$$ziel/geheim/vapid.json" /geheim/vapid.json.neu
+              chown 1001:1001 /geheim/vapid.json.neu
+              chmod 600 /geheim/vapid.json.neu
+          fi
+          pg_restore --exit-on-error --single-transaction --no-owner --no-acl -d "$$PGDATABASE" "$$ziel/daten.dump"
+          if test -f "$$ziel/geheim/vapid.json"; then mv /geheim/vapid.json.neu /geheim/vapid.json; fi
+          echo "$$ziel wiederhergestellt."
+      }
+      case "$$1" in
+          jetzt) sichern ;;
+          zurueck) zurueck "$${2:-}" ;;
+          nacht)
+              while :; do
+                  if test "$$(date +%H)" = 03 && test ! -d "$$PGDATABASE-$$(date +%F)"; then
+                      sh "$$0" jetzt
+                  fi
+                  sleep 300
+              done ;;
+          *) fehler "Erwartet jetzt, zurueck oder nacht." ;;
+      esac

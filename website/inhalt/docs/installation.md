@@ -9,11 +9,11 @@ reihe: 2
 
 Mit Home Assistant OS geht es einfacher: Styr läuft dann als App in Home Assistant, siehe [Home Assistant](/home-assistant/). Diese Seite ist für einen eigenen Server mit Docker.
 
-Styr besteht aus zwei Containern: der App und einer PostgreSQL-Datenbank. Beides beschreibt eine Compose-Datei, das fertige Abbild liegt unter `ghcr.io/sty-re/styr` für amd64 und arm64.
+Styr besteht aus drei Containern für App, PostgreSQL und Sicherung. Beides beschreibt eine Compose-Datei, das fertige Abbild liegt unter `ghcr.io/sty-re/styr` für amd64 und arm64.
 
 ## Voraussetzungen
 
-- Ein Linux-Server mit Docker und dem Compose-Plugin (`docker compose`).
+- Ein Linux-Server mit Docker und dem Compose-Plugin ab 2.24 (`docker compose`).
 - Eine Adresse, unter der Styr erreichbar ist. Für die App auf dem Home-Bildschirm, Mitteilungen und die Kamera braucht es HTTPS, siehe [unten](#https).
 
 ## Starten
@@ -54,7 +54,7 @@ STYR_PORT=3000
 TZ=Europe/Berlin
 ```
 
-Aus der `.env` liest Docker Compose nur die Werte, die in der Compose-Datei als `${NAME}` vorkommen. Für alles Weitere (OIDC, Home Assistant, …) stehen im Abschnitt `environment` von `styr` auskommentierte Zeilen. Einschalten und den Wert dort eintragen, oder als `OIDC_ISSUER: ${OIDC_ISSUER}` schreiben und den Wert in die `.env` legen. Alle Variablen stehen unter [Umgebungsvariablen](/umgebungsvariablen/).
+Die App bekommt alle Werte aus dieser Datei, auch für OIDC und Home Assistant. Schütze sie mit `chmod 600 .env`. Alle Variablen stehen unter [Umgebungsvariablen](/umgebungsvariablen/).
 
 ### ORIGIN
 
@@ -67,7 +67,7 @@ docker compose up -d
 
 ### Eigene Datenbank
 
-Wer ein vorhandenes Postgres nutzt, setzt `DATABASE_URL` im Abschnitt `environment` von `styr` und lässt den Dienst `db` weg:
+Wer ein vorhandenes Postgres nutzt, setzt `DATABASE_URL` in der `.env` und lässt die Dienste `db` und `sicherung` weg:
 
 ```env
 DATABASE_URL=postgres://styr:passwort@db.example.org:5432/styr
