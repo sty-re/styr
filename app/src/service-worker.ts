@@ -50,11 +50,11 @@ const GEDULD_MS = 4000;
 /** Alle anderen Seiten dürfen länger brauchen. Danach hängt vermutlich die Leitung, iOS selbst gäbe erst nach einer Minute auf. */
 const HOECHSTENS_MS = 12_000;
 
-// Die Startbilder holt iOS selbst; sie vorzuhalten wären 900 kB umsonst.
+// Die Startbilder holt iOS selbst. Die Symbolwahl braucht nur Safari beim Hinzufügen.
 // (Kit 3: Dateilisten in `$app/manifest`; im Entwickeln ist `immutable` leer.)
 const vorrat = [...immutable, ...assets]
 	.map((f) => f.path.replace(/^\//, ''))
-	.filter((f) => !f.startsWith('start/'))
+	.filter((f) => !f.startsWith('start/') && !f.startsWith('dunkel/'))
 	.map(mit_basis);
 const in_der_huelle = new Set(vorrat);
 
