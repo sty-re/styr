@@ -91,11 +91,10 @@ Verbunden liest Pleje den Vorrat an Batterien und setzt fehlende auf die Einkauf
 
 ### Anklopfen
 
-Verbinden, ohne einen Schlüssel zu kopieren. Ein Beispiel für Styr und Kvit. Auf einem Rechner genügt ein gemeinsamer Hostname
+Verbinden, ohne einen Schlüssel zu kopieren. Auf einem Rechner genügt ein gemeinsamer Hostname
 oder eine IP mit den Standardports (Styr 3000, Pleje 3100, Vink 3300, Kvit 3400).
 Auch getrennte Namen wie `styr.example.net` und `kvit.example.net` gehen.
-Beide Adressen müssen aus den Containern erreichbar sein. Prüfe vor dem Verbinden
-die angezeigte Adresse und vergleiche die Zahl auf beiden Seiten. Dann finden sich die Apps selbst. Die eine App klopft an und gibt einen Schlüssel mit, der nur zum Verbinden taugt. In der anderen tippt jemand „Erlauben“, dann tauscht sie ihn über den Verbund gegen einen eigenen (`brauche_schluessel`). Pleje und Kvit sprechen dasselbe Protokoll. Code: `lib/server/klopfen.ts`, in Kvit, Pleje, Styr und Vink dieselbe Datei, ebenso `lib/nachbar.ts` und `lib/server/kurz.ts`; was in Styr anders ist, steht in `klopfen_hier.ts`.
+Beide Adressen müssen aus den Containern erreichbar sein. Dann finden sich die Apps selbst. Die eine App klopft an und gibt einen Schlüssel mit, der nur zum Verbinden taugt. In der anderen tippt jemand „Erlauben“, dann tauscht sie ihn über den Verbund gegen einen eigenen (`brauche_schluessel`). Pleje und Kvit sprechen dasselbe Protokoll. Code: `lib/server/klopfen.ts`, in Kvit, Pleje, Styr und Vink dieselbe Datei, ebenso `lib/nachbar.ts` und `lib/server/kurz.ts`; was in Styr anders ist, steht in `klopfen_hier.ts`.
 
 - **`GET /api/v1/anklopfen?von=https://pleje.example.net`** – `{ "app": "styr", "nachbar": true }`. `nachbar` sagt, ob Styr aufmachte, wenn es von dort klopft. Mehr erfährt hier niemand.
 - **`POST /api/v1/anklopfen`** – Pleje oder Kvit klopft an:

@@ -9,7 +9,7 @@ reihe: 2
 
 Mit Home Assistant OS geht es einfacher: Styr läuft dann als App in Home Assistant, siehe [Home Assistant](/home-assistant/). Diese Seite ist für einen eigenen Server mit Docker.
 
-Styr besteht aus drei Containern für App, PostgreSQL und Sicherung. Beides beschreibt eine Compose-Datei, das fertige Abbild liegt unter `ghcr.io/sty-re/styr` für amd64 und arm64.
+Styr besteht aus drei Containern für App, PostgreSQL und Sicherung. Alle drei stehen in einer Compose-Datei, das fertige Abbild liegt unter `ghcr.io/sty-re/styr` für amd64 und arm64.
 
 ## Voraussetzungen
 
@@ -67,7 +67,7 @@ docker compose up -d
 
 ### Eigene Datenbank
 
-Wer ein vorhandenes Postgres nutzt, setzt `DATABASE_URL` in der `.env` und lässt die Dienste `db` und `sicherung` weg:
+Wer ein vorhandenes Postgres nutzt, setzt `DATABASE_URL` in der `.env` und entfernt `db`, `sicherung` und die Abhängigkeit `depends_on` der App.
 
 ```env
 DATABASE_URL=postgres://styr:passwort@db.example.org:5432/styr
