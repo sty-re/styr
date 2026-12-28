@@ -142,12 +142,11 @@
 		margin-bottom: var(--raum-5);
 	}
 	h2 {
-		font-size: var(--fussnote);
+		font-size: var(--kopfzeile);
 		font-weight: 600;
-		text-transform: uppercase;
-		letter-spacing: 0.04em;
+		line-height: 1.3;
 		color: var(--text-zweit);
-		padding: 0 var(--raum-4) var(--raum-2);
+		padding: 2px var(--raum-4) var(--raum-2);
 	}
 	.bild {
 		display: flex;
@@ -185,7 +184,7 @@
 		padding: 0 var(--raum-1);
 	}
 	.haupt {
-		min-height: var(--treffflaeche);
+		min-height: var(--zeile);
 		border: none;
 		border-radius: var(--radius-rund);
 		background: var(--akzent);

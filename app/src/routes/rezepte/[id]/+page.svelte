@@ -598,7 +598,7 @@
 		width: 100%;
 		aspect-ratio: 3 / 2;
 		object-fit: cover;
-		border-radius: var(--radius-gross);
+		border-radius: var(--radius);
 		background: var(--ruhend);
 		margin-bottom: var(--raum-4);
 	}
@@ -629,7 +629,7 @@
 		min-height: 64px;
 		padding: var(--raum-2) 0;
 		border: none;
-		border-radius: var(--radius-gross);
+		border-radius: var(--radius);
 		background: var(--flaeche);
 		color: var(--akzent);
 		font: inherit;
@@ -690,10 +690,10 @@
 		align-items: center;
 		gap: var(--raum-2);
 		width: 100%;
-		min-height: var(--treffflaeche);
+		min-height: var(--zeile);
 		padding: var(--raum-2) var(--raum-4);
 		border: none;
-		border-radius: var(--radius-gross);
+		border-radius: var(--radius);
 		background: var(--flaeche);
 		color: var(--akzent);
 		font: inherit;
@@ -910,11 +910,11 @@
 		margin: 0;
 		padding: 0;
 		background: var(--flaeche);
-		border-radius: var(--radius-gross);
-		border: 0.5px solid var(--linie);
+		border-radius: var(--radius);
 		overflow: hidden;
 	}
 
+	/* Zum Lesen, nicht zum Antippen: ohne Linien und enger als eine Zeile (52), damit viel auf den Schirm passt. */
 	.zutat {
 		display: flex;
 		align-items: center;
@@ -967,7 +967,7 @@
 	}
 
 	.planblatt h3 {
-		font-size: var(--hinweis);
+		font-size: var(--kopfzeile);
 		font-weight: 600;
 		padding: var(--raum-3) var(--raum-1) var(--raum-2);
 	}
@@ -989,8 +989,8 @@
 		gap: 2px;
 		min-height: 58px;
 		padding: 6px 0 4px;
-		border: 0.5px solid var(--linie);
-		border-radius: var(--radius);
+		border: none;
+		border-radius: var(--radius-innen);
 		background: var(--flaeche);
 		color: var(--text);
 		font: inherit;
@@ -1026,7 +1026,6 @@
 
 	.chip[aria-pressed='true'] {
 		background: var(--akzent);
-		border-color: var(--akzent);
 		color: var(--text-auf-akzent);
 	}
 
@@ -1047,8 +1046,7 @@
 	/* --- Gruppierte Zeilen in den Blättern --- */
 	.karte {
 		background: var(--flaeche);
-		border-radius: var(--radius-gross);
-		border: 0.5px solid var(--linie);
+		border-radius: var(--radius);
 		overflow: hidden;
 	}
 
@@ -1056,16 +1054,12 @@
 		margin-top: var(--raum-4);
 	}
 
-	.karte > :global(* + *) {
-		border-top: 0.5px solid var(--linie);
-	}
-
 	.zeile {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--raum-4);
-		min-height: var(--treffflaeche);
+		min-height: var(--zeile);
 		padding: var(--raum-2) var(--raum-4);
 		font-size: var(--koerper);
 	}

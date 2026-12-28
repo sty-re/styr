@@ -54,8 +54,8 @@
 		gap: var(--raum-2);
 		min-height: 44px;
 		margin-bottom: var(--raum-3);
-		padding: 0 var(--raum-3);
-		border-radius: var(--radius);
+		padding: 0 var(--raum-4);
+		border-radius: var(--radius-rund);
 		background: var(--linse);
 		color: var(--text-zweit);
 	}
@@ -85,7 +85,7 @@
 		flex: none;
 		width: 48px;
 		height: 48px;
-		border-radius: 10px;
+		border-radius: var(--radius-klein);
 		object-fit: cover;
 		background: var(--ruhend);
 	}

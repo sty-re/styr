@@ -118,7 +118,7 @@
 		justify-content: center;
 		width: var(--g);
 		height: var(--g);
-		border-radius: calc(var(--g) * 0.16);
+		border-radius: max(var(--radius-klein), calc(var(--g) * 0.16));
 		overflow: hidden;
 		background: #fff;
 		border: 0.5px solid var(--linie);

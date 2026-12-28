@@ -667,7 +667,7 @@
 
 	{#if gesucht && sichtbar.length === 0}
 		<p class="keine-treffer">Nichts mit „{suche.trim()}“ im Vorrat.</p>
-		<div class="treffer-aktionen">
+		<div class="karte treffer-aktionen">
 			<button type="button" class="treffer-zeile" onclick={() => ohne_code(suche.trim())}>
 				<span>„{suche.trim()}“ ohne Code eintragen</span>
 				<Symbol name="winkel-rechts" groesse="0.85em" />
@@ -680,7 +680,7 @@
 	{/if}
 
 	{#if w_angebot && !gesucht && !wiegen}
-		<div class="treffer-aktionen">
+		<div class="karte treffer-aktionen">
 			<button type="button" class="treffer-zeile" onclick={() => (w_waehlen = true)}>
 				<span>Auf der Waage: {gramm_zeigen(w_angebot.g)}</span>
 				<Symbol name="winkel-rechts" groesse="0.85em" />
@@ -694,7 +694,7 @@
 			<ul class="zeilen">
 				{#each data.eingang as e (e.produktId)}
 					<li>
-						<button type="button" class="eingang-zeile" onclick={() => eingang_oeffnen(e.produktId, e.scans)}>
+						<button type="button" class="eingang-zeile trennt" onclick={() => eingang_oeffnen(e.produktId, e.scans)}>
 							<ProduktFoto produktId={e.produktId} foto={e.foto} groesse={40} />
 							<span class="text">
 								<span class="name">{e.bezeichnung ?? `Code ${e.code}`}</span>
@@ -737,9 +737,9 @@
 			</Abschnittskopf>
 			<ul class="zeilen nachschub">
 				{#each nachschub as e (e.id)}
-					<li use:langer_druck={(rechteck) => (menue = { e, anker: rechteck })}>
+					<li class="trennt" use:langer_druck={(rechteck) => (menue = { e, anker: rechteck })}>
 						<div class="was">
-							<button type="button" class="text" onclick={() => aendern(e)}>
+							<button type="button" class="text kern" onclick={() => aendern(e)}>
 								<span class="name">{e.name}</span>
 								<span class="grund" class:dringend={e.zustand === 'leer' || e.stufe === 'abgelaufen'}>{grund(e) || '\u00a0'}</span>
 								<span class="nur-vorlesen">, ändern</span>
@@ -813,11 +813,11 @@
 								ausfuehren: () => entfernen(e.id)
 							}}
 						>
-							<div class="zeile">
+							<div class="zeile trennt">
 								<!-- Tipp auf den Namen: ändern (Blatt). -->
 								<!-- Ohne aria-label: Der Name kommt aus dem sichtbaren Inhalt,
 								     samt „geht zur Neige“ und Haltbarkeit (styr-intern #38). -->
-								<button type="button" class="text" onclick={() => aendern(e)}>
+								<button type="button" class="text kern" onclick={() => aendern(e)}>
 									<span class="titel">
 										<span class="name">{e.name}</span>
 										{#if e.zustand === 'knapp' || e.zustand === 'leer'}
@@ -1024,7 +1024,7 @@
 							ausfuehren: () => packung_loeschen(b, c)
 						}}
 					>
-						<button type="button" class="blatt-zeile blatt-knopfzeile packung" onclick={() => packung_oeffnen(b, c)}>
+						<button type="button" class="blatt-zeile blatt-knopfzeile packung trennt" onclick={() => packung_oeffnen(b, c)}>
 							<span class="packung-was">
 								<span>{menge_zeigen(c.menge, b.einheit)}</span>
 								{#if c.los || c.serie}<span class="packung-los">{c.serie ? `Nr. ${c.serie}` : `Los ${c.los}`}</span>{/if}
@@ -1370,7 +1370,7 @@
 				{#if e_kamera}
 					<div class="blatt-zeile scan-richtung-zeile">
 						<span id="scan-richtung-titel">Dieser Scan</span>
-						<div class="scan-richtung" role="radiogroup" aria-labelledby="scan-richtung-titel">
+						<div class="segmente scan-richtung" role="radiogroup" aria-labelledby="scan-richtung-titel">
 							<button type="button" role="radio" aria-checked={e_richtung === 'aus'} class:wahl={e_richtung === 'aus'} onclick={() => (e_richtung_gewaehlt = 'aus')}>Entnehmen</button>
 							<button type="button" role="radio" aria-checked={e_richtung === 'ein'} class:wahl={e_richtung === 'ein'} onclick={() => (e_richtung_gewaehlt = 'ein')}>Einräumen</button>
 						</div>
@@ -1565,27 +1565,15 @@
 		flex-wrap: wrap;
 		gap: var(--raum-2);
 	}
+	/* Form und Gleiten in app.css (`.segmente`). In der Akzentfarbe, weil man sie
+	   beim Scannen im Augenwinkel sehen soll. */
 	.scan-richtung {
-		display: grid;
-		grid-template-columns: 1fr 1fr;
-		background: var(--flaeche-gedrueckt);
-		border-radius: 9px;
-		padding: 2px;
 		flex: 1 1 12rem;
 	}
-	.scan-richtung button {
-		border: none;
-		background: none;
-		color: inherit;
-		font: inherit;
-		font-weight: 600;
-		font-size: 0.95rem;
-		border-radius: 7px;
-		min-height: 36px;
-		cursor: pointer;
+	.scan-richtung::before {
+		background: var(--akzent);
 	}
 	.scan-richtung button.wahl {
-		background: var(--akzent);
 		color: var(--text-auf-akzent);
 	}
 	.kamera-fuss {
@@ -1610,11 +1598,10 @@
 	}
 	.eingang-titel {
 		margin: 0;
-		padding: 0 var(--raum-4) var(--raum-2);
-		font-size: var(--fussnote);
+		padding: 2px var(--raum-4) var(--raum-2);
+		font-size: var(--kopfzeile);
 		font-weight: 600;
-		text-transform: uppercase;
-		letter-spacing: 0.04em;
+		line-height: 1.3;
 		color: var(--signal-knapp);
 	}
 	.eingang-zeile {
@@ -1622,7 +1609,9 @@
 		align-items: center;
 		gap: var(--raum-3);
 		width: 100%;
+		min-height: var(--zeile);
 		padding: 0 var(--raum-4);
+		--trenner-links: calc(var(--raum-4) + 40px + var(--raum-3));
 		border: none;
 		background: none;
 		color: inherit;
@@ -1699,37 +1688,19 @@
 		color: var(--text-dritt);
 		flex: none;
 	}
-	.segmente {
-		display: flex;
-		gap: 2px;
-		padding: 2px;
-		border-radius: 9px;
-		background: var(--flaeche-gedrueckt);
-	}
+	/* „Verbrauchsdatum“ und „Mindestens haltbar“ sind lang. */
 	.segmente button {
-		flex: 1;
-		min-height: 36px;
 		padding: 0 var(--raum-2);
-		border: none;
-		border-radius: 7px;
-		background: none;
-		font: inherit;
 		font-size: var(--fussnote);
-		color: var(--text);
-	}
-	.segmente button.an {
-		background: var(--flaeche-hoch);
-		box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
-		font-weight: 600;
 	}
 
 	.blatt-ueberschrift {
-		margin: var(--raum-5) 0 var(--raum-2);
-		padding: 0 var(--raum-4);
-		font-size: var(--fussnote);
+		margin: var(--raum-5) 0 0;
+		padding: 2px var(--raum-4) var(--raum-2);
+		font-size: var(--kopfzeile);
+		font-weight: 600;
+		line-height: 1.3;
 		color: var(--text-zweit);
-		text-transform: uppercase;
-		letter-spacing: 0.04em;
 	}
 	/* Produktfotos (2026-12-06) */
 	.eingang-kopf.mit-foto {
@@ -1740,6 +1711,10 @@
 	.eingang-kopf.mit-foto .blatt-fussnote {
 		margin: 0;
 		padding: 0;
+	}
+	/* Die Linie beginnt beim Namen, nicht unter dem Foto. */
+	.code-zeile:has(> :global(.foto-rahmen)) {
+		--trenner-links: calc(var(--raum-4) + 36px + var(--raum-4));
 	}
 	.code-zeile {
 		border: none;
@@ -1768,10 +1743,10 @@
 		display: flex;
 		align-items: center;
 		gap: var(--raum-2);
-		padding: 0 var(--raum-3);
+		padding: 0 var(--raum-4);
 		margin-bottom: var(--raum-5);
-		min-height: 36px;
-		border-radius: var(--radius-klein);
+		min-height: var(--treffflaeche);
+		border-radius: var(--radius-rund);
 		background: var(--ruhend);
 		color: var(--text-zweit);
 	}
@@ -1779,7 +1754,7 @@
 	.suche input {
 		flex: 1;
 		min-width: 0;
-		min-height: 36px;
+		min-height: var(--treffflaeche);
 		border: none;
 		background: none;
 		outline: none;
@@ -1804,8 +1779,7 @@
 	   Gruppe, Text in der Akzentfarbe wie Knopfzeilen in iOS. */
 	.treffer-aktionen {
 		background: var(--flaeche);
-		border: 0.5px solid var(--linie);
-		border-radius: var(--radius-gross);
+		border-radius: var(--radius);
 		overflow: hidden;
 		margin-bottom: var(--raum-5);
 	}
@@ -1816,7 +1790,7 @@
 		justify-content: space-between;
 		gap: var(--raum-3);
 		width: 100%;
-		min-height: var(--treffflaeche);
+		min-height: var(--zeile);
 		padding: var(--raum-2) var(--raum-4);
 		border: none;
 		background: none;
@@ -1825,10 +1799,6 @@
 		text-align: left;
 		cursor: pointer;
 		-webkit-tap-highlight-color: transparent;
-	}
-
-	.treffer-zeile + .treffer-zeile {
-		border-top: 0.5px solid var(--linie);
 	}
 
 	.treffer-zeile:active {
@@ -1870,7 +1840,7 @@
 
 	h2 {
 		margin: 0;
-		font-size: var(--fussnote);
+		font-size: var(--kopfzeile);
 	}
 
 	/* Die Überschrift ist der Knopf: ganze Breite, genug Höhe zum
@@ -1881,15 +1851,14 @@
 		gap: var(--raum-2);
 		width: 100%;
 		min-height: var(--treffflaeche-eng);
-		padding: 0 var(--raum-4) var(--raum-2);
+		padding: 2px var(--raum-4) var(--raum-2);
 		background: none;
 		border: none;
 		cursor: pointer;
 		font-size: inherit;
 		font-weight: 600;
-		text-transform: uppercase;
-		letter-spacing: 0.04em;
-		color: var(--text-zweit);
+		line-height: 1.3;
+		color: var(--text);
 		text-align: left;
 		-webkit-touch-callout: none;
 		-webkit-user-select: none;
@@ -1903,9 +1872,8 @@
 	.zusammenfassung {
 		flex: 1;
 		min-width: 0;
+		font-size: var(--unterzeile);
 		font-weight: 400;
-		text-transform: none;
-		letter-spacing: 0;
 		color: var(--text-zweit);
 		overflow: hidden;
 		text-overflow: ellipsis;
@@ -1948,13 +1916,8 @@
 		margin: 0;
 		padding: 0;
 		background: var(--flaeche);
-		border-radius: var(--radius-gross);
-		border: 0.5px solid var(--linie);
+		border-radius: var(--radius);
 		overflow: hidden;
-	}
-
-	.zeilen li + li {
-		border-top: 0.5px solid var(--linie);
 	}
 
 	/* --- Braucht Nachschub (2026-12-13) ---
@@ -1985,7 +1948,7 @@
 		grid-template-columns: subgrid;
 		align-items: center;
 		padding: 0 var(--raum-4);
-		min-height: var(--treffflaeche);
+		min-height: var(--zeile);
 	}
 
 	.was {
@@ -2048,6 +2011,7 @@
 		display: flex;
 		align-items: center;
 		gap: var(--raum-3);
+		min-height: var(--zeile);
 		padding: 0 var(--raum-4);
 	}
 
@@ -2092,9 +2056,7 @@
 		white-space: nowrap;
 		font-size: var(--bildunterschrift);
 		font-weight: 600;
-		text-transform: uppercase;
-		letter-spacing: 0.03em;
-		padding: 2px 7px;
+		padding: 2px var(--raum-2);
 		border-radius: var(--radius-rund);
 	}
 
@@ -2188,7 +2150,7 @@
 		display: flex;
 		align-items: center;
 		height: 32px;
-		border-radius: 9px;
+		border-radius: var(--radius-rund);
 		background: var(--ruhend);
 		overflow: hidden;
 	}

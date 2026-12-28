@@ -81,7 +81,6 @@
 
 <style>
 	.code-form {
-		border-top: 0.5px solid var(--linie);
 		background: var(--flaeche-tief, transparent);
 	}
 	.code-foto {

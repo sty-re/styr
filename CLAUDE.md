@@ -299,6 +299,7 @@ Werte liest der Server beim Start. Lokal bauen mit
 | [docs/api.md](docs/api.md) | Schnittstelle `/api/liste` und `/api/v1/` samt [api-v1.openapi.yaml](docs/api-v1.openapi.yaml) |
 | [docs/mcp-cli.md](docs/mcp-cli.md) | Befehlsverzeichnis, MCP-Server, CLI `styr`: Aufbau, Rechte, Anmelden, Prüfen |
 | [docs/oberflaeche.md](docs/oberflaeche.md) | Gestaltungsgrundlage, HIG-Belege, Kontrastwerte |
+| [docs/oberflaeche-masse.md](docs/oberflaeche-masse.md) | Maße ab 2026-12-28: Rundungen, Zeilenhöhen, Trennlinien, Umschalter, Schriftgrößen. Vor jeder neuen Ansicht lesen |
 | [docs/symbole.md](docs/symbole.md) | Symbole aus Framework7 Icons: Werkzeug, Zuordnung, Herkunft |
 | [docs/oberflaeche-glas.md](docs/oberflaeche-glas.md) | Glas und Tab-Kapsel am iPhone (ab 2026-12-10), iPad und Mac ohne Glas mit fester Seitenleiste (ab 2026-12-13), Rezeptspalte, Blätter und Menüs |
 | [docs/oberflaeche-heute.md](docs/oberflaeche-heute.md) | Startseite: Kacheln, Namen unter den Zahlen und Rezeptfoto ab 2026-12-13 |

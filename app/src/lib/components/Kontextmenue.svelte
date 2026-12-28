@@ -174,7 +174,8 @@
 
 	.menue {
 		position: absolute;
-		min-width: 15rem;
+		/* Bei großer Schrift wären 15rem breiter als das iPhone, und das Menü fehlte links. */
+		min-width: min(15rem, calc(100% - 16px));
 		max-width: calc(100% - 16px);
 		max-height: calc(100% - 16px);
 		overflow-y: auto;
@@ -183,7 +184,7 @@
 		   Transparenz wird es deckend (app.css, `.glas`). */
 		--glas-grund: var(--glas-dick);
 		--glas-unschaerfe: 28px;
-		border-radius: 22px;
+		border-radius: var(--radius);
 		outline: none;
 	}
 
@@ -211,29 +212,36 @@
 		padding: var(--raum-1) var(--raum-2);
 	}
 
+	/* Form und Gleiten in app.css (`.segmente`), hier nur kleiner beschriftet. */
 	.segmente {
-		display: flex;
-		gap: 2px;
-		padding: 2px;
-		border-radius: 9px;
-		background: var(--flaeche-gedrueckt);
+		background: var(--linse);
 	}
 
 	.segmente button {
 		flex: 1;
 		justify-content: center;
-		min-height: 36px;
+		min-height: 32px;
 		padding: 0 var(--raum-2);
-		border: none;
-		border-radius: 7px;
+		border-radius: inherit;
 		font-size: var(--fussnote);
+		font-weight: 500;
 		color: var(--text);
 	}
 
 	.segmente button.an {
-		background: var(--flaeche-hoch);
-		box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
 		font-weight: 600;
+	}
+
+	.segmente button:active,
+	.segmente button:focus-visible {
+		background: none;
+	}
+
+	/* Die Einträge darunter werden grau, hier läge das Grau unter der hellen Fläche.
+	   Nur mit der Tastatur: `zeiger` setzt das Layout beim Tippen (app.css). */
+	:global(html:not(.zeiger)) .segmente button:focus-visible {
+		outline: 3px solid var(--akzent);
+		outline-offset: -3px;
 	}
 
 	.titel {
@@ -244,6 +252,7 @@
 	}
 
 	button {
+		position: relative;
 		display: flex;
 		align-items: center;
 		gap: var(--raum-2);
@@ -252,16 +261,25 @@
 		padding: 0 var(--raum-4) 0 var(--raum-2);
 		background: none;
 		border: none;
-		border-top: 0.5px solid color-mix(in srgb, var(--linie) 70%, transparent);
 		color: var(--text);
 		font: inherit;
 		text-align: left;
 		cursor: pointer;
 	}
 
-	.titel + button,
-	button:first-child {
-		border-top: none;
+	/* Linien 16 px vor beiden Rändern, wie in den Listen. */
+	button[role='menuitem']:not(:first-child, .titel + button)::before {
+		content: '';
+		position: absolute;
+		top: 0;
+		right: var(--raum-4);
+		left: var(--raum-4);
+		border-top: 0.5px solid var(--trenner, color-mix(in srgb, var(--linie) 70%, transparent));
+	}
+
+	button:active::before,
+	button:active + button::before {
+		--trenner: transparent;
 	}
 
 	button:active,

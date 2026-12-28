@@ -260,7 +260,7 @@
 		min-height: 6.5rem;
 		padding: var(--raum-3) var(--raum-4);
 		background: var(--flaeche);
-		border-radius: var(--radius-gross);
+		border-radius: var(--radius);
 		color: var(--text);
 		text-decoration: none;
 		-webkit-tap-highlight-color: transparent;
@@ -398,6 +398,12 @@
 		font-size: var(--unterzeile);
 		color: var(--text-zweit);
 		line-height: 1.35;
+		/* Sonst läge ein langes Wort bei großer Schrift unter dem Foto. */
+		overflow-wrap: anywhere;
+		hyphens: auto;
+		hyphenate-limit-chars: 12 5 5;
+		-webkit-hyphenate-limit-before: 5;
+		-webkit-hyphenate-limit-after: 5;
 	}
 
 	.namen {

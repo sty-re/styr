@@ -115,7 +115,7 @@
 		height: 200px;
 		max-width: 260px;
 		object-fit: cover;
-		border-radius: 10px;
+		border-radius: var(--radius-klein);
 	}
 
 	li button {

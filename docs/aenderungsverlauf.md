@@ -2,6 +2,22 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2026-12-28: **Neue Maße, wie in den Nachbar-Apps.** Listen, Karten und
+  Schalter sehen jetzt aus wie in iOS 27. Karten sind runder (26 statt 18) und
+  haben keinen Rand mehr, Blätter 38 px. Eine Zeile ist mindestens 52 px hoch,
+  mit zwei Zeilen Text 60. Trennlinien beginnen beim Text und enden 16 px vor
+  dem Rand. Überschriften und kleine Marken stehen nicht mehr in
+  Großbuchstaben. Umschalter, Suchfelder und Knöpfe sind Kapseln, der Schalter
+  ist breiter. Alle Werte stehen in
+  [oberflaeche-masse.md](oberflaeche-masse.md). Dazu:
+  - Unter dem Finger wird im Vorrat und bei den Lagerorten die ganze Zeile
+    grau, und die Linien an ihr verschwinden.
+  - Große Schrift: Die Titel wachsen nach Apples Tabelle, bei der größten Stufe
+    auf 60 statt 106 px. „Einkaufsliste“ und „Einstellungen“ laufen nicht mehr
+    aus dem Bild, die Leisten auch nicht.
+  - Die Fläche im Umschalter gleitet zum gewählten Feld. Zu treffen sind auch
+    dort 44 px.
+
 - 2026-12-28: **Kvit verbindet sich, ohne dass jemand einen Schlüssel
   kopiert.** Wie bei Pleje: Steht Kvit nebenan, erscheint es unter
   Einstellungen › Verbindungen als „Gefunden“. „Verbinden“ antippen, dort die

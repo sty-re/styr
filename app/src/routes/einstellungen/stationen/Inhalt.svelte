@@ -174,17 +174,15 @@
 		margin-bottom: var(--raum-5);
 	}
 	h2 {
-		font-size: var(--fussnote);
+		font-size: var(--kopfzeile);
 		font-weight: 600;
-		text-transform: uppercase;
-		letter-spacing: 0.04em;
+		line-height: 1.3;
 		color: var(--text-zweit);
-		padding: 0 var(--raum-4) var(--raum-2);
+		padding: 2px var(--raum-4) var(--raum-2);
 	}
 	.karte {
 		background: var(--flaeche);
-		border-radius: var(--radius-gross);
-		border: 0.5px solid var(--linie);
+		border-radius: var(--radius);
 		overflow: hidden;
 	}
 	.zeile {
@@ -192,14 +190,11 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--raum-4);
-		min-height: var(--treffflaeche);
-		padding: var(--raum-2) var(--raum-4);
+		min-height: var(--zeile);
+		/* Zwei Zeilen Text werden damit 60 px hoch. */
+		padding: 9px var(--raum-4);
 		font-size: var(--koerper);
 		color: var(--text);
-	}
-	.zeile + .zeile,
-	.koppel + .zeile {
-		border-top: 0.5px solid var(--linie);
 	}
 	.knopfzeile {
 		width: 100%;

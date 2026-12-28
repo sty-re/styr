@@ -183,7 +183,7 @@
 
 {#snippet zutat(b: Bedarf)}
 	<li>
-		<div class="zeile">
+		<div class="zeile trennt">
 			<div class="text">
 				<div class="titel-zeile">
 					<span class="name">{b.name}</span>
@@ -443,8 +443,8 @@
 		justify-content: space-between;
 		gap: var(--raum-2);
 		background: var(--flaeche);
-		border: 0.5px solid var(--linie);
-		border-radius: var(--radius-gross);
+		min-height: var(--zeile);
+		border-radius: var(--radius);
 		padding: 0 var(--raum-2);
 		margin-bottom: var(--raum-4);
 	}
@@ -497,9 +497,8 @@
 
 	.tage > li {
 		background: var(--flaeche);
-		border: 0.5px solid var(--linie);
-		border-radius: var(--radius-gross);
-		padding: var(--raum-2) var(--raum-4);
+		border-radius: var(--radius);
+		padding: var(--raum-3) var(--raum-4);
 	}
 
 	/* Heute ist der Tag, auf den man zuerst schaut: zart getönt wie die
@@ -509,19 +508,20 @@
 		--text-zweit: color-mix(in srgb, var(--text) 78%, transparent);
 		--text-dritt: var(--text-zweit);
 		background: var(--akzent-leise);
-		border-color: transparent;
 	}
 
 	@media (prefers-contrast: more) {
 		.tage > li.heute {
-			border-color: var(--akzent);
+			box-shadow: inset 0 0 0 1px var(--akzent);
 		}
 	}
 
 	.kopf {
 		display: flex;
+		/* Bei großer Schrift rückt „+ noch etwas“ ganz unter den Tag. */
+		flex-wrap: wrap;
 		align-items: baseline;
-		gap: var(--raum-2);
+		gap: 0 var(--raum-2);
 		min-height: var(--treffflaeche-eng);
 	}
 
@@ -646,6 +646,7 @@
 		background: none;
 		color: var(--akzent);
 		font-size: var(--unterzeile);
+		white-space: nowrap;
 		cursor: pointer;
 	}
 
@@ -714,8 +715,8 @@
 		min-width: 0;
 		min-height: var(--treffflaeche);
 		padding: 0 var(--raum-3);
-		border: 0.5px solid var(--linie);
-		border-radius: var(--radius-klein);
+		border: none;
+		border-radius: var(--radius-rund);
 		background: var(--flaeche-tief);
 		color: var(--text);
 		font-size: var(--koerper);
@@ -748,7 +749,7 @@
 		min-height: var(--treffflaeche);
 		padding: 0 var(--raum-5);
 		border: none;
-		border-radius: var(--radius-klein);
+		border-radius: var(--radius-rund);
 		background: var(--akzent);
 		color: var(--text-auf-akzent);
 		font-size: var(--koerper);
@@ -765,8 +766,7 @@
 	/* --- Noch besorgen --- */
 	.karte {
 		background: var(--flaeche);
-		border-radius: var(--radius-gross);
-		border: 0.5px solid var(--linie);
+		border-radius: var(--radius);
 		overflow: hidden;
 	}
 
@@ -774,12 +774,6 @@
 		list-style: none;
 		margin: 0;
 		padding: 0;
-	}
-
-	.zeilen li + li .zeile,
-	.zeilen + .schon-da,
-	.schon-da + .zeilen .zeile {
-		border-top: 0.5px solid var(--linie);
 	}
 
 	/* Zusammengefasst, was da ist (disclosure-controls.md: „hide details
@@ -821,7 +815,7 @@
 		justify-content: space-between;
 		gap: var(--raum-3);
 		padding: var(--raum-2) var(--raum-4);
-		min-height: var(--treffflaeche);
+		min-height: var(--zeile);
 	}
 
 	.text {
@@ -844,9 +838,7 @@
 	.marke {
 		font-size: var(--bildunterschrift);
 		font-weight: 600;
-		text-transform: uppercase;
-		letter-spacing: 0.03em;
-		padding: 2px 7px;
+		padding: 2px var(--raum-2);
 		border-radius: var(--radius-rund);
 	}
 

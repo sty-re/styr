@@ -101,10 +101,10 @@
 	/* Wie das Eingabefeld in Feld.svelte. */
 	select {
 		width: 100%;
-		min-height: var(--treffflaeche);
+		min-height: var(--zeile);
 		padding: 0 var(--raum-3);
 		border: 1px solid var(--linie-stark);
-		border-radius: var(--radius);
+		border-radius: var(--radius-rund);
 		background: var(--flaeche-hoch);
 		color: var(--text);
 		font: inherit;

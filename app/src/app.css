@@ -84,10 +84,17 @@
 	--rand-oben: max(var(--raum-4), env(safe-area-inset-top));
 
 	/* --- Radien -------------------------------------------------------- */
+	/* Nach iOS 27, in allen Apps der Familie gleich (2026-12-28): Karten 26 px,
+	   auf der Seite wie im Blatt, Blätter 38 px. Eine einzelne Zeile (52 px) wird
+	   damit von selbst zur Kapsel. Was mit 8 px Abstand in einer Karte liegt, ist
+	   zu ihr konzentrisch (26 − 8). Klein sind nur Vorschaubilder. */
+	--radius: 26px;
+	--radius-innen: 18px;
 	--radius-klein: 8px;
-	--radius: 12px;
-	--radius-gross: 18px;
+	--radius-gross: 38px;
 	--radius-rund: 999px;
+	/* So hoch ist eine Zeile mindestens, ein Knopf über die ganze Breite auch. */
+	--zeile: 52px;
 
 	/* --- Schatten ------------------------------------------------------ */
 	--schatten-schwebend: 0 1px 3px rgba(0, 0, 0, 0.08), 0 8px 24px rgba(0, 0, 0, 0.1);
@@ -106,21 +113,26 @@
 
 	/* Grundschrift 17 px, der Standard aus typography.md. Auf iPhone und
 	   iPad ersetzt sie der @supports-Block unten durch Dynamic Type. Alle
-	   Groessen unten sind Vielfache davon, nicht feste Pixel. */
+	   Groessen unten haengen daran. */
 	font: -apple-system-body;
 	font-family: var(--schrift);
 	font-size: 17px;
 
-	--gross-titel: 2em;
-	--titel-1: 1.65em;
-	--titel-2: 1.3em;
-	--titel-3: 1.18em;
+	/* Apples Tabelle (typography.md › Dynamic Type) als Formel: Grundgröße
+	   plus fester Betrag, die Titel bei den großen Stufen gedämpft, Kleines
+	   nie unter 12 und 11 px. Feste Vielfache machten aus dem großen Titel
+	   bei „AX5“ 106 px, Apple nimmt 60. Die krummen Beträge treffen bei 17 px
+	   genau die Maße, mit denen alles gebaut ist. */
+	--gross-titel: min(1em + 17px, 0.667em + 24.7px);
+	--titel-1: min(1em + 11.05px, 0.8em + 15.6px);
+	--titel-2: calc(1em + 5.1px);
+	--titel-3: calc(1em + 3.06px);
 	--kopfzeile: 1em;
 	--koerper: 1em;
-	--hinweis: 0.94em;
-	--unterzeile: 0.88em;
-	--fussnote: 0.76em;
-	--bildunterschrift: 0.7em;
+	--hinweis: calc(1em - 1.02px);
+	--unterzeile: min(1em - 2.04px, 0.933em - 0.5px);
+	--fussnote: max(12px, min(1em - 4.08px, 0.833em - 0.2px));
+	--bildunterschrift: max(11px, min(1em - 5.1px, 0.833em - 1.2px));
 
 	color-scheme: light dark;
 	accent-color: var(--akzent);
@@ -451,6 +463,20 @@ html.zeiger :focus-visible:not(input, textarea, select) {
 	outline-offset: -3px;
 }
 
+/* Füllt ein Knopf die ganze Zeile, folgt sein Ring in der ersten und letzten
+   den Ecken der Karte (26), sonst schnitte sie ihm die Ecken ab. Was nur ein
+   Stück der Zeile ist (der Name im Vorrat), behält die kleine Rundung. */
+:where(.karte, .blatt-karte) > :is(a, button):first-child:focus-visible,
+:is(li, .huelle):first-child .trennt:focus-visible {
+	border-start-start-radius: var(--radius);
+	border-start-end-radius: var(--radius);
+}
+:where(.karte, .blatt-karte) > :is(a, button):is(:last-child, :has(+ [hidden]:last-child)):focus-visible,
+:is(li, .huelle):last-child .trennt:focus-visible {
+	border-end-start-radius: var(--radius);
+	border-end-end-radius: var(--radius);
+}
+
 /* Eingabefelder in einer Kapsel („Was fehlt?“, Suche)
    tragen selbst keinen Ring; den Fokus zeigt die Kapsel (Issue #49). */
 :where(.eingabe, .suche):has(input:focus-visible) {
@@ -471,6 +497,149 @@ html.zeiger :focus-visible:not(input, textarea, select) {
 }
 
 /* --- Wiederkehrende Bausteine --------------------------------------------- */
+
+/* Trennlinie in einer Karte (iOS 27, 2026-12-28): links auf der Achse des
+   Textes, rechts 16 px vor dem Rand. Sie gehört zur unteren von zwei Zeilen und
+   kommt von selbst: in `.karte` und `.blatt-karte` an jedes Kind außer dem ersten,
+   in einer Liste und in einer Wischzeile an das Element mit der Klasse `trennt`.
+   Beginnt der Text weiter innen, weil ein Bild davorsteht, sagt es
+   `--trenner-links`. Eine Karte, die keine Zeilen hat, sondern eine Meldung, heißt
+   dazu `schild`. */
+:is(.karte:not(.schild, .farbwahl), .blatt-karte) > :not([type='hidden']) + :not(.huelle),
+:is(.karte, .blatt-karte) > * + .huelle .trennt,
+li + li.trennt,
+li + li .trennt {
+	position: relative;
+}
+
+:is(.karte:not(.schild, .farbwahl), .blatt-karte) > :not([type='hidden']) + :not(.huelle)::before,
+:is(.karte, .blatt-karte) > * + .huelle .trennt::before,
+li + li.trennt::before,
+li + li .trennt::before {
+	content: '';
+	position: absolute;
+	top: 0;
+	right: var(--raum-4);
+	left: var(--trenner-links, var(--raum-4));
+	border-top: 0.5px solid var(--trenner, var(--linie));
+	pointer-events: none;
+}
+
+/* Unter dem Finger wird die Zeile grau, und die Linien über und unter ihr
+   verschwinden, wie im System. `kern` heißt der Knopf, der nur ein Stück der
+   Zeile ist und trotzdem für sie steht. Die Farbe steht an der Linie selbst, an
+   der Zeile vererbte sie sich in alles, was darin liegt. */
+:is(.karte, .blatt-karte) > :is(a, button):active::before,
+:is(.karte, .blatt-karte) > :is(a, button):active + *::before,
+:is(.karte, .blatt-karte) > :has(> .kern:active)::before,
+:is(.karte, .blatt-karte) > :has(> .kern:active) + *::before,
+.trennt:is(a, button):active::before,
+.trennt:has(.kern:active)::before,
+:is(li, .huelle):has(.trennt:is(a, button):active, .kern:active) + :is(li, .huelle) .trennt::before,
+li:has(.kern:active) + li.trennt::before {
+	--trenner: transparent;
+}
+
+.trennt:has(.kern:active),
+:is(.karte, .blatt-karte) > :has(> .kern:active) {
+	background: var(--flaeche-gedrueckt);
+}
+
+/* Segmentierte Steuerung (segmented-controls.md), als Kapsel wie in iOS 27.
+   Die helle Fläche ist eine für alle Felder und gleitet zum neuen. Wo sie
+   steht, liest sie an den Feldern ab, die alle gleich breit sind. */
+.segmente {
+	--feld: 0;
+	--felder: 2;
+	position: relative;
+	display: flex;
+	padding: 2px;
+	border-radius: var(--radius-rund);
+	background: var(--ruhend);
+	margin: 0;
+}
+
+.segmente:has(> :nth-child(3)) {
+	--felder: 3;
+}
+.segmente:has(> :nth-child(4)) {
+	--felder: 4;
+}
+.segmente:has(> :nth-child(5)) {
+	--felder: 5;
+}
+.segmente:has(> :nth-child(2):is([aria-current='page'], [aria-pressed='true'], [aria-checked='true'])) {
+	--feld: 1;
+}
+.segmente:has(> :nth-child(3):is([aria-current='page'], [aria-pressed='true'], [aria-checked='true'])) {
+	--feld: 2;
+}
+.segmente:has(> :nth-child(4):is([aria-current='page'], [aria-pressed='true'], [aria-checked='true'])) {
+	--feld: 3;
+}
+.segmente:has(> :nth-child(5):is([aria-current='page'], [aria-pressed='true'], [aria-checked='true'])) {
+	--feld: 4;
+}
+
+.segmente::before {
+	content: '';
+	position: absolute;
+	inset: 2px auto 2px 2px;
+	width: calc((100% - 4px) / var(--felder));
+	border-radius: inherit;
+	background: var(--flaeche-hoch);
+	box-shadow: 0 1px 3px rgb(0 0 0 / 0.12), 0 0 0 0.5px rgb(0 0 0 / 0.04);
+	translate: calc(var(--feld) * 100%) 0;
+}
+
+.segmente:not(:has(> :is([aria-current='page'], [aria-pressed='true'], [aria-checked='true'])))::before {
+	display: none;
+}
+
+.segmente > * {
+	position: relative;
+	flex: 1;
+	min-width: 0;
+	min-height: 32px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	border-radius: inherit;
+	border: 0;
+	background: none;
+	color: var(--text);
+	font-size: var(--hinweis);
+	font-weight: 500;
+	text-decoration: none;
+	cursor: pointer;
+}
+
+.segmente > :is([aria-current='page'], [aria-pressed='true'], [aria-checked='true']) {
+	font-weight: 600;
+}
+
+/* accessibility.md: 44 px, auch wo weniger zu sehen ist. */
+.segmente > :is(a, button)::after {
+	content: '';
+	position: absolute;
+	inset: -6px 0;
+}
+
+.segmente > :not([aria-current='page'], [aria-pressed='true'], [aria-checked='true']):active {
+	background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+
+@media (prefers-color-scheme: dark) {
+	.segmente::before {
+		background: #636366;
+	}
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.segmente::before {
+		transition: translate 0.36s cubic-bezier(0.3, 1.2, 0.5, 1);
+	}
+}
 
 /* Das Signature-Element: Mengen stehen in SF Pro Rounded mit
    Tabellenziffern, damit sie in einer Liste exakt untereinander

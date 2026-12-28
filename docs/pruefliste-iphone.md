@@ -226,6 +226,16 @@ Einstellungen. Bis dahin stand es fest auf 17 pt.
 - [ ] Während des Wischens an einer Zeile die Mitteilungszentrale
       herunterziehen: Die Zeile geht wieder zu, nichts ist gelöscht.
 
+## Neue Maße (2026-12-28)
+
+- [ ] Umschalter „Alle, EDEKA, ALDI“: Die helle Fläche gleitet, ohne zu ruckeln.
+- [ ] Schalter in den Einstellungen: Der Griff folgt dem Finger, auch beim Ziehen.
+- [ ] Kleines Blatt: Die Ecken passen zur Ecke des iPhones.
+- [ ] Zeile im Vorrat gedrückt halten: Sie wird ganz grau, und die Linien darüber
+      und darunter sind weg.
+- [ ] Größte Schrift (Einstellungen › Bedienungshilfen): Heute, Liste und Vorrat
+      bleiben lesbar, die Kapsel unten bleibt klein.
+
 ## Notizen
 
 -

@@ -313,7 +313,7 @@
 		display: block;
 		width: 76px;
 		height: 76px;
-		border-radius: var(--radius);
+		border-radius: var(--radius-innen);
 		object-fit: cover;
 	}
 

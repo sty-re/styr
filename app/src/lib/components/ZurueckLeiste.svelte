@@ -110,6 +110,8 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--raum-2);
+		/* Leisten wachsen kaum mit, der Inhalt darunter schon. */
+		font-size: clamp(17px, 1em - 2px, 20px);
 		margin: calc(-1 * var(--oben)) 0 var(--raum-1);
 		/* Unten etwas Luft, damit die Knöpfe nicht auf der Kante des
 		   Randeffekts stehen (deckend: auf der Linie). */

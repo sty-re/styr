@@ -197,6 +197,8 @@
 	}
 
 	li {
+		/* Die Linie beginnt beim Namen, nicht unter dem Kreis. */
+		--trenner-links: calc(var(--raum-4) + 24px + var(--raum-3));
 		display: flex;
 		align-items: center;
 		gap: var(--raum-2);
@@ -209,14 +211,13 @@
 		display: flex;
 		align-items: center;
 		gap: var(--raum-3);
-		min-height: 54px;
-		padding: 6px 0 6px var(--raum-3);
+		min-height: var(--zeile);
+		padding: 9px 0 9px var(--raum-4);
 		border: none;
 		background: none;
 		color: var(--text);
 		font: inherit;
 		font-size: var(--koerper);
-		line-height: 1.25;
 		text-align: left;
 		cursor: pointer;
 		-webkit-tap-highlight-color: transparent;
@@ -277,7 +278,7 @@
 		position: absolute;
 		inset: 5px 0;
 		z-index: -1;
-		border-radius: 9px;
+		border-radius: var(--radius-rund);
 		background: var(--linse);
 	}
 
@@ -311,11 +312,10 @@
 
 	h3 {
 		margin: 0;
-		padding: var(--raum-5) var(--raum-3) var(--raum-2);
-		font-size: var(--fussnote);
+		padding: var(--raum-5) var(--raum-4) var(--raum-2);
+		font-size: var(--kopfzeile);
 		font-weight: 600;
-		letter-spacing: 0.04em;
-		text-transform: uppercase;
+		line-height: 1.3;
 		color: var(--text-zweit);
 	}
 

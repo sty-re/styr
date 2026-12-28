@@ -98,7 +98,7 @@
      (2026-12-13; vorher großes Bild oben, ohne Foto eine graue Fläche). -->
 {#snippet kochbar_zeile(z: Zeile)}
 	<li>
-		<a href={pfad(`/rezepte/${z.id}`)}>
+		<a class="trennt" href={pfad(`/rezepte/${z.id}`)}>
 			<span class="kachelbild" aria-hidden="true">
 				{#if z.hatBild}<img src={pfad(`/rezepte/${z.id}/bild`)} alt="" loading="lazy" />{:else}<Symbol name="rezepte" groesse="1.2em" />{/if}
 			</span>
@@ -195,7 +195,7 @@
 			<ul class="zeilen">
 				{#each rezepte as r (r.id)}
 					<li use:langer_druck={(rechteck) => (menue = { r, anker: rechteck })}>
-						<a href={pfad(`/rezepte/${r.id}`)}>
+						<a class="trennt" href={pfad(`/rezepte/${r.id}`)}>
 							{#if r.hatBild}
 								<img src={pfad(`/rezepte/${r.id}/bild`)} alt="" loading="lazy" />
 							{:else}
@@ -221,7 +221,7 @@
 			<ul class="zeilen">
 				{#each data.entwuerfe as r (r.id)}
 					<li>
-						<a href={pfad(r.weg)}>
+						<a class="trennt" href={pfad(r.weg)}>
 							{#if r.hatBild}
 								<img src={pfad(`/rezepte/${r.id}/bild`)} alt="" loading="lazy" />
 							{:else}
@@ -282,10 +282,10 @@
 		display: flex;
 		align-items: center;
 		gap: var(--raum-2);
-		padding: 0 var(--raum-3);
+		padding: 0 var(--raum-4);
 		margin-bottom: var(--raum-4);
-		min-height: 36px;
-		border-radius: var(--radius-klein);
+		min-height: var(--treffflaeche);
+		border-radius: var(--radius-rund);
 		background: var(--ruhend);
 		color: var(--text-zweit);
 	}
@@ -293,7 +293,7 @@
 	.suche input {
 		flex: 1;
 		min-width: 0;
-		min-height: 36px;
+		min-height: var(--treffflaeche);
 		border: none;
 		background: none;
 		outline: none;
@@ -316,14 +316,16 @@
 
 	/* --- Liste --- */
 	.abschnitt + .abschnitt {
-		margin-top: var(--raum-4);
+		margin-top: var(--raum-5);
 	}
 
 	.abschnitt h2 {
-		font-size: var(--unterzeile);
+		font-size: var(--kopfzeile);
 		font-weight: 600;
-		color: var(--text-zweit);
-		margin: 0 0 var(--raum-2) var(--raum-4);
+		line-height: 1.3;
+		color: var(--text);
+		margin: 0;
+		padding: 2px var(--raum-4) var(--raum-2);
 	}
 
 	.zeilen {
@@ -331,15 +333,14 @@
 		margin: 0;
 		padding: 0;
 		background: var(--flaeche);
-		border: 0.5px solid var(--linie);
-		border-radius: var(--radius-gross);
+		border-radius: var(--radius);
 		overflow: hidden;
 	}
 
 	/* Trennlinie erst ab dem Text, wie in iOS: Das Bild steht frei. */
-	.zeilen li + li a {
-		box-shadow: inset calc(var(--raum-4) + 44px + var(--raum-3)) 0 0 var(--flaeche),
-			inset 0 0.5px 0 var(--linie);
+	.zeilen a,
+	.kochbar a {
+		--trenner-links: calc(var(--raum-4) + 44px + var(--raum-3));
 	}
 
 	.zeilen a {
@@ -356,10 +357,6 @@
 
 	.zeilen a:active {
 		background: var(--flaeche-gedrueckt);
-	}
-
-	.zeilen li + li a:active {
-		box-shadow: inset 0 0.5px 0 var(--linie);
 	}
 
 	.zeilen img,
@@ -411,10 +408,11 @@
 	}
 
 	.kochbar h2 {
-		font-size: var(--unterzeile);
+		font-size: var(--kopfzeile);
 		font-weight: 600;
-		color: var(--text-zweit);
-		margin: 0 0 var(--raum-1);
+		line-height: 1.3;
+		color: var(--text);
+		margin: 0;
 	}
 
 	/* Die ganze Überschrift ist der Schalter, 44 pt hoch (buttons.md);
@@ -428,7 +426,7 @@
 		/* Die Trefffläche ragt über und unter den Text hinaus; die
 		   Ränder holen das zurück, damit der Abstand zur Liste derselbe
 		   ist wie bei „Alle Rezepte“. */
-		margin: -12px 0 -8px;
+		margin: -9px 0 -3px;
 		padding: 0 var(--raum-4);
 		border: none;
 		background: none;
@@ -448,7 +446,9 @@
 	}
 
 	.zahl {
+		font-size: var(--unterzeile);
 		font-weight: 400;
+		color: var(--text-zweit);
 		font-variant-numeric: tabular-nums;
 	}
 
@@ -479,8 +479,7 @@
 		margin: 0;
 		padding: 0;
 		background: var(--flaeche);
-		border: 0.5px solid var(--linie);
-		border-radius: var(--radius-gross);
+		border-radius: var(--radius);
 		overflow: hidden;
 	}
 
@@ -495,18 +494,8 @@
 		-webkit-tap-highlight-color: transparent;
 	}
 
-	/* Trennlinie erst ab dem Text, wie bei „Alle Rezepte“. */
-	.kochbar li + li a {
-		box-shadow: inset calc(var(--raum-4) + 44px + var(--raum-3)) 0 0 var(--flaeche),
-			inset 0 0.5px 0 var(--linie);
-	}
-
 	.kochbar a:active {
 		background: var(--flaeche-gedrueckt);
-	}
-
-	.kochbar li + li a:active {
-		box-shadow: inset 0 0.5px 0 var(--linie);
 	}
 
 	.kachelbild {
@@ -601,10 +590,8 @@
 		.kochbar li + li a {
 			height: 100%;
 			padding: var(--raum-2) var(--raum-3) var(--raum-2) var(--raum-2);
-			border: 0.5px solid var(--linie);
-			border-radius: var(--radius-gross);
+			border-radius: var(--radius);
 			background: var(--flaeche);
-			box-shadow: none;
 			transition: background 0.15s ease;
 		}
 
@@ -617,11 +604,16 @@
 			font-weight: 600;
 		}
 
-		/* Innen 10 px: Radius der Kachel minus ihr Rand. */
+		/* Als Kachel nebeneinander braucht es keine Linie dazwischen. */
+		.kochbar li + li a::before {
+			display: none;
+		}
+
+		/* Innen 18 px: Rundung der Kachel (26) minus ihr Rand (8). */
 		.kachelbild {
 			width: 64px;
 			height: 64px;
-			border-radius: 10px;
+			border-radius: var(--radius-innen);
 		}
 	}
 </style>

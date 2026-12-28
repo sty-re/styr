@@ -41,7 +41,7 @@
 		margin-top: var(--raum-2);
 		padding: 3px 10px;
 		/* Bricht der Text um, bleibt es ein Schild und wird kein Ei. */
-		border-radius: 10px;
+		border-radius: var(--radius-innen);
 		background: color-mix(in srgb, var(--signal-knapp) 12%, transparent);
 		color: var(--signal-knapp);
 		font-size: var(--fussnote);

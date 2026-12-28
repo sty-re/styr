@@ -427,7 +427,7 @@
 		height: 56px;
 		padding: 0 4px 0 7px;
 		border: 1.5px solid transparent;
-		border-radius: 9px;
+		border-radius: var(--radius-klein);
 		background: var(--akzent-voll);
 		color: var(--text-auf-voll);
 		font: inherit;

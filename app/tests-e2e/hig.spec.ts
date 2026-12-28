@@ -163,14 +163,15 @@ test('iPhone: große Schrift (28 px statt 17 px) bricht kein Layout', async ({ p
 	const breit: string[] = [];
 	await jede_seite(page, async (pfad) => {
 		await page.addStyleTag({ content: ':root { font-size: 28px !important; }' });
-		// Alle Größen sind em-Vielfache: Der große Titel wächst mit (2 em).
+		// Alle Größen hängen an der Grundschrift. Der große Titel wächst nach Apples Tabelle, also gedämpft: auf 43 statt
+		// 56 px. Der Rezepteditor hat einen eigenen, der ist größer.
 		// Mit „Bewegung reduzieren“ (Windows, playwright.config.ts) geht das
 		// über 0,01 ms je Ebene, deshalb warten statt sofort messen.
-		await expect
-			.poll(() => page.locator('h1').first().evaluate((h1) => parseFloat(getComputedStyle(h1).fontSize)), {
-				message: `${pfad}: Titel wächst mit`
-			})
-			.toBeGreaterThanOrEqual(50);
+		const titel = expect.poll(() => page.locator('h1').first().evaluate((h1) => parseFloat(getComputedStyle(h1).fontSize)), {
+			message: `${pfad}: Titel wächst mit`
+		});
+		if (pfad.includes('/bearbeiten')) await titel.toBeGreaterThanOrEqual(43);
+		else await titel.toBeCloseTo(43.4, 0);
 		const ueber = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 		if (ueber > 0) breit.push(`${pfad}: ${ueber} px`);
 		// Der Rezepteditor füllt am iPhone den Bildschirm, dort gibt es keine Kapsel.
@@ -230,8 +231,8 @@ test('Dynamic Type: auf iOS ersetzt die Systemgröße die 17 px', async ({ page,
 	// 0,01 ms, Ebene für Ebene. Deshalb warten, bis die Größen stehen.
 	const jetzt = (wahl: string) => page.locator(wahl).first().evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
 	await expect.poll(() => jetzt('html'), { message: 'Systemgröße gewinnt gegen die 17 px' }).toBe(r.system);
-	// Alles darunter ist em/rem und wächst oder schrumpft mit.
-	await expect.poll(() => jetzt('h1')).toBeCloseTo((r.vorher.titel * r.system) / 17, 0);
+	// Alles darunter hängt daran und wächst oder schrumpft mit, der große Titel um denselben Betrag wie bei Apple.
+	await expect.poll(() => jetzt('h1')).toBeCloseTo(r.vorher.titel - 17 + r.system, 0);
 });
 
 test('Seiten haben Sprache, eindeutige Titel und genau eine Hauptüberschrift', async ({ page }) => {

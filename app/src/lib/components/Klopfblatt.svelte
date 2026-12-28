@@ -127,7 +127,7 @@
 		max-height: calc(100% - max(10px, env(safe-area-inset-top)) - max(var(--raum-2), env(safe-area-inset-bottom)));
 		overflow-y: auto;
 		padding: var(--raum-6) var(--raum-4) var(--raum-4);
-		border-radius: 38px;
+		border-radius: var(--radius-gross);
 		background: var(--flaeche-tief);
 		text-align: center;
 	}
@@ -241,7 +241,7 @@
 	}
 
 	.blatt > :global(.erlauben) {
-		min-height: 50px;
+		min-height: var(--zeile);
 		margin-top: var(--raum-4);
 		background: var(--akzent);
 		color: var(--text-auf-akzent);
@@ -260,7 +260,7 @@
 		padding: 0;
 		list-style: none;
 		text-align: left;
-		border-radius: var(--radius-gross);
+		border-radius: var(--radius);
 		background: var(--flaeche);
 	}
 
@@ -316,11 +316,6 @@
 			width: 27em;
 			max-height: calc(100% - 80px);
 			transform: translate(-50%, -50%);
-			border-radius: var(--radius-gross);
-		}
-
-		.blatt > :global(ul) {
-			border-radius: var(--radius);
 		}
 
 		@media (prefers-reduced-motion: no-preference) {

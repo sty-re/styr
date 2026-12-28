@@ -78,13 +78,13 @@
 
 	{#if ohne_vorrat.length > 0}
 		<section>
-			<h2>Ohne Vorrat · {ohne_vorrat.length}</h2>
+			<h2>Ohne Vorrat <span class="anzahl">{ohne_vorrat.length}</span></h2>
 			{@render codeliste(ohne_vorrat)}
 			<p class="fussnote">Hier landen falsch angelegte Codes, weil auf sie nichts gebucht ist.</p>
 		</section>
 	{/if}
 	<section>
-		<h2>Alle · {gefiltert.length}</h2>
+		<h2>Alle <span class="anzahl">{gefiltert.length}</span></h2>
 		{#if gefiltert.length > 0}
 			{@render codeliste(gefiltert)}
 		{:else}
@@ -134,17 +134,17 @@
 		display: flex;
 		align-items: center;
 		gap: var(--raum-2);
-		padding: 0 var(--raum-3);
+		padding: 0 var(--raum-4);
 		margin-bottom: var(--raum-5);
-		min-height: 36px;
-		border-radius: var(--radius-klein);
+		min-height: var(--treffflaeche);
+		border-radius: var(--radius-rund);
 		background: var(--ruhend);
 		color: var(--text-zweit);
 	}
 	.suche input {
 		flex: 1;
 		min-width: 0;
-		min-height: 36px;
+		min-height: var(--treffflaeche);
 		border: none;
 		background: none;
 		outline: none;
@@ -160,31 +160,27 @@
 		margin-bottom: var(--raum-5);
 	}
 	h2 {
-		font-size: var(--fussnote);
+		font-size: var(--kopfzeile);
 		font-weight: 600;
-		text-transform: uppercase;
-		letter-spacing: 0.04em;
-		color: var(--text-zweit);
-		padding: 0 var(--raum-4) var(--raum-2);
+		line-height: 1.3;
+		color: var(--text);
+		padding: 2px var(--raum-4) var(--raum-2);
 		margin: 0;
 	}
 	.karte {
 		background: var(--flaeche);
-		border-radius: var(--radius-gross);
-		border: 0.5px solid var(--linie);
+		border-radius: var(--radius);
 		overflow: hidden;
 	}
 	.zeile {
 		display: flex;
 		align-items: center;
 		gap: var(--raum-3);
-		min-height: var(--treffflaeche);
-		padding: var(--raum-2) var(--raum-4);
+		min-height: var(--zeile);
+		/* Zwei Zeilen Text werden damit 60 px hoch. */
+		padding: 9px var(--raum-4);
 		font-size: var(--koerper);
 		color: var(--text);
-	}
-	.zeile + .zeile {
-		border-top: 0.5px solid var(--linie);
 	}
 	.knopfzeile {
 		width: 100%;
@@ -197,6 +193,16 @@
 	}
 	.knopfzeile:active {
 		background: var(--flaeche-gedrueckt);
+	}
+	/* Die Linie beginnt beim Namen, nicht unter dem Foto. */
+	.zeile:has(> :global(.foto-rahmen)) {
+		--trenner-links: calc(var(--raum-4) + 36px + var(--raum-3));
+	}
+	.anzahl {
+		font-size: var(--unterzeile);
+		font-weight: 400;
+		color: var(--text-zweit);
+		font-variant-numeric: tabular-nums;
 	}
 	.knopfzeile > :global(svg) {
 		color: var(--text-dritt);

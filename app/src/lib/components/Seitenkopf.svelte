@@ -184,6 +184,8 @@
 		position: sticky;
 		top: 0;
 		z-index: 20;
+		/* Leisten wachsen kaum mit, der Inhalt darunter schon. */
+		font-size: clamp(17px, 1em - 2px, 20px);
 		height: var(--hoehe);
 		margin: calc(-1 * var(--oben)) 0 calc(var(--oben) - var(--hoehe));
 		display: flex;
@@ -251,6 +253,9 @@
 		font-weight: 700;
 		letter-spacing: -0.02em;
 		line-height: 1.1;
+		/* Erst bei der größten Schrift: „Einkaufsliste“ passt dort nicht neben das Profil. */
+		overflow-wrap: anywhere;
+		hyphens: auto;
 	}
 
 	.unterzeile {
@@ -274,6 +279,7 @@
 	}
 
 	.rechts {
+		font-size: min(1em, 24px);
 		flex: 0 0 auto;
 		display: flex;
 		align-items: center;

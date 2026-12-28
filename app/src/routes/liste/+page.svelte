@@ -468,7 +468,7 @@
 
 	{#if ladenwahl && !ist_leer}
 		<div class="ladenkopf">
-			<div class="ladenwahl" role="radiogroup" aria-label="Laden">
+			<div class="segmente ladenwahl" role="radiogroup" aria-label="Laden">
 				{#each [{ schluessel: null, name: 'Alle' }, ...laeden] as l (l.name)}
 					<button
 						type="button"
@@ -551,6 +551,7 @@
 								<input type="hidden" name="id" value={p.id} />
 								<button
 									type="submit"
+									class="trennt"
 									aria-label={zeilenname(p, true)}
 									aria-pressed={abgehakt(p)}
 								>
@@ -647,6 +648,7 @@
 								<input type="hidden" name="id" value={p.id} />
 								<button
 									type="submit"
+									class="trennt"
 									aria-label={zeilenname(p, false)}
 									aria-pressed={abgehakt(p)}
 								>
@@ -707,7 +709,7 @@
 		{#each zuordenbar as p (p.lebensmittelId)}
 			<li>
 				<span class="zuordnen-name">{p.bezeichnung}</span>
-				<div class="mini" role="radiogroup" aria-label="Laden für {p.bezeichnung}">
+				<div class="segmente mini" role="radiogroup" aria-label="Laden für {p.bezeichnung}">
 					{#each [{ schluessel: null, name: 'Überall' }, ...laeden] as l (l.name)}
 						<button
 							type="button"
@@ -796,12 +798,11 @@
 	}
 
 	h2 {
-		font-size: var(--fussnote);
+		font-size: var(--kopfzeile);
 		font-weight: 600;
-		text-transform: uppercase;
-		letter-spacing: 0.04em;
-		color: var(--text-zweit);
-		padding: 0 var(--raum-4) var(--raum-2);
+		line-height: 1.3;
+		color: var(--text);
+		padding: 2px var(--raum-4) var(--raum-2);
 	}
 
 	.zeilen {
@@ -809,13 +810,13 @@
 		margin: 0;
 		padding: 0;
 		background: var(--flaeche);
-		border-radius: var(--radius-gross);
-		border: 0.5px solid var(--linie);
+		border-radius: var(--radius);
 		overflow: hidden;
 	}
 
-	.zeilen li + li .abhaken button {
-		border-top: 0.5px solid var(--linie);
+	/* Die Linie beginnt beim Namen, nicht unter dem Kreis. */
+	.abhaken button {
+		--trenner-links: calc(var(--raum-4) + 22px + var(--raum-3));
 	}
 
 	.zeilen li {
@@ -829,7 +830,7 @@
 		align-items: center;
 		gap: var(--raum-3);
 		width: 100%;
-		min-height: var(--treffflaeche);
+		min-height: var(--zeile);
 		padding: var(--raum-3) var(--raum-4);
 		background: none;
 		border: none;
@@ -905,46 +906,47 @@
 	/* --- Läden --- */
 	.ladenkopf {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
-		gap: var(--raum-3);
+		gap: var(--raum-1) var(--raum-3);
 		margin: calc(var(--raum-2) * -1) 0 var(--raum-5);
 	}
 
 	.ladenkopf .zuordnen {
 		flex: none;
+		margin-left: auto;
 	}
 
+	/* Form und Gleiten in app.css (`.segmente`). Alle Felder sind so breit wie das
+	   längste. Passt das nicht neben „Zuordnen“, rückt das darunter. */
 	.ladenwahl {
-		flex: 1;
-		display: flex;
-		gap: 2px;
-		padding: 2px;
-		border-radius: 9px;
-		background: var(--flaeche-gedrueckt);
+		flex: 1 1 max-content;
+		display: grid;
+		grid-auto-flow: column;
+		grid-auto-columns: 1fr;
 	}
 
+	/* Bei großer Schrift rutscht die Zahl unter den Namen. */
 	.ladenwahl button {
-		flex: 1;
-		min-height: 32px;
-		border: none;
-		border-radius: 7px;
-		background: none;
-		color: var(--text);
+		flex-wrap: wrap;
+		gap: 0 0.35em;
+		padding: 2px 6px;
 		font-size: var(--unterzeile);
-		cursor: pointer;
+		line-height: 1.2;
 	}
 
-	.ladenwahl button.an {
-		background: var(--flaeche);
-		font-weight: 600;
-		box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
+	/* Im Dunkeln ist die Fläche unter dem gewählten hell, Grau wäre darauf nicht zu lesen. */
+	.ladenwahl .an .zahl {
+		color: inherit;
+	}
+
+	.ladenwahl button:not(.an) .zahl {
+		color: var(--text-zweit);
 	}
 
 	.ladenwahl .zahl {
-		color: var(--text-zweit);
 		font-weight: 400;
 		font-variant-numeric: tabular-nums;
-		margin-left: 2px;
 	}
 
 	.zuordnen-text {
@@ -961,11 +963,13 @@
 		border-radius: var(--radius);
 	}
 
+	/* Bei großer Schrift rückt der Umschalter unter den Namen. */
 	.zuordnen-liste li {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		gap: var(--raum-2);
-		min-height: var(--treffflaeche);
+		min-height: var(--zeile);
 		padding: var(--raum-1) 0;
 	}
 
@@ -974,45 +978,36 @@
 	}
 
 	.zuordnen-name {
-		flex: 1;
+		flex: 1 1 5em;
 		min-width: 0;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
 
+	/* Derselbe Umschalter, nur kleiner und so breit wie sein längstes Wort. */
 	.mini {
 		flex: none;
-		display: flex;
-		gap: 2px;
-		padding: 2px;
-		border-radius: 8px;
-		background: var(--flaeche-gedrueckt);
+		max-width: 100%;
+		margin-left: auto;
+		display: grid;
+		grid-auto-flow: column;
+		grid-auto-columns: 1fr;
 	}
 
 	.mini button {
-		min-height: 30px;
 		padding: 0 var(--raum-2);
-		border: none;
-		border-radius: 6px;
-		background: none;
-		color: var(--text);
 		font-size: var(--fussnote);
-		cursor: pointer;
-	}
-
-	.mini button.an {
-		background: var(--akzent);
-		color: #fff;
-		font-weight: 600;
 	}
 
 	/* „Überall“ ist der Normalfall und bleibt ruhig; nur echte
 	   Zuordnungen fallen auf. */
-	.mini button.an.ueberall {
-		background: var(--flaeche);
-		color: var(--text);
-		box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
+	.mini:has(> .an:not(.ueberall))::before {
+		background: var(--akzent);
+	}
+
+	.mini button.an:not(.ueberall) {
+		color: var(--text-auf-akzent);
 	}
 
 	.ladenmarke {
@@ -1022,8 +1017,8 @@
 		letter-spacing: 0.02em;
 		color: var(--akzent);
 		background: var(--akzent-leise);
-		border-radius: 5px;
-		padding: 1px 6px;
+		border-radius: var(--radius-rund);
+		padding: 1px var(--raum-2);
 	}
 
 	.anderswo {

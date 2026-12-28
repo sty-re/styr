@@ -123,7 +123,7 @@
 		width: min(19rem, calc(100% - 2 * var(--raum-5)));
 		padding: var(--raum-5) var(--raum-5) var(--raum-4);
 		border: none;
-		border-radius: 30px;
+		border-radius: var(--radius-gross);
 		color: var(--text);
 	}
 
@@ -191,9 +191,10 @@
 
 	input {
 		margin: var(--raum-4) 0;
-		padding: var(--raum-2) var(--raum-3);
+		min-height: var(--treffflaeche);
+		padding: var(--raum-2) var(--raum-4);
 		border: 0.5px solid var(--linie-stark);
-		border-radius: var(--radius-klein);
+		border-radius: var(--radius-rund);
 		background: var(--flaeche);
 		color: var(--text);
 		/* 16 px und mehr, sonst zoomt Safari am iPhone beim Fokus hinein. */

@@ -256,9 +256,9 @@
 		align-items: center;
 		gap: var(--raum-2);
 		margin: 0 var(--raum-1) var(--raum-3);
-		padding: 0 var(--raum-3);
-		min-height: 34px;
-		border-radius: var(--radius-klein);
+		padding: 0 var(--raum-4);
+		min-height: var(--treffflaeche);
+		border-radius: var(--radius-rund);
 		background: var(--ruhend);
 		color: var(--text-zweit);
 	}
@@ -266,7 +266,7 @@
 	.suche input {
 		flex: 1;
 		min-width: 0;
-		min-height: 34px;
+		min-height: var(--treffflaeche);
 		border: none;
 		background: none;
 		outline: none;
@@ -303,7 +303,7 @@
 		gap: var(--raum-3);
 		min-height: 52px;
 		padding: 6px var(--raum-2);
-		border-radius: var(--radius);
+		border-radius: var(--radius-innen);
 		text-decoration: none;
 		color: var(--text);
 		-webkit-tap-highlight-color: transparent;

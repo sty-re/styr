@@ -570,6 +570,8 @@
 			bottom: var(--kapsel-unten);
 			z-index: 10;
 			height: var(--kapsel-hoehe);
+			/* Leisten wachsen kaum mit, sonst schöben die Symbole bei der größten Schrift aus der Kapsel. */
+			font-size: min(1em, 20px);
 			padding: 5px;
 			border-radius: calc(var(--kapsel-hoehe) / 2);
 			transition: transform 0.28s cubic-bezier(0.3, 0.9, 0.4, 1);
@@ -708,7 +710,7 @@
 			justify-content: center;
 			gap: 3px;
 			min-height: 58px;
-			border-radius: 12px;
+			border-radius: var(--radius);
 			color: var(--text-zweit);
 		}
 
@@ -854,7 +856,7 @@
 			gap: var(--raum-3);
 			min-height: var(--treffflaeche);
 			padding: var(--raum-2) var(--raum-3);
-			border-radius: 10px;
+			border-radius: var(--radius-rund);
 			color: var(--text);
 		}
 

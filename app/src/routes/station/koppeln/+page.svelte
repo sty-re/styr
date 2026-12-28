@@ -97,13 +97,13 @@
 		text-transform: uppercase;
 		width: 13ch;
 		padding: var(--raum-2) var(--raum-3);
-		border-radius: var(--radius);
+		border-radius: var(--radius-rund);
 		border: 1px solid var(--linie-stark);
 		background: var(--flaeche-hoch);
 		color: var(--text);
 	}
 	button {
-		min-height: var(--treffflaeche);
+		min-height: var(--zeile);
 		padding: 0 var(--raum-5);
 		border: none;
 		border-radius: var(--radius-rund);

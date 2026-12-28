@@ -39,7 +39,7 @@
 		<button type="button" onclick={() => print()}>Drucken</button>
 	</nav>
 
-	<section class="karte">
+	<section class="karte schild">
 		<div class="titel"><span>Styr · {data.station ?? 'Scanstation'}</span><span>Befehlskarte</span></div>
 		<div class="gitter">
 			{#each befehle as b (b.code)}

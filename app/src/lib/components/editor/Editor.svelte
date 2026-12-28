@@ -1117,7 +1117,7 @@
 		position: absolute;
 		inset: var(--raum-2);
 		border: 3px solid var(--akzent);
-		border-radius: var(--radius-gross);
+		border-radius: var(--radius-innen);
 		pointer-events: none;
 	}
 

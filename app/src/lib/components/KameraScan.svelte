@@ -370,7 +370,7 @@
 		{/if}
 	</div>
 
-	<div class="richtung" role="radiogroup" aria-label="Richtung">
+	<div class="segmente richtung" role="radiogroup" aria-label="Richtung">
 		<button type="button" role="radio" aria-checked={richtung === 'aus'} class:wahl={richtung === 'aus'} onclick={() => (richtung = 'aus')}>Entnehmen</button>
 		<button type="button" role="radio" aria-checked={richtung === 'ein'} class:wahl={richtung === 'ein'} onclick={() => (richtung = 'ein')}>Einräumen</button>
 	</div>
@@ -379,7 +379,7 @@
 		{#if anzeige?.art === 'gebucht'}
 			{@const b = anzeige.buchung}
 			{@const hm = anzeige.zurueck ? null : haltbar_meldung(b, (n) => menge_zeigen(n, b.einheit))}
-			<div class="karte" class:zurueck={anzeige.zurueck} class:mit-foto={!!(b.produktId && b.foto)}>
+			<div class="karte schild" class:zurueck={anzeige.zurueck} class:mit-foto={!!(b.produktId && b.foto)}>
 				{#if b.produktId && b.foto}<ProduktFoto produktId={b.produktId} foto={b.foto} groesse={56} />{/if}
 				<div class="zeile">
 					<strong>{b.name}</strong>
@@ -400,7 +400,7 @@
 			</div>
 		{:else if anzeige?.art === 'meldung'}
 			{@const code = anzeige.einraeumen}
-			<div class="karte {anzeige.farbe}">
+			<div class="karte schild {anzeige.farbe}">
 				<strong>{anzeige.titel}</strong>
 				<span class="klein">{anzeige.text}</span>
 				{#if code}
@@ -437,7 +437,7 @@
 	.bild {
 		position: relative;
 		aspect-ratio: 4 / 3;
-		border-radius: var(--radius-gross);
+		border-radius: var(--radius);
 		overflow: hidden;
 		background: #000;
 	}
@@ -457,7 +457,7 @@
 		position: absolute;
 		inset: 22% 12%;
 		border: 2px solid rgba(255, 255, 255, 0.85);
-		border-radius: var(--radius);
+		border-radius: var(--radius-innen);
 		box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.25);
 	}
 	.statt {
@@ -493,26 +493,12 @@
 		opacity: 0;
 		pointer-events: none;
 	}
-	.richtung {
-		display: grid;
-		grid-template-columns: 1fr 1fr;
-		background: var(--flaeche-gedrueckt);
-		border-radius: 9px;
-		padding: 2px;
-	}
-	.richtung button {
-		border: none;
-		background: none;
-		color: inherit;
-		font: inherit;
-		font-weight: 600;
-		font-size: 0.95rem;
-		border-radius: 7px;
-		min-height: 36px;
-		cursor: pointer;
+	/* Form und Gleiten in app.css (`.segmente`). In der Akzentfarbe, weil man sie
+	   beim Scannen im Augenwinkel sehen soll. */
+	.richtung::before {
+		background: var(--akzent);
 	}
 	.richtung button.wahl {
-		background: var(--akzent);
 		color: var(--text-auf-akzent);
 	}
 	.ergebnis {

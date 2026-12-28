@@ -137,7 +137,7 @@ label.auf-zeile {
 	min-height: 60px;
 	padding: 0 var(--raum-5);
 	border: none;
-	border-radius: var(--radius-gross);
+	border-radius: var(--radius-rund);
 	background: var(--akzent);
 	color: var(--text-auf-akzent);
 	font: inherit;

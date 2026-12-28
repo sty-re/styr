@@ -113,7 +113,8 @@ liest die Werte aus `app.css` und rechnet die Paare nach.
 **Fokus.** Der Ring (3 px Akzent, 2 px Abstand) liegt in Karten und
 Wischzeilen **innen**, weil deren `overflow: hidden` ihn außen
 abschneidet (`.zeilen`, `.karte`, `.blatt-karte`, `.kochbar`,
-`.huelle` in `app.css`). Eingabefelder in einer Kapsel (`.eingabe`,
+`.huelle` in `app.css`). In der ersten und letzten Zeile folgt er den
+Ecken der Karte. Eingabefelder in einer Kapsel (`.eingabe`,
 `.suche`) zeigen den Fokus als 2-px-Rand an der Kapsel, das Feld selbst
 trägt keinen (styr-intern #49).
 
@@ -211,7 +212,9 @@ Erscheinungen.
 Auf iPhone und iPad ist die Basis `font: -apple-system-body` auf
 `:root`. Safari setzt damit die vom Nutzer gewählte Textgröße ein –
 echtes Dynamic Type im Web, nicht nur ein Zoom. Alle weiteren Größen
-sind `em`- oder `rem`-Vielfache davon und wachsen mit. Überall sonst
+hängen daran und wachsen mit, die Titel und das Kleine seit dem 2026-12-28
+nach Apples Tabelle statt in festen Vielfachen
+([oberflaeche-masse.md](oberflaeche-masse.md)). Überall sonst
 gilt 17 px, der Standardwert von `typography.md`.
 
 Die Weiche ist `@supports (-webkit-touch-callout: none)`: Das kennt nur
@@ -222,16 +225,16 @@ für alle hinter dem Systemwert und hat Dynamic Type damit auch am iPhone
 abgeschaltet (#UX-4). Die Weiche gehört deshalb in einen eigenen Block
 **nach** der Grundregel, nicht als Rückfall davor oder dahinter.
 
-| Rolle | Faktor | bei 17 px |
+| Rolle | bei 17 px | bei der größten Schrift (53 px) |
 |---|---|---|
-| Großer Titel | 2 em | 34 px |
-| Titel 2 | 1,3 em | 22 px |
-| Körper | 1 em | 17 px |
-| Unterzeile | 0,88 em | 15 px |
-| Fußnote | 0,76 em | 13 px |
+| Großer Titel | 34 px | 60 px |
+| Titel 2 | 22 px | 58 px |
+| Körper | 17 px | 53 px |
+| Unterzeile | 15 px | 49 px |
+| Fußnote | 13 px | 44 px |
 
-Die kleinste verwendete Größe liegt bei 13 px und damit über dem
-Minimum von 11 pt. Leichte Schnitte kommen nicht vor.
+Die Leisten oben, der Kopf eines Blatts und die Kapsel unten wachsen
+kaum mit, höchstens bis 20 px. Leichte Schnitte kommen nicht vor.
 
 ## Navigation
 

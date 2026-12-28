@@ -1453,7 +1453,7 @@
 		max-height: min(30vh, 34cqh); /* nach dem Platz zwischen Kopf und Knöpfen */
 		aspect-ratio: 4 / 3;
 		object-fit: cover;
-		border-radius: var(--radius-gross);
+		border-radius: var(--radius);
 		background: var(--ruhend);
 	}
 
@@ -1964,7 +1964,7 @@
 	.weiter {
 		flex: 2;
 		border: none;
-		border-radius: var(--radius-gross);
+		border-radius: var(--radius-rund);
 		background: var(--akzent);
 		color: var(--text-auf-akzent);
 		font: inherit;

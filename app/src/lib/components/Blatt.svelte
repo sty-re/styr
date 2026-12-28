@@ -195,7 +195,7 @@
 		height: calc(var(--sicht-hoehe, 100dvh) - max(10px, env(safe-area-inset-top)));
 		display: flex;
 		flex-direction: column;
-		border-radius: var(--radius) var(--radius) 0 0;
+		border-radius: var(--radius-gross) var(--radius-gross) 0 0;
 		overflow: hidden;
 	}
 
@@ -242,7 +242,7 @@
 			bottom: calc(var(--sicht-unten, 0px) + var(--raum-2));
 			height: auto;
 			max-height: calc(var(--sicht-hoehe, 100dvh) - max(10px, env(safe-area-inset-top)) - var(--raum-2));
-			border-radius: 38px;
+			border-radius: var(--radius-gross);
 		}
 
 		dialog.klein header {
@@ -286,10 +286,13 @@
 		grid-template-columns: 1fr auto 1fr;
 		align-items: center;
 		gap: var(--raum-2);
+		/* Leisten wachsen kaum mit, der Inhalt darunter schon. */
+		font-size: clamp(17px, 1em - 2px, 20px);
 		min-height: 56px;
-		padding: var(--raum-2) var(--raum-2) var(--raum-1);
-		padding-left: max(var(--raum-2), env(safe-area-inset-left));
-		padding-right: max(var(--raum-2), env(safe-area-inset-right));
+		/* 12 px vom Rand: So sind die Knöpfe (22) zur Ecke (38) fast konzentrisch. */
+		padding: var(--raum-3) var(--raum-3) var(--raum-1);
+		padding-left: max(var(--raum-3), env(safe-area-inset-left));
+		padding-right: max(var(--raum-3), env(safe-area-inset-right));
 		touch-action: none;
 		user-select: none;
 		-webkit-user-select: none;
@@ -441,8 +444,7 @@
 	 */
 	.blatt :global(.blatt-karte) {
 		background: var(--flaeche);
-		border-radius: var(--radius-gross);
-		border: 0.5px solid var(--linie);
+		border-radius: var(--radius);
 		overflow: hidden;
 	}
 
@@ -451,17 +453,14 @@
 		margin-top: var(--raum-5);
 	}
 
-	.blatt :global(.blatt-karte > * + *) {
-		border-top: 0.5px solid var(--linie);
-	}
-
 	.blatt :global(.blatt-zeile) {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--raum-4);
-		min-height: var(--treffflaeche);
-		padding: var(--raum-2) var(--raum-4);
+		min-height: var(--zeile);
+		/* Zwei Zeilen Text werden damit 60 px hoch. */
+		padding: 9px var(--raum-4);
 		font-size: var(--koerper);
 		color: var(--text);
 	}

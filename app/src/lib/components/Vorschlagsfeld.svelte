@@ -356,10 +356,9 @@
 		gap: var(--raum-2);
 		align-items: center;
 		background: var(--flaeche);
-		border-radius: var(--radius-gross);
+		border-radius: var(--radius-rund);
 		padding: var(--raum-1);
-		padding-left: var(--raum-4);
-		border: 0.5px solid var(--linie);
+		padding-left: 20px;
 	}
 
 	.eingabe input {
@@ -375,7 +374,6 @@
 
 	.eingabe.schlicht {
 		padding: 0;
-		border: none;
 		border-radius: 0;
 		background: none;
 		box-shadow: none;
@@ -402,6 +400,8 @@
 		border-radius: var(--radius-rund);
 		background: var(--ruhend);
 		color: var(--ruhend-inhalt);
+		/* Der Kreis bleibt bei 44 px, das Plus darin auch. */
+		font-size: min(1em, 24px);
 		cursor: default;
 		transition:
 			background 0.18s ease,
@@ -425,7 +425,7 @@
 		padding: var(--raum-1);
 		background: var(--flaeche-hoch);
 		border: 0.5px solid var(--linie);
-		border-radius: var(--radius-gross);
+		border-radius: var(--radius);
 		box-shadow: var(--schatten-schwebend);
 	}
 
@@ -455,7 +455,8 @@
 		min-height: var(--treffflaeche);
 		padding: 0 var(--raum-3);
 		border: none;
-		border-radius: var(--radius);
+		/* 4 px im Rand der Liste (26). */
+		border-radius: 22px;
 		background: none;
 		color: var(--text);
 		font-size: var(--koerper);

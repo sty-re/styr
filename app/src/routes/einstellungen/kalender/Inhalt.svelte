@@ -121,9 +121,9 @@
 
 	.hauptknopf {
 		width: 100%;
-		min-height: var(--treffflaeche);
+		min-height: var(--zeile);
 		border: none;
-		border-radius: var(--radius-gross);
+		border-radius: var(--radius-rund);
 		background: var(--akzent);
 		color: var(--text-auf-akzent);
 		font: inherit;
@@ -133,8 +133,7 @@
 
 	.karte {
 		background: var(--flaeche);
-		border-radius: var(--radius-gross);
-		border: 0.5px solid var(--linie);
+		border-radius: var(--radius);
 		overflow: hidden;
 	}
 
@@ -143,14 +142,11 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--raum-4);
-		min-height: var(--treffflaeche);
-		padding: var(--raum-2) var(--raum-4);
+		min-height: var(--zeile);
+		/* Zwei Zeilen Text werden damit 60 px hoch. */
+		padding: 9px var(--raum-4);
 		font-size: var(--koerper);
 		text-decoration: none;
-	}
-
-	.zeile + .zeile {
-		border-top: 0.5px solid var(--linie);
 	}
 
 	.knopfzeile {
@@ -160,10 +156,6 @@
 		font: inherit;
 		text-align: left;
 		cursor: pointer;
-	}
-
-	.zeile + .knopfzeile {
-		border-top: 0.5px solid var(--linie);
 	}
 
 	.zeile:active {

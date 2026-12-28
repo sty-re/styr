@@ -18,33 +18,32 @@
 <style>
 	.abschnittskopf {
 		display: flex;
-		align-items: center;
+		align-items: baseline;
 		justify-content: space-between;
 		/* Bei großer Schrift rückt die Aktion unter die Überschrift. Der
 		   Abstand steckt im Innenrand des Knopfs, am iPhone zählt jeder Punkt. */
 		flex-wrap: wrap;
-		min-height: var(--treffflaeche);
-		padding: 0 var(--raum-4);
+		padding: 2px var(--raum-4) var(--raum-2);
 		container-type: inline-size;
 	}
 
 	.abschnittskopf > :global(form) {
+		display: flex;
 		margin-left: auto;
 	}
 
 	h2 {
 		margin: 0;
-		font-size: var(--fussnote);
+		font-size: var(--kopfzeile);
 		font-weight: 600;
-		text-transform: uppercase;
-		letter-spacing: 0.04em;
-		color: var(--text-zweit);
-		white-space: nowrap;
+		line-height: 1.3;
+		color: var(--text);
 	}
 
 	.abschnittskopf :global(button) {
+		/* 44 px zu treffen, im Fluss aber nur so hoch wie die Schrift: Der Kopf ist so hoch wie jeder andere. */
 		min-height: var(--treffflaeche);
-		margin-right: calc(var(--raum-2) * -1);
+		margin: -11px calc(var(--raum-2) * -1) -11px 0;
 		padding: var(--raum-1) var(--raum-2);
 		border: none;
 		background: none;

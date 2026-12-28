@@ -48,7 +48,7 @@
 		width: 100%;
 		height: var(--fotohoehe, clamp(11rem, 30vh, 18rem));
 		object-fit: cover;
-		border-radius: 14px;
+		border-radius: var(--radius);
 		background: var(--ruhend);
 	}
 
@@ -83,7 +83,7 @@
 		gap: var(--raum-2);
 		min-height: 52px;
 		padding: 0 var(--raum-4);
-		border-radius: 26px;
+		border-radius: var(--radius-rund);
 		font: inherit;
 		font-weight: 600;
 		color: var(--signal-leer);

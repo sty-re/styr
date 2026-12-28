@@ -142,7 +142,7 @@
 	/* Beide Gruppen deckend, wie in der Torterei. Vom 10. bis 14.12.2026
 	   lag die Wahl am iPhone auf Glas; deckend liest es sich besser. */
 	.gruppe-knoepfe {
-		border-radius: 26px;
+		border-radius: var(--radius);
 		overflow: hidden;
 		background: var(--flaeche-hoch);
 	}
@@ -155,24 +155,30 @@
 	}
 
 	button {
+		position: relative;
 		display: block;
 		width: 100%;
 		min-height: 56px;
 		background: none;
 		border: none;
-		border-top: 0.5px solid var(--linie);
 		color: var(--akzent);
 		font-size: var(--titel-3);
 		cursor: pointer;
 	}
 
-	.nachricht + button,
-	.gruppe-knoepfe > button:first-child {
-		border-top: none;
+	/* Linie über jedem Knopf außer dem obersten der Karte, 16 px vor beiden Rändern. */
+	.gruppe-knoepfe > * + button::before {
+		content: '';
+		position: absolute;
+		top: 0;
+		right: var(--raum-4);
+		left: var(--raum-4);
+		border-top: 0.5px solid var(--linie);
 	}
 
-	.nachricht ~ button:first-of-type {
-		border-top: 0.5px solid var(--linie);
+	button:active::before,
+	button:active + button::before {
+		border-color: transparent;
 	}
 
 	button:active {

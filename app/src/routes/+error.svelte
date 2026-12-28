@@ -104,7 +104,7 @@
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		min-height: var(--treffflaeche);
+		min-height: var(--zeile);
 		padding: 0 var(--raum-5);
 		border: none;
 		border-radius: var(--radius-rund);

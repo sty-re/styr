@@ -738,7 +738,7 @@
 		</section>
 	{:else}
 		<div class="rumpf">
-			<section class="karte" aria-live="polite">
+			<section class="karte schild" aria-live="polite">
 				{#if anzeige?.art === 'gebucht'}
 					{@const b = anzeige.buchung}
 					{@const z = zustand_bestimmen(b.jetzt, b.mindestmenge)}
@@ -944,10 +944,10 @@
 	.hand input {
 		flex: 1;
 		min-height: var(--treffflaeche);
-		border-radius: var(--radius);
+		border-radius: var(--radius-rund);
 		border: 0.5px solid var(--linie-stark);
 		background: var(--flaeche);
-		padding: 0 var(--raum-3);
+		padding: 0 var(--raum-4);
 		font-size: var(--koerper);
 		-webkit-user-select: text;
 		user-select: text;
@@ -967,8 +967,7 @@
 	.karte,
 	.zuordnen {
 		background: var(--flaeche);
-		border: 0.5px solid var(--linie);
-		border-radius: var(--radius-gross);
+		border-radius: var(--radius);
 		padding: var(--raum-4) var(--raum-5);
 		display: flex;
 		flex-direction: column;
@@ -1034,9 +1033,9 @@
 	.zuordnen h1 { font-size: var(--titel-3); margin: 0; }
 
 	.liste-r h2 {
-		font-size: var(--fussnote);
+		font-size: var(--kopfzeile);
 		font-weight: 600;
-		color: var(--text-zweit);
+		color: var(--text);
 		margin: 0 0 var(--raum-1);
 	}
 	.liste-r { display: flex; flex-direction: column; min-height: 0; }
@@ -1084,7 +1083,7 @@
 		display: flex;
 		align-items: center;
 		height: 36px;
-		border-radius: 9px;
+		border-radius: var(--radius-rund);
 		background: var(--ruhend);
 		overflow: hidden;
 	}
@@ -1106,7 +1105,7 @@
 	.knopf {
 		min-height: var(--treffflaeche-eng);
 		border: none;
-		border-radius: 10px;
+		border-radius: var(--radius-rund);
 		padding: 0 var(--raum-4);
 		font-size: var(--unterzeile);
 		font-weight: 600;

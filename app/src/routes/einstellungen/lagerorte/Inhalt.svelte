@@ -218,7 +218,7 @@
 						<span></span><span></span><span></span>
 					</button>
 				{:else}
-					<button type="button" class="knopfzeile" onclick={() => (gewaehlt = o)}>
+					<button type="button" class="knopfzeile kern" onclick={() => (gewaehlt = o)}>
 						<span class="name">
 							{o.name}
 							{#if o.vorauswahl}<span class="marke">Vorauswahl</span>{/if}
@@ -234,7 +234,7 @@
 					<span class="platz"></span>
 					<span class="name zweit">{sonstiges.name}</span>
 				{:else}
-					<button type="button" class="knopfzeile" onclick={() => (gewaehlt = sonstiges ?? null)}>
+					<button type="button" class="knopfzeile kern" onclick={() => (gewaehlt = sonstiges ?? null)}>
 						<span class="name zweit">
 							{sonstiges.name}
 							{#if sonstiges.vorauswahl}<span class="marke">Vorauswahl</span>{/if}
@@ -322,35 +322,30 @@
 		display: flex;
 		align-items: baseline;
 		justify-content: space-between;
-		padding: 0 var(--raum-4) var(--raum-2);
+		padding: 2px var(--raum-4) var(--raum-2);
 	}
 	h2 {
-		font-size: var(--fussnote);
+		font-size: var(--kopfzeile);
 		font-weight: 600;
-		text-transform: uppercase;
-		letter-spacing: 0.04em;
+		line-height: 1.3;
 		color: var(--text-zweit);
 		margin: 0;
 	}
 	.karte {
 		background: var(--flaeche);
-		border-radius: var(--radius-gross);
-		border: 0.5px solid var(--linie);
+		border-radius: var(--radius);
 		overflow: hidden;
 	}
 	.zeile {
 		display: flex;
 		align-items: center;
 		gap: var(--raum-3);
-		min-height: var(--treffflaeche);
+		min-height: var(--zeile);
 		padding: 0 var(--raum-4);
 		font-size: var(--koerper);
 		color: var(--text);
 		background: var(--flaeche);
 		position: relative;
-	}
-	.zeile + .zeile {
-		border-top: 0.5px solid var(--linie);
 	}
 	.gezogen {
 		z-index: 1;
@@ -362,7 +357,7 @@
 		justify-content: space-between;
 		gap: var(--raum-4);
 		width: 100%;
-		min-height: var(--treffflaeche);
+		min-height: var(--zeile);
 		background: none;
 		border: none;
 		padding: 0;
@@ -374,15 +369,20 @@
 	.zeile.knopfzeile {
 		padding: 0 var(--raum-4);
 	}
-	.knopfzeile:active {
+	.zeile.knopfzeile:active {
 		background: var(--flaeche-gedrueckt);
+	}
+	/* Beim Bearbeiten steht vorn das Minus, die Linie beginnt trotzdem beim Namen. */
+	.zeile:has(> :is(.minus, .platz)) {
+		--trenner-links: calc(var(--raum-4) + var(--treffflaeche-eng) + var(--raum-3));
 	}
 	.name {
 		flex: 1;
 		min-width: 0;
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
-		gap: var(--raum-2);
+		gap: 0 var(--raum-2);
 	}
 	.zweit,
 	.wert {

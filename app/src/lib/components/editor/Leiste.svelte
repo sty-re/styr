@@ -180,7 +180,7 @@
 		place-items: center;
 		width: 40px;
 		height: 40px;
-		border-radius: 9px;
+		border-radius: var(--radius-klein);
 		background: var(--ruhend);
 		/* Das Kästchen wächst nicht mit, bei sehr großer Schrift ragte die Zahl sonst hinaus. */
 		font-size: min(1em, 24px);
@@ -268,6 +268,7 @@
 			height: auto;
 			min-height: 58px;
 			padding: 7px var(--raum-2);
+			border-radius: var(--radius-innen);
 			color: var(--text);
 			line-height: 1.25;
 		}
@@ -280,7 +281,6 @@
 			flex: none;
 			width: 54px;
 			height: 44px;
-			border-radius: 8px;
 			color: var(--text-zweit);
 		}
 

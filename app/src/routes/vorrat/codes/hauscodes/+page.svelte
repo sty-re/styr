@@ -25,7 +25,7 @@
 		{#if codes.length > 0}<button type="button" onclick={() => print()}>Drucken</button>{/if}
 	</nav>
 
-	<section class="karte">
+	<section class="karte schild">
 		<div class="titel"><span>Styr · Hauscodes</span><span>Ohne Strichcode</span></div>
 		{#if codes.length === 0}
 			<p class="leer">

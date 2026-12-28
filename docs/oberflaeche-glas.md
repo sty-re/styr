@@ -168,11 +168,14 @@ stimmt, nichts läuft quer über. iPhone im Vergleich unverändert.
   Blätter bleiben deckend.
 - Kopfknöpfe als Kapseln: „Abbrechen“ neutral (`--linse`), die
   Hauptaktion im Akzent mit weißer Schrift, gesperrt grau.
-- **Kontextmenü** (`Kontextmenue.svelte`) auf dickem Glas, Ecke 22 px.
+- **Kontextmenü** (`Kontextmenue.svelte`) auf dickem Glas, Ecke 26 px
+  (bis 2026-12-28 22 px).
 - **Rückfragen** (`Aktionsblatt.svelte`) deckend, Ecke 26 px, wie in der
   Torterei. Vom 10. bis 14.12. lag die Wahl am iPhone auf Glas.
 - **Dialog mit Eingabefeld** (`Eingabedialog.svelte`) ebenso, Ecke
-  30 px, Kapselknöpfe (siehe „Zweiter Durchgang“).
+  38 px (bis 2026-12-28 30 px), Kapselknöpfe (siehe „Zweiter Durchgang“).
+- **Große Blätter** haben seit dem 2026-12-28 dieselbe Ecke wie die kleinen,
+  38 px. Alle Maße stehen in [oberflaeche-masse.md](oberflaeche-masse.md).
 
 ### Blätter schließen weich (2026-12-14, aus der Torterei)
 
