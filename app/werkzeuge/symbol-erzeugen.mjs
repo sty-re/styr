@@ -15,12 +15,21 @@ const auftraege = [
 	['werkzeuge/symbol-maskable.svg', 'static/symbol-512-maskable.png', 512]
 ];
 
+// Die freiwillig installierbaren Symbole haben einen festen dunklen Untergrund.
+for (const art of ['akzent', 'farbe']) {
+	const basis = 'static/dunkel/' + art;
+	for (const px of [180, 192, 512]) {
+		auftraege.push([basis + '.svg', basis + '-' + px + '.png', px]);
+	}
+	auftraege.push([basis + '.svg', basis + '-maskierbar.png', 512, 0.8]);
+}
+
 const browser = await chromium.launch();
 const seite = await browser.newPage();
-for (const [quelle, ziel, g] of auftraege) {
-	const svg = readFileSync(quelle, 'utf8').replace('width="1024" height="1024"', `width="${g}" height="${g}"`);
+for (const [quelle, ziel, g, skala = 1] of auftraege) {
+	const svg = readFileSync(quelle, 'utf8');
 	await seite.setViewportSize({ width: g, height: g });
-	await seite.setContent(`<style>html,body{margin:0}</style>${svg}`);
+	await seite.setContent(`<style>body{margin:0;background:#111113}svg{display:block;width:${g}px;height:${g}px;transform:scale(${skala})}</style>${svg}`);
 	await seite.screenshot({ path: ziel, clip: { x: 0, y: 0, width: g, height: g } });
 	console.log(`  ${ziel}`);
 }

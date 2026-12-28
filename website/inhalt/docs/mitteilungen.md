@@ -25,6 +25,11 @@ Styr schickt Mitteilungen über Web Push. Auf iPhone und iPad geht das nur in de
 
 Der Schalter gilt für das Gerät. Welche Mitteilungen kommen, gilt für die Person auf allen ihren Geräten. Am Computer geht dasselbe in jedem Browser mit Web Push.
 
+**Ein dauerhaft dunkles Symbol** gibt es auf Wunsch. Öffne in Safari die Adresse von Styr
+mit `/dunkel/akzent.html` am Ende. Wähle „Akzent“ oder „Ganz in Farbe“ und tippe dann auf
+**Teilen › Zum Home-Bildschirm**. Dieser Eintrag bleibt auch im hellen Stil dunkel.
+Dein bisheriger Eintrag bleibt erhalten. Prüfe Anmeldung und Mitteilungen im neuen Eintrag.
+
 ## Welche Mitteilungen es gibt
 
 Beide sind aus, bis man sie selbst einschaltet:

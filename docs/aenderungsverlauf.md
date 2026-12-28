@@ -2,6 +2,9 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2026-12-28: **Dunkles Symbol für den Home-Bildschirm.** Wer das Symbol auch im hellen Stil dunkel haben möchte,
+  wählt in Safari unter `/dunkel/akzent.html` zwischen einem farbigen Detail und dem ganzen Zeichen in Farbe.
+  Das bisherige Symbol bleibt unverändert.
 - 2026-12-28: **Neue Maße, wie in den Nachbar-Apps.** Listen, Karten und
   Schalter sehen jetzt aus wie in iOS 27. Karten sind runder (26 statt 18) und
   haben keinen Rand mehr, Blätter 38 px. Eine Zeile ist mindestens 52 px hoch,
