@@ -2,6 +2,23 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2026-12-28: **Kvit verbindet sich, ohne dass jemand einen Schlüssel
+  kopiert.** Wie bei Pleje: Steht Kvit nebenan, erscheint es unter
+  Einstellungen › Verbindungen als „Gefunden“. „Verbinden“ antippen, dort die
+  Zahl vergleichen und erlauben, oder umgekehrt. Der Schlüssel, den Kvit dabei
+  bekommt, öffnet nur die Befehle für Kassenbons. Ein kopierter darf weiter
+  alles, was sein Bereich hergibt, bis jemand trennt und neu anklopft. Wer in
+  Styr trennt, sieht das jetzt auch in Kvit. Wie es zwischen den beiden zugeht,
+  steht in [api.md](api.md#anklopfen). Dazu, auch mit Pleje:
+  - Kam auf „Erlauben“ keine Antwort an, obwohl es geklappt hat, blieb das
+    unklar. Jetzt fragt Styr nach und sagt es.
+  - „Fertig“ wartet nicht mehr auf die Seite dahinter.
+  - Kommt man zu den offenen Einstellungen zurück, steht dort, was inzwischen
+    woanders verbunden oder getrennt wurde.
+  - Der Einmalschlüssel gilt nur noch bei der App, bei der es klopft, und nur,
+    bis sie verbunden ist. Vorher ließ sich damit auch bei einer anderen
+    klingeln und danach noch einmal.
+
 - 2026-12-27: **Maus und Tastatur, zweiter Durchgang.** Dieselben Bausteine
   sind jetzt auch in den Nachbar-Apps, und was dort auffiel, kommt hierher
   zurück:

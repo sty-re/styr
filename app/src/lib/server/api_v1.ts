@@ -21,9 +21,10 @@ export type ApiV1Zugang =
  * - Ohne Benutzer und ohne Systemschlüssel: 401
  * - Schlüssel mit Bereich `liste`: 403 mit klarer Meldung
  * - Sitzung (ohne `apiBereich`) oder Schlüssel ab Bereich `haushalt`: erlaubt
- * - Schlüssel vom Anklopfen (lib/server/klopfen.ts): nur, wo `klopfen` steht
+ * - Die beiden engen Schlüssel aus dem Verbund, vom Anklopfen (lib/server/klopfen.ts) und der von Kvit (lib/server/kvit.ts): nur, wo
+ *   `verbund` steht. Für wen sie sind, prüft dort der Weg selbst.
  */
-export function v1_zugang(locals: App.Locals, { klopfen = false } = {}): ApiV1Zugang {
+export function v1_zugang(locals: App.Locals, { verbund = false } = {}): ApiV1Zugang {
 	if (!locals.benutzer && !locals.apiSystem) {
 		return {
 			ok: false,
@@ -33,7 +34,8 @@ export function v1_zugang(locals: App.Locals, { klopfen = false } = {}): ApiV1Zu
 			)
 		};
 	}
-	if (locals.apiBereich && !(klopfen && locals.apiBereich === 'klopfen') && !bereich_reicht(locals.apiBereich, 'haushalt')) {
+	const eng = locals.apiBereich === 'klopfen' || locals.apiBereich === 'kassenbon';
+	if (locals.apiBereich && !(verbund && eng) && !bereich_reicht(locals.apiBereich, 'haushalt')) {
 		return {
 			ok: false,
 			antwort: json(

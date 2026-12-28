@@ -47,12 +47,42 @@
 	let gefunden = $state<Gefunden[]>([]);
 	/** Doch mit Adresse und Schlüssel: bei einer älteren Fassung oder wenn Pleje woanders steht. */
 	let von_hand = $state<{ adresse: string } | null>(null);
-	const nebenan = $derived(p.stand === 'aus' && !von_hand && !form?.fehler ? gefunden : []);
+	/** Wer schon tippt, behält das Formular, auch wenn Pleje inzwischen antwortet. */
+	let tippt = $state(false);
+	$effect(() => {
+		if (p.stand !== 'aus') [tippt, von_hand] = [false, null];
+	});
+	/** Kvit nur, wenn es aufmacht: Von Hand wird es dort eingerichtet, nicht hier. */
+	const nebenan = $derived(gefunden.filter((n) => (n.app === 'kvit' ? !data.kvit && n.klopfen : p.stand === 'aus' && !von_hand && !tippt && !form?.fehler)));
+	const pleje_nebenan = $derived(nebenan.find((n) => n.app === 'pleje'));
 	let klopft_an = $state<Gefunden | null>(null);
 	const neu_laden = neu_laden_holen();
-	onMount(async () => {
+	let blick = 0;
+	async function umsehen() {
+		const dieser = ++blick;
 		const r = await fetch(pfad('/einstellungen/verbindungen/klopfen')).catch(() => null);
-		if (r?.ok) gefunden = (await r.json()).gefunden;
+		if (!r?.ok) return;
+		const d = (await r.json()) as { gefunden: Gefunden[]; verbunden: string[] };
+		// Verbunden oder getrennt hat inzwischen jemand woanders: Dann stimmt auch `data` nicht mehr.
+		const da = new Set(d.verbunden);
+		if (da.has('pleje') !== (p.stand !== 'aus') || da.has('kvit') !== !!data.kvit) await neu_laden();
+		if (dieser === blick) gefunden = d.gefunden;
+	}
+	/* Beim Öffnen, und noch einmal, wenn eine Verbindung kam oder ging: Wer eben getrennt hat, findet die App gleich unter „Gefunden“. */
+	const wer_da_ist = $derived(`${p.stand} ${data.kvit?.url}`);
+	$effect(() => {
+		void wer_da_ist;
+		void umsehen();
+	});
+	/* Und beim Wiederkommen, auch aus dem Fenster daneben: Vielleicht hat drüben jemand etwas geändert. */
+	onMount(() => {
+		const wieder_da = () => void (document.visibilityState === 'visible' && umsehen());
+		document.addEventListener('visibilitychange', wieder_da);
+		window.addEventListener('focus', wieder_da);
+		return () => {
+			document.removeEventListener('visibilitychange', wieder_da);
+			window.removeEventListener('focus', wieder_da);
+		};
 	});
 	let feld_adresse: HTMLInputElement | undefined = $state();
 	let feld_schluessel: HTMLInputElement | undefined = $state();
@@ -80,9 +110,9 @@
 	}
 </script>
 
-<section>
-	<h2>{nebenan.length ? 'Gefunden' : 'Pleje'}</h2>
-	{#if nebenan.length}
+{#if nebenan.length}
+	<section>
+		<h2>Gefunden</h2>
 		<div class="karte">
 			{#each nebenan as n (n.app)}
 				<div class="zeile fund">
@@ -94,19 +124,35 @@
 					<button type="button" class="verbinden" aria-label="{NAMEN[n.app]} verbinden" onclick={() => (n.klopfen ? (klopft_an = n) : void selbst_eintragen(n.url))}>Verbinden</button>
 				</div>
 			{/each}
-			<button type="button" class="zeile knopfzeile" onclick={() => void selbst_eintragen('')}>
-				<span>Andere Adresse …</span>
-				<span class="wert"><Symbol name="winkel-rechts" groesse="0.95em" /></span>
-			</button>
+			{#if pleje_nebenan}
+				<button type="button" class="zeile knopfzeile" onclick={() => void selbst_eintragen('')}>
+					<span>Andere Adresse …</span>
+					<span class="wert"><Symbol name="winkel-rechts" groesse="0.95em" /></span>
+				</button>
+			{/if}
 		</div>
 		<p class="fussnote">
-			Unter der Nachbaradresse gefunden. Verbunden ist es erst, wenn du es dort erlaubst. Danach zeigt Styr auf „Heute“, was zu
-			pflegen ist, und Pleje kennt den Vorrat an Batterien und setzt fehlende auf die Einkaufsliste.
+			{#if nebenan.length > 1}
+				Unter den Nachbar&shy;adressen gefunden. Verbunden sind sie erst, wenn du es dort erlaubst.
+			{:else if pleje_nebenan}
+				Unter der Nachbar&shy;adresse gefunden. Verbunden ist es erst, wenn du es dort erlaubst. Danach zeigt Styr auf „Heute“, was zu
+				pflegen ist, und Pleje kennt den Vorrat an Batterien und setzt fehlende auf die Einkaufsliste.
+			{:else}
+				Unter der Nachbar&shy;adresse gefunden. Verbunden ist es erst, wenn du es dort erlaubst. Danach räumt Kvit Kassenbons in den
+				Vorrat ein.
+			{/if}
 		</p>
-	{:else if p.stand === 'aus'}
+	</section>
+{/if}
+
+{#if !pleje_nebenan}
+<section>
+	<h2>Pleje</h2>
+	{#if p.stand === 'aus'}
 		<form
 			method="POST"
 			action={pfad('/einstellungen/verbindungen?/verbinden')}
+			oninput={(e) => (tippt = [...new FormData(e.currentTarget).values()].some(Boolean))}
 			use:enhance={(e) => {
 				prueft = true;
 				const danach = aktion(e);
@@ -184,6 +230,7 @@
 		<form method="POST" action={pfad('/einstellungen/verbindungen?/trennen')} use:enhance={aktion} bind:this={form_trennen} hidden></form>
 	{/if}
 </section>
+{/if}
 
 {#if data.kvit}
 	<section>
@@ -193,7 +240,7 @@
 				<span class="spalte">{kurz(data.kvit.url)}</span>
 				<span class="wert">verbunden</span>
 			</div>
-			<a class="zeile akzent" href={data.kvit.url} target="_blank" rel="noopener noreferrer external" onclick={nach_safari}>Kvit öffnen</a>
+			<a class="zeile akzent" href={data.kvit.link} target="_blank" rel="noopener noreferrer external" onclick={nach_safari}>Kvit öffnen</a>
 			<button type="button" class="zeile rot knopfzeile" onclick={() => (frage_kvit = true)}>Verbindung trennen</button>
 		</div>
 		<p class="fussnote">Kvit liest Kassenbons und räumt sie in den Vorrat ein. Ob es vorher fragt, steht dort in den Einstellungen.</p>
@@ -219,7 +266,7 @@
 	</p>
 </section>
 
-<Anklopfen bei={klopft_an} onschliessen={() => (klopft_an = null)} onverbunden={neu_laden} onvonhand={() => void selbst_eintragen(gefunden[0]?.url ?? '')} />
+<Anklopfen bei={klopft_an} onschliessen={() => (klopft_an = null)} onverbunden={neu_laden} onvonhand={() => void selbst_eintragen(pleje_nebenan?.url ?? '')} />
 
 <Aktionsblatt
 	offen={frage}

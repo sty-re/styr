@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+<!-- Kvit: ein Umschlag, aus dem ein Beleg schaut, weiß auf Stempeltinte #4A42B0. -->
+<rect width="100" height="100" fill="#4A42B0"/>
+<path d="M32 13H68a4 4 0 0 1 4 4V50L50 65 28 50V17a4 4 0 0 1 4-4Z" fill="#fff"/>
+<path d="M39 27H61M39 39H54" stroke="#4A42B0" stroke-width="6.5" stroke-linecap="round"/>
+<path d="M14 48 50 72.5 86 48V80a6 6 0 0 1-6 6H20a6 6 0 0 1-6-6Z" fill="#fff"/>
+</svg>

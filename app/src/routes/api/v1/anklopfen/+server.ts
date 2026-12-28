@@ -1,7 +1,7 @@
 /**
  * GET /api/v1/anklopfen – wohnt hier Styr, und machte es auf, wenn es von `?von` klopft? Mehr erfährt niemand.
- * POST /api/v1/anklopfen – Pleje von nebenan möchte sich verbinden.
- * DELETE /api/v1/anklopfen – daraus wird nichts: Pleje klopft nicht mehr, oder dort macht niemand auf.
+ * POST /api/v1/anklopfen – Pleje oder Kvit von nebenan möchte sich verbinden.
+ * DELETE /api/v1/anklopfen – daraus wird nichts: Es klopft nicht mehr, oder dort macht niemand auf.
  *
  * Als einziger Weg unter `/api/v1/` ohne Schlüssel (hooks.server.ts, lib/server/klopfen.ts).
  */
@@ -20,7 +20,7 @@ async function lesen(request: Request) {
 	if (!k.ok) throw new Fachfehler('Bitte ein JSON-Objekt senden.');
 	const { app } = k.daten;
 	const schluessel = text(k.daten.schluessel);
-	if (!ist_partner(app) || !schluessel) throw new Fachfehler('Gebraucht werden „app“ (pleje) und „schluessel“.');
+	if (!ist_partner(app) || !schluessel) throw new Fachfehler('Gebraucht werden „app“ (pleje oder kvit) und „schluessel“.');
 	return { d: k.daten, app, schluessel };
 }
 

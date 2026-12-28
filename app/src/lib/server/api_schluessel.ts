@@ -58,15 +58,20 @@ export const HOECHSTENS = 10;
 export const API_BEREICHE = ['liste', 'haushalt', 'alles'] as const;
 export type ApiBereich = (typeof API_BEREICHE)[number];
 export type SystemBereich = Exclude<ApiBereich, 'alles'>;
-/** Dazu der vom Anklopfen (klopfen.ts): Er taugt nur dazu, sich zu verbinden (hooks.server.ts), und endet nach fünf Minuten. */
-export type SchluesselBereich = ApiBereich | 'klopfen';
+/**
+ * Dazu zwei, die niemand auswählen kann, weil Styr sie im Verbund selbst ausstellt. Was sie öffnen, steht in hooks.server.ts:
+ * - `klopfen`: vom Anklopfen (klopfen.ts). Er taugt nur dazu, sich zu verbinden, und endet nach fünf Minuten.
+ * - `kassenbon`: den bekommt Kvit dabei (kvit.ts). Damit räumt es Kassenbons ein, sonst nichts. Für wen er ist, sagt schon der Bereich. In der
+ *   Datenbank bleibt `fuer` leer: Eine Fassung von davor räumt sonst seinetwegen die Schlüssel von Pleje weg, wenn man sie zurückspielt.
+ */
+export type SchluesselBereich = ApiBereich | 'klopfen' | 'kassenbon';
 
 export const ist_api_bereich = (wert: unknown): wert is ApiBereich =>
 	(API_BEREICHE as readonly unknown[]).includes(wert);
 
 /** Schließt der Bereich eines Schlüssels den verlangten ein? */
 export const bereich_reicht = (hat: SchluesselBereich, braucht: ApiBereich): boolean =>
-	hat !== 'klopfen' && API_BEREICHE.indexOf(hat) >= API_BEREICHE.indexOf(braucht);
+	ist_api_bereich(hat) && API_BEREICHE.indexOf(hat) >= API_BEREICHE.indexOf(braucht);
 
 /**
  * Ein Schlüssel für eine Person. Entstand er über einen anderen (`ueber`,
@@ -112,13 +117,15 @@ export async function schluessel_ausstellen(benutzerId: string, name_roh: string
  * (`benutzer_id = null`, `system = true`), z. B. für die Home-Assistant-App.
  * Blockiert keine Ersteinrichtung (`benutzer` bleibt leer). Für den Verbund
  * mit `fuer` und seiner Herkunft: Endet der Schlüssel `ueber` oder wird die
- * Person `von` entfernt, endet auch dieser.
+ * Person `von` entfernt, endet auch dieser. `id` nur, wenn sie schon vorher
+ * feststehen muss.
  */
-export async function system_schluessel_anlegen(name: string, bereich: SystemBereich | 'klopfen' = 'haushalt', verbund: { fuer?: 'pleje' } & Herkunft = {}, tx: Tx = db) {
+export async function system_schluessel_anlegen(name: string, bereich: SystemBereich | 'klopfen' | 'kassenbon' = 'haushalt', verbund: { fuer?: 'pleje' | 'kvit'; id?: string } & Herkunft = {}, tx: Tx = db) {
 	const klartext = VORSATZ + randomBytes(24).toString('base64url');
 	const [zeile] = await tx
 		.insert(apiSchluessel)
 		.values({
+			id: verbund.id,
 			benutzerId: null,
 			system: true,
 			name,
@@ -253,7 +260,7 @@ export const schluessel_da = async (id: string, tx: Tx) => (await tx.$count(apiS
 export type Herkunft = { von?: string | null; ueber?: string | null };
 export type SchluesselHerkunft = {
 	id: string;
-	/** `pleje`, wenn der Verbund ihn ausgestellt hat. */
+	/** `pleje` oder `kvit`, wenn der Verbund ihn ausgestellt hat. */
 	fuer: string | null;
 	von: string | null;
 	ueber: string | null;
@@ -293,14 +300,17 @@ export async function schluessel_aufloesen(klartext: string, { probe = false } =
 	// Entstand er genau, während die Person entfernt wurde, ist er noch da und gilt trotzdem nicht.
 	if (treffer.benutzer?.entferntAm || treffer.aussteller_weg) return null;
 
-	const wer = { id: s.id, name: s.name, system: s.system, benutzer: treffer.benutzer, herkunft: { id: s.id, fuer: s.fuer, von: s.benutzerId ?? s.angelegtVon, ueber: s.ueberId } };
+	const fuer = s.bereich === 'kassenbon' ? 'kvit' : s.fuer;
+	const wer = { id: s.id, name: s.name, system: s.system, benutzer: treffer.benutzer, herkunft: { id: s.id, fuer, von: s.benutzerId ?? s.angelegtVon, ueber: s.ueberId } };
 	if (s.bereich === 'klopfen') return Date.now() - s.angelegtAm.getTime() < KLOPFEN_MS ? { ...wer, bereich: 'klopfen' } : null;
 
 	const zuletzt = s.zuletztBenutztAm?.getTime() ?? 0;
 	if (Date.now() - zuletzt > 60_000) {
 		await db.update(apiSchluessel).set({ zuletztBenutztAm: new Date() }).where(eq(apiSchluessel.id, s.id));
-		if (s.fuer && !probe) await verbund_weg(and(lt(apiSchluessel.angelegtAm, s.angelegtAm), sql`${apiSchluessel.angelegtAm} < now() - interval '2 minutes'`));
+		// Nur bei Pleje: Kvit hält nie zwei, und was es benutzt, sagt nichts über die von Pleje.
+		if (s.fuer === 'pleje' && !probe) await verbund_weg(and(lt(apiSchluessel.angelegtAm, s.angelegtAm), sql`${apiSchluessel.angelegtAm} < now() - interval '2 minutes'`));
 	}
+	if (s.bereich === 'kassenbon') return { ...wer, bereich: 'kassenbon' };
 	let bereich: ApiBereich = ist_api_bereich(s.bereich) ? s.bereich : 'liste';
 	// „alles“ handelt als Person. Ein Systemschlüssel hat keine.
 	if (s.system && bereich === 'alles') bereich = 'haushalt';

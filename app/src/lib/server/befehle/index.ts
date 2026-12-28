@@ -63,14 +63,17 @@ const mit_empfaenger = (b: Befehl, description: string): JsonSchema => ({
 });
 
 /** Der Befehl, wie dieser Bereich ihn bekommt. */
-function fassung(b: Befehl, bereich: ApiBereich): Befehl {
+function fassung(b: Befehl, bereich: Zugriff['bereich']): Befehl {
 	if (geht_hinaus(b)) b = { ...b, eingabe: mit_empfaenger(b, 'Kennung der Empfänger, die jemand gesehen hat') };
 	return bereich === 'liste' && b.schmal ? { ...b, ...b.schmal } : b;
 }
 
+/** Der, den Kvit beim Anklopfen bekommt (lib/server/kvit.ts), öffnet nur die Befehle für Kassenbons. */
+const darf = (bereich: Zugriff['bereich'], b: Befehl) => (bereich === 'kassenbon' ? gruppe_von(b) === 'kassenbon' : bereich_reicht(bereich, b.geltungsbereich));
+
 /** Was dieser Schlüssel darf, in fester Reihenfolge und in seiner Fassung. */
 export const befehle_fuer = (z: Pick<Zugriff, 'bereich' | 'benutzer'>): Befehl[] =>
-	BEFEHLE.filter((b) => b.an() && bereich_reicht(z.bereich, b.geltungsbereich) && (z.benutzer || !b.nur_person)).map((b) =>
+	BEFEHLE.filter((b) => b.an() && darf(z.bereich, b) && (z.benutzer || !b.nur_person)).map((b) =>
 		fassung(b, z.bereich)
 	);
 
@@ -133,7 +136,7 @@ export async function ausfuehren(name: string, eingabe: unknown, z: Zugriff): Pr
 	const b = voll && fassung(voll, z.bereich);
 	if (!b) throw new Fachfehler(`Den Befehl „${name}“ gibt es nicht.`, 404);
 	if (!b.an()) throw new Fachfehler(`„${name}“ ist in diesem Styr ausgeschaltet.`, 404);
-	if (!bereich_reicht(z.bereich, b.geltungsbereich)) {
+	if (!darf(z.bereich, b)) {
 		throw new Fachfehler(`„${name}“ braucht einen Schlüssel mit Bereich „${b.geltungsbereich}“, dieser hat „${z.bereich}“.`, 403);
 	}
 	if (b.nur_person && !z.benutzer) throw new Fachfehler(`„${name}“ braucht einen Schlüssel, der einer Person gehört.`, 403);

@@ -7,4 +7,5 @@ export const BEREICHE = [
 
 export type ApiBereich = (typeof BEREICHE)[number]['schluessel'];
 
-export const bereich_name = (b: string) => BEREICHE.find((x) => x.schluessel === b)?.name ?? BEREICHE[0].name;
+/** Den von Kvit stellt Styr beim Anklopfen selbst aus (lib/server/kvit.ts), zur Auswahl steht er nicht. */
+export const bereich_name = (b: string) => (b === 'kassenbon' ? 'Nur Kassenbons' : (BEREICHE.find((x) => x.schluessel === b)?.name ?? BEREICHE[0].name));

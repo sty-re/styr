@@ -7,7 +7,7 @@
 	 * Fenster daneben, und wenn der Kanal einer Seite es meldet (lib/live.ts). Nicht über die Seitendaten: Die gemerkte Einkaufsliste fragte sonst ohne Netz noch
 	 * nach Tagen.
 	 */
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import Klopfblatt from './Klopfblatt.svelte';
 	import { hinweis_zeigen } from '#lib/hinweis.svelte';
 	import { ERLAUBT, TEXTE } from '#lib/klopfen';
@@ -21,6 +21,8 @@
 	const FRAGEN_MS = 3000;
 	/** So oft sieht es nach, ob wieder Platz ist, wenn gerade etwas anderes offen ist. */
 	const SPAETER_MS = 800;
+	/** Länger wartet es auf keine Antwort. */
+	const FRIST_MS = 8000;
 
 	let gaeste = $state<Gast[]>([]);
 	/** Was gerade dasteht, auch noch beim Hinausfahren. */
@@ -28,12 +30,17 @@
 	let offen = $state(false);
 	let fertig = $state(false);
 	let sendet = $state(false);
+	/** Auf „Erlauben“ kam keine Antwort, und so sah der Stand dabei aus. Ist die Frage im nächsten weg, sagt der Server auch beim zweiten Mal, was daraus wurde. */
+	let unklar: Gast[] | null = null;
+	/** So oft fragt es nach einem Tipp von selbst. */
+	const HOECHSTENS = 3;
+	let nachgefragt = 0;
 	/** Beiseitegelegt. */
 	const weg = new Set<number>();
 
 	async function nachsehen() {
 		if (offline()) return;
-		const r = await fetch(pfad('/einstellungen/verbindungen/klopfen?gaeste'), { redirect: 'manual' }).catch(() => null);
+		const r = await fetch(pfad('/einstellungen/verbindungen/klopfen?gaeste'), { redirect: 'manual', signal: AbortSignal.timeout(FRIST_MS) }).catch(() => null);
 		const d = r?.ok ? ((await r.json().catch(() => null)) as { gaeste: Gast[] } | null) : null;
 		if (d) gaeste = d.gaeste;
 	}
@@ -41,7 +48,9 @@
 	/* Solange eine Frage dasteht, tritt keine andere an ihre Stelle: „Erlauben“ träfe sonst die falsche App. Erst geht das Blatt ganz zu. */
 	$effect(() => {
 		if (offen) {
-			if (!sendet && !fertig && !gaeste.some((g) => g.nr === frage?.nr)) offen = false;
+			if (sendet || fertig || gaeste.some((g) => g.nr === frage?.nr)) return;
+			if (!unklar) offen = false;
+			else if (unklar !== gaeste) untrack(() => void antworten('erlauben', true));
 		} else if (!frage) {
 			const naechste = gaeste.find((g) => !weg.has(g.nr));
 			if (!naechste) return;
@@ -73,23 +82,35 @@
 		return () => clearInterval(uhr);
 	});
 
-	async function antworten(was: 'erlauben' | 'ablehnen') {
+	async function antworten(was: 'erlauben' | 'ablehnen', von_selbst = false) {
 		if (sendet || !frage) return;
 		sendet = true;
+		if (!von_selbst) nachgefragt = 0;
 		const { app, nr } = frage;
-		const r = await aktion(`/einstellungen/verbindungen?/klopfen_${was}`, { app, nr: String(nr) });
+		const schicken = () => aktion(`/einstellungen/verbindungen?/klopfen_${was}`, { app, nr: String(nr) });
+		const ohne_antwort = (r: Awaited<ReturnType<typeof schicken>>) => was === 'erlauben' && !r.ok && !!r.netz;
+		const steht_da = () => gaeste.some((g) => g.nr === nr);
+		let r = await schicken();
+		if (ohne_antwort(r)) {
+			await nachsehen();
+			// Nur die Antwort kam nicht an, die Frage ist vom Tisch. Was daraus wurde, sagt der Server auch beim zweiten Mal: Aufgemacht wird nur einmal.
+			if (!steht_da()) r = await schicken();
+		}
+		// Kam auch der frische Stand nicht oder die zweite Antwort, fragt der Effekt oben beim nächsten.
+		unklar = ohne_antwort(r) && nachgefragt++ < HOECHSTENS ? gaeste : null;
+		sendet = false;
 		if (!r.ok) hinweis_zeigen({ text: r.fehler }, 5000);
 		else if (was === 'erlauben') fertig = true;
-		// Ging es nicht, bleibt die Frage, solange der Server sie noch hat.
-		await nachsehen();
-		sendet = false;
+		else schliessen();
+		// Ging es nicht, bleibt die Frage, solange der Server sie noch hat. „Fertig“ wartet darauf nicht.
+		void nachsehen();
 		if (r.ok) void neu_laden();
-		if (fertig) window.dispatchEvent(new Event(ERLAUBT));
+		if (r.ok && was === 'erlauben') window.dispatchEvent(new Event(ERLAUBT));
 	}
 	function schliessen() {
 		if (sendet) return;
 		if (frage) weg.add(frage.nr);
-		offen = false;
+		[offen, unklar] = [false, null];
 	}
 </script>
 
@@ -141,6 +162,8 @@
 	.neben {
 		font-size: var(--unterzeile);
 		color: var(--text-zweit);
+		/* Kein einzelnes Wort in der letzten Zeile. */
+		text-wrap: pretty;
 	}
 
 	.ort {

@@ -1,5 +1,6 @@
 import { fail, type RequestEvent } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
+import type { Partner } from '#lib/klopfen';
 import type { Benutzer } from '#lib/server/db/schema';
 import { als_fail } from '#lib/server/fehler';
 import { ablehnen, erlauben, ist_partner, klopfen, zuruecknehmen, type Lage } from '#lib/server/klopfen';
@@ -13,7 +14,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 	return {
 		pleje: await pleje_stand(),
 		pflege_zeigen: locals.benutzer?.pflegeZeigen ?? true,
-		kvit: kvit && { url: kvit.url, seit: kvit.geaendertAm.toISOString() }
+		kvit: kvit && { url: kvit.url, link: kvit.link ?? kvit.url, seit: kvit.geaendertAm.toISOString() }
 	};
 };
 
@@ -21,7 +22,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 const vorschlag = (e: Pick<RequestEvent, 'locals' | 'url'>) => (e.locals.ingressPfad ? null : e.url.origin);
 
 /** Anklopfen statt Schlüssel kopieren (lib/server/klopfen.ts). */
-const am_klopfen = (tun: (app: 'pleje', d: { nr: number; url: string }, ich: Benutzer) => Promise<Lage | void>) => async (e: RequestEvent) => {
+const am_klopfen = (tun: (app: Partner, d: { nr: number; url: string }, ich: Benutzer) => Promise<Lage | void>) => async (e: RequestEvent) => {
 	if (!e.locals.benutzer) return fail(401, { fehler: 'Nicht angemeldet.' });
 	const d = await e.request.formData();
 	const app = d.get('app');

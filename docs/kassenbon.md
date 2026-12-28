@@ -17,7 +17,8 @@ Zeilen im eigenen Haushalt sind, und bucht.
 ## Befehle
 
 Alle mit einem Schlüssel für den Bereich `haushalt`, über HTTP, MCP und die
-CLI ([mcp-cli.md](mcp-cli.md)).
+CLI ([mcp-cli.md](mcp-cli.md)). Über HTTP auch mit dem engen, den Kvit beim
+Anklopfen bekommt ([unten](#mit-kvit-verbinden)).
 
 | Befehl | Was |
 |---|---|
@@ -192,10 +193,17 @@ Kauf gehört dann dem Scan (`kaeufe_uebergeben()`).
 
 ## Mit Kvit verbinden
 
-In Styr unter Einstellungen › Siri und Kurzbefehle einen Schlüssel mit Bereich
-„Haushalt (API v1)“ anlegen und in Kvit unter Einstellungen › Styr eintragen.
-Kvit meldet sich dann einmal an (`POST /api/v1/verbund` mit `app: "kvit"`) und
-steht unter Einstellungen › Verbindungen.
+Unterscheiden sich die Adressen nur im Namen (`styr.example.net`,
+`kvit.example.net`), steht die andere App in den Einstellungen unter
+„Gefunden“. „Verbinden“ antippen, drüben die Zahl vergleichen und erlauben.
+Der Schlüssel, den Kvit dabei bekommt, öffnet nur die Befehle oben, wie das
+geht, steht in [api.md](api.md#anklopfen).
+
+Sonst in Styr unter Einstellungen › Siri und Kurzbefehle einen Schlüssel mit
+Bereich „Haushalt (API v1)“ anlegen und in Kvit unter Einstellungen › Styr
+eintragen. Der darf mehr, als Kvit braucht. Kvit meldet sich mit ihm einmal an
+(`POST /api/v1/verbund` mit `app: "kvit"`). So oder so steht es danach unter
+Einstellungen › Verbindungen.
 
 Anders als bei Pleje geht alles in eine Richtung, Styr hat keinen Schlüssel
 von Kvit. Trennt man in Styr, endet der Schlüssel, mit dem Kvit hereinkam.

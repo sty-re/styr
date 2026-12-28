@@ -14,7 +14,8 @@ import { objekt, type Eingabe, type Felder, type JsonSchema } from './felder';
 export type Zugriff = {
 	/** `null` nur bei Systemschlüsseln, die nie an Befehle mit Bereich `alles` kommen. */
 	benutzer: Benutzer | null;
-	bereich: ApiBereich;
+	/** `kassenbon`: Kvit kommt mit einem Schlüssel, der nur die Befehle für Kassenbons öffnet (lib/server/kvit.ts). */
+	bereich: ApiBereich | 'kassenbon';
 	schluesselId: string;
 	url: URL;
 	ingressPfad: string;

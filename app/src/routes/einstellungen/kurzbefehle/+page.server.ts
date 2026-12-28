@@ -26,7 +26,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	const formatieren = (liste: typeof schluessel) =>
 		liste.map((s) => ({
 			...s,
-			bereich: ist_api_bereich(s.bereich) ? s.bereich : ('liste' as ApiBereich),
+			bereich: s.bereich === 'kassenbon' || ist_api_bereich(s.bereich) ? s.bereich : 'liste',
 			angelegtAm: s.angelegtAm.toISOString(),
 			zuletztBenutztAm: s.zuletztBenutztAm?.toISOString() ?? null
 		}));

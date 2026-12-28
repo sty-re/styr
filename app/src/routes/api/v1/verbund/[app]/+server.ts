@@ -1,22 +1,21 @@
-/** DELETE /api/v1/verbund/pleje – trennt und sagt Pleje Bescheid, außer es hat selbst getrennt. Mit `kvit` endet der Schlüssel, mit dem Kvit hereinkommt. */
+/**
+ * DELETE /api/v1/verbund/pleje – trennt und sagt Pleje Bescheid, außer es hat selbst getrennt.
+ * DELETE /api/v1/verbund/kvit – dasselbe mit Kvit. Der Schlüssel, mit dem es hereinkommt, endet mit.
+ */
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { v1_zugang } from '#lib/server/api_v1';
-import { getrennt_mit_klopfschluessel } from '#lib/server/klopfen';
+import { getrennt_mit_klopfschluessel, ist_partner } from '#lib/server/klopfen';
 import { kvit_trennen } from '#lib/server/kvit';
 import { trennen } from '#lib/server/verbund';
 
-export const DELETE: RequestHandler = async ({ params, locals }) => {
-	// Der Schlüssel vom Klopfen gehört Pleje, Kvit trennt er nicht.
-	const zugang = v1_zugang(locals, { klopfen: params.app === 'pleje' });
+export const DELETE: RequestHandler = async ({ params: { app }, locals }) => {
+	const zugang = v1_zugang(locals, { verbund: true });
 	if (!zugang.ok) return zugang.antwort;
-	if (params.app === 'kvit') {
-		await kvit_trennen();
-		return json({ app: 'kvit', getrennt: true });
-	}
-	if (params.app !== 'pleje') return json({ fehler: 'Diese Verbindung gibt es nicht.' }, { status: 404 });
+	if (!ist_partner(app)) return json({ fehler: 'Diese Verbindung gibt es nicht.' }, { status: 404 });
 	const mit = locals.apiSchluessel ?? null;
-	if (mit && locals.apiBereich === 'klopfen') await getrennt_mit_klopfschluessel('pleje', mit.id);
-	else await trennen(mit);
-	return json({ app: 'pleje', getrennt: true });
+	if (mit?.fuer && mit.fuer !== app) return json({ fehler: 'Dieser Schlüssel gehört einer anderen App.' }, { status: 403 });
+	if (mit && locals.apiBereich === 'klopfen') await getrennt_mit_klopfschluessel(app, mit.id);
+	else await (app === 'kvit' ? kvit_trennen(mit) : trennen(mit));
+	return json({ app, getrennt: true });
 };

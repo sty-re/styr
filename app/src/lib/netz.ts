@@ -355,12 +355,13 @@ export async function aktion_rufen<T = Record<string, unknown>>(
 /**
  * Wie `absenden`, aber mit dem, was dabei herauskam: die Daten der Aktion oder der Satz, mit dem sie scheiterte. Lädt nichts nach. Hängt die
  * Leitung, gibt sie nach 25 Sekunden auf. So lange dauert es höchstens, wenn dabei zwei Apps einander fragen (lib/server/klopfen.ts).
+ * `netz`: Es kam keine Antwort. Geschehen ist es vielleicht trotzdem.
  */
-export async function aktion<T = Record<string, unknown>>(ziel: string, felder: Record<string, string>): Promise<{ ok: true; daten: T } | { ok: false; fehler: string }> {
+export async function aktion<T = Record<string, unknown>>(ziel: string, felder: Record<string, string>): Promise<{ ok: true; daten: T } | { ok: false; fehler: string; netz: boolean }> {
 	const r = await aktion_rufen<T>(mit_basis(ziel), felder, { ms: 25_000 });
 	if (r.art === 'ok') return { ok: true, daten: r.daten };
 	if (r.art === 'abgemeldet') zur_anmeldung();
-	return { ok: false, fehler: r.art === 'nein' ? (r.fehler ?? NICHT_GEKLAPPT) : 'Styr antwortet nicht.' };
+	return { ok: false, fehler: r.art === 'nein' ? (r.fehler ?? NICHT_GEKLAPPT) : 'Styr antwortet nicht.', netz: r.art === 'netz' };
 }
 
 /**
