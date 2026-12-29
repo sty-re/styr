@@ -356,26 +356,17 @@ export type Stand =
 /**
  * Wie Pleje die Verbindung sieht; `null`, wenn es das nicht sagt. Styr kennt nur, was zuletzt vereinbart war: Trennt Pleje, während Styr aus
  * ist, widerruft hier jemand den Schlüssel, mit dem es hereinkommt, oder erreicht es Styr nach einem Umzug nicht mehr, steht es nur dort.
- * `dieses`: Pleje nennt dazu die Kennung dieses Styr (ab 0.5.0).
  */
-async function sicht_von_pleje(z: Zugang): Promise<{ stand: string; dieses: boolean } | null> {
+async function sicht_von_pleje(z: Zugang): Promise<string | null> {
 	const r = await fetch(`${z.url}/api/v1/verbund`, { headers: kopf(z), redirect: 'manual', signal: AbortSignal.timeout(6000) }).catch(() => null);
 	const s = r?.ok ? ((await kurz_lesen(r).catch(() => null))?.styr as { stand?: unknown; instanz_id?: unknown } | undefined) : undefined;
 	if (typeof s?.stand !== 'string') return null;
-	const dieses = s.instanz_id === (await haushalt_lesen()).instanzId;
 	// Dort steht inzwischen ein anderes Styr.
-	return { stand: typeof s.instanz_id === 'string' && !dieses ? 'aus' : s.stand, dieses };
+	return typeof s.instanz_id === 'string' && s.instanz_id !== (await haushalt_lesen()).instanzId ? 'aus' : s.stand;
 }
 
 /** Pleje merkt sich eine Antwort 30 Sekunden lang, auch die aus der Zeit, in der Styr neu startete. So lange zählt ein „nicht erreicht“ nicht. */
 export const ANLAUF_S = 45;
-
-/** Kennt und erreicht Pleje dieses Styr? Sind beide von Hand eingetragen, hat sich Styr dort nie angemeldet, dann zählt, was Pleje sagt. */
-function kennt_uns(vereinbart: boolean, sicht: Awaited<ReturnType<typeof sicht_von_pleje>>): boolean {
-	if (!sicht) return vereinbart;
-	if (sicht.stand === 'verbunden') return vereinbart || sicht.dieses;
-	return vereinbart && sicht.stand === 'fehler' && process.uptime() < ANLAUF_S;
-}
 
 /**
  * Nach dem Start und einmal am Tag: Erreicht Pleje Styr nicht mehr, weil Styr eine neue Adresse hat, meldet es sich einmal neu an. Hat Pleje getrennt, bleibt es
@@ -384,7 +375,7 @@ function kennt_uns(vereinbart: boolean, sicht: Awaited<ReturnType<typeof sicht_v
 export const verbund_nachholen = () =>
 	der_reihe_nach(async () => {
 		const [v, von] = [await pleje_lesen(), await verbund_herkunft()];
-		if (!v?.gegenseitig || !von || (await sicht_von_pleje(v))?.stand !== 'fehler') return;
+		if (!v?.gegenseitig || !von || (await sicht_von_pleje(v)) !== 'fehler') return;
 		const m = await bei_pleje_anmelden(v, eigene_adressen(), von);
 		console.log(m.gegenseitig ? 'Styr: Pleje kennt die neue Adresse von Styr.' : `Styr: Pleje erreicht Styr nicht mehr (${m.grund})`);
 	});
@@ -393,7 +384,7 @@ export const verbund_nachholen = () =>
 export async function pleje_stand(): Promise<Stand> {
 	const v = await pleje_lesen();
 	if (!v) return { stand: 'aus' };
-	const [r, sicht] = await Promise.all([nachfragen(v), sicht_von_pleje(v)]);
+	const [r, sicht] = await Promise.all([nachfragen(v), v.gegenseitig ? sicht_von_pleje(v) : null]);
 	if ('fehler' in r) return { stand: 'fehler', url: v.url, fehler: r.fehler, gegenseitig: v.gegenseitig };
 	// Bei einem Wechsel zu Ingress ohne Direktzugriff ist die alte Adresse überholt.
 	// Sonst darf ein beim Verbinden separat vereinbarter Browser-Link bleiben.
@@ -403,5 +394,6 @@ export async function pleje_stand(): Promise<Stand> {
 			.where(and(PLEJE, eq(verbindung.url, v.url), eq(verbindung.schluessel, v.schluessel)));
 		pflege_vergessen();
 	}
-	return { stand: 'verbunden', url: v.url, link, version: r.info.version, instanz_id: r.info.instanz_id, gegenseitig: kennt_uns(v.gegenseitig, sicht) };
+	const verloren = sicht === 'aus' || (sicht === 'fehler' && process.uptime() >= ANLAUF_S);
+	return { stand: 'verbunden', url: v.url, link, version: r.info.version, instanz_id: r.info.instanz_id, gegenseitig: v.gegenseitig && !verloren };
 }

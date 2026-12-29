@@ -462,20 +462,6 @@ describe('Trennen', () => {
 		expect(await pleje_stand()).toMatchObject({ stand: 'verbunden', gegenseitig: false });
 	});
 
-	it('kennen sich beide, weil auch Pleje Styr von Hand eingetragen hat, steht nicht „einseitig“ da', async () => {
-		// Pleje erreicht Styr nicht unter ORIGIN, sondern nur unter der Adresse, die dort jemand eingetippt hat.
-		welt.absage = [422, 'Unter dieser Adresse antwortet niemand.'];
-		expect(await verbinden({ url, schluessel: SCHLUESSEL, vorschlag: null })).toMatchObject({ gegenseitig: false });
-		const { instanz_id } = await instanz_info();
-		for (const [sicht, gegenseitig] of [[{ stand: 'verbunden', instanz_id }, true], [{ stand: 'fehler', instanz_id }, false], [{ stand: 'verbunden', instanz_id: 'styr-2' }, false], [{ stand: 'verbunden' }, false]] as const) {
-			welt.sicht = sicht;
-			expect(await pleje_stand(), JSON.stringify(sicht)).toMatchObject({ stand: 'verbunden', gegenseitig });
-		}
-		vi.mocked(process.uptime).mockReturnValue(1);
-		welt.sicht = { stand: 'fehler', instanz_id };
-		expect(await pleje_stand()).toMatchObject({ gegenseitig: false });
-	});
-
 	it('erreicht Pleje Styr nach einem Umzug nicht mehr, meldet sich Styr beim Start neu an. Hat es getrennt, bleibt es dabei', async () => {
 		await verbinden({ url, schluessel: SCHLUESSEL, vorschlag: null });
 		direkte_origin_setzen('https://styr.neu.example.net');
