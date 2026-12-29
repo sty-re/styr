@@ -113,6 +113,8 @@ export function einstellungs_aktion(was?: string, zurueck?: () => void, unten = 
 			const { result } = eingang;
 			if (result.type === 'error' || result.type === 'failure') zurueck?.();
 			if (unten && (gescheitert(result, was) || unten_zeigen(result))) return;
+			// Unter der falschen Adresse nimmt der Server gar nichts an. Das sagt er für jede Seite gleich, und nicht jede hat dafür einen Platz.
+			if (result.type === 'failure' && result.status === 403 && unten_zeigen(result)) return;
 			// Im Blatt steht ein Fehler des Servers im Blatt, nicht unten.
 			if ((!rahmen || (result.type === 'error' && (am_netz(result.error) || status_von(result) === 401))) && gescheitert(result, was)) return;
 			if (!rahmen) {

@@ -343,11 +343,19 @@ describe('Unter der alten Adresse, nach einem Umzug', () => {
 		expect([h.hinweise, nachher, h.form]).toEqual([[DORT], 0, null]);
 	});
 
-	test('auch in den Einstellungen: im Blatt oben, neben einem Schalter unten', async () => {
+	test('auch in den Einstellungen, auf der Seite und im Blatt: Nicht jede Seite hat dort Platz für einen Satz', async () => {
+		for (const rahmen of [undefined, { form: null, neu_laden: async () => undefined }]) {
+			Object.assign(h, { rahmen, hinweise: [] });
+			let zurueck = 0;
+			await danach(einstellungs_aktion('der Schalter', () => zurueck++), fehlschlag);
+			expect([h.hinweise, zurueck, h.rahmen?.form ?? null, h.form]).toEqual([[DORT], 1, null, null]);
+		}
+	});
+	test('anderes steht in den Einstellungen im Blatt oben, neben einem Schalter unten', async () => {
 		h.rahmen = { form: null, neu_laden: async () => undefined };
 		const fehler = (status: number) => ({ type: 'error', error: { message: 'x', status } });
-		await danach(einstellungs_aktion(), fehlschlag);
-		expect(h.rahmen.form).toEqual({ fehler: DORT });
+		await danach(einstellungs_aktion(), { type: 'failure', status: 400, data: { fehler: 'Bitte eine Uhrzeit.' } });
+		expect(h.rahmen.form).toEqual({ fehler: 'Bitte eine Uhrzeit.' });
 		await danach(einstellungs_aktion(), fehler(500));
 		expect(h.rahmen.form).toEqual({ fehler: 'Das hat nicht geklappt. Bitte noch einmal.' });
 		expect(h.hinweise).toEqual([]);

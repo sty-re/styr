@@ -73,6 +73,10 @@ So wird der Direktzugriff eingerichtet:
 3. Unter **Optionen** den Schalter **Nicht verwendete optionale Konfigurationsoptionen einblenden** einschalten, die Adresse aus dem Browser bei **Öffentliche Adresse (ORIGIN, optional)** (`origin`) eintragen und die App neu starten. Ingress und Direktzugriff laufen danach parallel.
 4. Für die Anmeldung an der direkten Adresse in Styr unter Einstellungen › **Personen** dich selbst einladen und über den Link ein zweites Konto mit Passwort anlegen. Dein Konto aus der Seitenleiste hat kein Passwort. Auch über OIDC entsteht ein zweites Konto. Mitteilungen und persönliche Einstellungen gehören zu dem Konto, mit dem du angemeldet bist.
 
+### Styr und Pleje als Apps in Home Assistant
+
+Laufen beide als App in Home Assistant, findet Styr Pleje von selbst. Tippe in Styr unter Einstellungen › **Verbindungen** bei „Gefunden“ auf **Verbinden** und merke dir die Zahl. Öffne dann Pleje und tippe auf **Erlauben**, wenn dort dieselbe steht. Das geht ab Styr 0.3.1 und Pleje 0.5.0, einen Schlüssel brauchst du dafür nicht.
+
 ### Styr und Pleje auf verschiedenen Rechnern
 
 Soll Pleje aus Docker auf die Styr-App zugreifen, braucht es den Host-Port aus Schritt 1. Im vertrauten Heimnetz kannst du dafür auch eine lokale Adresse wie `http://192.168.1.20:3000` unter `origin` eintragen und die App neu starten. Verwende die IP von Home Assistant und den gewählten Host-Port. Für Übertragungen außerhalb des Heimnetzes nutze HTTPS. Eine Portfreigabe am Internetrouter ist nicht nötig.

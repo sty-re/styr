@@ -14,7 +14,7 @@ import { schluessel_anlegen, schluessel_aufloesen, system_schluessel_anlegen, ve
 import { direkte_origin_setzen } from '#lib/server/ingress';
 import { person_entfernen } from '#lib/server/personen';
 import { pflege_deuten, pflege_heute, pflege_vergessen, pleje_lesen } from '#lib/server/pflege';
-import { annehmen, eigene_adressen, einlassen, pleje_stand, trennen, verbinden, verbund_nachholen, VerbundFehler } from '#lib/server/verbund';
+import { ANLAUF_S, annehmen, eigene_adressen, einlassen, pleje_stand, trennen, verbinden, verbund_nachholen, VerbundFehler } from '#lib/server/verbund';
 import { adresse_glatt, pleje_deuten } from '#lib/verbund';
 import { actions, load as einstellungen_load } from '../src/routes/einstellungen/verbindungen/+page.server';
 import { instanz_info } from '#lib/server/haushalt';
@@ -108,6 +108,8 @@ beforeEach(async () => {
 	welt = { styr: null, anfragen: [], absage: null, heute: HEUTE, langsam: 0, info: {}, gut: new Set([SCHLUESSEL]) };
 	vi.spyOn(console, 'log').mockImplementation(() => {});
 	vi.spyOn(console, 'warn').mockImplementation(() => {});
+	// Styr läuft schon eine Weile.
+	vi.spyOn(process, 'uptime').mockReturnValue(3600);
 });
 
 const schluessel_zahl = async () => (await db.select().from(apiSchluessel)).length;
@@ -444,6 +446,34 @@ describe('Trennen', () => {
 		welt.sicht = sicht;
 		expect(await pleje_stand()).toMatchObject({ stand: 'verbunden', gegenseitig });
 		expect(await pleje_lesen()).toMatchObject({ gegenseitig: true });
+	});
+
+	it('nennt den Rückweg nicht verloren, nur weil Pleje Styr beim Neustart nicht erreicht hat', async () => {
+		// Pleje merkt sich die Antwort 30 Sekunden lang.
+		await verbinden({ url, schluessel: SCHLUESSEL, vorschlag: null });
+		welt.sicht = { stand: 'fehler' };
+		vi.mocked(process.uptime).mockReturnValue(ANLAUF_S - 1);
+		expect(await pleje_stand()).toMatchObject({ stand: 'verbunden', gegenseitig: true });
+		vi.mocked(process.uptime).mockReturnValue(ANLAUF_S);
+		expect(await pleje_stand()).toMatchObject({ stand: 'verbunden', gegenseitig: false });
+		// Getrennt ist getrennt, auch gleich nach dem Start.
+		vi.mocked(process.uptime).mockReturnValue(1);
+		welt.sicht = { stand: 'aus' };
+		expect(await pleje_stand()).toMatchObject({ stand: 'verbunden', gegenseitig: false });
+	});
+
+	it('kennen sich beide, weil auch Pleje Styr von Hand eingetragen hat, steht nicht „einseitig“ da', async () => {
+		// Pleje erreicht Styr nicht unter ORIGIN, sondern nur unter der Adresse, die dort jemand eingetippt hat.
+		welt.absage = [422, 'Unter dieser Adresse antwortet niemand.'];
+		expect(await verbinden({ url, schluessel: SCHLUESSEL, vorschlag: null })).toMatchObject({ gegenseitig: false });
+		const { instanz_id } = await instanz_info();
+		for (const [sicht, gegenseitig] of [[{ stand: 'verbunden', instanz_id }, true], [{ stand: 'fehler', instanz_id }, false], [{ stand: 'verbunden', instanz_id: 'styr-2' }, false], [{ stand: 'verbunden' }, false]] as const) {
+			welt.sicht = sicht;
+			expect(await pleje_stand(), JSON.stringify(sicht)).toMatchObject({ stand: 'verbunden', gegenseitig });
+		}
+		vi.mocked(process.uptime).mockReturnValue(1);
+		welt.sicht = { stand: 'fehler', instanz_id };
+		expect(await pleje_stand()).toMatchObject({ gegenseitig: false });
 	});
 
 	it('erreicht Pleje Styr nach einem Umzug nicht mehr, meldet sich Styr beim Start neu an. Hat es getrennt, bleibt es dabei', async () => {
