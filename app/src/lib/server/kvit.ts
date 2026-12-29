@@ -28,9 +28,9 @@ const KVIT = eq(verbindung.app, 'kvit');
 export const kvit_lesen = async (tx: Tx = db): Promise<Verbindung | null> => (await tx.select().from(verbindung).where(KVIT))[0] ?? null;
 
 /** Fürs Anklopfen (klopfen_hier.ts): Woran man diese Verbindung wiedererkennt, ist die Kennung des Schlüssels, den Kvit von hier hat. */
-export async function kvit_verbindung(): Promise<{ url: string; schluessel: string } | null> {
+export async function kvit_verbindung(): Promise<{ url: string; schluessel: string; instanzId: string | null } | null> {
 	const da = await kvit_lesen();
-	return da && { url: da.url, schluessel: da.schluesselId ?? '' };
+	return da && { url: da.url, schluessel: da.schluesselId ?? '', instanzId: da.instanzId };
 }
 
 type Eintrag = { url: string; /** Dorthin führt „Kvit öffnen“. Erreicht Styr es nur im eigenen Netz, ist das eine andere Adresse. */ link: string | null; instanz_id: string | null };

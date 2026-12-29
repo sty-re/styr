@@ -15,16 +15,16 @@ import { and, eq, type SQL } from 'drizzle-orm';
 import { EIGENE_ADRESSE } from '$app/env/private';
 import { db } from './db';
 import { verbindung, type Verbindung } from './db/schema';
-import { aeltere_loeschen, schluessel_da, schluessel_verwerfen, system_schluessel_anlegen, verbund_schluessel_loeschen, verbund_sperren, type Herkunft, type SchluesselHerkunft, type Tx } from './api_schluessel';
+import { aeltere_loeschen, schluessel_da, schluessel_verwerfen, system_schluessel_anlegen, verbund_herkunft, verbund_schluessel_loeschen, verbund_sperren, type Herkunft, type SchluesselHerkunft, type Tx } from './api_schluessel';
 import { Fachfehler } from './fehler';
-import { instanz_info } from './haushalt';
+import { haushalt_lesen, instanz_info } from './haushalt';
 import { direkte_origin_lesen } from './ingress';
 import type { Einlass, Welche } from './klopfen';
 import { kurz_lesen, kurzer_satz } from './kurz';
 import { alle_stroeme_schliessen } from './live';
 import { grund as grund_von } from './log';
 import { pflege_vergessen, pleje_lesen } from './pflege';
-import { adresse_glatt, pleje_deuten, type PlejeInfo } from '#lib/verbund';
+import { adresse_glatt, HA_PANEL_HINWEIS, ist_ha_panel, pleje_deuten, type PlejeInfo } from '#lib/verbund';
 
 /** Mit einem Satz für die Oberfläche oder die Schnittstelle. */
 export class VerbundFehler extends Fachfehler {}
@@ -45,6 +45,7 @@ async function nachfragen(z: Zugang) {
 
 async function pruefen(roh: { url: string; schluessel: string }): Promise<{ zugang: Zugang; info: PlejeInfo }> {
 	const url = adresse_glatt(roh.url);
+	if (!url && ist_ha_panel(roh.url)) throw new VerbundFehler(HA_PANEL_HINWEIS);
 	if (!url) throw new VerbundFehler('Bitte die Adresse von Pleje angeben, etwa https://pleje.example.net.');
 	const schluessel = roh.schluessel.trim();
 	// Ein Kopfzeilenwert: ohne Umbrüche und Sonderzeichen.
@@ -58,6 +59,9 @@ async function sichern(werte: Omit<typeof verbindung.$inferInsert, 'app' | 'geae
 	const neu = { ...werte, geaendertAm: new Date() };
 	await tx.insert(verbindung).values({ app: 'pleje', ...neu }).onConflictDoUpdate({ target: verbindung.app, set: neu });
 }
+
+/** Tritt ein anderes Pleje an die Stelle des bisherigen? Nach der Kennung, und wo eine fehlt, nach der Adresse. */
+const anderes_pleje = (alt: Verbindung | null, neu: { url: string; instanzId: string | null }) => alt !== null && (alt.instanzId && neu.instanzId ? alt.instanzId !== neu.instanzId : alt.url !== neu.url);
 
 /** Ändert die Verbindung und die Schlüssel dazu: ganz oder gar nicht, und nie zwei zugleich (api_schluessel.ts › verbund_sperren). */
 async function in_einem_zug<T>(f: (tx: Tx) => Promise<T>): Promise<T> {
@@ -109,15 +113,22 @@ async function wegnehmen(darf: (tx: Tx) => Promise<boolean>): Promise<Verbindung
  * Sagt Pleje, dass hier getrennt ist. Dass es nicht antwortet, hält nichts auf.
  * Hatte es sich im selben Moment neu angemeldet, nimmt das Trennen dort auch
  * diese Verbindung mit. Dann gilt sein Schlüssel hier nicht mehr, und sie endet
- * auch hier.
+ * auch hier. `x-instanz`: Ist es mit einem anderen Styr verbunden, bleibt das, wie es ist.
+ * Gibt zurück, ob Pleje es erfahren hat. Später noch einmal abzusagen, träfe eine
+ * Verbindung, die es bis dahin neu gibt.
  */
-async function absagen(z: Zugang) {
-	await fetch(`${z.url}/api/v1/verbund/styr`, { method: 'DELETE', headers: kopf(z), redirect: 'manual', signal: AbortSignal.timeout(5000) }).catch((f) =>
+async function absagen(z: Zugang): Promise<boolean> {
+	const headers = { ...kopf(z), 'x-instanz': (await haushalt_lesen()).instanzId };
+	const r = await fetch(`${z.url}/api/v1/verbund/styr`, { method: 'DELETE', headers, redirect: 'manual', signal: AbortSignal.timeout(5000) }).catch((f) =>
 		console.warn('Styr: Pleje weiß nichts vom Trennen:', grund_von(f))
 	);
+	const d = r && (await kurz_lesen(r).catch(() => null));
+	// Auch ein Proxy oder eine Anmeldeseite davor antwortet. Ein Nein mit einem Satz sagt Pleje selbst: Dort ist schon getrennt, oder der Schlüssel durfte nur lesen, und es kannte Styr nie.
+	const weiss_es = Boolean((r?.ok && d?.getrennt === true) || ((r?.status === 401 || r?.status === 403) && typeof d?.fehler === 'string'));
 	const da = await pleje_lesen();
-	if (da?.url !== z.url || !('fehler' in (await nachfragen(da)))) return;
+	if (da?.url !== z.url || !('fehler' in (await nachfragen(da)))) return weiss_es;
 	await wegnehmen(async (tx) => (await pleje_lesen(tx))?.schluessel === da.schluessel);
+	return weiss_es;
 }
 
 /**
@@ -142,13 +153,19 @@ async function bei_pleje_anmelden(z: Zugang, adressen: string[], von: Herkunft, 
 				signal: AbortSignal.timeout(12_000)
 			});
 			if (r.ok) {
-				const eigener = geliehen && (await kurz_lesen(r).catch(() => null))?.schluessel;
+				const antwort = await kurz_lesen(r).catch(() => null);
+				// Eine erfolgreiche HTTP-Antwort allein bestätigt den Rückweg noch nicht.
+				if (antwort?.app !== 'pleje' || antwort.gegenseitig !== true) {
+					grund = geliehen ? 'Pleje antwortet nicht.' : 'Pleje hat die Verbindung zu Styr nicht bestätigt.';
+					break;
+				}
+				const eigener = geliehen && typeof antwort.schluessel === 'string' ? antwort.schluessel.trim() : null;
 				// Der vom Klopfen endet gleich. Ohne einen eigenen aus der Antwort ist es nichts geworden.
-				if (geliehen && typeof eigener !== 'string') {
+				if (geliehen && !eigener) {
 					grund = 'Pleje antwortet nicht.';
 					break;
 				}
-				const meiner = typeof eigener === 'string' ? eigener : z.schluessel;
+				const meiner = eigener ?? z.schluessel;
 				const fertig = await abschliessen(z, meiner, id);
 				// Erst wenn Pleje vom Trennen weiß, steht fest, was davon übrig ist.
 				if (!fertig) await trennt;
@@ -208,14 +225,21 @@ export const verbinden = (eingabe: { url: string; schluessel: string; vorschlag:
 		const schluessel = eingabe.schluessel.trim() || (alt && alt.url === adresse_glatt(eingabe.url) ? alt.schluessel : '');
 		const { zugang, info } = await pruefen({ url: eingabe.url, schluessel });
 		const werte = { ...zugang, link: info.link, haPfad: info.ha_pfad, instanzId: info.instanz_id, gegenseitig: false };
-		await in_einem_zug(async (tx) => {
-			if (eingabe.schluessel.trim() || !alt) return sichern(werte, tx);
+		const beendet = await in_einem_zug(async (tx) => {
+			if (eingabe.schluessel.trim() || !alt) {
+				// Sonst läse das bisherige Pleje weiter mit, solange das neue Styr nicht zurück erreicht.
+				const weg = anderes_pleje(await pleje_lesen(tx), werte) ? await verbund_schluessel_loeschen(tx) : 0;
+				await sichern(werte, tx);
+				return weg;
+			}
 			// Der alte Schlüssel: nur, wenn er noch der aktuelle ist. Vielleicht hat Pleje inzwischen einen neuen gebracht.
 			await tx
 				.update(verbindung)
 				.set({ ...werte, geaendertAm: new Date() })
 				.where(and(PLEJE, eq(verbindung.url, alt.url), eq(verbindung.schluessel, alt.schluessel)));
+			return 0;
 		});
+		if (beendet) alle_stroeme_schliessen();
 		return { info, ...(await bei_pleje_anmelden(zugang, eigene_adressen(eingabe.vorschlag), von)) };
 	});
 
@@ -264,18 +288,23 @@ export type Angebot = {
 export async function annehmen(a: Angebot, mit: SchluesselHerkunft | null = null) {
 	if (a.brauche_schluessel && !mit) throw new VerbundFehler('Einen eigenen Schlüssel gibt es nur im Tausch gegen einen anderen.', 403);
 	const { zugang, info } = await pruefen(a);
-	const neu = await in_einem_zug(async (tx) => {
+	const { neu, beendet } = await in_einem_zug(async (tx) => {
 		const alt = await pleje_lesen(tx);
 		if (alt && alt.url !== zugang.url && alt.instanzId !== info.instanz_id && !a.ersetzen) {
 			throw new VerbundFehler(`Styr ist schon mit einem anderen Pleje verbunden (${alt.url}).`, 409);
 		}
 		// Wurde währenddessen getrennt, gilt der Schlüssel des Absenders nicht mehr. Dann auch nicht wieder verbinden.
 		if (mit && !(await schluessel_da(mit.id, tx))) throw new VerbundFehler('Die Verbindung wurde inzwischen getrennt.', 409);
+		let beendet = anderes_pleje(alt, { url: zugang.url, instanzId: info.instanz_id }) ? await verbund_schluessel_loeschen(tx, mit?.id) : 0;
+		// Will es keinen eigenen, behält es den, mit dem es kommt. Was Styr ihm davor gab, hält es nicht mehr.
+		if (mit && !a.brauche_schluessel) beendet += await aeltere_loeschen(mit.id, tx);
 		await sichern({ ...zugang, link: (a.link && adresse_glatt(a.link)) || info.link, haPfad: info.ha_pfad, instanzId: info.instanz_id, gegenseitig: true }, tx);
 		// Der bisherige gilt weiter, bis Pleje den neuen benutzt: Vielleicht kommt diese Antwort nie an. Tauscht Pleje
 		// seinen eigenen noch einmal, erbt der neue dessen Herkunft.
-		return a.brauche_schluessel ? system_schluessel_anlegen('Pleje', 'haushalt', { fuer: 'pleje', von: mit!.von, ueber: mit!.fuer ? mit!.ueber : mit!.id }, tx) : null;
+		const neu = a.brauche_schluessel ? await system_schluessel_anlegen('Pleje', 'haushalt', { fuer: 'pleje', von: mit!.von, ueber: mit!.fuer ? mit!.ueber : mit!.id }, tx) : null;
+		return { neu, beendet };
 	});
+	if (beendet) alle_stroeme_schliessen();
 	console.log(`Styr: mit Pleje verbunden (${zugang.url}).`);
 	const { app, instanz_id, version, link, ha_pfad } = await instanz_info();
 	return { app, instanz_id, version, link, ha_pfad, gegenseitig: true, ...(neu ? { schluessel: neu.klartext } : {}) };
@@ -288,42 +317,79 @@ export async function annehmen(a: Angebot, mit: SchluesselHerkunft | null = null
  * Fragt Pleje daraufhin zurück, ist hier nichts mehr zu trennen, und es dreht
  * sich nicht im Kreis. `nur`: Es geht um die Verbindung zu dieser Adresse, mit
  * `schluessel` um genau diese. Steht inzwischen eine andere da, bleibt sie.
+ * `instanz`: Dieses Pleje meldet sich ab. Ist Styr mit einem anderen verbunden,
+ * hat es dieses nie angenommen, und es gibt nichts zu trennen. Gibt `false`
+ * zurück, wenn Pleje es nicht erfahren hat.
  */
-export function trennen(mit: SchluesselHerkunft | null = null, nur?: Welche): Promise<void> {
-	const lauf = loesen(mit, nur);
+export function trennen(mit: SchluesselHerkunft | null = null, nur?: Welche, instanz?: string | null): Promise<boolean> {
+	const lauf = loesen(mit, nur, instanz);
 	// Wer sich danach neu anmeldet, wartet, bis Pleje davon weiß. Sonst träfe es dort die neue Verbindung.
 	reihe = Promise.allSettled([reihe, lauf]);
 	trennt = Promise.allSettled([trennt, lauf]);
 	return lauf;
 }
 
-async function loesen(mit: SchluesselHerkunft | null, nur?: Welche) {
+async function loesen(mit: SchluesselHerkunft | null, nur?: Welche, instanz?: string | null): Promise<boolean> {
 	const von_dort = mit?.fuer === 'pleje';
 	// Ist der Schlüssel schon abgelöst, galt das Trennen der Verbindung davor.
 	const alt = await wegnehmen(async (tx) => {
 		if (von_dort && !(await schluessel_da(mit.id, tx))) return false;
+		const verbunden_mit = instanz && (await pleje_lesen(tx))?.instanzId;
+		if (verbunden_mit && verbunden_mit !== instanz) {
+			// Ein abgelöstes gibt damit nur seinen eigenen Schlüssel zurück.
+			if (von_dort) await schluessel_verwerfen(mit.id, tx);
+			return false;
+		}
 		const da = nur && (await pleje_lesen(tx));
 		return !nur || (da?.url === nur.url && (!nur.schluessel || da.schluessel === nur.schluessel));
 	});
-	if (!alt) return;
+	if (!alt) return true;
 	console.log('Styr: Verbindung zu Pleje getrennt.');
-	if (!von_dort) await absagen(alt);
+	return von_dort || absagen(alt);
 }
 
 export type Stand =
 	| { stand: 'aus' }
-	| { stand: 'verbunden'; url: string; link: string | null; version: string | null; gegenseitig: boolean }
+	| { stand: 'verbunden'; url: string; link: string | null; version: string | null; instanz_id: string | null; gegenseitig: boolean }
 	| { stand: 'fehler'; url: string; fehler: string; gegenseitig: boolean };
+
+/**
+ * Wie Pleje die Verbindung sieht; `null`, wenn es das nicht sagt. Styr kennt nur, was zuletzt vereinbart war: Trennt Pleje, während Styr aus
+ * ist, widerruft hier jemand den Schlüssel, mit dem es hereinkommt, oder erreicht es Styr nach einem Umzug nicht mehr, steht es nur dort.
+ */
+async function sicht_von_pleje(z: Zugang): Promise<string | null> {
+	const r = await fetch(`${z.url}/api/v1/verbund`, { headers: kopf(z), redirect: 'manual', signal: AbortSignal.timeout(6000) }).catch(() => null);
+	const s = r?.ok ? ((await kurz_lesen(r).catch(() => null))?.styr as { stand?: unknown; instanz_id?: unknown } | undefined) : undefined;
+	if (typeof s?.stand !== 'string') return null;
+	// Dort steht inzwischen ein anderes Styr.
+	return typeof s.instanz_id === 'string' && s.instanz_id !== (await haushalt_lesen()).instanzId ? 'aus' : s.stand;
+}
+
+/**
+ * Nach dem Start und einmal am Tag: Erreicht Pleje Styr nicht mehr, weil Styr eine neue Adresse hat, meldet es sich einmal neu an. Hat Pleje getrennt, bleibt es
+ * dabei. Ein Schlüssel ohne Herkunft überlebte die Person, die verbunden hat: Kam Pleje mit einem kopierten herein, ist das Sache der Einstellungen.
+ */
+export const verbund_nachholen = () =>
+	der_reihe_nach(async () => {
+		const [v, von] = [await pleje_lesen(), await verbund_herkunft()];
+		if (!v?.gegenseitig || !von || (await sicht_von_pleje(v)) !== 'fehler') return;
+		const m = await bei_pleje_anmelden(v, eigene_adressen(), von);
+		console.log(m.gegenseitig ? 'Styr: Pleje kennt die neue Adresse von Styr.' : `Styr: Pleje erreicht Styr nicht mehr (${m.grund})`);
+	});
 
 /** Für die Einstellungen: Adresse und Stand, nie der Schlüssel. */
 export async function pleje_stand(): Promise<Stand> {
 	const v = await pleje_lesen();
 	if (!v) return { stand: 'aus' };
-	const r = await nachfragen(v);
+	const [r, sicht] = await Promise.all([nachfragen(v), v.gegenseitig ? sicht_von_pleje(v) : null]);
 	if ('fehler' in r) return { stand: 'fehler', url: v.url, fehler: r.fehler, gegenseitig: v.gegenseitig };
-	// Zieht Pleje um (eigene Adresse, App in Home Assistant), stimmt der Link auf „Heute“ wieder.
-	if (r.info.ha_pfad !== v.haPfad || (r.info.link && r.info.link !== v.link)) {
-		await db.update(verbindung).set({ haPfad: r.info.ha_pfad, link: r.info.link ?? v.link }).where(PLEJE);
+	// Bei einem Wechsel zu Ingress ohne Direktzugriff ist die alte Adresse überholt.
+	// Sonst darf ein beim Verbinden separat vereinbarter Browser-Link bleiben.
+	const link = r.info.link ?? (r.info.ha_pfad ? null : v.link);
+	if (r.info.ha_pfad !== v.haPfad || link !== v.link) {
+		await db.update(verbindung).set({ haPfad: r.info.ha_pfad, link })
+			.where(and(PLEJE, eq(verbindung.url, v.url), eq(verbindung.schluessel, v.schluessel)));
+		pflege_vergessen();
 	}
-	return { stand: 'verbunden', url: v.url, link: r.info.link ?? v.link, version: r.info.version, gegenseitig: v.gegenseitig };
+	return { stand: 'verbunden', url: v.url, link, version: r.info.version, instanz_id: r.info.instanz_id, gegenseitig: v.gegenseitig && sicht !== 'aus' && sicht !== 'fehler' };
 }

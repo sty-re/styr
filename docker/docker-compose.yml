@@ -22,15 +22,27 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    # Auch mit IP-Bindung (z. B. 127.0.0.1:3000) nutzt die App ohne
+    # ORIGIN localhost und den Port nach dem letzten Doppelpunkt.
     ports:
       - ${STYR_PORT:-3000}:3000
+    # Die Bindung als eigenes Argument übergeben. Compose selbst kann
+    # die IP nicht abtrennen. Danach wie im Image ./start.sh ausführen.
+    command:
+      - sh
+      - -c
+      - |
+        export ORIGIN="$${ORIGIN:-http://localhost:$${1##*:}}"
+        exec ./start.sh
+      - sh
+      - "${STYR_PORT:-3000}"
     env_file:
       - path: .env
         required: false
     environment:
       # Die Adresse, unter der Styr im Browser aufgerufen wird. SvelteKit
       # lehnt Formulare von anderen Adressen ab.
-      ORIGIN: ${ORIGIN:-http://localhost:${STYR_PORT:-3000}}
+      ORIGIN: ${ORIGIN:-}
       TZ: ${TZ:-Europe/Berlin}
       BODY_SIZE_LIMIT: ${BODY_SIZE_LIMIT:-10M}
       # Nur hinter einem Reverse-Proxy: x-forwarded-for. Dann bremst Styr

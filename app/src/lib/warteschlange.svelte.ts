@@ -115,7 +115,7 @@ export async function senden_oder_merken(h: Haken): Promise<boolean> {
 	// Kam er zu einem Lauf, der gerade endete, gleich noch einer.
 	if (meiner() && !meiner()?.wartet) ({ gegangen, weg } = await alles_schicken());
 	if (weg.has(e.schluessel)) {
-		hinweis_zeigen({ text: 'Das hat nicht geklappt.' });
+		hinweis_zeigen({ text: weg.get(e.schluessel) ?? 'Das hat nicht geklappt.' });
 		void neu_laden();
 		return false;
 	}
@@ -124,13 +124,14 @@ export async function senden_oder_merken(h: Haken): Promise<boolean> {
 	return true;
 }
 
-type Lauf = { gegangen: number; weg: Set<string> };
+/** `weg`: was Styr abgelehnt hat, mit seinem Satz dazu. */
+type Lauf = { gegangen: number; weg: Map<string, string | null> };
 let laeuft: Promise<Lauf> | null = null;
 
 /** Schickt alles Gemerkte der Reihe nach, solange Styr antwortet. Wer dazwischen etwas dazulegt, wird mitgenommen. */
 function alles_schicken(): Promise<Lauf> {
 	return (laeuft ??= (async () => {
-		const lauf: Lauf = { gegangen: 0, weg: new Set() };
+		const lauf: Lauf = { gegangen: 0, weg: new Map() };
 		const versucht = new Set<string>();
 		for (;;) {
 			const e = warteschlange.eintraege.find((x) => !versucht.has(x.schluessel) && meins(x));
@@ -151,7 +152,7 @@ function alles_schicken(): Promise<Lauf> {
 			} else if (r.status < 500 || (e.abgelehnt ?? 0) + 1 >= VERSUCHE) {
 				// Die Zeile gibt es nicht mehr, oder er ist nicht zu retten. Sonst hinge die Schlange für immer.
 				heraus(e);
-				lauf.weg.add(e.schluessel);
+				lauf.weg.set(e.schluessel, r.fehler);
 			} else aendern(e, { wartet: true, abgelehnt: (e.abgelehnt ?? 0) + 1 });
 		}
 		return lauf;
@@ -161,7 +162,9 @@ function alles_schicken(): Promise<Lauf> {
 /** Alles Gemerkte schicken, wenn etwas wartet. */
 export async function nachsenden() {
 	if (laeuft || offline() || wartende() === 0) return;
-	const { gegangen } = await alles_schicken();
+	const { gegangen, weg } = await alles_schicken();
+	const satz = [...weg.values()].find(Boolean);
+	if (satz) hinweis_zeigen({ text: satz });
 	if (gegangen === 0) return;
 	await neu_laden();
 	hinweis_zeigen({ text: gegangen === 1 ? 'Ein Haken nachgeholt.' : `${gegangen} Haken nachgeholt.` });

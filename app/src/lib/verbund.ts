@@ -1,15 +1,24 @@
 /** Verbindung zu Pleje: Adresse und Prüfergebnis, rein und getestet (lib/server/verbund.ts). */
 
-/** „pleje.example.net/geraete“ → „https://pleje.example.net“; null, wenn es keine Adresse ist. */
-export function adresse_glatt(roh: string): string | null {
+function als_url(roh: string): URL | null {
 	const t = roh.trim();
 	if (!t || /\s/.test(t)) return null;
 	try {
-		const u = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(t) ? t : `https://${t}`);
-		return (u.protocol === 'https:' || u.protocol === 'http:') && u.hostname && !u.username && !u.password ? u.origin : null;
+		return new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(t) ? t : `https://${t}`);
 	} catch {
 		return null;
 	}
+}
+
+/** Ein Link aus der HA-Seitenleiste führt zum Frontend. Seine Basis ist nicht der Server der App. */
+const ha_pfad = (pfad: string) => /^\/(?:api\/hassio_ingress|hassio\/ingress|app|ingress|(?:[0-9a-f]{8}|local)_[a-z0-9_-]+)(?:\/|$)/i.test(pfad);
+export const HA_PANEL_HINWEIS = 'Bitte die direkte Adresse von Pleje mit dem freigegebenen Port oder die HTTPS-Adresse des Proxys eintragen. Der Link aus der Home-Assistant-Seitenleiste gilt nur im Browser.';
+export const ist_ha_panel = (roh: string) => ha_pfad(als_url(roh)?.pathname ?? '');
+
+/** „pleje.example.net/geraete“ → „https://pleje.example.net“; null, wenn es keine Serveradresse ist. */
+export function adresse_glatt(roh: string): string | null {
+	const u = als_url(roh);
+	return u && (u.protocol === 'https:' || u.protocol === 'http:') && u.hostname && !u.username && !u.password && !ha_pfad(u.pathname) ? u.origin : null;
 }
 
 export type PlejeInfo = {

@@ -16,8 +16,8 @@ import { abo_token } from '#lib/server/kalender_abo';
  * je Gerät vergibt.
  */
 export const load: PageServerLoad = async ({ locals }) => {
-	// Ohne VAPID-Schlüssel gibt es keine Mitteilungen und keine Seite dafür.
-	if (!push_bereit()) redirect(303, '/einstellungen');
+	// Ohne VAPID-Schlüssel und in der Seitenleiste von Home Assistant gibt es keine Mitteilungen und keine Seite dafür.
+	if (!push_bereit() || locals.ingressPfad) redirect(303, '/einstellungen');
 	const b = locals.benutzer!;
 	return {
 		push_eingerichtet: push_bereit(),

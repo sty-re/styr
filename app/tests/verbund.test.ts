@@ -14,11 +14,13 @@ import { schluessel_anlegen, schluessel_aufloesen, system_schluessel_anlegen, ve
 import { direkte_origin_setzen } from '#lib/server/ingress';
 import { person_entfernen } from '#lib/server/personen';
 import { pflege_deuten, pflege_heute, pflege_vergessen, pleje_lesen } from '#lib/server/pflege';
-import { annehmen, eigene_adressen, pleje_stand, trennen, verbinden, VerbundFehler } from '#lib/server/verbund';
+import { annehmen, eigene_adressen, einlassen, pleje_stand, trennen, verbinden, verbund_nachholen, VerbundFehler } from '#lib/server/verbund';
 import { adresse_glatt, pleje_deuten } from '#lib/verbund';
 import { actions, load as einstellungen_load } from '../src/routes/einstellungen/verbindungen/+page.server';
+import { instanz_info } from '#lib/server/haushalt';
 import { GET as verbund_get, POST as verbund_post } from '../src/routes/api/v1/verbund/+server';
 import { DELETE as verbund_delete } from '../src/routes/api/v1/verbund/[app]/+server';
+import { herunterfahren, init } from '../src/hooks.server';
 import { load as heute_load } from '../src/routes/heute/+page.server';
 import { leeren } from './hilfe';
 
@@ -29,7 +31,12 @@ let url: string;
 let welt: {
 	styr: { url: string; schluessel: string; link: string | null } | null;
 	anfragen: string[];
+	/** Kennung, mit der sich Styr zuletzt abgemeldet hat. */
+	abgemeldet?: string;
 	absage: [number, string] | null;
+	/** Was Pleje zu seiner Verbindung mit Styr sagt, wenn man es danach fragt. */
+	sicht?: { stand: string; instanz_id?: string };
+	bestaetigung?: Record<string, unknown>;
 	heute: unknown;
 	langsam: number;
 	info: Record<string, unknown>;
@@ -37,6 +44,8 @@ let welt: {
 	dabei?: () => Promise<unknown>;
 	/** Läuft, bevor Pleje ein Trennen von Styr bearbeitet. */
 	vor_dem_trennen?: () => Promise<unknown>;
+	/** Was statt Pleje auf das Trennen antwortet, etwa ein Proxy davor. */
+	statt_trennen?: [number, object];
 	/** Schlüssel, die Pleje annimmt. */
 	gut: Set<string>;
 };
@@ -51,12 +60,14 @@ beforeAll(async () => {
 		};
 		welt.anfragen.push(`${q.method} ${q.url}`);
 		if (q.url === '/umleitung/api/v1/info') return void r.writeHead(302, { location: '/anmelden' }).end();
+		if (q.method === 'DELETE' && welt.statt_trennen) return antwort(...welt.statt_trennen);
 		if (!welt.gut.has(q.headers.authorization?.slice(7) ?? '')) return antwort(401, { fehler: 'nein' });
 		if (q.url === '/api/v1/info') return antwort(200, { app: 'pleje', version: '0.2.0', instanz_id: 'pleje-1', link: null, ha_pfad: null, ...welt.info });
 		if (q.url === '/api/v1/heute') {
 			if (welt.langsam) await new Promise((f) => setTimeout(f, welt.langsam));
 			return antwort(welt.heute ? 200 : 500, welt.heute);
 		}
+		if (q.url === '/api/v1/verbund' && q.method === 'GET') return welt.sicht ? antwort(200, { styr: { url: null, gegenseitig: true, ...welt.sicht } }) : antwort(404, {});
 		if (q.url === '/api/v1/verbund') {
 			if (welt.absage) return antwort(welt.absage[0], { fehler: welt.absage[1] });
 			const d = JSON.parse(t);
@@ -66,15 +77,16 @@ beforeAll(async () => {
 			const dabei = welt.dabei;
 			welt.dabei = undefined;
 			await dabei?.();
-			return antwort(200, { app: 'pleje', instanz_id: 'pleje-1', version: '0.2.0', link: null, gegenseitig: true });
+			return antwort(200, welt.bestaetigung ?? { app: 'pleje', instanz_id: 'pleje-1', version: '0.2.0', link: null, gegenseitig: true });
 		}
 		if (q.url === '/api/v1/verbund/styr' && q.method === 'DELETE') {
+			welt.abgemeldet = String(q.headers['x-instanz'] ?? '');
 			const erst = welt.vor_dem_trennen;
 			welt.vor_dem_trennen = undefined;
 			await erst?.();
 			for (const s of welt.gut) if (s !== SCHLUESSEL) welt.gut.delete(s);
 			welt.styr = null;
-			return antwort(200, {});
+			return antwort(200, { app: 'styr', getrennt: true });
 		}
 		antwort(404, {});
 	});
@@ -158,6 +170,31 @@ describe('Verbinden aus den Einstellungen', () => {
 		expect(JSON.stringify(await einstellungen_load({ locals: {} } as never))).not.toContain(SCHLUESSEL);
 	});
 
+	it.each(['/api/hassio_ingress/sitzung/faellig', '/hassio/ingress/abc_pleje', '/app/abc_pleje', '/ingress/abc_pleje', '/58ade7f9_pleje', '/local_pleje/faellig'])(
+		'verlangt bei einer kopierten HA-Adresse (%s) die direkte Adresse, bevor es bei Pleje nachfragt',
+		async (pfad) => {
+			const adresse = url + pfad;
+			const r = await aktion('verbinden', { url: adresse, schluessel: SCHLUESSEL });
+			expect(r.status).toBe(400);
+			expect(r.data.fehler).toMatch(/direkte Adresse von Pleje/);
+			expect(JSON.stringify(r.data)).not.toContain(pfad);
+			await expect(annehmen({ url: adresse, schluessel: SCHLUESSEL, link: null, brauche_schluessel: false, ersetzen: false })).rejects.toThrow(/direkte Adresse von Pleje/);
+			expect(welt.anfragen).toEqual([]);
+			expect(await pleje_lesen()).toBeNull();
+		}
+	);
+
+	it('ersetzt einen widerrufenen Schlüssel an derselben Adresse erst nach erfolgreicher Prüfung', async () => {
+		await aktion('verbinden', { url, schluessel: SCHLUESSEL });
+		welt.gut = new Set(['pleje_neu']);
+		expect(await pleje_stand()).toMatchObject({ stand: 'fehler' });
+		expect((await aktion('verbinden', { url, schluessel: 'falsch' })).status).toBe(400);
+		expect((await pleje_lesen())?.schluessel).toBe(SCHLUESSEL);
+		expect(await aktion('verbinden', { url, schluessel: 'pleje_neu' })).toEqual({ verbunden: true, grund: null });
+		expect(await pleje_stand()).toMatchObject({ stand: 'verbunden', gegenseitig: true });
+		expect((await pleje_lesen())?.schluessel).toBe('pleje_neu');
+	});
+
 	it('sichert nichts, wenn Adresse oder Schlüssel nicht stimmen', async () => {
 		const faelle: [string, string, RegExp][] = [
 			['kein ort', SCHLUESSEL, /Bitte die Adresse/],
@@ -180,6 +217,39 @@ describe('Verbinden aus den Einstellungen', () => {
 		expect(await aktion('verbinden', { url, schluessel: SCHLUESSEL })).toEqual({ verbunden: true, grund: 'Unter dieser Adresse antwortet niemand.' });
 		expect(await pleje_lesen()).toMatchObject({ gegenseitig: false });
 		expect(await schluessel_zahl()).toBe(0);
+	});
+
+	it.each([{}, { app: 'vink', gegenseitig: true }, { app: 'pleje', gegenseitig: false }])(
+		'verlangt auch bei HTTP 200 eine Bestätigung von Pleje (%j)',
+		async (antwort) => {
+			welt.bestaetigung = antwort;
+			expect(await aktion('verbinden', { url, schluessel: SCHLUESSEL })).toEqual({
+				verbunden: true,
+				grund: 'Pleje hat die Verbindung zu Styr nicht bestätigt.'
+			});
+			expect(await pleje_lesen()).toMatchObject({ gegenseitig: false });
+			expect(await schluessel_zahl()).toBe(0);
+		}
+	);
+
+	it.each(['', '   '])('verwirft beim Anklopfen eine Zusage ohne eigenen Schlüssel (%j)', async (schluessel) => {
+		welt.bestaetigung = { app: 'pleje', gegenseitig: true, schluessel };
+		const z = { url, schluessel: SCHLUESSEL, eigene: 'https://styr.example.net', link: null, instanzId: 'pleje-1', davor: null };
+		expect(await einlassen(z, {})).toMatchObject({ gegenseitig: false });
+		expect(await pleje_lesen()).toBeNull();
+		expect(await schluessel_zahl()).toBe(0);
+	});
+
+	it('holt nach Freigabe des direkten Ports den Rückweg ohne erneute Schlüsseleingabe nach', async () => {
+		const ingress = { ingressPfad: '/api/hassio_ingress/abc' };
+		direkte_origin_setzen(null);
+		await aktion('verbinden', { url, schluessel: SCHLUESSEL }, ingress);
+		expect(await pleje_lesen()).toMatchObject({ gegenseitig: false });
+		direkte_origin_setzen('http://ha.lan:3000');
+		expect(await aktion('verbinden', { url }, ingress)).toEqual({ verbunden: true, grund: null });
+		expect(welt.styr?.url).toBe('http://ha.lan:3000');
+		expect(await pleje_lesen()).toMatchObject({ gegenseitig: true });
+		expect(await schluessel_zahl()).toBe(1);
 	});
 
 	it('nennt über Ingress nie die Adresse der Sitzung', async () => {
@@ -368,17 +438,95 @@ describe('Trennen', () => {
 		expect(await pleje_stand()).toEqual({ stand: 'aus' });
 	});
 
+	it.each([[{ stand: 'verbunden' }, true], [{ stand: 'aus' }, false], [{ stand: 'fehler' }, false], [{ stand: 'verbunden', instanz_id: 'styr-2' }, false], [undefined, true]])('sagt Pleje %j, zeigt Styr gegenseitig: %s', async (sicht, gegenseitig) => {
+		// Etwa weil jemand in Styr den Schlüssel widerrufen hat, mit dem Pleje hereinkommt.
+		await verbinden({ url, schluessel: SCHLUESSEL, vorschlag: null });
+		welt.sicht = sicht;
+		expect(await pleje_stand()).toMatchObject({ stand: 'verbunden', gegenseitig });
+		expect(await pleje_lesen()).toMatchObject({ gegenseitig: true });
+	});
+
+	it('erreicht Pleje Styr nach einem Umzug nicht mehr, meldet sich Styr beim Start neu an. Hat es getrennt, bleibt es dabei', async () => {
+		await verbinden({ url, schluessel: SCHLUESSEL, vorschlag: null });
+		direkte_origin_setzen('https://styr.neu.example.net');
+		const angemeldet = () => welt.anfragen.filter((a) => a === 'POST /api/v1/verbund').length;
+		for (const stand of ['verbunden', 'aus']) {
+			welt.sicht = { stand };
+			await verbund_nachholen();
+		}
+		expect(angemeldet()).toBe(1);
+		welt.sicht = { stand: 'fehler' };
+		await verbund_nachholen();
+		expect(angemeldet()).toBe(2);
+		expect(welt.styr).toMatchObject({ url: 'https://styr.neu.example.net' });
+	});
+
+	it('sieht nach dem Start nach und dann jeden Tag, bis Styr ausgeht', async () => {
+		await verbinden({ url, schluessel: SCHLUESSEL, vorschlag: null });
+		welt.sicht = { stand: 'verbunden' };
+		const gefragt = () => welt.anfragen.filter((a) => a === 'GET /api/v1/verbund').length;
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+		try {
+			await init();
+			// Pleje antwortet aus einem Stand, der bis zu 30 Sekunden alt ist. Früher gefragt, wäre es noch der von vor dem Umzug.
+			await vi.advanceTimersByTimeAsync(40_000);
+			// Läuft der Reihe nach: Hätte Styr schon gefragt, wäre es danach fertig.
+			await verbinden({ url, schluessel: SCHLUESSEL, vorschlag: null });
+			expect(gefragt()).toBe(0);
+			for (const [nach, oft] of [[10_000, 1], [24 * 3600_000, 2]]) {
+				await vi.advanceTimersByTimeAsync(nach);
+				await vi.waitFor(() => expect(gefragt()).toBe(oft));
+			}
+			await herunterfahren();
+			await vi.advanceTimersByTimeAsync(48 * 3600_000);
+			expect(gefragt()).toBe(2);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it.each([
+		['ein Proxy leitet um', [301, {}]],
+		['der Proxy findet Pleje nicht', [404, { fehler: '404' }]],
+		['es antwortet eine Anmeldeseite', [200, {}]],
+		['davor steht ein Kennwort', [401, {}]]
+	] as [string, [number, object]][])('sagt beim Trennen, wenn Pleje es nicht bestätigt: %s', async (_, statt_trennen) => {
+		await verbinden({ url, schluessel: SCHLUESSEL, vorschlag: null });
+		welt.statt_trennen = statt_trennen;
+		expect(await aktion('trennen')).toEqual({ getrennt: true, grund: 'Getrennt. Pleje hat es nicht bestätigt. Trenne dort auch.' });
+		expect(await pleje_lesen()).toBeNull();
+	});
+
+	it.each([
+		['dort ist schon getrennt', 401],
+		['der Schlüssel durfte nur lesen, und Pleje kannte Styr nie', 403]
+	])('sagt nichts, wenn Pleje selbst ablehnt: %s', async (_, status) => {
+		await verbinden({ url, schluessel: SCHLUESSEL, vorschlag: null });
+		welt.statt_trennen = [status, { fehler: 'Dieser Schlüssel gilt nicht (mehr).' }];
+		expect(await aktion('trennen')).toEqual({ getrennt: true });
+	});
+
 	it('trennt auch, wenn Pleje nicht mehr da ist', async () => {
 		await verbinden({ url, schluessel: SCHLUESSEL, vorschlag: null });
 		const { verbindung } = await import('#lib/server/db/schema');
 		await db.update(verbindung).set({ url: 'http://127.0.0.1:9' });
-		await trennen();
+		// Pleje kennt Styr dann noch. Das steht dort, wo man getrennt hat.
+		expect(await aktion('trennen')).toMatchObject({ getrennt: true, grund: expect.stringContaining('Trenne dort auch') });
 		expect(await pleje_lesen()).toBeNull();
+		await verbinden({ url, schluessel: SCHLUESSEL, vorschlag: null });
+		expect(await aktion('trennen')).toEqual({ getrennt: true });
 	});
 });
 
 describe('/api/v1/verbund', () => {
 	const haushalt = { apiBereich: 'haushalt' as const };
+
+	it('setzt jemand in Pleje einen eigenen Schlüssel ein, endet der, den Styr ihm davor gab. Sonst wäre er nach dem Widerruf noch da und Styr meldete sich neu', async () => {
+		await verbinden({ url, schluessel: SCHLUESSEL, vorschlag: null });
+		const { id } = await schluessel_anlegen((await person()).id, 'Von Hand', 'haushalt');
+		await annehmen({ url, schluessel: SCHLUESSEL, link: null, brauche_schluessel: false, ersetzen: false }, { id, von: null, fuer: null, ueber: null });
+		expect((await db.select().from(apiSchluessel)).map((s) => s.name)).toEqual(['Von Hand']);
+	});
 
 	it('nimmt Pleje an und behält dessen eigenen Schlüssel', async () => {
 		const s = await system_schluessel_anlegen('Pleje', 'haushalt');
@@ -445,6 +593,37 @@ describe('/api/v1/verbund', () => {
 		expect(welt.styr).toBeNull();
 	});
 
+	it('meldet sich ein anderes Pleje ab, das Styr nie angenommen hat, bleibt die Verbindung', async () => {
+		await verbinden({ url, schluessel: SCHLUESSEL, vorschlag: null });
+		const s = await system_schluessel_anlegen('Zweites Pleje', 'haushalt');
+		const abmelden = (instanz: string) =>
+			verbund_delete({ params: { app: 'pleje' }, request: new Request('https://styr.example.net/', { headers: { 'x-instanz': instanz } }), locals: { ...haushalt, apiSystem: { id: s.id, name: 'Pleje' }, apiSchluessel: von_hand(s.id) } } as never);
+		await abmelden('pleje-2');
+		expect(welt.anfragen).not.toContain('DELETE /api/v1/verbund/styr');
+		expect(await schluessel_aufloesen(welt.styr!.schluessel)).not.toBeNull();
+		await abmelden('pleje-1');
+		expect(await pleje_lesen()).toBeNull();
+		// Auch Styr sagt dazu, wer sich abmeldet.
+		expect(welt.abgemeldet).toBe((await instanz_info()).instanz_id);
+	});
+
+	it('ein anderes Pleje eingetragen: Was das alte bekommen hat, gilt nicht mehr, auch wenn der Rückweg fehlt', async () => {
+		await verbinden({ url, schluessel: SCHLUESSEL, vorschlag: null });
+		const seiner = welt.styr!.schluessel;
+		welt.info = { instanz_id: 'pleje-2' };
+		welt.absage = [422, 'Unter dieser Adresse antwortet kein Styr.'];
+		expect(await verbinden({ url, schluessel: SCHLUESSEL, vorschlag: null })).toMatchObject({ gegenseitig: false });
+		expect(await schluessel_aufloesen(seiner)).toBeNull();
+		// Dasselbe Pleje noch einmal eingetragen: Sein Schlüssel bleibt.
+		welt.absage = null;
+		welt.bestaetigung = { app: 'pleje', gegenseitig: true };
+		await verbinden({ url, schluessel: SCHLUESSEL, vorschlag: null });
+		const neu = welt.styr!.schluessel;
+		welt.absage = [422, 'Unter dieser Adresse antwortet kein Styr.'];
+		await verbinden({ url, schluessel: SCHLUESSEL, vorschlag: null });
+		expect(await schluessel_aufloesen(neu)).not.toBeNull();
+	});
+
 	it('lehnt ein zweites Pleje ab, außer es soll ersetzen', async () => {
 		await annehmen({ url, schluessel: SCHLUESSEL, link: null, brauche_schluessel: false, ersetzen: false });
 		const { verbindung } = await import('#lib/server/db/schema');
@@ -472,7 +651,7 @@ describe('/api/v1/verbund', () => {
 		const get = async () => (await verbund_get({ locals: haushalt_mit_system } as never)).json();
 		expect(await get()).toEqual({ pleje: { stand: 'aus', url: null, gegenseitig: false }, kvit });
 		await annehmen({ url, schluessel: SCHLUESSEL, link: null, brauche_schluessel: false, ersetzen: false });
-		expect(await get()).toEqual({ pleje: { stand: 'verbunden', url, gegenseitig: true }, kvit });
+		expect(await get()).toEqual({ pleje: { stand: 'verbunden', url, gegenseitig: true, instanz_id: 'pleje-1' }, kvit });
 		expect((await verbund_delete({ params: { app: 'vink' }, locals: haushalt_mit_system } as never)).status).toBe(404);
 		expect((await verbund_delete({ params: { app: 'pleje' }, locals: haushalt_mit_system } as never)).status).toBe(200);
 		expect(await get()).toEqual({ pleje: { stand: 'aus', url: null, gegenseitig: false }, kvit });
@@ -511,6 +690,15 @@ describe('Kachel „Pflege“ auf Heute', () => {
 		expect(((await heute_load({ locals: { benutzer: z } } as never)) as any).pflege).toBeNull();
 		expect((await einstellungen_load({ locals: { benutzer: z } } as never)) as any).toMatchObject({ pflege_zeigen: false, pleje: { stand: 'verbunden' } });
 		expect(await kachel()).toMatchObject({ jetzt: 2 });
+	});
+
+	it('verwendet nach Wechsel zu Ingress sofort den neuen Link und verwirft den veralteten Direktlink', async () => {
+		welt.info = { link: 'https://pleje.example.net' };
+		await verbinden({ url, schluessel: SCHLUESSEL, vorschlag: null });
+		expect(await kachel()).toMatchObject({ link: 'https://pleje.example.net', ha_pfad: null });
+		welt.info = { ha_pfad: '/app/abc_pleje', link: null };
+		expect(await pleje_stand()).toMatchObject({ stand: 'verbunden', link: null });
+		expect(await kachel()).toMatchObject({ link: null, ha_pfad: '/app/abc_pleje' });
 	});
 
 	it('führt in Home Assistant auf die Seite dort', async () => {

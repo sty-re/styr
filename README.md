@@ -66,8 +66,11 @@ iPad, ohne App Store. Die Oberfläche ist deutsch.
 
 ## Installieren
 
-**In Home Assistant OS** läuft Styr als App mit eigener Datenbank. Die
-Integration richtet sich dabei von selbst ein.
+**In Home Assistant OS** läuft Styr als App mit eigener Datenbank. Schalte
+nach dem Installieren **In Seitenleiste anzeigen** ein, starte die App und
+öffne Styr einmal dort. Für die Integration starte Home Assistant
+anschließend neu und bestätige unter **Einstellungen › Geräte & Dienste**
+den entdeckten Eintrag **Styr**.
 
 [![Styr in Home Assistant hinzufügen](https://my.home-assistant.io/badges/supervisor_addon.svg)](https://my.home-assistant.io/redirect/supervisor_addon/?addon=caed59fb_styr&repository_url=https%3A%2F%2Fgithub.com%2Fsty-re%2Fstyr-homeassistant)
 
@@ -77,11 +80,26 @@ und unter [docs.sty.re/home-assistant](https://docs.sty.re/home-assistant/).
 **Mit Docker Compose** auf einem eigenen Server:
 
 ```sh
-curl -O https://raw.githubusercontent.com/sty-re/styr/main/docker/docker-compose.yml
-docker compose up -d
+mkdir styr && cd styr
+curl -fsSLo docker-compose.yml https://raw.githubusercontent.com/sty-re/styr/main/docker/docker-compose.yml
 ```
 
-Danach läuft Styr auf Port 3000, und die erste Person legt ihr Konto an.
+**Nur bei Zugriff von einem anderen Gerät** die Browseradresse vor dem Start
+in `.env` eintragen. Ersetze die Beispiel-IP durch die Adresse deines Servers.
+
+```sh
+echo 'ORIGIN=http://192.168.1.20:3000' >> .env
+```
+
+Starte Styr anschließend mit Docker Compose.
+
+```sh
+docker compose up -d --wait --wait-timeout 240
+```
+
+Öffne genau die Adresse aus `ORIGIN` und lege gleich das erste Konto an.
+Öffnest du Styr direkt auf dem Server, verwende `http://localhost:3000`. Bei einem anderen `STYR_PORT` nimmt
+Compose ohne `ORIGIN` den gewählten Port auf localhost.
 Datenbank-Passwort und Schlüssel für Mitteilungen entstehen beim ersten
 Start von selbst. Das Abbild `ghcr.io/sty-re/styr` gibt es für amd64 und
 arm64.

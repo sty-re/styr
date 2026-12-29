@@ -142,7 +142,11 @@ export const variables = defineEnvVars({
 		schema: freiwillig
 	},
 	VAPID_PRIVATE_KEY: { description: 'Privater VAPID-Schlüssel. Leer = keine Mitteilungen.', schema: freiwillig },
-	VAPID_SUBJECT: { description: 'Kontakt für den Push-Dienst, z. B. mailto:admin@example.org', schema: freiwillig },
+	VAPID_SUBJECT: {
+		description:
+			'Kontakt für den Push-Dienst, eine E-Mail-Adresse oder eine https-Adresse, z. B. mailto:admin@example.org. Taugt er nicht, gilt ORIGIN, wenn das mit https:// beginnt, sonst https://sty.re.',
+		schema: freiwillig
+	},
 
 	/* --- Spiegelung der Einkaufsliste nach Home Assistant (Einbahnstraße) */
 	HA_BASIS: { description: 'Adresse von Home Assistant, z. B. http://homeassistant.local:8123', schema: freiwillig },
@@ -250,7 +254,7 @@ export const variables = defineEnvVars({
 	},
 	HA_INGRESS_ANMELDUNG: {
 		description:
-			'Wer über Home Assistant Ingress ohne bestehendes Konto neu angelegt werden darf. "eingeladen" (Standard): nur das erste Konto in einem leeren Styr oder per Einladung; bestehende verknüpfte Konten dürfen immer. "alle": jede von Home Assistant angemeldete Person erhält automatisch ein Konto.',
+			'Wer über Home Assistant Ingress ohne bestehendes Konto neu angelegt werden darf. "eingeladen" (Standard): nur das erste Konto in einem leeren Styr. Ein Einladungslink an der direkten Adresse legt ein eigenes Konto an und schaltet das aus Home Assistant nicht frei; bestehende verknüpfte Konten dürfen immer. "alle": jede von Home Assistant angemeldete Person erhält automatisch ein Konto.',
 		schema: auswahl('HA_INGRESS_ANMELDUNG', ['eingeladen', 'alle'] as const, 'eingeladen')
 	}
 });

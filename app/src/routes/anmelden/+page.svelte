@@ -2,10 +2,13 @@
 	/**
 	 * Anmelden mit Benutzername und Passwort (lokale Konten). Ist OIDC
 	 * eingerichtet, steht darunter der Knopf dafür. Gibt es nur OIDC,
-	 * kommt niemand hierher: Der Server leitet gleich weiter.
+	 * kommt niemand hierher: Der Server leitet gleich weiter. In der
+	 * Seitenleiste von Home Assistant landet hier nur, wessen Konto dort
+	 * keinen Zugang hat.
 	 */
 	import { enhance } from '$app/forms';
-	import { gescheitert, uebernehmen } from '#lib/netz';
+	import { kein_zugang } from '#lib/ha_app';
+	import { befristen, gescheitert, uebernehmen } from '#lib/netz';
 	import Anmeldeseite from '#lib/components/Anmeldeseite.svelte';
 	import Feld from '#lib/components/Feld.svelte';
 	import { pfad } from '#lib/pfad';
@@ -13,22 +16,22 @@
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 	let sendet = $state(false);
+	const zu = $derived(data.imIngress ? kein_zugang(data) : null);
 </script>
 
 {#if data.nurIngress}
 	<Anmeldeseite
-		titel="Anmelden"
-		text={data.imIngress
-			? 'Für dein Home-Assistant-Konto gibt es noch keinen Zugang zu Styr. Bitte in den App-Einstellungen alle Home-Assistant-Konten zulassen oder eine Einladung annehmen.'
-			: 'Öffne Styr über die Seitenleiste von Home Assistant. Direkte Anmeldung mit Passwort oder SSO ist für diese Instanz ausgeschaltet.'}
+		titel={zu?.titel ?? 'Anmelden'}
+		text={zu?.text ?? 'Öffne Styr über die Seitenleiste von Home Assistant. Direkte Anmeldung mit Passwort oder SSO ist für diese Instanz ausgeschaltet.'}
 	/>
 {:else}
-	<Anmeldeseite titel="Anmelden">
+	<Anmeldeseite titel={zu?.titel ?? 'Anmelden'} text={zu?.text}>
 		{#if data.lokal}
 			<form
 				method="POST"
-				use:enhance={() => {
+				use:enhance={(hinaus) => {
 					sendet = true;
+					befristen(hinaus);
 					return async (eingang) => {
 						sendet = false;
 						if (gescheitert(eingang.result)) return;

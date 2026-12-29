@@ -206,10 +206,10 @@ describe('Der Schlüssel, den Kvit beim Anklopfen bekommt', () => {
 		await meldet_sich(eng.klartext);
 		const zweiter = await kvits();
 		expect((await meldet_sich(zweiter.klartext, 'https://kvit.example.org')).status).toBe(409);
-		expect(await kvit_verbindung()).toEqual({ url: KVIT, schluessel: eng.id });
+		expect(await kvit_verbindung()).toMatchObject({ url: KVIT, schluessel: eng.id });
 		const weit = await schluessel_ausstellen(anna.id, 'Kvit', 'haushalt');
 		expect((await meldet_sich(weit.klartext, 'https://kvit.example.org')).status).toBe(200);
-		expect([await kvit_verbindung(), await schluessel_aufloesen(eng.klartext)]).toEqual([{ url: 'https://kvit.example.org', schluessel: weit.id }, null]);
+		expect([await kvit_verbindung(), await schluessel_aufloesen(eng.klartext)]).toMatchObject([{ url: 'https://kvit.example.org', schluessel: weit.id }, null]);
 	});
 
 	const oeffnen = async () => ((await seite_laden({ locals: { benutzer: null } } as never)) as { kvit: { url: string; link: string } | null }).kvit;

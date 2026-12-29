@@ -47,6 +47,16 @@
 	const waagen_text = $derived(
 		daten.waagen === 0 ? 'Keine' : daten.waagen === 1 ? '1 Waage' : `${daten.waagen} Waagen`
 	);
+	/** Nur, wozu oben auch eine Zeile steht: Stationen und Waagen sind ab Werk aus. */
+	const vorrat_text = $derived(
+		[
+			'Wo Vorräte liegen.',
+			daten.stationen !== null && 'Ein festes Gerät mit Scanner am Vorrat, ohne eigene Anmeldung koppeln.',
+			daten.waagen !== null && `Die Küchenwaage ${daten.stationen === null ? '' : 'ebenfalls '}ohne eigene Anmeldung koppeln.`
+		]
+			.filter(Boolean)
+			.join(' ')
+	);
 	const schluessel_text = $derived(
 		daten.schluessel === 0 ? 'Keine' : daten.schluessel === 1 ? '1 Schlüssel' : `${daten.schluessel} Schlüssel`
 	);
@@ -57,7 +67,7 @@
 	let schritte_form: HTMLFormElement | undefined = $state();
 	/* Scheitert das Speichern, springt der Schalter zurück (styr-intern #37). */
 	let schalter_neu = $state(0);
-	const aktion_schritte = einstellungs_aktion('der Schalter', () => schalter_neu++);
+	const aktion_schritte = einstellungs_aktion('der Schalter', () => schalter_neu++, true);
 	function schritte_geschaltet(e: Event) {
 		if (!schritte_form) return;
 		(schritte_form.elements.namedItem('an') as HTMLInputElement).value = (e.target as HTMLInputElement).checked
@@ -103,9 +113,10 @@
 			meldet_ab = false;
 			return;
 		}
-		if (await vom_konto_abmelden()) return location.assign(pfad('/abgemeldet'));
+		const ab = await vom_konto_abmelden();
+		if (ab === true) return location.assign(pfad('/abgemeldet'));
 		meldet_ab = false;
-		hinweis_zeigen({ text: 'Keine Verbindung – du bist noch angemeldet.' });
+		hinweis_zeigen({ text: ab ?? 'Keine Verbindung – du bist noch angemeldet.' });
 	}
 </script>
 
@@ -169,7 +180,8 @@
 						await uebernehmen(eingang, { reset: false, navigate: false });
 					} else {
 						document.documentElement.dataset.akzent = vorher;
-						akzent_fehler = 'Die Farbe ließ sich nicht speichern. Bitte noch einmal.';
+						const { fehler } = ((eingang.result.type === 'failure' && eingang.result.data) || {}) as { fehler?: string };
+						akzent_fehler = fehler ?? 'Die Farbe ließ sich nicht speichern. Bitte noch einmal.';
 					}
 					gewaehlt = null;
 				};
@@ -274,7 +286,7 @@
 				{#if daten.waagen !== null}{@render verweis('/einstellungen/waagen', 'Waagen', waagen_text)}{/if}
 			</div>
 			<p class="fussnote">
-				Wo Vorräte liegen.{#if daten.stationen !== null} Ein festes Gerät mit Scanner am Vorrat, ohne eigene Anmeldung koppeln.{/if} Die Küchenwaage ebenfalls ohne eigene Anmeldung koppeln.
+				{vorrat_text}
 			</p>
 		</section>
 
@@ -283,18 +295,23 @@
 			<div class="karte">
 				{@render verweis('/einstellungen/personen', 'Personen', personen_text)}
 			</div>
-			<p class="fussnote">Wer Styr mitbenutzt. Neue Personen kommen über einen Einladungslink dazu.</p>
+			<!-- In der Seitenleiste von Home Assistant gibt es den Link nicht immer. Wie es dort geht, sagt die Seite. -->
+			<p class="fussnote">{page.data.basis ? 'Wer Styr mitbenutzt.' : 'Wer Styr mitbenutzt. Neue Personen kommen über einen Einladungslink dazu.'}</p>
 		</section>
 	{/if}
 
-	<section>
-		<form method="POST" action={pfad('/abmelden')} onsubmit={abmelden_absenden}>
-			<button type="submit" class="abmelden" disabled={meldet_ab}>Abmelden</button>
-		</form>
-		<p class="fussnote erklaerung">
-			Danach ist auf diesem Gerät eine neue Anmeldung nötig.{#if daten.push} Mitteilungen kommen hier dann nicht mehr an.{/if}
-		</p>
-	</section>
+	{#if daten.abmelden}
+		<section>
+			<form method="POST" action={pfad('/abmelden')} onsubmit={abmelden_absenden}>
+				<button type="submit" class="abmelden" disabled={meldet_ab}>Abmelden</button>
+			</form>
+			<p class="fussnote erklaerung">
+				<!-- Leerraum am Anfang eines {#if} schneidet Svelte weg, deshalb steht er davor. -->
+				{page.data.basis ? 'Danach gilt hier dein Konto aus Home Assistant, wenn es freigeschaltet ist.' : 'Danach ist auf diesem Gerät eine neue Anmeldung nötig.'}
+				{#if daten.push}Mitteilungen kommen hier dann nicht mehr an.{/if}
+			</p>
+		</section>
+	{/if}
 </div>
 
 <Aktionsblatt

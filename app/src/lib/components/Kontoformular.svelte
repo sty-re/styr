@@ -5,7 +5,7 @@
 	 * steht nur, was beim Tippen hilft.
 	 */
 	import { enhance } from '$app/forms';
-	import { gescheitert, uebernehmen } from '#lib/netz';
+	import { befristen, gescheitert, uebernehmen } from '#lib/netz';
 	import Feld from './Feld.svelte';
 
 	let {
@@ -22,8 +22,9 @@
 
 <form
 	method="POST"
-	use:enhance={() => {
+	use:enhance={(hinaus) => {
 		sendet = true;
+		befristen(hinaus);
 		return async (eingang) => {
 			sendet = false;
 			if (gescheitert(eingang.result, 'das Konto', 'ist noch nicht angelegt')) return;

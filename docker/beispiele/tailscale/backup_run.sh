@@ -11,7 +11,7 @@
 # mitkommt.
 #
 # Mitgesichert werden ./geheim (Datenbank-Passwort, VAPID-Schlüssel),
-# .env und die Compose-Datei. Ohne die VAPID-Schlüssel müssten nach einer
+# .env und die Compose-Dateien. Ohne die VAPID-Schlüssel müssten nach einer
 # Wiederherstellung alle Geräte die Mitteilungen neu erlauben.
 #
 # Einstellbar über die Umgebung:
@@ -92,6 +92,7 @@ fi
 [ -f "$STYR_DIR/.env" ] && cp "$STYR_DIR/.env" "$ZIEL/env-$STEMPEL.bak"
 [ -d "$STYR_DIR/geheim" ] && tar czf "$ZIEL/geheim-$STEMPEL.tar.gz" -C "$STYR_DIR" geheim
 cp "$STYR_DIR/docker-compose.yml" "$ZIEL/docker-compose-$STEMPEL.yml.bak"
+[ -f "$STYR_DIR/docker-compose.override.yml" ] && cp "$STYR_DIR/docker-compose.override.yml" "$ZIEL/docker-compose-$STEMPEL.override.yml.bak"
 
 find "$ZIEL" -maxdepth 1 -name 'styr-db-*.sql.gz'         -mtime +"$VORHALTETAGE" -delete
 find "$ZIEL" -maxdepth 1 -name 'env-*.bak'                -mtime +"$VORHALTETAGE" -delete

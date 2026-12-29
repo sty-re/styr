@@ -1,7 +1,7 @@
 /** Befehle für alles unter Einstellungen: Profil, Mitteilungen, Personen, Schlüssel, Lagerorte, Stationen, Kalender, Verbindungen. */
 import { tabelle, anzahl, zeitpunkt } from './anzeige';
 import { count, eq } from 'drizzle-orm';
-import { Bild, befehl, person } from './befehl';
+import { Bild, befehl, person, type Zugriff } from './befehl';
 import { auswahl, bild, bild_auspacken, frei, geheim, id, ja_nein, mehrere, text } from './felder';
 import { kennung, ort_schluessel, person_id, station_id } from './kennung';
 import {
@@ -16,7 +16,8 @@ import { db } from '../db';
 import { benutzerBild } from '../db/schema';
 import { einladung_widerrufen, einladungen_offen } from '../einladung';
 import { Fachfehler } from '../fehler';
-import { abo_adressen, abo_beenden, abo_einrichten, abo_erneuern } from '../kalender_abo';
+import { direkte_adresse } from '../ingress';
+import { abo_adressen, abo_beenden, abo_einrichten, abo_erneuern, abo_token } from '../kalender_abo';
 import {
 	erster_ort,
 	lagerort_anlegen,
@@ -44,6 +45,7 @@ import { koppelangaben, station_anlegen, station_entfernen, stationen_an, statio
 import { kvit_lesen, kvit_trennen } from '../kvit';
 import { pleje_stand, trennen, verbinden } from '../verbund';
 import { AKZENTE } from '#lib/akzente';
+import { braucht_adresse } from '#lib/ha_app';
 import { bereich_name } from '#lib/schluesselbereiche';
 
 const PERSON = kennung('Person');
@@ -461,8 +463,9 @@ const stationen = [
 		art: 'schreibend',
 		felder: { station: kennung('Station') },
 		deckt: ['/einstellungen/stationen?/koppeln'],
-		tun: async (e, z) => koppelangaben(await station_id(e.station), z.url.origin),
-		anzeige: (r) => `Auf dem Gerät öffnen: ${r.adresse}\nCode: ${r.code} (gilt bis ${zeitpunkt(r.bis)})`
+		tun: async (e, z) => koppelangaben(await station_id(e.station), direkte_adresse(z.url.origin, z.ingressPfad)),
+		anzeige: (r) =>
+			`Auf dem Gerät öffnen: ${r.adresse ?? '/station/koppeln unter der eigenen Adresse von Styr'}\nCode: ${r.code} (gilt bis ${zeitpunkt(r.bis)})`
 	}),
 	befehl({
 		name: 'stationen.entfernen',
@@ -482,13 +485,20 @@ const stationen = [
 const abo_text = ({ abo }: { abo: Awaited<ReturnType<typeof abo_adressen>> }) =>
 	abo ? `Zum Abonnieren: ${abo.webcal}\nOder: ${abo.https}` : 'Es gibt kein Kalender-Abo. Einrichten mit: styr kalender einrichten';
 
+/** Kommt der Befehl über Home Assistant, und Styr kennt seine Adresse nicht, gäbe es nur eine, die nicht geht. */
+function abo_url(z: Zugriff): URL {
+	const direkt = direkte_adresse(z.url.origin, z.ingressPfad);
+	if (!direkt) throw new Fachfehler(braucht_adresse('Das Abo braucht'), 409);
+	return new URL(direkt);
+}
+
 const kalender = [
 	befehl({
 		name: 'kalender.zeigen',
 		beschreibung: 'Die Adresse des Kalender-Abos mit dem Essensplan. Wer sie kennt, liest mit.',
 		art: 'lesend',
 		felder: {},
-		tun: async (_e, z) => ({ abo: await abo_adressen(z.url) }),
+		tun: async (_e, z) => ({ abo: (await abo_token()) ? await abo_adressen(abo_url(z)) : null }),
 		anzeige: (r) => abo_text(r)
 	}),
 	befehl({
@@ -499,8 +509,9 @@ const kalender = [
 		felder: {},
 		deckt: ['/einstellungen/kalender?/einrichten'],
 		tun: async (_e, z) => {
+			const url = abo_url(z);
 			await abo_einrichten();
-			return { abo: await abo_adressen(z.url) };
+			return { abo: await abo_adressen(url) };
 		},
 		anzeige: (r) => abo_text(r)
 	}),
@@ -511,8 +522,9 @@ const kalender = [
 		felder: {},
 		deckt: ['/einstellungen/kalender?/erneuern'],
 		tun: async (_e, z) => {
+			const url = abo_url(z);
 			await abo_erneuern();
-			return { abo: await abo_adressen(z.url) };
+			return { abo: await abo_adressen(url) };
 		},
 		anzeige: (r) => ['Die alte Adresse gilt nicht mehr. Neu:', abo_text(r)]
 	}),

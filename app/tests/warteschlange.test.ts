@@ -4,7 +4,7 @@
  */
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
-type Ergebnis = { art: 'ok'; daten: object } | { art: 'nein'; fehler: null; status: number } | { art: 'netz' } | { art: 'abgemeldet' };
+type Ergebnis = { art: 'ok'; daten: object } | { art: 'nein'; fehler: string | null; status: number } | { art: 'netz' } | { art: 'abgemeldet' };
 const h = vi.hoisted(() => ({ angemeldet: 0, gesendet: [] as Record<string, string>[], optionen: [] as { wer?: string; bleibt?: boolean }[], antwort: (async () => ({ art: 'ok', daten: {} })) as (n: number) => Promise<unknown>, hinweise: [] as string[], geladen: 0, ich: 'anna', ohne_netz: false }));
 vi.mock('$app/env', () => ({ browser: true, dev: false, building: false, version: 'test' }));
 vi.mock('$app/state', () => ({ page: { get data() { return { benutzer: { id: h.ich } }; } } }));
@@ -76,6 +76,23 @@ describe('Ein Haken', () => {
 		const [erster, zweiter] = await Promise.all([haken('weg'), haken('milch')]);
 		expect([erster, zweiter]).toEqual([false, true]);
 		expect(gemerkt()).toEqual([]);
+	});
+
+	test('sagt Styr, warum es ihn nicht nimmt, steht das da: etwa unter der alten Adresse nach einem Umzug', async () => {
+		h.antwort = immer({ art: 'nein', fehler: 'Unter dieser Adresse nimmt Styr nichts an.', status: 403 });
+		expect(await haken('butter')).toBe(false);
+		h.antwort = immer({ art: 'nein', fehler: null, status: 404 });
+		await haken('milch');
+		expect(h.hinweise).toEqual(['Unter dieser Adresse nimmt Styr nichts an.', 'Das hat nicht geklappt.']);
+	});
+
+	test('auch wenn er erst später hinausgeht. Sonst stünde die Sache ohne ein Wort wieder offen da', async () => {
+		h.ohne_netz = true;
+		await haken('butter');
+		h.ohne_netz = false;
+		h.antwort = immer({ art: 'nein', fehler: 'Unter dieser Adresse nimmt Styr nichts an.', status: 403 });
+		await schlange.nachsenden();
+		expect([gemerkt(), h.hinweise.at(-1)]).toEqual([[], 'Unter dieser Adresse nimmt Styr nichts an.']);
 	});
 
 	test('derselbe zweimal: Es zählt der letzte Wunsch, und der erste löscht ihn nicht mit', async () => {

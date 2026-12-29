@@ -1,27 +1,35 @@
 <script lang="ts">
+	import { falsche_adresse } from '#lib/ha_app';
+
 	/**
 	 * Steht Styr unter einer anderen Adresse als der, unter der es
 	 * aufgerufen wird (ORIGIN fehlt oder ist falsch), lehnt SvelteKit
 	 * jedes Formular mit 403 ab, schon beim ersten Konto. Der Server
 	 * schreibt seine Adresse in <html data-adresse>; weicht der Browser
 	 * ab, sagt dieser Hinweis, welche Zeile fehlt und wohin sie gehört.
+	 * Läuft Styr als App in Home Assistant (<html data-ha-app>), gibt es
+	 * keine .env: Dann nennt er die Option der App.
 	 * Steht auf den Seiten vor der Anmeldung und auf der Fehlerseite,
 	 * auf der ein abgelehntes Formular landet. Ohne Abweichung nichts.
 	 */
-	let falsch = $state<{ erwartet: string; hier: string } | null>(null);
+	let falsch = $state<{ erwartet: string; hier: string; ha_app?: string } | null>(null);
 	$effect(() => {
-		const erwartet = document.documentElement.dataset.adresse;
+		const { adresse: erwartet, haApp: ha_app } = document.documentElement.dataset;
 		if (erwartet && !erwartet.startsWith('%') && erwartet !== location.origin) {
-			falsch = { erwartet, hier: location.origin };
+			falsch = { erwartet, hier: location.origin, ha_app };
 		}
 	});
 </script>
 
 {#if falsch}
 	<p class="warnung" role="alert">
-		Styr ist auf {falsch.erwartet} eingestellt, du hast {falsch.hier} geöffnet. Unter dieser Adresse
-		klappt das Anmelden nicht. Trag <code>ORIGIN={falsch.hier}</code> in die .env neben der
-		docker-compose.yml ein und starte Styr mit <code>docker compose up -d</code> neu.
+		{#if falsch.ha_app}
+			{falsche_adresse(falsch.hier, falsch.ha_app === 'mit-adresse' ? falsch.erwartet : null)}
+		{:else}
+			Styr ist auf {falsch.erwartet} eingestellt, du hast {falsch.hier} geöffnet. Unter dieser Adresse
+			klappt das Anmelden nicht. Trag <code>ORIGIN={falsch.hier}</code> in die .env neben der
+			docker-compose.yml ein und starte Styr mit <code>docker compose up -d</code> neu.
+		{/if}
 	</p>
 {/if}
 

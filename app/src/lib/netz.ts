@@ -92,18 +92,28 @@ export async function uebernehmen(eingang: Ergebnisteil, wie: Wie = {}): Promise
 	if (eingang.result.type === 'success') await neu_laden();
 }
 
+/** Lehnt der Server ab, steht der Status nur in `error`. */
+export const status_von = (r: Extract<Eingang['result'], { type: 'error' }>): number | undefined => r.status ?? (r.error as { status?: number } | null)?.status;
+
 /**
  * Kam von einem Formular keine brauchbare Antwort? Dann steht unten, was
  * unverändert blieb, und `true` heißt: fertig. Die Seite bleibt, wie sie ist,
- * samt allem, was getippt war. Ein 403 darf die Fehlerseite zeigen, sie sagt,
- * was an der Adresse nicht stimmt; bei 401 führt der Weg zur Anmeldung.
+ * samt allem, was getippt war. Bei 401 führt der Weg zur Anmeldung.
  */
 export function gescheitert(result: Eingang['result'], was?: string, zustand?: string): boolean {
 	if (result.type !== 'error') return false;
+	const status = status_von(result);
 	if (am_netz(result.error)) keine_verbindung(was, zustand);
-	else if (result.status === 401) zur_anmeldung();
-	else if (result.status === 403) return false;
+	else if (status === 401) zur_anmeldung();
 	else hinweis_zeigen({ text: NICHT_GEKLAPPT });
+	return true;
+}
+
+/** Hat die Seite keinen Platz für den Satz des Servers, steht er unten. `true` heißt auch hier: fertig. */
+export function unten_zeigen(result: Eingang['result']): boolean {
+	if (result.type !== 'failure') return false;
+	const { fehler } = (result.data ?? {}) as { fehler?: unknown };
+	hinweis_zeigen({ text: typeof fehler === 'string' ? fehler : NICHT_GEKLAPPT });
 	return true;
 }
 
@@ -263,11 +273,8 @@ export function netz_sicher(
 			try {
 				if (ohne_netz && location.pathname === von.pathname && eingang.result.type === 'error' && am_netz(eingang.result.error)) return ohne_netz();
 				if (gescheitert(eingang.result, gemeint, zustand)) return;
-				if (eingang.result.type === 'failure' && location.pathname !== von.pathname) {
-					// Dort, wo der Satz stünde, ist niemand mehr.
-					const { fehler } = (eingang.result.data ?? {}) as { fehler?: unknown };
-					return hinweis_zeigen({ text: typeof fehler === 'string' ? fehler : NICHT_GEKLAPPT });
-				}
+				// Dort, wo der Satz stünde, ist niemand mehr. Oder es liegt an der Adresse (server/ingress.ts › formular_ablehnen), und dafür hat nicht jede Seite einen Platz.
+				if ((location.pathname !== von.pathname || (eingang.result as { status?: number }).status === 403) && unten_zeigen(eingang.result)) return;
 				if (nachher) await nachher(eingang);
 				else await uebernehmen(eingang);
 			} finally {

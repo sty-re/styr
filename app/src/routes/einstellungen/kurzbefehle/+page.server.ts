@@ -1,5 +1,6 @@
 import { fail } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
+import { direkte_adresse } from '#lib/server/ingress';
 import { als_fail } from '#lib/server/fehler';
 import {
 	HOECHSTENS,
@@ -30,10 +31,12 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 			angelegtAm: s.angelegtAm.toISOString(),
 			zuletztBenutztAm: s.zuletztBenutztAm?.toISOString() ?? null
 		}));
+	const direkt = direkte_adresse(url.origin, locals.ingressPfad);
 	return {
 		schluessel: formatieren(schluessel),
 		systemSchluessel: formatieren(systemSchluessel),
-		adresse: `${url.protocol}//${url.host}/api/liste`,
+		direkt,
+		adresse: direkt ? `${direkt}/api/liste` : null,
 		hoechstens: HOECHSTENS
 	};
 };

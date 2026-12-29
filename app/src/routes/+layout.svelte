@@ -426,9 +426,10 @@
 		<div class="rand-unten" class:tastatur_offen aria-hidden="true"></div>
 	{/if}
 
+	{#if page.data.benutzer}<Aktualisieren />{/if}
+	<!-- Auch vor der Anmeldung: Kommt dort keine Antwort, sagt es sonst niemand. -->
+	<Hinweis />
 	{#if page.data.benutzer}
-		<Aktualisieren />
-		<Hinweis />
 		<EinstellungenBlatt />
 		{#if !station}<Klopft />{/if}
 	{/if}

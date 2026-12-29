@@ -2,6 +2,7 @@ import { fail } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { db } from '#lib/server/db';
 import { benutzer } from '#lib/server/db/schema';
+import { SITZUNGS_COOKIE } from '#lib/server/auth';
 import { als_fail } from '#lib/server/fehler';
 import { akzent_setzen, schritte_setzen } from '#lib/server/profil';
 import { abo_token } from '#lib/server/kalender_abo';
@@ -19,14 +20,15 @@ import { count, isNull } from 'drizzle-orm';
  * Mitteilungen und Kalender haben seit 2026-12-04 eigene Seiten
  * (einstellungen/mitteilungen, einstellungen/kalender). Hier steht nur,
  * was die Zeilen dorthin als Wert anzeigen. Ohne VAPID-Schlüssel gibt es
- * die Zeile „Mitteilungen“ nicht (`push`).
+ * die Zeile „Mitteilungen“ nicht (`push`), in der Seitenleiste von Home
+ * Assistant auch nicht (lib/push.ts).
  */
-export const load: PageServerLoad = async ({ locals }) => {
+export const load: PageServerLoad = async ({ locals, cookies }) => {
 	const b = locals.benutzer;
 	const eigeneSchluessel = b ? (await schluessel_von(b.id)).length : 0;
 	const systemSchluessel = (await system_schluessel_liste()).length;
 	return {
-		push: push_bereit(),
+		push: push_bereit() && !locals.ingressPfad,
 		mitteilungen: [b?.meldenMorgens && 'Morgens', b?.meldenTimer && 'Timer'].filter(Boolean).join(', ') || 'Aus',
 		abo: (await abo_token()) !== null,
 		schluessel: eigeneSchluessel + systemSchluessel,
@@ -43,7 +45,9 @@ export const load: PageServerLoad = async ({ locals }) => {
 				? (anmeldung_konfig().oidc?.name ?? null)
 				: b?.haBenutzerId
 					? 'Home Assistant'
-					: null
+					: null,
+		// Wen Home Assistant anmeldet, der wäre mit dem nächsten Aufruf wieder da. Zu beenden gibt es nur eine Sitzung in Styr.
+		abmelden: !locals.ingressPfad || cookies.get(SITZUNGS_COOKIE) !== undefined
 	};
 };
 

@@ -23,22 +23,44 @@ import { VAPID_PRIVATE_KEY, VAPID_SUBJECT } from '$app/env/private';
 import { VAPID_PUBLIC_KEY } from '$app/env/public';
 import { db } from './db';
 import { pushAnmeldung } from './db/schema';
+import { direkte_origin_lesen } from './ingress';
 import { fuers_log } from './log';
 import { fertig, gemeldet, geraet_weg } from './zuletzt';
 
-/** Ohne alle drei Werte gibt es keine Mitteilungen. */
-export function push_bereit(): boolean {
-	return Boolean(VAPID_PUBLIC_KEY && VAPID_PRIVATE_KEY && VAPID_SUBJECT);
+/**
+ * Der Kontakt steht in jeder Mitteilung, und die Push-Dienste nehmen nur `mailto:` mit
+ * einer Adresse oder `https://`, Apple auch kein localhost. `null`: So nimmt ihn keiner.
+ */
+function kontakt_lesen(roh: string): string | null {
+	const mail = roh.replace(/^mailto:/i, '');
+	if (/^[^\s@<>:/]+@[^\s@<>:/]+$/.test(mail)) return `mailto:${mail}`;
+	const url = URL.parse(roh);
+	return url?.protocol === 'https:' && url.hostname !== 'localhost' ? roh : null;
 }
 
-let eingerichtet = false;
-function einrichten(): boolean {
-	if (!push_bereit()) return false;
-	if (!eingerichtet) {
-		setVapidDetails(VAPID_SUBJECT!, VAPID_PUBLIC_KEY!, VAPID_PRIVATE_KEY!);
-		eingerichtet = true;
+/** Ein unbrauchbarer Kontakt hält niemanden auf: Dann gilt der, den auch start.sh nimmt, wenn keiner da ist. */
+function kontakt(): string {
+	const eigener = kontakt_lesen(VAPID_SUBJECT!);
+	if (eigener) return eigener;
+	const vorgabe = kontakt_lesen(direkte_origin_lesen() ?? '') ?? 'https://sty.re';
+	console.warn(`Push: VAPID_SUBJECT taugt nicht als Kontakt, nötig ist eine E-Mail-Adresse oder eine https-Adresse (nicht localhost). Es gilt ${vorgabe}.`);
+	return vorgabe;
+}
+
+let eingerichtet: boolean | undefined;
+/** Ohne alle drei Werte gibt es keine Mitteilungen, und mit unbrauchbaren Schlüsseln auch nicht. */
+export function push_bereit(): boolean {
+	if (!VAPID_PUBLIC_KEY || !VAPID_PRIVATE_KEY || !VAPID_SUBJECT) return false;
+	if (eingerichtet === undefined) {
+		try {
+			setVapidDetails(kontakt(), VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
+			eingerichtet = true;
+		} catch (f) {
+			console.error('Push: Die VAPID-Schlüssel sind unbrauchbar, es gibt keine Mitteilungen:', (f as Error).message);
+			eingerichtet = false;
+		}
 	}
-	return true;
+	return eingerichtet;
 }
 
 export type Mitteilung = {
@@ -86,7 +108,7 @@ export async function an_benutzer(
 	/** `eilig`: sofort zustellen, auch im Stromsparmodus, und nach zehn Minuten verfallen. */
 	{ eilig = false } = {}
 ): Promise<number | null> {
-	if (!einrichten()) return null;
+	if (!push_bereit()) return null;
 
 	const geraete = await db
 		.select()

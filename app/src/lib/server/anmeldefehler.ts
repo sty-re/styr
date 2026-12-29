@@ -15,6 +15,7 @@ export type FehlerGrund =
 	| 'abgelaufen'
 	| 'einladung'
 	| 'entfernt'
+	| 'zuerst_in_ha'
 	| 'unbekannt';
 
 export const FEHLERGRUENDE: readonly FehlerGrund[] = [
@@ -27,6 +28,7 @@ export const FEHLERGRUENDE: readonly FehlerGrund[] = [
 	'abgelaufen',
 	'einladung',
 	'entfernt',
+	'zuerst_in_ha',
 	'unbekannt'
 ];
 
@@ -106,6 +108,12 @@ export function fehler_text(grund: FehlerGrund, u: FehlerUmfeld): { titel: strin
 				titel: 'Einladung gilt nicht mehr',
 				text: 'Die Einladung ist abgelaufen, schon benutzt oder zurückgezogen.',
 				hilfe: 'Um eine neue Einladung bitten.'
+			};
+		case 'zuerst_in_ha':
+			return {
+				titel: 'Erst in Home Assistant öffnen',
+				text: 'Styr läuft als App in Home Assistant. Wer es dort zuerst öffnet, bekommt das erste Konto.',
+				hilfe: 'Danach geht es auch von hier.'
 			};
 		case 'entfernt':
 			return {

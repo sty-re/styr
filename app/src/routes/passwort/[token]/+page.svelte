@@ -5,7 +5,7 @@
 	 * So speichert der Schlüsselbund das neue Passwort beim richtigen Konto.
 	 */
 	import { enhance } from '$app/forms';
-	import { gescheitert, uebernehmen } from '#lib/netz';
+	import { befristen, gescheitert, uebernehmen } from '#lib/netz';
 	import Anmeldeseite from '#lib/components/Anmeldeseite.svelte';
 	import Feld from '#lib/components/Feld.svelte';
 	import type { ActionData, PageData } from './$types';
@@ -32,8 +32,9 @@
 		{/if}
 		<form
 			method="POST"
-			use:enhance={() => {
+			use:enhance={(hinaus) => {
 				sendet = true;
+				befristen(hinaus);
 				return async (eingang) => {
 					sendet = false;
 					if (gescheitert(eingang.result, 'das Passwort', 'ist noch nicht gesetzt')) return;

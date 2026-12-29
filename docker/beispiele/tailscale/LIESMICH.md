@@ -16,18 +16,21 @@ Home-Bildschirm mit Mitteilungen.
 
 ## Einrichten
 
-Auf einem Linux-Host mit Docker, hier in `/opt/styr`:
+Auf einem Linux-Host mit Docker Engine ab 25 und Compose ab 2.24, hier in
+`/opt/styr`. In der Admin-Konsole von Tailscale müssen MagicDNS und
+HTTPS-Zertifikate eingeschaltet sein (unter „DNS“).
 
 ```bash
-mkdir -p /opt/styr/ts-state && cd /opt/styr
-# docker-compose.yml, serve.json.example, env.example und die Skripte hierher kopieren
+git clone --depth 1 https://github.com/sty-re/styr.git styr-quelle
+mkdir -p /opt/styr/ts-state
+cp styr-quelle/docker/beispiele/tailscale/* /opt/styr/
+cd /opt/styr
 cp serve.json.example serve.json
 cp env.example .env && chmod 600 .env   # TS_HOSTNAME und ORIGIN eintragen
 ```
 
 Den Knoten einmal von Hand anmelden. So liegt kein Auth-Key im Klartext
-auf der Platte; die Anmelde-Adresse bleibt gültig, bis jemand sie
-öffnet:
+auf der Platte:
 
 ```bash
 docker run -d --name styr-ts-init \
@@ -37,6 +40,13 @@ docker run -d --name styr-ts-init \
   --state=/var/lib/tailscale/tailscaled.state --socket=/var/run/tailscale/tailscaled.sock
 docker exec -d styr-ts-init tailscale up --hostname=styr --accept-dns=false
 docker exec    styr-ts-init tailscale status   # zeigt die Anmelde-Adresse
+```
+
+Öffne die Adresse und melde den Knoten an. Fehlt sie noch, wiederhole den letzten
+Befehl. Nach der Anmeldung nennt er statt der Adresse den Knoten. Entferne den
+Init-Container erst dann, sonst war die Anmeldung umsonst:
+
+```bash
 docker rm -f styr-ts-init
 ```
 
@@ -52,6 +62,8 @@ docker compose up -d
 curl -s https://styr.tailnet-name.ts.net/gesundheit   # ok
 ```
 
+Fehlt die Anmeldung noch, steht ein neuer Link in `docker compose logs styr-ts`.
+
 Beim ersten Start legt der Datenbank-Dienst ein Passwort in
 `./geheim/db_passwort`, Styr seine VAPID-Schlüssel in
 `./geheim/vapid.json`. `./geheim` gehört danach uid 1001 und Gruppe 70,
@@ -60,6 +72,42 @@ Beim ersten Start legt der Datenbank-Dienst ein Passwort in
 Verbindungen mehr an.
 
 Die Migrationen laufen bei jedem Start von Styr, vor dem Server.
+
+## Mit den anderen Apps verbinden
+
+Der Sidecar holt nur Anfragen herein. Nach draußen geht Styr über das
+Docker-Netz und den DNS des Rechners und kennt die Namen aus dem Tailnet
+deshalb meist nicht. Laufen Pleje oder Kvit nach demselben Beispiel auf diesem
+Rechner, hilft ein gemeinsames Docker-Netz. Lege neben `docker-compose.yml`
+eine `docker-compose.override.yml` an.
+
+```yaml
+services:
+  styr-ts:
+    networks: [default, bryggers]
+networks:
+  bryggers:
+    external: true
+```
+
+In `.env` kommt der Name des Sidecars in diesem Netz dazu:
+
+```env
+EIGENE_ADRESSE=http://styr-ts:3000
+```
+
+Dann das Netz anlegen und neu starten:
+
+```bash
+docker network inspect bryggers >/dev/null 2>&1 || docker network create bryggers
+docker compose up -d
+```
+
+Mach dasselbe in den anderen Ordnern mit `pleje-ts` und `kvit-ts`. In Styr stehen
+die Apps danach unter **Gefunden**, etwa mit `pleje-ts:3000`.
+
+Compose legt den Sidecar dabei neu an. Ist Styr danach nicht erreichbar, hilft ein
+Neustart, siehe [Wenn der Sidecar neu startet](#wenn-der-sidecar-neu-startet).
 
 ## Neue Fassung
 
@@ -85,7 +133,7 @@ erledigt das per Cron alle fünf Minuten von selbst:
 
 [backup_run.sh](backup_run.sh) schreibt täglich einen geprüften
 `pg_dump` nach `./backup` (oder `STYR_BACKUP_ZIEL`), dazu `./geheim`,
-`.env` und die Compose-Datei, und hält 30 Tage vor.
+`.env` und die Compose-Dateien, und hält 30 Tage vor.
 [push_backup_metrics.sh](push_backup_metrics.sh) meldet das Alter der
 jüngsten Sicherung als `styr_backup_age_seconds` an eine
 Prometheus-kompatible Adresse. Einstellungen stehen jeweils im Kopf der

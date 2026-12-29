@@ -69,7 +69,8 @@ const RUFT = /\b(?:rezept_von_fotos|rezept_aus_text|saetze_glaetten|verstehen|ge
 
 describe('Alle Wege nach draußen', () => {
 	it('stehen hier, und nur einer führt zu einem Anbieter', () => {
-		const da = mit(/(?<![\w.'])fetch\b(?!'|:|\?:)|\bnew (?:WebSocket|EventSource)\(|from '(?:node:https?|node:http2|node:net|node:tls|node:dgram|undici|openid-client|web-push|ws)'/);
+		// Ohne die Kopfzeilen `sec-fetch-…`.
+		const da = mit(/(?<![\w.']|\bsec-)fetch\b(?!'|:|\?:)|\bnew (?:WebSocket|EventSource)\(|from '(?:node:https?|node:http2|node:net|node:tls|node:dgram|undici|openid-client|web-push|ws)'/);
 		expect(da, 'Ein neuer Weg nach draußen: durch schicken() in ki.ts, oder hier begründen').toEqual(Object.keys(NACH_DRAUSSEN).sort());
 		// Adresse und Schlüssel der Anbieter kennt nur, wer durch die Freigabe geht oder nur zeigt, ob etwas eingerichtet ist (haushalt.ts).
 		expect(mit(/\bki_konfig\(\)/)).toEqual(['src/lib/server/haushalt.ts', 'src/lib/server/ki.ts', 'src/lib/server/ki_freigabe.ts', 'src/lib/server/ki_hinweis.ts', 'src/lib/server/ki_konfig.ts', 'src/lib/server/sprache.ts']);

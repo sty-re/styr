@@ -2,6 +2,7 @@
 	import { tick } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { einstellungs_aktion } from '#lib/einstellungen';
+	import { braucht_adresse } from '#lib/ha_app';
 	import { pfad } from '#lib/pfad';
 	import Aktionsblatt from '#lib/components/Aktionsblatt.svelte';
 	import Blatt from '#lib/components/Blatt.svelte';
@@ -22,6 +23,7 @@
 	let blatt_offen = $state(false);
 	let widerrufen = $state<{ id: string; name: string } | null>(null);
 	let kopiert = $state<string | null>(null);
+	let von_hand = $state<string | null>(null);
 	let form_anlegen: HTMLFormElement | undefined = $state();
 	let form_widerrufen: HTMLFormElement | undefined = $state();
 	let name_wert = $state('Kurzbefehl iPhone');
@@ -33,18 +35,22 @@
 	const zuletzt = (iso: string | null) => (iso ? `zuletzt am ${datum.format(new Date(iso))}` : 'noch nie benutzt');
 
 	async function kopieren(text: string, was: string) {
+		von_hand = null;
+		kopiert = null;
 		try {
 			await navigator.clipboard.writeText(text);
 			kopiert = was;
-			setTimeout(() => (kopiert = null), 2000);
+			setTimeout(() => { if (kopiert === was) kopiert = null; }, 2000);
 		} catch {
-			// Ohne Zwischenablage bleibt der Text zum Markieren stehen.
+			// Bei HTTP im Heimnetz fehlt navigator.clipboard. Den Wert dann außerhalb des Knopfs anbieten.
+			von_hand = was;
 		}
 	}
 
-	function blatt_oeffnen() {
-		name_wert = 'Kurzbefehl iPhone';
-		bereich_wert = 'liste';
+	function blatt_oeffnen(fuer_ha = false) {
+		von_hand = null;
+		name_wert = fuer_ha ? 'Home Assistant' : 'Kurzbefehl iPhone';
+		bereich_wert = fuer_ha ? 'haushalt' : 'liste';
 		blatt_offen = true;
 	}
 
@@ -66,6 +72,11 @@
 	const kopfzeile = (s: string) => `Authorization: Bearer ${s}`;
 </script>
 
+{#snippet manuell(wert: string)}
+	<p class="fussnote" role="status">Die Zwischenablage ist gesperrt. Tippe ins Feld und wähle „Kopieren“.</p>
+	<input class="zeile mono manuell" aria-label="Zum Kopieren" readonly value={wert} onclick={(e) => e.currentTarget.select()} />
+{/snippet}
+
 	{#if form?.neu}
 		<section>
 			<h2>Neuer Schlüssel „{form.neu.name}“ ({bereich_name(form.neu.bereich)})</h2>
@@ -75,7 +86,25 @@
 					<span>Schlüssel kopieren</span>
 					<span class="wert" aria-live="polite">{kopiert === 'schluessel' ? 'Kopiert' : ''}</span>
 				</button>
+				{#if form.neu.bereich === 'haushalt' && data.direkt}
+					{@const direkt = data.direkt}
+					<button type="button" class="zeile knopfzeile" onclick={() => kopieren(direkt, 'direkt')}>
+						<span class="mono">{direkt}</span>
+						<span class="wert akzent" aria-live="polite">{kopiert === 'direkt' ? 'Kopiert' : 'Adresse kopieren'}</span>
+					</button>
+				{/if}
 			</div>
+			{#if von_hand === 'schluessel'}
+				{@render manuell(form.neu.klartext)}
+			{:else if von_hand === 'direkt' && data.direkt}
+				{@render manuell(data.direkt)}
+			{/if}
+			{#if form.neu.bereich === 'haushalt' && data.direkt}
+				<p class="fussnote">
+					Trage die Serveradresse ohne API-Pfad ein. Sie muss von der anderen App aus erreichbar sein.
+					Auf einem anderen Rechner verweist <code>localhost</code> auf diesen selbst.
+				</p>
+			{/if}
 			<p class="fussnote warnung">
 				Nur jetzt zu sehen. Gleich einsetzen – Styr speichert ihn nicht im Klartext und
 				kann ihn später nicht mehr zeigen.
@@ -101,10 +130,15 @@
 				<button
 					type="button"
 					class="zeile akzent knopfzeile"
-					onclick={blatt_oeffnen}
+					onclick={() => blatt_oeffnen()}
 				>
 					Neuer Schlüssel …
 				</button>
+				{#if data.direkt}
+					<button type="button" class="zeile akzent knopfzeile" onclick={() => blatt_oeffnen(true)}>
+						Für Home Assistant …
+					</button>
+				{/if}
 			{/if}
 		</div>
 		{#if form?.fehler}
@@ -141,45 +175,60 @@
 		</section>
 	{/if}
 
-	<section>
-		<h2>Kurzbefehl „Auf die Liste“</h2>
-		<ol class="anleitung">
-			<li>In der App <strong>Kurzbefehle</strong> einen neuen Kurzbefehl anlegen und <strong>„Auf die Liste“</strong> nennen. Der Name ist zugleich der Satz für Siri.</li>
-			<li>Aktion <strong>„Nach Eingabe fragen“</strong>, Frage „Was fehlt?“.</li>
-			<li>
-				Aktion <strong>„Inhalte von URL abrufen“</strong> mit der Adresse unten. Aufklappen: Methode
-				<strong>POST</strong>, unter Header <code>Authorization</code> mit dem Wert <code>Bearer </code> und
-				dem Schlüssel, Anfragetext <strong>JSON</strong> mit dem Feld <code>eingabe</code> = „Eingabe“.
-			</li>
-			<li>Aktion <strong>„Wörterbuchwert abrufen“</strong>, Schlüssel <code>text</code>.</li>
-			<li>Aktion <strong>„Text sprechen“</strong> mit dem Wörterbuchwert.</li>
-		</ol>
-		<p class="fussnote">
-				„Hey Siri, auf die Liste“ – „Milch, Butter und zwei Liter Sahne“. Aufzählungen werden getrennt, was schon
-				offen auf der Liste steht, kommt nicht doppelt dazu. Für „Was steht auf der Liste?“ dieselbe Adresse mit
-				Methode <strong>GET</strong>, ohne Anfragetext. Tailscale muss auf dem iPhone an sein.
-		</p>
-		<div class="karte">
-			<button type="button" class="zeile knopfzeile" onclick={() => kopieren(data.adresse, 'adresse')}>
-				<span class="mono">{data.adresse}</span>
-				<span class="wert akzent" aria-live="polite">{kopiert === 'adresse' ? 'Kopiert' : 'Kopieren'}</span>
-			</button>
-		</div>
-	</section>
+	{#if data.adresse}
+		{@const adresse = data.adresse}
+		<section>
+			<h2>Kurzbefehl „Auf die Liste“</h2>
+			<ol class="anleitung">
+				<li>In der App <strong>Kurzbefehle</strong> einen neuen Kurzbefehl anlegen und <strong>„Auf die Liste“</strong> nennen. Der Name ist zugleich der Satz für Siri.</li>
+				<li>Aktion <strong>„Nach Eingabe fragen“</strong>, Frage „Was fehlt?“.</li>
+				<li>
+					Aktion <strong>„Inhalte von URL abrufen“</strong> mit der Adresse unten. Aufklappen: Methode
+					<strong>POST</strong>, unter Header <code>Authorization</code> mit dem Wert <code>Bearer </code> und
+					dem Schlüssel, Anfragetext <strong>JSON</strong> mit dem Feld <code>eingabe</code> = „Eingabe“.
+				</li>
+				<li>Aktion <strong>„Wörterbuchwert abrufen“</strong>, Schlüssel <code>text</code>.</li>
+				<li>Aktion <strong>„Text sprechen“</strong> mit dem Wörterbuchwert.</li>
+			</ol>
+			<p class="fussnote">
+					„Hey Siri, auf die Liste“ – „Milch, Butter und zwei Liter Sahne“. Aufzählungen werden getrennt, was schon
+					offen auf der Liste steht, kommt nicht doppelt dazu. Für „Was steht auf der Liste?“ dieselbe Adresse mit
+					Methode <strong>GET</strong>, ohne Anfragetext. Das iPhone muss Styr unter dieser Adresse erreichen.
+			</p>
+			<div class="karte">
+				<button type="button" class="zeile knopfzeile" onclick={() => kopieren(adresse, 'adresse')}>
+					<span class="mono">{data.adresse}</span>
+					<span class="wert akzent" aria-live="polite">{kopiert === 'adresse' ? 'Kopiert' : 'Kopieren'}</span>
+				</button>
+			</div>
+			{#if von_hand === 'adresse'}
+				{@render manuell(adresse)}
+			{/if}
+		</section>
 
-	<section>
-		<h2>Für andere Geräte</h2>
-		<p class="fussnote mono beispiel">
-			curl -X POST {data.adresse} \<br />
-			&nbsp;&nbsp;-H '{kopfzeile('styr_…')}' \<br />
-			&nbsp;&nbsp;-H 'Content-Type: application/json' \<br />
-			&nbsp;&nbsp;-d '{'{'}"eingabe": "Milch"{'}'}'
-		</p>
-		<p class="fussnote">
-			Die Antwort enthält immer ein Feld <code>text</code> zum Vorlesen. Formulardaten statt JSON werden
-			abgewiesen.
-		</p>
-	</section>
+		<section>
+			<h2>Für andere Geräte</h2>
+			<p class="fussnote mono beispiel">
+				curl -X POST {data.adresse} \<br />
+				&nbsp;&nbsp;-H '{kopfzeile('styr_…')}' \<br />
+				&nbsp;&nbsp;-H 'Content-Type: application/json' \<br />
+				&nbsp;&nbsp;-d '{'{'}"eingabe": "Milch"{'}'}'
+			</p>
+			<p class="fussnote">
+				Die Antwort enthält immer ein Feld <code>text</code> zum Vorlesen. Formulardaten statt JSON werden
+				abgewiesen.
+			</p>
+		</section>
+
+	{:else}
+		<section>
+			<h2>Direkter Zugriff</h2>
+			<p class="fussnote">
+				{braucht_adresse('Kurzbefehle und Geräte außerhalb von Home Assistant brauchen')}
+				Die Adresse von Home Assistant führt nur zur Oberfläche.
+			</p>
+		</section>
+	{/if}
 
 <form method="POST" action={pfad('/einstellungen/kurzbefehle?/anlegen')} use:enhance={aktion} bind:this={form_anlegen} hidden>
 	<input type="hidden" name="name" value={name_wert} />
@@ -233,7 +282,7 @@
 
 <Aktionsblatt
 	offen={widerrufen !== null}
-	nachricht={`„${widerrufen?.name ?? ''}“ hört sofort auf zu funktionieren. Der Kurzbefehl damit braucht einen neuen Schlüssel.`}
+	nachricht={`„${widerrufen?.name ?? ''}“ hört sofort auf zu funktionieren. Wer ihn verwendet, braucht dann einen neuen Schlüssel.`}
 	aktionen={[{ text: 'Schlüssel widerrufen', zerstoerend: true, tun: widerruf_bestaetigt }]}
 	onabbrechen={() => (widerrufen = null)}
 />
@@ -318,6 +367,13 @@
 		cursor: pointer;
 		min-height: var(--treffflaeche-eng);
 		padding: 0 var(--raum-1);
+	}
+
+	.manuell {
+		width: 100%;
+		background: var(--flaeche);
+		border: none;
+		border-radius: var(--radius);
 	}
 
 	.schluessel,

@@ -1,5 +1,6 @@
 import { fail, type RequestEvent } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
+import { ist_ha_panel } from '#lib/verbund';
 import type { Partner } from '#lib/klopfen';
 import type { Benutzer } from '#lib/server/db/schema';
 import { als_fail } from '#lib/server/fehler';
@@ -53,7 +54,7 @@ export const actions: Actions = {
 			);
 			return { verbunden: true, grund: r.gegenseitig ? null : r.grund };
 		} catch (f) {
-			if (f instanceof VerbundFehler) return fail(f.status === 422 ? 400 : f.status, { fehler: f.message, url: adresse });
+			if (f instanceof VerbundFehler) return fail(f.status === 422 ? 400 : f.status, { fehler: f.message, url: ist_ha_panel(adresse) ? '' : adresse });
 			throw f;
 		}
 	},
@@ -69,8 +70,9 @@ export const actions: Actions = {
 
 	trennen: async ({ locals }) => {
 		if (!locals.benutzer) return fail(401, { fehler: 'Nicht angemeldet.' });
-		await trennen();
-		return { getrennt: true };
+		// Dort steht Styr weiter drin, bis jemand auch dort trennt.
+		const weiss_es = await trennen();
+		return { getrennt: true, ...(weiss_es ? {} : { grund: 'Getrennt. Pleje hat es nicht bestätigt. Trenne dort auch.' }) };
 	},
 
 	kvit_trennen: async ({ locals }) => {

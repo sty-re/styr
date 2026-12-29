@@ -386,6 +386,10 @@ in den Geräteeinstellungen zurücknehmen lässt. Und wer Styr auf dem
 iPhone im Safari-Tab öffnet, liest, dass es Mitteilungen nur in der
 Fassung vom Home-Bildschirm gibt.
 
+**In der Seitenleiste von Home Assistant** fehlen Mitteilungen und, außer
+bei einem Konto von Styr, auch Abmelden: Beides geht dort nicht oder gehört
+Home Assistant ([architektur.md](architektur.md), „Push-Mitteilungen“).
+
 **„Zuletzt gemeldet: …“** steht unten, wenn iOS den Tipp auf eine
 Mitteilung wohl verschluckt hat, „Ansehen“ führt hin. Von selbst springt
 Styr nicht: Angetippt und weggewischt sieht für die App gleich aus

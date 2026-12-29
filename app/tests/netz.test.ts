@@ -2,23 +2,31 @@
  * Abschicken (`lib/netz.ts`): Antwortet statt Styr der Proxy davor, ist nichts
  * „fehlgeschlagen“, sondern die Verbindung weg. Und zweimal getippt ist einmal.
  */
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import type { SubmitFunction } from '$app/forms';
 
-const h = vi.hoisted(() => ({ ziele: [] as string[], form: null as object | null, hinweise: [] as string[], geladen: 0, gehalten: 0, neu: 0 }));
-vi.mock('$app/forms', () => ({ deserialize: (t: string) => JSON.parse(t) }));
+const h = vi.hoisted(() => ({ ziele: [] as string[], form: null as object | null, hinweise: [] as string[], geladen: 0, gehalten: 0, neu: 0, rahmen: undefined as { form: object | null; neu_laden: () => Promise<void> } | undefined }));
+vi.mock('$app/forms', () => ({ /** Wie SvelteKit: `data` steckt noch einmal verpackt darin. */ deserialize: (t: string) => { const r = JSON.parse(t); if (typeof r?.data === 'string') { const [form, ...w] = JSON.parse(r.data); r.data = Object.fromEntries(Object.entries(form).map(([k, i]) => [k, w[(i as number) - 1]])); } return r; } }));
 vi.mock('$app/state', () => ({ page: { get form() { return h.form; } } }));
 vi.mock('../src/lib/hinweis.svelte', () => ({ hinweis_zeigen: (x: { text: string }) => void h.hinweise.push(x.text) }));
 vi.mock('../src/lib/nachlesen', () => ({ laden: async () => (h.geladen++, true) }));
 vi.mock('../src/lib/pfad', () => ({ pfad: (p: string) => p, ohne_basis: (p: string) => p }));
 vi.mock('../src/lib/stelle', () => ({ stelle_halten: () => void h.gehalten++ }));
 
-const { aktion_rufen, absenden, gescheitert, mit_anzeige, netz_sicher, NEU, zur_anmeldung } = await import('#lib/netz');
+/** Nur in einer Komponente gibt es einen Kontext. */
+vi.mock('svelte', async (echt) => ({ ...(await echt<object>()), getContext: () => h.rahmen }));
+
+const { aktion, aktion_rufen, absenden, gescheitert, mit_anzeige, netz_sicher, NEU, zur_anmeldung } = await import('#lib/netz');
+const { einstellungs_aktion } = await import('#lib/einstellungen');
+const { direkte_origin_setzen, formular_ablehnen } = await import('#lib/server/ingress');
+direkte_origin_setzen('https://styr.neu.example.net');
 
 let antwort: (signal?: AbortSignal) => Promise<Response> | Response;
 const json = (status: number, inhalt: unknown) => () => new Response(JSON.stringify(inhalt), { status });
 const html = (status: number) => () => new Response('<html><title>502 Bad Gateway</title></html>', { status });
 beforeEach(() => {
-	Object.assign(h, { ziele: [], form: null, hinweise: [], geladen: 0, gehalten: 0, neu: 0 });
+	Object.assign(h, { ziele: [], form: null, hinweise: [], geladen: 0, gehalten: 0, neu: 0, rahmen: undefined });
 	vi.stubGlobal('navigator', { onLine: true });
 	vi.stubGlobal('location', { reload: () => void h.neu++, assign: (z: string) => void h.ziele.push(z), href: 'http://x/liste', pathname: '/liste', search: '?laden=aldi' });
 	vi.stubGlobal('window', { fetch: async () => new Response() });
@@ -295,14 +303,73 @@ describe('Ein Formular', () => {
 		expect([...x.formData.keys()]).toEqual(['kategorie']);
 	});
 
-	test('ein Fehler ersetzt nie die Seite, außer 403: Die sagt, was an der Adresse nicht stimmt', () => {
-		const e = (status: number, netz = false) => ({ type: 'error', status, error: { message: 'x', netz } }) as never;
+	test('ein Fehler ersetzt nie die Seite', () => {
+		// SvelteKit 3.2 nennt den Status in `error`, das Ergebnis selbst hat keinen.
+		const e = (status: number, netz = false) => ({ type: 'error', error: { message: 'x', status, netz } }) as never;
 		expect(gescheitert(e(500), '„Butter“')).toBe(true);
 		expect(gescheitert(e(500, true), '„Butter“')).toBe(true);
-		expect(h.hinweise).toEqual(['Das hat nicht geklappt.', 'Keine Verbindung – „Butter“ ist unverändert.']);
-		expect(gescheitert(e(403))).toBe(false);
+		expect(gescheitert(e(403))).toBe(true);
+		expect(h.hinweise).toEqual(['Das hat nicht geklappt.', 'Keine Verbindung – „Butter“ ist unverändert.', 'Das hat nicht geklappt.']);
 		expect(gescheitert({ type: 'failure', status: 400 } as never)).toBe(false);
 		expect(gescheitert(e(401))).toBe(true);
 		expect(h.ziele).toEqual(['/anmelden?weiter=%2Fliste%3Fladen%3Daldi']);
+	});
+});
+
+describe('Unter der alten Adresse, nach einem Umzug', () => {
+	/** Wie der Server ablehnt (server/ingress.ts › formular_ablehnen). */
+	const abgelehnt = formular_ablehnen(new Request('http://nas.local/liste?/x', { method: 'POST', headers: { origin: 'http://nas.local', 'x-sveltekit-action': 'true', accept: 'application/json' } }), '/liste', '');
+	const DORT = 'Unter dieser Adresse nimmt Styr nichts an. Öffne https://styr.neu.example.net.';
+	const fehlschlag = { type: 'failure', status: 403, data: { fehler: DORT } };
+	const danach = async (f: SubmitFunction, result: object) => {
+		const weiter = (await f({ controller: new AbortController(), formData: new FormData(), formElement: {}, action: new URL('http://nas.local/liste?/x') } as never)) as (e: never) => Promise<void>;
+		await weiter({ result, update: async () => void (h.form = result), formElement: {} } as never);
+	};
+	beforeEach(() => {
+		vi.stubGlobal('location', { origin: 'http://nas.local', href: 'http://nas.local/liste', pathname: '/liste', search: '', assign: (z: string) => void h.ziele.push(z) });
+		antwort = () => abgelehnt.clone();
+	});
+
+	test('steht der Satz des Servers überall, wo auch andere Fehler stehen', async () => {
+		expect(await aktion_rufen('/x', {})).toEqual({ art: 'nein', fehler: DORT, status: 403 });
+		expect(await aktion('/x', {})).toEqual({ ok: false, fehler: DORT, netz: false });
+		expect(await absenden('abhaken', {})).toBe(false);
+		expect(h.hinweise).toEqual([DORT]);
+	});
+
+	test('auch nach einem Formular. Die Seite bleibt stehen, samt dem Getippten', async () => {
+		let nachher = 0;
+		await danach(netz_sicher('„Milch“', async () => void nachher++), fehlschlag);
+		expect([h.hinweise, nachher, h.form]).toEqual([[DORT], 0, null]);
+	});
+
+	test('auch in den Einstellungen: im Blatt oben, neben einem Schalter unten', async () => {
+		h.rahmen = { form: null, neu_laden: async () => undefined };
+		const fehler = (status: number) => ({ type: 'error', error: { message: 'x', status } });
+		await danach(einstellungs_aktion(), fehlschlag);
+		expect(h.rahmen.form).toEqual({ fehler: DORT });
+		await danach(einstellungs_aktion(), fehler(500));
+		expect(h.rahmen.form).toEqual({ fehler: 'Das hat nicht geklappt. Bitte noch einmal.' });
+		expect(h.hinweise).toEqual([]);
+		h.rahmen.form = null;
+		let zurueck = 0;
+		for (const r of [fehlschlag, fehler(500)]) await danach(einstellungs_aktion('der Schalter', () => zurueck++, true), r);
+		expect([h.hinweise, zurueck, h.rahmen.form]).toEqual([[DORT, 'Das hat nicht geklappt.'], 2, null]);
+		// Ist die Sitzung vorbei, geht es auch von dort zur Anmeldung.
+		await danach(einstellungs_aktion(), fehler(401));
+		expect(h.ziele).toEqual(['/anmelden?weiter=%2Fliste']);
+	});
+});
+
+describe('Vor der Anmeldung', () => {
+	const lesen = (p: string) => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8');
+	test('steht der Hinweis auch da: Sonst sagt dort niemand, dass keine Antwort kam', () => {
+		const vorlage = lesen('routes/+layout.svelte').split('</script>').at(-1)!;
+		const davor = vorlage.slice(0, vorlage.indexOf('<Hinweis />'));
+		expect(vorlage).toContain('<Hinweis />');
+		expect((davor.match(/\{#if /g) ?? []).length).toBe((davor.match(/\{\/if\}/g) ?? []).length);
+	});
+	test.each(['routes/anmelden/+page.svelte', 'routes/passwort/[token]/+page.svelte', 'routes/station/koppeln/+page.svelte', 'lib/components/Kontoformular.svelte'])('wartet %s nicht ewig', (p) => {
+		expect(lesen(p)).toMatch(/use:enhance=\{\((\w+)\) => \{\s*sendet = true;\s*befristen\(\1\);/);
 	});
 });

@@ -83,7 +83,8 @@
 					personen: r.data.personen,
 					waagen: r.data.waagen,
 					verbindungen: r.data.verbindungen,
-					anmeldung: r.data.anmeldung
+					anmeldung: r.data.anmeldung,
+					abmelden: r.data.abmelden
 				};
 			}
 		} else {

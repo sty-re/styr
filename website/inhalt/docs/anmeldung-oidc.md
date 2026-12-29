@@ -57,7 +57,7 @@ Genaue Beschreibungen stehen unter [Umgebungsvariablen](/umgebungsvariablen/).
 
 ## Wer ein Konto anlegen darf
 
-Wer schon ein Konto hat, darf sich immer anmelden. Die erste Anmeldung in einem leeren Styr legt das erste Konto an. Für alle anderen gilt:
+Wer schon ein Konto hat, darf sich immer anmelden. Die erste Anmeldung in einem leeren Styr legt das erste Konto an. In der [App für Home Assistant](/home-assistant/) entsteht es stattdessen beim ersten Öffnen in der Seitenleiste. Für alle anderen gilt:
 
 - `OIDC_ANMELDUNG=eingeladen` (Standard): ein neues Konto nur mit einer [Einladung](/erstes-konto/#weitere-personen-einladen) oder wenn die Person zu `OIDC_GRUPPEN` oder `OIDC_EMAILS` passt.
 - `OIDC_ANMELDUNG=alle`: jede Person, die der Anbieter durchlässt. Sind `OIDC_GRUPPEN` oder `OIDC_EMAILS` gesetzt, nur wer dazu passt.

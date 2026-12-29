@@ -1324,8 +1324,8 @@
 					e_fehler = String((result.data as { fehler?: string } | undefined)?.fehler ?? 'Das hat nicht geklappt.');
 					return;
 				}
-				if (e_kamera) {
-					kamera_gebucht(result.type === 'success' ? ((result.data?.ergebnis as ScanErgebnis | null) ?? null) : null);
+				if (e_kamera && result.type === 'success') {
+					kamera_gebucht((result.data?.ergebnis as ScanErgebnis | null) ?? null);
 					return;
 				}
 				if (result.type === 'success') e_blatt = null;

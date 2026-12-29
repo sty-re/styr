@@ -6,7 +6,7 @@ reihe: 1
 
 # Home Assistant
 
-Styr lässt sich auf zwei Arten mit Home Assistant verbinden, die sich ergänzen:
+Installiere Styr nur einmal. Unter **Home Assistant OS** kannst du die App verwenden. Bei **Home Assistant Container** läuft Styr separat mit [Docker Compose](/installation/). Läuft Styr bereits in Docker, kannst du es auch unter Home Assistant OS direkt über die [Integration](/home-assistant/#integration-installieren) einbinden. Eine zusätzliche App würde einen zweiten Haushalt mit eigener Datenbank anlegen.
 
 - **Home-Assistant-App:** Führt Styr samt eigener PostgreSQL-18-Datenbank direkt in Home Assistant OS oder Supervised aus, mit eigenem Eintrag in der Seitenleiste (Ingress), automatischen Hot-Backups und Supervisor-Erkennung.
 - **Home-Assistant-Integration:** Bindet ein beliebiges Styr über `/api/v1/` mit Live-Ereignissen (SSE) ein – egal ob Styr als Home-Assistant-App oder extern mit Docker Compose läuft.
@@ -34,12 +34,14 @@ Beim ersten Öffnen über die Seitenleiste meldet Ingress das aktive Home-Assist
 
 ### Optionen der App
 
+Die meisten Optionen ohne Wert blendet Home Assistant aus, bis du **Nicht verwendete optionale Konfigurationsoptionen einblenden** einschaltest.
+
 | Option | Standard | Bedeutung |
 | --- | --- | --- |
-| `ha_ingress_registration` | `invited` | `invited` legt das erste Konto beim ersten Öffnen automatisch an und verlangt für weitere Personen eine Einladung. `all` legt für jede Home-Assistant-Person automatisch ein Konto an. |
+| `ha_ingress_registration` | `invited` | `invited` legt nur das erste Konto beim ersten Öffnen an. Alle anderen brauchen ein eigenes Konto in Styr, das über einen Einladungslink an der direkten Adresse entsteht. `all` legt für jede Home-Assistant-Person automatisch ein Konto an. |
 | `local_accounts` | `auto` | Anmeldung mit Benutzername und Passwort für den Direktzugriff (`auto`, `on`, `off`). Bei `auto` aktiv, solange kein OIDC konfiguriert ist. |
 | `household_name` | *(leer)* | Optionaler Haushaltsname für `/api/v1/info` und die Anzeige in Home Assistant. |
-| `origin` | *(leer)* | Öffentliche HTTPS-Adresse für den Direktzugriff (z. B. `https://styr.example.org`). Wird auch für teilbare Einladungslinks genutzt; Formulare über Ingress bleiben daneben nutzbar. |
+| `origin` | *(leer)* | Adresse für den Direktzugriff (z. B. `https://styr.example.org`). Wird auch für teilbare Einladungslinks genutzt; Formulare über Ingress bleiben daneben nutzbar. |
 | `vapid_subject` | *(leer)* | Kontaktadresse für Web Push (z. B. `mailto:admin@example.org`). Standard ist `origin`, sonst `https://sty.re`. |
 | `open_food_facts` | `false` | Schlägt unbekannte Strichcodes bei Open Food Facts nach (siehe [Scanstation](/scanstation/)). |
 | `open_food_facts_contact` | *(leer)* | Optionaler Kontakt für die `User-Agent`-Kennung bei Open Food Facts. |
@@ -66,9 +68,16 @@ Ein eigener Direktzugriff über HTTPS ist nötig für:
 
 So wird der Direktzugriff eingerichtet:
 
-1. In der App unter **Konfiguration** › **Netzwerk** dem Port `3000/tcp` einen Host-Port zuweisen (etwa `3000`).
+1. In der App unter **Konfiguration** › **Netzwerk** den Schalter **Deaktivierte Ports einblenden** einschalten und dem Port `3000/tcp` einen Host-Port zuweisen (etwa `3000`).
 2. Einen HTTPS-Reverse-Proxy (z. B. Caddy, Nginx Proxy Manager, Traefik oder Tailscale Serve) vor `http://<home-assistant-ip>:3000` setzen und `X-Forwarded-Proto` sowie `X-Forwarded-Host` weiterreichen.
-3. Optional die öffentliche Adresse unter `origin` eintragen. Ingress und Direktzugriff laufen danach parallel.
+3. Unter **Optionen** den Schalter **Nicht verwendete optionale Konfigurationsoptionen einblenden** einschalten, die Adresse aus dem Browser bei **Öffentliche Adresse (ORIGIN, optional)** (`origin`) eintragen und die App neu starten. Ingress und Direktzugriff laufen danach parallel.
+4. Für die Anmeldung an der direkten Adresse in Styr unter Einstellungen › **Personen** dich selbst einladen und über den Link ein zweites Konto mit Passwort anlegen. Dein Konto aus der Seitenleiste hat kein Passwort. Auch über OIDC entsteht ein zweites Konto. Mitteilungen und persönliche Einstellungen gehören zu dem Konto, mit dem du angemeldet bist.
+
+### Styr und Pleje auf verschiedenen Rechnern
+
+Soll Pleje aus Docker auf die Styr-App zugreifen, braucht es den Host-Port aus Schritt 1. Im vertrauten Heimnetz kannst du dafür auch eine lokale Adresse wie `http://192.168.1.20:3000` unter `origin` eintragen und die App neu starten. Verwende die IP von Home Assistant und den gewählten Host-Port. Für Übertragungen außerhalb des Heimnetzes nutze HTTPS. Eine Portfreigabe am Internetrouter ist nicht nötig.
+
+Läuft Styr in Docker und Pleje als App, gib entsprechend den Port der Pleje-App frei. Trage unter **Einstellungen › Verbindungen** in Styr die Direktadresse von Pleje und den Pleje-Schlüssel ein. Auch die [ORIGIN von Styr](/installation/#origin) muss aus Pleje erreichbar sein. `STYR_PORT` darf dafür nicht nur an `127.0.0.1` gebunden sein. Nach der gemeinsamen Anleitung eingerichtet, [bekommt Styr zusätzlich einen Port im Heimnetz](https://github.com/bryggers/.github/blob/main/ZUSAMMEN.md#docker-dienste-im-heimnetz-freigeben). Eine Adresse aus der Home-Assistant-Seitenleiste gilt nur für die Browsersitzung. `localhost` führt aus einem Container zum Container selbst. Zeigt Styr „einseitig“, prüfe den Rückweg von Pleje zu Styr und wähle danach **Erneut verbinden**.
 
 ### Sicherung und Wiederherstellung
 
@@ -98,9 +107,9 @@ In einem älteren Home Assistant den Ordner `custom_components/styr` aus dem Rep
 
 Für eine externe Styr-Instanz (oder ohne Supervisor-Erkennung):
 
-1. In Styr unter Einstellungen › **Kurzbefehle** › **Neuer Schlüssel …** einen Schlüssel mit Bereich **Haushalt (API v1)** anlegen und den angezeigten `styr_…`-Schlüssel kopieren. (Ein Schlüssel mit Bereich „Nur Einkaufsliste“ reicht für die Integration nicht.)
+1. In Styr unter Einstellungen › **Kurzbefehle** › **Für Home Assistant …** einen Schlüssel anlegen und den einmalig angezeigten `styr_…`-Schlüssel kopieren. Fehlt der Knopf, wähle **Neuer Schlüssel …** und den Bereich **Haushalt (API v1)**. „Nur Einkaufsliste“ reicht für die Integration nicht. Sperrt der Browser das Kopieren, etwa bei HTTP im Heimnetz, öffnet sich ein Feld. Tippe hinein und wähle „Kopieren“.
 2. In Home Assistant unter Einstellungen › **Geräte & Dienste** › **Integration hinzufügen** › **Styr** wählen.
-3. Basisadresse von Styr (z. B. `https://styr.example.org`) und den Schlüssel eintragen.
+3. Die von Home Assistant erreichbare Basisadresse von Styr (z. B. `https://styr.example.org`, ohne `/api/liste`) und den Schlüssel eintragen.
 
 Über **Konfigurieren** an der Integration lassen sich später der Ablauf-Horizont in Tagen (Standard `3`) sowie der Abrufintervall-Rückfall anpassen.
 
@@ -220,7 +229,7 @@ Einkäufe per Sprache nutzt Home Assistants eingebaute To-do-Steuerung:
 ## Fehlersuche
 
 - **Integration erscheint nicht unter „Entdeckt“:** Home Assistant nach dem ersten Start der App einmal neu starten. Prüfen, ob `install_integration` aktiv ist und `/config/custom_components/styr` angelegt wurde.
-- **Weitere Home-Assistant-Konten kommen nicht in Styr rein:** Standardmäßig steht `ha_ingress_registration` auf `invited` (nur das erste Konto wird automatisch angelegt). Entweder auf `all` umstellen oder über eine gesetzte Direktadresse (`origin`) einladen.
+- **Weitere Home-Assistant-Konten kommen nicht in Styr rein:** Standardmäßig steht `ha_ingress_registration` auf `invited` (nur das erste Konto wird automatisch angelegt). Auf `all` umstellen. Eine Einladung schaltet das Konto aus Home Assistant nicht frei, sie legt über die Direktadresse ein eigenes Styr-Konto an.
 - **Kein Einladungslink über Ingress:** Ingress-Adressen sind an die eigene Sitzung gebunden. Für teilbare Einladungslinks `origin` auf die Direktadresse setzen – oder `ha_ingress_registration` auf `all` stellen, sodass weitere Personen Styr einfach über die Seitenleiste öffnen.
 - **Kein Web Push und keine iPhone-Home-Screen-App:** Beides funktioniert nur über eine eigene HTTPS-Adresse außerhalb von Ingress (siehe „Direktzugriff“).
 - **HTTP 403 beim manuellen Einrichten:** Der API-Schlüssel hat noch den Bereich `liste`. Unter Einstellungen › **Kurzbefehle** einen neuen Schlüssel mit Bereich **Haushalt (API v1)** anlegen.

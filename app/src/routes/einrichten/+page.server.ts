@@ -2,16 +2,18 @@ import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { anmeldung_konfig } from '#lib/server/anmeldung_konfig';
 import { sitzung_anlegen, sitzungs_cookie_setzen } from '#lib/server/auth';
-import { erstes_konto_anlegen, ist_leer, KontoFehler } from '#lib/server/konten';
+import { erstes_konto_anlegen, erstes_nur_in_ha, ist_leer, KontoFehler } from '#lib/server/konten';
 
 /**
  * Erster Start: Solange niemand angelegt ist, legt diese Seite das erste
  * Konto an. Mit lokalen Konten über das Formular, sonst legt die erste
  * Anmeldung über OIDC es an (lib/server/konten.ts › oidc_zulassen).
- * Danach leitet sie zur Anmeldung weiter.
+ * Danach leitet sie zur Anmeldung weiter. Läuft Styr als App in Home Assistant,
+ * entsteht das erste Konto nur dort, und die Seite sagt es statt des Formulars.
  */
 export const load: PageServerLoad = async ({ locals }) => {
 	if (locals.benutzer || !(await ist_leer())) redirect(303, '/anmelden');
+	if (erstes_nur_in_ha()) return { lokal: false, oidc: null };
 	const k = anmeldung_konfig();
 	return { lokal: k.lokal, oidc: k.oidc ? { name: k.oidc.name } : null };
 };

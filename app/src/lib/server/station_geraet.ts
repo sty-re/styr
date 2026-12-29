@@ -195,14 +195,14 @@ export async function stationen_zeigen(jetzt = Date.now()) {
 	}));
 }
 
-/** Neuer Koppelcode als Text, Strichcode und Adresse. Er kommt genau einmal zurück. */
-export async function koppelangaben(stationId: string, origin: string) {
+/** Neuer Koppelcode als Text, Strichcode und Adresse. Er kommt genau einmal zurück. Kennt Styr seine Adresse nicht, bleibt der Code. */
+export async function koppelangaben(stationId: string, origin: string | null) {
 	const { code, bis } = await koppelcode_erzeugen(stationId);
 	return {
 		id: stationId,
 		code: koppelcode_zeigen(code),
 		strichcode: KOPPEL_VORSATZ + code,
-		adresse: `${origin}/station/koppeln?code=${code}`,
+		adresse: origin && `${origin}/station/koppeln?code=${code}`,
 		bis: bis.toISOString()
 	};
 }

@@ -5,7 +5,7 @@
 	import Symbol from '#lib/components/Symbol.svelte';
 	import { einstellungs_aktion, neu_laden_holen, rahmen_holen } from '#lib/einstellungen';
 	import { pfad } from '#lib/pfad';
-	import { abmelden, als_app_installiert, anmelden, probe_senden, zustand_lesen, type Zustand } from '#lib/push';
+	import { abmelden, als_app_installiert, anmelden, ohne_https, probe_senden, zustand_lesen, type Zustand } from '#lib/push';
 	import type { PageData } from './$types';
 
 	/**
@@ -129,7 +129,9 @@
 
 	<section>
 		<h2>Dieses Gerät</h2>
-		{#if zustand === 'unmoeglich' && !installiert}
+		{#if zustand === 'unmoeglich' && ohne_https()}
+			<p class="fussnote hinweis">Mitteilungen lässt der Browser nur unter einer Adresse mit https zu. Gerade ist Styr über http geöffnet.</p>
+		{:else if zustand === 'unmoeglich' && !installiert}
 			<p class="fussnote hinweis">
 				Auf dem iPhone gibt es Mitteilungen nur in der installierten Fassung: im
 				Teilen-Menü „Zum Home-Bildschirm“, dann Styr von dort öffnen und hier einschalten.

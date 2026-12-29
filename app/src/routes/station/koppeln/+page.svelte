@@ -5,7 +5,7 @@
 	 * tippt den Strichcode aus Styr hinein und schickt ihn mit Enter ab.
 	 */
 	import { enhance } from '$app/forms';
-	import { gescheitert, uebernehmen } from '#lib/netz';
+	import { befristen, gescheitert, uebernehmen } from '#lib/netz';
 	import Seite from '#lib/components/Seite.svelte';
 	import Symbol from '#lib/components/Symbol.svelte';
 	import type { ActionData, PageData } from './$types';
@@ -32,8 +32,9 @@
 		</p>
 		<form
 			method="POST"
-			use:enhance={() => {
+			use:enhance={(hinaus) => {
 				sendet = true;
+				befristen(hinaus);
 				return async (eingang) => {
 					sendet = false;
 					if (!gescheitert(eingang.result)) await uebernehmen(eingang);

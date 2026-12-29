@@ -202,6 +202,14 @@ describe('Erstes Konto beim leeren Start', () => {
 		const bestaetigt = ansprueche_lesen({ sub: 's-dora', email: 'dora@example.org' });
 		expect((await oidc_zulassen(bestaetigt)).email).toBe('dora@example.org');
 	});
+
+	it('nimmt eine einzelne Gruppe auch als Text statt als Liste', async () => {
+		konfig_setzen({ oidc: { ...OIDC, gruppen: ['haushalt'] }, lokal: false });
+		await lokale_person('anna');
+		const gruppen = (groups: unknown) => ansprueche_lesen({ sub: 's-ben', preferred_username: 'ben', groups }).gruppen;
+		expect([gruppen('haushalt'), gruppen(['haushalt', 'chor']), gruppen(''), gruppen(undefined), gruppen({ a: 1 })]).toEqual([['haushalt'], ['haushalt', 'chor'], [], [], []]);
+		expect((await oidc_zulassen(ansprueche_lesen({ sub: 's-ben', preferred_username: 'ben', groups: 'haushalt' }))).benutzername).toBe('ben');
+	});
 });
 
 describe('Einladung einlösen', () => {

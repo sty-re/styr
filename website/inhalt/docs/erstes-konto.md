@@ -17,7 +17,9 @@ Solange es in Styr noch kein Konto gibt, führt jede Seite zu **Styr einrichten*
 
 Ist [OIDC](/anmeldung-oidc/) eingerichtet und sind lokale Konten aus, steht dort nur der Knopf zum Anbieter. Die erste Anmeldung über den Anbieter legt dann das erste Konto an.
 
-Die Seite ist offen, bis das erste Konto steht. Lege es deshalb gleich nach dem Start an, bevor Styr von außen erreichbar ist.
+Läuft Styr als [App in Home Assistant](/home-assistant/), gibt es hier nichts auszufüllen: Das erste Konto entsteht beim ersten Öffnen in der Seitenleiste.
+
+Sonst ist die Seite offen, bis das erste Konto steht. Lege es deshalb gleich nach dem Start an, bevor Styr von außen erreichbar ist.
 
 ![Die Seite Styr einrichten mit Name, Benutzername und Passwort](bild:einrichten)
 

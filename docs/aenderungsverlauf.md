@@ -2,6 +2,39 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2026-12-29: **Leer anfangen und verbinden: Fehler behoben.**
+  - Als App in Home Assistant:
+    - Namen mit Umlauten kamen falsch an, aus „Jörg“ wurde „JÃ¶rg“.
+    - Mit einer Adresse, die mit `https` beginnt, kam über http niemand mit einem Konto von Styr hinein, die Anmeldung
+      begann immer wieder von vorn.
+    - Das erste Konto entsteht nur noch dort. Über den offenen Port konnte es jeder im Netz anlegen, der schneller war.
+    - In der Seitenleiste stehen keine Mitteilungen und kein „Abmelden“ mehr, wo sie nichts bewirkten, und keine
+      Adressen, die zu Home Assistant führen.
+    - Wer dort etwas antippte, bevor die Seite fertig geladen war, landete auf einer leeren Seite.
+    - Steht Home Assistant hinter einem Proxy, der den Namen aus der Adresszeile nicht oder ohne Port weiterreicht, ließ
+      sich dort nichts sichern.
+    - Nur OIDC und keine Adresse eingetragen: Statt gleich zum Anbieter geht es erst auf die Seite, die sagt, was fehlt.
+  - Kam beim Einrichten oder Anmelden keine Antwort, stand nichts da. Jetzt sagt Styr es, spätestens nach 15 Sekunden.
+  - Wer nach einem Umzug noch über die alte Adresse kommt, erfährt beim ersten Ändern, welche gilt. Bisher stand dort nur
+    „Das hat nicht geklappt.“
+  - Der Schalter „Schritte abhaken“ sprang am Telefon ohne ein Wort zurück, wenn der Server ihn nicht annahm.
+  - Über http steht bei den Mitteilungen, dass sie https brauchen. Der Weg zum Home-Bildschirm hilft dann nicht.
+  - Drei Hinweise in den Einstellungen stimmten nur mit Küchenwaage oder Tailscale.
+  - Trennte man ein zweites Pleje, das Styr nie angenommen hatte, endete auch die Verbindung zum ersten.
+  - Trägt man ein anderes Pleje ein, gilt der Schlüssel des bisherigen nicht mehr.
+  - Die Einstellungen fragen Pleje, ob es Styr noch kennt und erreicht. Ist Pleje umgezogen, lässt sich die Adresse
+    ändern, und nach einem eigenen Umzug meldet sich Styr dort selbst neu an. Nur wenn Pleje mit einem kopierten
+    Schlüssel kam, braucht es dafür einen Tipp auf „Verbinden“.
+  - Setzt jemand in Pleje einen neuen Schlüssel ein, endet der, den Styr ihm davor gab.
+  - Bestätigt Pleje das Trennen nicht, etwa weil es aus ist, sagt Styr, dass man dort auch trennen muss.
+  - Schickt der OIDC-Anbieter nur eine Gruppe, und die als Text, zählt sie jetzt auch.
+  - Mit `STYR_PORT=127.0.0.1:3000` und ohne `ORIGIN` startete Styr nicht, die Adresse war ungültig. Mit der neuen
+    Compose-Datei gilt `http://localhost:3000`.
+  - Eine bloße E-Mail-Adresse in `VAPID_SUBJECT` verhinderte alle Mitteilungen. Jetzt genügt sie, und taugt der Wert gar
+    nicht, nimmt Styr einen eigenen.
+  - Die Sicherung im Tailscale-Beispiel nimmt die `docker-compose.override.yml` mit.
+- 2026-12-29: **Erste Verbindung mit Home Assistant und Pleje.** Kurzbefehle legen auf Wunsch einen Haushaltsschlüssel für Home Assistant an und zeigen die Basisadresse dazu. Bei gesperrter Zwischenablage lässt sich beides von Hand kopieren. Styr erkennt Links zur Home-Assistant-Seitenleiste, blendet bei der Anmeldung über Ingress den Docker-Hinweis aus und aktualisiert geänderte Pleje-Links. Ein widerrufener Pleje-Schlüssel lässt sich direkt ersetzen.
+- 2026-12-29: **Styr und Pleje im Mischbetrieb.** Styr prüft die ausdrückliche Bestätigung von Pleje auch bei HTTP 200. Eine einseitige Verbindung lässt sich nach Korrektur der Adresse ohne erneute Schlüsseleingabe vervollständigen. Kurzbefehle zeigen bei Ingress nur eine ausdrücklich konfigurierte Styr-Adresse.
 - 2026-12-28: **0.3.0 · Installation mit Docker Compose.** Die Standarddatei sichert nachts die Datenbank
   und die Schlüssel. Einstellungen stehen in `.env`. Apps auf demselben Rechner finden sich
   auch über ihre Standardports. Die Dateien fürs Anklopfen kommen aus Pleje.

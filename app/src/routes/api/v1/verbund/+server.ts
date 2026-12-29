@@ -19,7 +19,7 @@ export const GET: RequestHandler = async ({ locals }) => {
 	const p = await pleje_stand();
 	const k = await kvit_lesen();
 	return json({
-		pleje: p.stand === 'aus' ? { stand: 'aus', url: null, gegenseitig: false } : { stand: p.stand, url: p.url, gegenseitig: p.gegenseitig },
+		pleje: p.stand === 'aus' ? { stand: 'aus', url: null, gegenseitig: false } : { stand: p.stand, url: p.url, gegenseitig: p.gegenseitig, instanz_id: p.stand === 'verbunden' ? p.instanz_id : null },
 		kvit: { stand: k ? 'verbunden' : 'aus', url: k?.url ?? null }
 	});
 };

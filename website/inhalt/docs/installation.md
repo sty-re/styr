@@ -13,18 +13,30 @@ Styr besteht aus drei Containern für App, PostgreSQL und Sicherung. Alle drei s
 
 ## Voraussetzungen
 
-- Ein Linux-Server mit Docker und dem Compose-Plugin ab 2.24 (`docker compose`).
+- Ein Linux-Server mit Docker Engine ab 25 und dem Compose-Plugin ab 2.24 (`docker compose`).
 - Eine Adresse, unter der Styr erreichbar ist. Für die App auf dem Home-Bildschirm, Mitteilungen und die Kamera braucht es HTTPS, siehe [unten](#https).
 
 ## Starten
 
 ```sh
 mkdir styr && cd styr
-curl -O https://raw.githubusercontent.com/sty-re/styr/main/docker/docker-compose.yml
-docker compose up -d
+curl -fsSLo docker-compose.yml https://raw.githubusercontent.com/sty-re/styr/main/docker/docker-compose.yml
 ```
 
-Styr läuft danach unter `http://localhost:3000`. Öffnest du es von einem anderen Gerät über die Adresse des Servers, etwa `http://192.168.1.20:3000`, leg diese Adresse vor dem ersten Konto als [ORIGIN](#origin) fest. Die erste Person, die die Seite öffnet, legt das erste Konto an ([Erstes Konto](/erstes-konto/)). Öffne die Seite deshalb gleich nach dem Start selbst.
+**Nur bei Zugriff von einem anderen Gerät** die Browseradresse vor dem Start
+in `.env` eintragen. Ersetze die Beispiel-IP durch die Adresse deines Servers.
+
+```sh
+echo 'ORIGIN=http://192.168.1.20:3000' >> .env
+```
+
+Starte Styr anschließend mit Docker Compose.
+
+```sh
+docker compose up -d --wait --wait-timeout 240
+```
+
+Öffne genau die Adresse aus [ORIGIN](#origin). Läuft der Browser auf dem Server selbst, öffne `http://localhost:3000`. Die erste Person, die die Seite öffnet, legt das erste Konto an ([Erstes Konto](/erstes-konto/)). Öffne die Seite deshalb gleich nach dem Start selbst.
 
 Ob alles läuft, zeigt das Log:
 
@@ -39,7 +51,7 @@ docker compose logs -f styr
 3. Styr spielt die Migrationen ein. Bricht eine ab, startet der Container nicht.
 4. Der Server startet auf Port 3000.
 
-Eine `.env` braucht es dafür nicht. Die Daten liegen in den Volumes `postgres` und `geheim`. Das Volume `geheim` gehört in jede [Sicherung](/sicherung/): Ohne die VAPID-Schlüssel müssen nach einer Wiederherstellung alle Geräte die Mitteilungen neu einschalten.
+Für das Erzeugen der Passwörter und Schlüssel braucht es keine `.env`. Die Daten liegen in den Volumes `postgres` und `geheim`. Das Volume `geheim` gehört in jede [Sicherung](/sicherung/): Ohne die VAPID-Schlüssel müssen nach einer Wiederherstellung alle Geräte die Mitteilungen neu einschalten.
 
 ## Einstellungen in der .env
 
@@ -58,7 +70,7 @@ Die App bekommt alle Werte aus dieser Datei, auch für OIDC und Home Assistant. 
 
 ### ORIGIN
 
-`ORIGIN` ist die Adresse, unter der Styr im Browser aufgerufen wird, ohne Schrägstrich am Ende. Styr nimmt Formulare nur von dieser Adresse an. Ohne Angabe gilt `http://localhost:3000`. Rufst du Styr unter einer anderen Adresse auf, etwa `http://192.168.1.20:3000`, scheitert schon das Anlegen des ersten Kontos, bis `ORIGIN` darauf gesetzt ist. Die Anmeldeseite sagt das und nennt die Zeile, die fehlt. Im Ordner mit der `docker-compose.yml`:
+`ORIGIN` ist die Adresse, unter der Styr im Browser aufgerufen wird, ohne Schrägstrich am Ende. Styr nimmt Formulare nur von dieser Adresse an. Ohne Angabe verwendet Compose `http://localhost` mit dem gewählten Host-Port, standardmäßig `http://localhost:3000`. Bei `STYR_PORT=127.0.0.1:13000` ist das `http://localhost:13000`. Mit dieser Bindung ist der Port nur auf dem Server selbst erreichbar. Rufst du Styr unter einer anderen Adresse auf, etwa `http://192.168.1.20:3000`, scheitert schon das Anlegen des ersten Kontos, bis `ORIGIN` darauf gesetzt ist. Die Anmeldeseite sagt das und nennt die Zeile, die fehlt. Im Ordner mit der `docker-compose.yml`:
 
 ```sh
 echo 'ORIGIN=http://192.168.1.20:3000' >> .env
@@ -106,6 +118,7 @@ server {
         proxy_pass http://127.0.0.1:3000;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $remote_addr;
         # /live hält die Verbindung offen und schickt Ereignisse sofort
         proxy_buffering off;
         proxy_read_timeout 1h;
@@ -119,7 +132,10 @@ In der `.env`:
 ORIGIN=https://styr.example.org
 # Port 3000 nur für den Proxy auf demselben Host öffnen
 STYR_PORT=127.0.0.1:3000
+ADDRESS_HEADER=x-forwarded-for
 ```
+
+`ADDRESS_HEADER` sagt Styr, in welcher Kopfzeile der Proxy die Adresse des Geräts nennt. Sonst sieht Styr nur den Proxy, und wer sich zu oft vertippt, sperrt alle anderen mit aus. Ohne Proxy weglassen, dann könnte jeder eine Adresse erfinden.
 
 ### Ohne offenen Port: Tailscale
 

@@ -53,8 +53,8 @@ function horchen() {
 	});
 }
 
-/** Zeigt den Hinweis; mit Knopf länger, damit man ihn erwischt. */
-export function hinweis_zeigen(h: Hinweis, ms = h.ansehen || h.nochmal ? 10_000 : h.rueckgaengig ? 6000 : 3000): void {
+/** Zeigt den Hinweis; mit Knopf länger, damit man ihn erwischt, und mit einer Adresse oder viel Text, damit man es lesen und abtippen kann. */
+export function hinweis_zeigen(h: Hinweis, ms = h.ansehen || h.nochmal || h.text.length > 90 || /https?:/.test(h.text) ? 10_000 : h.rueckgaengig ? 6000 : 3000): void {
 	horchen();
 	nr++;
 	hinweis.aktuell = h;

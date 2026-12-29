@@ -20,15 +20,18 @@ Pro Tag gibt es einen Stand. Vorzeitig sichern geht mit
 `docker compose run --rm sicherung jetzt`. Die Meldungen stehen in
 `docker compose logs sicherung`.
 
-Kopiere `sicherungen/`, die Compose-Datei und deine `.env` regelmäßig
-verschlüsselt auf einen anderen Rechner. Die Dateien enthalten Schlüssel.
+Kopiere `sicherungen/`, deine `.env` und die Compose-Dateien, auch eine
+`docker-compose.override.yml`, regelmäßig verschlüsselt auf einen anderen
+Rechner. Die Dateien enthalten Schlüssel.
 Für eine externe Datenbank brauchst du eine eigene Sicherung.
 
 Auf einem leeren Rechner vor dem ersten Start die Dateien zurückkopieren.
+Steht in der `docker-compose.override.yml` ein gemeinsames Netz, legst du es
+zuerst an, etwa mit `docker network create bryggers`.
 Das Datum aus `sicherungen/styr-JJJJ-MM-TT` einsetzen.
 
 ```sh
-docker compose run --rm sicherung zurueck 2026-12-28
+docker compose run --rm sicherung zurueck 2026-12-28 &&
 docker compose up -d
 ```
 

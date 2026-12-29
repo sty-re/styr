@@ -9,6 +9,7 @@
 	import { ERLAUBT } from '#lib/klopfen';
 	import { nach_safari } from '#lib/nach_safari';
 	import { NAMEN } from '#lib/nachbar';
+	import { HA_PANEL_HINWEIS, ist_ha_panel } from '#lib/verbund';
 	import { pfad } from '#lib/pfad';
 	import type { Gefunden } from '#lib/server/klopfen';
 	import type { PageData } from './$types';
@@ -26,6 +27,27 @@
 
 	const aktion = einstellungs_aktion('die Verbindung', () => (prueft = false));
 	const p = $derived(data.pleje);
+	let panel_hinweis = $state(false);
+	const verbinden: typeof aktion = (e) => {
+		// Ingress-Links gehören zur HA-Sitzung. Schon hier abfangen, bevor das Formular hinausgeht.
+		if (feld_adresse && ist_ha_panel(feld_adresse.value)) {
+			e.cancel();
+			panel_hinweis = true;
+			feld_adresse.value = '';
+			feld_adresse.focus();
+			return;
+		}
+		panel_hinweis = false;
+		prueft = true;
+		const danach = aktion(e);
+		return async (r) => {
+			try {
+				if (typeof danach === 'function') await danach(r);
+			} finally {
+				prueft = false;
+			}
+		};
+	};
 
 	let prueft = $state(false);
 	let frage = $state(false);
@@ -153,14 +175,7 @@
 			method="POST"
 			action={pfad('/einstellungen/verbindungen?/verbinden')}
 			oninput={(e) => (tippt = [...new FormData(e.currentTarget).values()].some(Boolean))}
-			use:enhance={(e) => {
-				prueft = true;
-				const danach = aktion(e);
-				return async (r) => {
-					if (typeof danach === 'function') await danach(r);
-					prueft = false;
-				};
-			}}
+			use:enhance={verbinden}
 		>
 			<div class="karte">
 				<label class="zeile">
@@ -171,6 +186,7 @@
 						inputmode="url"
 						value={form?.url ?? von_hand?.adresse ?? ''}
 						bind:this={feld_adresse}
+						oninput={() => (panel_hinweis = false)}
 						placeholder="https://pleje.example.net"
 						autocapitalize="none"
 						autocomplete="off"
@@ -185,8 +201,10 @@
 				<button class="zeile akzent knopfzeile" disabled={prueft}>{prueft ? 'Prüft …' : 'Verbinden'}</button>
 			</div>
 		</form>
-		{#if form?.fehler}
-			<p class="fussnote fehler" role="alert">{form.fehler}</p>
+		{#if panel_hinweis || form?.fehler}
+			<p class="fussnote fehler" role="alert">{panel_hinweis ? HA_PANEL_HINWEIS : form?.fehler}</p>
+		{:else if form?.grund}
+			<p class="fussnote" role="status">{form.grund}</p>
 		{/if}
 		<p class="fussnote">
 			Pleje weiß, was an Haus und Geräten wann zu pflegen ist. Verbunden zeigt Styr auf „Heute“, was dran ist, und Pleje
@@ -205,21 +223,40 @@
 					<span>{kurz(p.url)}</span>
 					{#if p.stand === 'verbunden' && p.version}<span class="klein">Pleje {p.version}</span>{/if}
 				</span>
-				<span class="wert" class:rot={p.stand === 'fehler'}>{p.stand === 'fehler' ? 'gestört' : 'verbunden'}</span>
+				<span class="wert" class:rot={p.stand === 'fehler'}>{p.stand === 'fehler' ? 'gestört' : p.gegenseitig ? 'verbunden' : 'einseitig'}</span>
 			</div>
 			{#if p.stand === 'verbunden' && p.link}
 				<a class="zeile akzent" href={p.link} target="_blank" rel="noopener noreferrer external" onclick={nach_safari}>Pleje öffnen</a>
 			{/if}
 			<button type="button" class="zeile rot knopfzeile" onclick={() => (frage = true)}>Verbindung trennen</button>
 		</div>
-		{#if p.stand === 'fehler'}
-			<p class="fussnote fehler" role="alert">{p.fehler}</p>
+		{#if p.stand === 'fehler' || !p.gegenseitig}
+			{#if p.stand === 'verbunden'}
+				<p class="fussnote">Pleje kennt Styr nicht oder erreicht es nicht mehr. Prüfe, ob Pleje die Serveradresse von Styr erreicht, und verbinde dann erneut. Bei einer Home-Assistant-App braucht Docker dafür einen freigegebenen Port und eine direkte Adresse.</p>
+			{/if}
+			{#if form?.fehler || form?.grund || p.stand === 'fehler'}
+				<p class="fussnote fehler" role="alert">{form?.fehler ?? form?.grund ?? (p.stand === 'fehler' ? p.fehler : '')}</p>
+			{/if}
+			<form method="POST" action={pfad('/einstellungen/verbindungen?/verbinden')} use:enhance={verbinden} class="karte noch-einmal">
+				{#if p.stand === 'fehler'}
+					<!-- Pleje ist umgezogen: Mit der alten Adresse hülfe auch ein neuer Schlüssel nicht. -->
+					<label class="zeile">
+						<span>Server</span>
+						<input type="url" name="url" inputmode="url" value={form?.url ?? p.url} autocapitalize="none" autocomplete="off" spellcheck="false" required />
+					</label>
+				{:else}
+					<input type="hidden" name="url" value={p.url} />
+				{/if}
+				<label class="zeile">
+					<span>Neuer Schlüssel</span>
+					<input type="password" name="schluessel" placeholder="Optional" autocomplete="off" />
+				</label>
+				<button class="zeile akzent knopfzeile" disabled={prueft}>{prueft ? 'Prüft …' : 'Erneut verbinden'}</button>
+			</form>
+			<p class="fussnote">Bei gleicher Adresse genügt der bisherige Schlüssel, lass das Feld dann leer. Ist er ungültig oder darf er nur lesen{p.stand === 'fehler' ? ', oder hat Pleje eine neue Adresse' : ''}, lege in Pleje einen neuen mit „Darf alles“ an.</p>
+		{:else}
+			<p class="fussnote">Beide kennen sich. Styr zeigt auf „Heute“, was zu pflegen ist. Pleje kennt den Vorrat an Batterien und setzt fehlende auf die Einkaufsliste.</p>
 		{/if}
-		<p class="fussnote">
-			{p.gegenseitig
-				? 'Beide kennen sich: Styr zeigt auf „Heute“, was zu pflegen ist. Pleje kennt den Vorrat an Batterien und setzt fehlende auf die Einkaufsliste.'
-				: `Styr zeigt auf „Heute“, was zu pflegen ist. Pleje kennt Styr noch nicht${form?.grund ? `: ${form.grund}` : '. Trennen und neu verbinden holt das nach.'}`}
-		</p>
 		<form method="POST" action={pfad('/einstellungen/verbindungen?/kachel')} use:enhance={aktion_kachel} bind:this={form_kachel} class="karte kachel">
 			<input type="hidden" name="an" value={data.pflege_zeigen ? 'an' : 'aus'} />
 			<div style="display: contents" onchange={kachel_geschaltet}>
@@ -262,7 +299,8 @@
 	</div>
 	<p class="fussnote">
 		Die Integration bringt Einkaufsliste, Essensplan und Vorrat nach Home Assistant. Sie braucht einen Schlüssel mit dem
-		Bereich „Haushalt (API v1)“. Läuft Styr als App in Home Assistant, richtet sich das von selbst ein.
+		Bereich „Haushalt (API v1)“. Läuft Styr als App in Home Assistant, starte Home Assistant nach der Installation einmal neu
+		und bestätige Styr unter „Geräte &amp; Dienste“.
 	</p>
 </section>
 
@@ -319,7 +357,8 @@
 		overflow: hidden;
 	}
 
-	.kachel {
+	.kachel,
+	.noch-einmal {
 		margin-top: var(--raum-4);
 	}
 

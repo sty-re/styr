@@ -11,11 +11,11 @@
 import { getContext } from 'svelte';
 import { page } from '$app/state';
 import type { SubmitFunction } from '$app/forms';
-import { am_netz, ohne_zuruecksprung, befristen, gescheitert, neu_laden, uebernehmen } from '#lib/netz';
+import { am_netz, ohne_zuruecksprung, befristen, gescheitert, neu_laden, status_von, uebernehmen, unten_zeigen } from '#lib/netz';
 
 /** Was die Verweiszeilen als Wert zeigen (einstellungen/+page.server.ts). */
 export type EinstellungenDaten = {
-	/** Sind Mitteilungen auf dem Server eingerichtet (VAPID-Schlüssel)? */
+	/** Sind Mitteilungen auf dem Server eingerichtet (VAPID-Schlüssel), und gehen sie hier? */
 	push: boolean;
 	mitteilungen: string;
 	abo: boolean;
@@ -31,6 +31,8 @@ export type EinstellungenDaten = {
 	verbindungen: string;
 	/** Wie die Person sich anmeldet: „Passwort“ oder der Name des OIDC-Anbieters. */
 	anmeldung: string | null;
+	/** Gibt es eine Sitzung zu beenden? In der Seitenleiste von Home Assistant meist nicht. */
+	abmelden: boolean;
 };
 
 export function ist_einstellungen_daten(d: unknown): d is EinstellungenDaten {
@@ -45,7 +47,8 @@ export function ist_einstellungen_daten(d: unknown): d is EinstellungenDaten {
 		(typeof x.waagen === 'number' || x.waagen === null) &&
 		typeof x.lagerorte === 'number' &&
 		typeof x.personen === 'number' &&
-		typeof x.verbindungen === 'string'
+		typeof x.verbindungen === 'string' &&
+		typeof x.abmelden === 'boolean'
 	);
 }
 
@@ -96,9 +99,10 @@ export const rahmen_holen = () => getContext<Rahmen | undefined>(RAHMEN);
  *
  * `zurueck` läuft, wenn nichts gespeichert wurde (2026-12-06, Issue
  * styr-intern #37): Ein Schalter, den man umgelegt hat, springt dann zurück, statt
- * „an“ zu zeigen, was „aus“ geblieben ist.
+ * „an“ zu zeigen, was „aus“ geblieben ist. `unten`: Dort ist kein Platz für
+ * einen Satz, also steht er unten.
  */
-export function einstellungs_aktion(was?: string, zurueck?: () => void): SubmitFunction {
+export function einstellungs_aktion(was?: string, zurueck?: () => void, unten = false): SubmitFunction {
 	const rahmen = rahmen_holen();
 	return (hinaus) => {
 		// Manches fragt dabei eine andere App, die ihre eigene Frist hat.
@@ -108,8 +112,9 @@ export function einstellungs_aktion(was?: string, zurueck?: () => void): SubmitF
 			const eingang = ohne_zuruecksprung(roh, von);
 			const { result } = eingang;
 			if (result.type === 'error' || result.type === 'failure') zurueck?.();
+			if (unten && (gescheitert(result, was) || unten_zeigen(result))) return;
 			// Im Blatt steht ein Fehler des Servers im Blatt, nicht unten.
-			if ((!rahmen || (result.type === 'error' && (am_netz(result.error) || result.status === 401))) && gescheitert(result, was)) return;
+			if ((!rahmen || (result.type === 'error' && (am_netz(result.error) || status_von(result) === 401))) && gescheitert(result, was)) return;
 			if (!rahmen) {
 				await uebernehmen(eingang);
 				return;

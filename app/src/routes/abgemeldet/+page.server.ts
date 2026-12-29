@@ -7,9 +7,10 @@ import { push_bereit } from '#lib/server/push';
  *
  * `mitteilungen` (styr-intern #95): Den Satz über Mitteilungen zeigt die Seite nur,
  * wenn der Server sie überhaupt verschicken kann. Ohne VAPID-Schlüssel
- * kamen nie welche, dann wäre „kommen nicht mehr an“ falsch.
+ * und in der Seitenleiste von Home Assistant kamen nie welche, dann wäre
+ * „kommen nicht mehr an“ falsch.
  */
 export const load: PageServerLoad = ({ locals }) => {
 	if (locals.benutzer) redirect(303, '/liste');
-	return { mitteilungen: push_bereit() };
+	return { mitteilungen: push_bereit() && !locals.ingressPfad };
 };

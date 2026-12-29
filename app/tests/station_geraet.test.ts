@@ -296,7 +296,7 @@ describe('Seiten', () => {
 		expect(k.koppeln.strichcode).toBe(KOPPEL_VORSATZ + k.koppeln.code.replace('-', ''));
 		expect(k.koppeln.adresse).toBe(`https://styr.test/station/koppeln?code=${k.koppeln.code.replace('-', '')}`);
 
-		const daten: any = await stationen_laden({} as any);
+		const daten: any = await stationen_laden({ url, locals: {} } as any);
 		expect(daten.stationen[0]).toMatchObject({ name: 'HWR', gekoppelt: false, codeOffen: true });
 
 		await stationen_seite.entfernen({ request: formular({ id: s.id }), locals: { benutzer: b } } as any);

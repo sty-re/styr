@@ -11,10 +11,10 @@
  * erscheint.
  */
 
-import { pfad } from './pfad';
+import { basis, pfad } from './pfad';
 
 export type Zustand =
-	/** Der Browser kann kein Push (iPhone im Tab, alte Fassung). */
+	/** Hier geht kein Push (iPhone im Tab, alte Fassung, Seitenleiste von Home Assistant). */
 	| 'unmoeglich'
 	/** Der Server hat keine VAPID-Schluessel. */
 	| 'nicht_eingerichtet'
@@ -26,14 +26,25 @@ export type Zustand =
 	 *  Systemeinstellungen zurueckzunehmen, nicht von hier. */
 	| 'verweigert';
 
+/**
+ * In der Seitenleiste von Home Assistant gehört der Service Worker Home Assistant,
+ * samt seiner Push-Anmeldung. Styr rührt beides nicht an, auch beim Abmelden nicht.
+ */
 export function push_moeglich(): boolean {
 	return (
+		!basis() &&
 		typeof window !== 'undefined' &&
 		'serviceWorker' in navigator &&
 		'PushManager' in window &&
 		'Notification' in window
 	);
 }
+
+/**
+ * Ohne https gibt der Browser Mitteilungen nirgends frei, auch nicht vom Home-Bildschirm. Ausgenommen ist nur der
+ * Rechner selbst (localhost).
+ */
+export const ohne_https = (): boolean => typeof window !== 'undefined' && !window.isSecureContext;
 
 /**
  * Laeuft Styr vom Home-Bildschirm? Auf dem iPhone ist das die
@@ -196,14 +207,16 @@ const hoechstens = <T>(p: Promise<T>): Promise<T | null> => Promise.race([p.catc
  *
  * Nicht als Formular: Lädt die Seite gerade etwas nach, bricht Safari das beim
  * Wechsel ab, SvelteKit springt auf die alte zurück, und das Abmelden käme nie
- * an. `false`: Es kam nicht an, alles ist wie vorher.
+ * an. `null`: Es kam nicht an, alles ist wie vorher. Mit einem Satz hat der
+ * Server abgelehnt (server/ingress.ts › formular_ablehnen).
  */
-export async function vom_konto_abmelden(): Promise<boolean> {
+export async function vom_konto_abmelden(): Promise<true | string | null> {
 	const anmeldung = await hoechstens(anmeldung_holen());
 	const koerper = new URLSearchParams({ endpunkt: anmeldung?.endpoint ?? '' });
-	const ab = await fetch(pfad('/abmelden'), { method: 'POST', body: koerper, signal: AbortSignal.timeout(FRIST_MS) }).then((r) => r.ok, () => false);
-	if (ab && anmeldung) await hoechstens(anmeldung.unsubscribe());
-	return ab;
+	const r = await fetch(pfad('/abmelden'), { method: 'POST', body: koerper, signal: AbortSignal.timeout(FRIST_MS) }).catch(() => null);
+	if (!r?.ok) return ((await r?.json().catch(() => null)) as { fehler?: string } | null)?.fehler ?? null;
+	if (anmeldung) await hoechstens(anmeldung.unsubscribe());
+	return true;
 }
 
 /** Eine Probemitteilung an alle Geraete dieses Benutzers. */

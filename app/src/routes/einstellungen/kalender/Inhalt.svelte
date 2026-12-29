@@ -2,6 +2,7 @@
 	import { enhance } from '$app/forms';
 	import Aktionsblatt from '#lib/components/Aktionsblatt.svelte';
 	import { einstellungs_aktion } from '#lib/einstellungen';
+	import { braucht_adresse } from '#lib/ha_app';
 	import { pfad } from '#lib/pfad';
 	import type { PageData } from './$types';
 
@@ -10,7 +11,9 @@
 	 * Abonniert wird über `webcal://` – Safari reicht das an die
 	 * Kalender-App weiter. Neue Adresse und Beenden fragen nach
 	 * (action-sheets.md), weil danach jedes eingerichtete Abo auf allen
-	 * Geräten des Haushalts ins Leere läuft.
+	 * Geräten des Haushalts ins Leere läuft. In der Seitenleiste von Home
+	 * Assistant fehlt ohne ORIGIN die Adresse, auch wenn das Abo läuft:
+	 * Dann steht da, was zu tun ist, und beenden lässt es sich trotzdem.
 	 */
 	let { data }: { data: PageData } = $props();
 
@@ -45,9 +48,13 @@
 			<p>Der Essensplan erscheint im Kalender von iPhone und iPad und aktualisiert sich etwa stündlich.</p>
 			<p class="fussnote">Eine Adresse für den ganzen Haushalt, für alle dieselbe.</p>
 			<p class="fussnote">Ganztägig, mit dem Rezept. Nie Einkaufsliste oder Vorrat.</p>
-			<form method="POST" action={pfad('/einstellungen/kalender?/einrichten')} use:enhance={aktion}>
-				<button class="hauptknopf">Abo einrichten</button>
-			</form>
+			{#if data.ohne_adresse}
+				<p class="fehlt">{braucht_adresse('Das Abo braucht')}</p>
+			{:else}
+				<form method="POST" action={pfad('/einstellungen/kalender?/einrichten')} use:enhance={aktion}>
+					<button class="hauptknopf">Abo einrichten</button>
+				</form>
+			{/if}
 		</section>
 	{:else}
 		<section>
@@ -60,7 +67,8 @@
 			</div>
 			<p class="fussnote">
 				Beim Abonnieren als Account <strong>„Auf meinem iPhone“</strong> wählen (am iPad „Auf meinem iPad“).
-				iCloud erreicht das Tailnet nicht, das Abo bliebe leer. Aktualisiert wird, solange Tailscale an ist.
+				Dann holt das iPhone den Kalender selbst. iCloud kommt an eine Adresse im eigenen Netz nicht heran, das Abo
+				bliebe leer. Aktualisiert wird, solange das iPhone Styr erreicht.
 			</p>
 			<p class="fussnote">
 				Drin ist alles ab {data.tage_zurueck} Tagen zurück. Geänderte Essen stimmen beim nächsten Abruf;
@@ -68,17 +76,25 @@
 			</p>
 			<p class="fussnote adresse">{data.abo.https}</p>
 		</section>
+	{/if}
 
+	{#if data.an}
 		<section>
 			<div class="karte">
-				<button type="button" class="zeile akzent knopfzeile" onclick={() => (frage = 'erneuern')}>
-					Neue Adresse erstellen
-				</button>
+				{#if data.abo}
+					<button type="button" class="zeile akzent knopfzeile" onclick={() => (frage = 'erneuern')}>
+						Neue Adresse erstellen
+					</button>
+				{/if}
 				<button type="button" class="zeile rot knopfzeile" onclick={() => (frage = 'beenden')}>Abo beenden</button>
 			</div>
 			<p class="fussnote">
-				Die Adresse gilt für den ganzen Haushalt. Eine neue macht die alte sofort ungültig, auf allen Geräten, auch
-				bei den anderen.
+				{#if data.abo}
+					Die Adresse gilt für den ganzen Haushalt. Eine neue macht die alte sofort ungültig, auf allen Geräten, auch
+					bei den anderen.
+				{:else}
+					Eingerichtet ist das Abo schon, für den ganzen Haushalt. Es fehlt nur die Adresse.
+				{/if}
 			</p>
 		</section>
 
@@ -115,7 +131,8 @@
 		padding: 0;
 	}
 
-	.leer form {
+	.leer form,
+	.leer .fehlt {
 		margin-top: var(--raum-4);
 	}
 

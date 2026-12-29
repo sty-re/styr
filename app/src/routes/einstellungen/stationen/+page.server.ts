@@ -9,6 +9,7 @@ import {
 	StationsFehler,
 	stationen_an
 } from '#lib/server/station_geraet';
+import { direkte_adresse } from '#lib/server/ingress';
 import { erster_ort, lagerorte_lesen } from '#lib/server/lagerorte';
 
 /**
@@ -16,11 +17,12 @@ import { erster_ort, lagerorte_lesen } from '#lib/server/lagerorte';
  * (lib/server/station_geraet.ts). Jede angemeldete Person darf das –
  * eine Station gehört dem Haushalt.
  */
-export const load: PageServerLoad = async () => {
+export const load: PageServerLoad = async ({ url, locals }) => {
 	if (!stationen_an()) redirect(303, '/einstellungen');
 	return {
 		orte: await lagerorte_lesen(),
-		stationen: await stationen_zeigen()
+		stationen: await stationen_zeigen(),
+		ohne_adresse: !direkte_adresse(url.origin, locals.ingressPfad)
 	};
 };
 
@@ -45,7 +47,7 @@ export const actions: Actions = {
 		const id = String((await request.formData()).get('id') ?? '');
 		if (!ist_uuid(id)) return fail(400);
 		try {
-			return { koppeln: await koppelangaben(id, url.origin) };
+			return { koppeln: await koppelangaben(id, direkte_adresse(url.origin, locals.ingressPfad)) };
 		} catch (f) {
 			if (f instanceof StationsFehler) return fail(404, { fehler: f.message });
 			throw f;

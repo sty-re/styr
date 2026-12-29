@@ -2,6 +2,7 @@
 	import { tick } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { einstellungs_aktion } from '#lib/einstellungen';
+	import { braucht_adresse } from '#lib/ha_app';
 	import { pfad } from '#lib/pfad';
 	import { code128 } from '#lib/strichcode';
 	import { ort_name } from '#lib/orte';
@@ -84,14 +85,17 @@
 				<Strichcode bild={code128(koppel.strichcode)} beschriftung="Koppelcode {koppel.code}" modul_mm={0.3} hoehe_mm={16} />
 				<p class="code">{koppel.code}</p>
 			</div>
-			<button type="button" class="zeile knopfzeile" onclick={() => kopieren(koppel.adresse)}>
-				<span class="mono">{koppel.adresse}</span>
-				<span class="wert akzent" aria-live="polite">{kopiert ? 'Kopiert' : 'Kopieren'}</span>
-			</button>
+			{#if koppel.adresse}
+				{@const adresse = koppel.adresse}
+				<button type="button" class="zeile knopfzeile" onclick={() => kopieren(adresse)}>
+					<span class="mono">{adresse}</span>
+					<span class="wert akzent" aria-live="polite">{kopiert ? 'Kopiert' : 'Kopieren'}</span>
+				</button>
+			{/if}
 		</div>
 		<p class="fussnote">
 			Gilt einmal und bis {uhrzeit.format(new Date(koppel.bis))} Uhr. An der Station die Koppelseite öffnen und den
-			Strichcode vor den Scanner halten, den Code eintippen oder die Adresse dort öffnen. Ein schon
+			Strichcode vor den Scanner halten{koppel.adresse ? ', den Code eintippen oder die Adresse dort öffnen' : ' oder den Code eintippen'}. Ein schon
 			gekoppeltes Gerät dieser Station ist danach draußen.
 		</p>
 	</section>
@@ -131,6 +135,13 @@
 		</p>
 	{/if}
 </section>
+
+{#if data.ohne_adresse}
+	<section>
+		<h2>Direkter Zugriff</h2>
+		<p class="fussnote">{braucht_adresse('Eine Scanstation braucht')}</p>
+	</section>
+{/if}
 
 <section>
 	<h2>Codes</h2>

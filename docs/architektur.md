@@ -116,7 +116,11 @@ Rücksprungadresse abgelehnt, `invalid_client`, Uhr falsch, kein Zugang),
 landet auf `/anmelden/fehler?grund=…` mit dem, was zu tun ist
 ([anmeldefehler.ts](../app/src/lib/server/anmeldefehler.ts)), und
 ausführlich im Log. Die Discovery wird nur gespeichert, wenn sie
-gelang.
+gelang. In der Seitenleiste von Home Assistant ist OIDC kein Weg
+hinein: Der Anbieter schickt an `ORIGIN` zurück, die Cookies dafür
+liegen aber bei Home Assistant. Dort steht stattdessen, warum es nicht
+weitergeht und welche Option der App hilft (`kein_zugang()` in
+`lib/ha_app.ts`).
 
 Warum Styr selbst anmeldet: Es nutzt die Identität inhaltlich (wer hat
 die Milch eingetragen, wessen Rezept ist das), die PWA braucht lange,
@@ -142,7 +146,9 @@ und trägt die Mitteilungen dieses Geräts aus. Danach steht
 `/abgemeldet` mit einem Knopf „Anmelden“ da, statt gleich wieder zum
 Anbieter zu leiten: Dort lebt die Sitzung meist noch, und man wäre
 ohne Rückfrage wieder drin. Abgelaufene Sitzungen löscht Styr stündlich
-(styr-intern #53).
+(styr-intern #53). In der Seitenleiste von Home Assistant steht der Knopf
+nur, wenn es eine Sitzung in Styr gibt, also ein Konto von Styr. Wen Home
+Assistant anmeldet, der wäre mit dem nächsten Aufruf wieder da.
 
 Neben Personen kommen zwei Dinge ohne Anmeldung hinein: Kurzbefehle mit
 `Authorization: Bearer styr_…` (nur `/api/` und `/metrics`) und gekoppelte
@@ -172,7 +178,17 @@ Styr hört im Container auf Port 3000 und spricht selbst nur HTTP. HTTPS
 kommt von davor: einem Reverse-Proxy oder `tailscale serve` im
 Beispiel [docker/beispiele/tailscale/](../docker/beispiele/tailscale/LIESMICH.md).
 `ORIGIN` muss die Adresse sein, unter der Styr im Browser aufgerufen
-wird, sonst lehnt SvelteKit Formulare ab.
+wird, sonst lehnt SvelteKit Formulare ab. Die Seite sagt dann, was wo
+einzutragen ist (`AdressHinweis.svelte`), als Home-Assistant-App mit dem
+Namen der Option statt der `.env`.
+
+**In der Seitenleiste von Home Assistant** (Ingress) ist `url.origin`
+ohne `ORIGIN` dessen Adresse. Was ein anderes Gerät öffnen soll (Einladung,
+Kurzbefehle, Kalender-Abo, Scanstation), baut deshalb nur
+`direkte_adresse()` in `lib/server/ingress.ts`: in der Seitenleiste
+`ORIGIN`, sonst `url.origin`. Fehlt `ORIGIN` dort, gibt es keine, und
+Seite oder Befehl sagen, was zu tun ist. Die Namen der Optionen stehen
+einmal in `lib/ha_app.ts`.
 
 Hinter einem Proxy gehört `ADDRESS_HEADER=x-forwarded-for` dazu (bei zwei
 Proxys hintereinander `XFF_DEPTH=2`). Sonst sieht Styr nur dessen Adresse,
@@ -196,6 +212,11 @@ so soll Styr auf dem Gerät landen.
 
 Voraussetzung ist ein gültiges Zertifikat. Ohne VAPID-Schlüssel läuft
 Styr ohne Mitteilungen, und die Einstellungen zeigen den Punkt nicht.
+In der Seitenleiste von Home Assistant auch nicht: Der Service Worker
+gehört dort Home Assistant, samt seiner Push-Anmeldung, und Styr rührt
+beides nicht an (`push_moeglich()` in `lib/push.ts`). Ein unbrauchbarer
+`VAPID_SUBJECT` hält nichts auf: Das steht im Log, und es gilt `ORIGIN`,
+wenn das mit https beginnt, sonst `https://sty.re`.
 
 **Die Zustellung läuft über den Push-Dienst des Herstellers, nicht über
 Styr.** Eine Mitteilung kommt also auch an, wenn Styr nur in einem

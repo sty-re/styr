@@ -2,7 +2,8 @@ import { fail } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { einladung_widerrufen, einladungen_offen } from '#lib/server/einladung';
 import { als_fail } from '#lib/server/fehler';
-import { INGRESS_EINLADUNG_HINWEIS, direkte_origin_lesen } from '#lib/server/ingress';
+import { EINLADUNG_HINWEIS } from '#lib/ha_app';
+import { direkte_origin_lesen } from '#lib/server/ingress';
 import { ist_uuid } from '#lib/uuid';
 import { einladungslink, passwortlink, person_entfernen, person_zurueckholen, personen_lesen } from '#lib/server/personen';
 
@@ -19,7 +20,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 	return {
 		ich: locals.benutzer?.id ?? null,
 		ingressOhneOrigin,
-		ingressHinweis: ingressOhneOrigin ? INGRESS_EINLADUNG_HINWEIS : null,
+		ingressHinweis: ingressOhneOrigin ? EINLADUNG_HINWEIS : null,
 		personen,
 		entfernt,
 		einladungen: (await einladungen_offen()).map((e) => ({

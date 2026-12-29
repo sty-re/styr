@@ -1,7 +1,7 @@
 import type { Handle, HandleServerError, ServerInit } from '@sveltejs/kit/hooks';
 import { json, redirect, type RequestEvent } from '@sveltejs/kit';
 import { dev } from '$app/env';
-import { SCHEIN_BENUTZER } from '$app/env/private';
+import { HA_APP_SLUG, SCHEIN_BENUTZER } from '$app/env/private';
 import {
 	SITZUNGS_COOKIE,
 	benutzer_nach_namen,
@@ -24,9 +24,13 @@ import { metriken_starten, metriken_stoppen } from '#lib/server/metriken';
 import { morgen_starten, morgen_stoppen } from '#lib/server/morgen';
 import { off_an, produktbilder_nachziehen } from '#lib/server/open_food_facts';
 import { rezepte_umziehen } from '#lib/server/rezept_umzug';
+import { verbund_nachholen } from '#lib/server/verbund';
 import {
 	antwort_fuer_ingress,
+	browser_ueber_https,
 	csrf_erlaubt,
+	direkte_origin_lesen,
+	formular_ablehnen,
 	ha_benutzer_lesen,
 	ha_benutzer_zulassen,
 	ingress_konfig,
@@ -37,6 +41,8 @@ import {
 } from '#lib/server/ingress';
 
 let off_zeitgeber: ReturnType<typeof setTimeout> | undefined;
+let verbund_zeitgeber: ReturnType<typeof setTimeout> | undefined;
+let verbund_taeglich: ReturnType<typeof setInterval> | undefined;
 let shutdown_registriert = false;
 
 /**
@@ -48,6 +54,8 @@ export async function herunterfahren(): Promise<void> {
 		clearTimeout(off_zeitgeber);
 		off_zeitgeber = undefined;
 	}
+	clearTimeout(verbund_zeitgeber);
+	clearInterval(verbund_taeglich);
 	alle_stroeme_schliessen();
 	metriken_stoppen();
 	morgen_stoppen();
@@ -91,6 +99,12 @@ export const init: ServerInit = async () => {
 		}, 30_000);
 		off_zeitgeber.unref?.();
 	}
+	// Hat Styr eine neue Adresse bekommen, erfährt Pleje sie so. Gefragt antwortet Pleje aus einem Stand, der bis zu 30 Sekunden alt ist, und der soll von nach dem Umzug sein.
+	const nachsehen = () => void verbund_nachholen().catch((f) => console.warn('Styr: Nachfragen bei Pleje ging nicht:', fuers_log(f)));
+	verbund_zeitgeber = setTimeout(nachsehen, 45_000);
+	verbund_zeitgeber.unref?.();
+	verbund_taeglich = setInterval(nachsehen, 24 * 60 * 60_000);
+	verbund_taeglich.unref?.();
 	if (!shutdown_registriert) {
 		shutdown_registriert = true;
 		// Ein Fehler, auf den niemand wartet, beendet Node sonst sofort, und mit ihm jede Kochsitzung samt Uhr.
@@ -258,19 +272,30 @@ const einlass: Handle = async ({ event, resolve }) => {
 	 * Strikt gegen `event.url.origin`; zusätzlich gegen den weitergeleiteten Host, wenn
 	 * HA_INGRESS=an UND die Anfrage von einem vertrauten Supervisor mit X-Ingress-Path kommt.
 	 */
-	if (!csrf_erlaubt(event.request, event.url, ingress_vertraut, ingress_pfad)) {
-		const message = `Cross-site ${event.request.method} form submissions are forbidden`;
-		if (event.request.headers.get('accept') === 'application/json') {
-			return json({ message }, { status: 403 });
-		}
-		return new Response(message, { status: 403 });
-	}
+	if (!csrf_erlaubt(event.request, event.url, ingress_vertraut, ingress_pfad)) return formular_ablehnen(event.request, event.url.pathname, ingress_pfad);
 
 	// `/__data.json` nimmt SvelteKit vorher vom Pfad ab; daran erkennt man den Seitenwechsel also nicht.
 	const ist_action_oder_data = event.request.headers.get('x-sveltekit-action') === 'true' || event.isDataRequest;
 	const fertigen = (antwort: Response) =>
-		ingress_pfad ? antwort_fuer_ingress(antwort, ingress_pfad, ist_action_oder_data) : antwort;
-	const basis_adresse = `${event.url.origin}${ingress_pfad}`;
+		ingress_pfad ? antwort_fuer_ingress(antwort, ingress_pfad, ist_action_oder_data, browser_ueber_https(event.request.headers)) : antwort;
+	// Der Adresshinweis vergleicht direkt mit location.origin. Über die Seitenleiste
+	// gehören der Host und der Sitzungspfad zu Home Assistant, nicht zu Styrs ORIGIN.
+	// Leer auch, wenn man sich nur dort anmelden kann: Die richtige Adresse hülfe nicht.
+	// Ohne ORIGIN kommt sie aus der Kopfzeile Host, und dort könnte ein Anführungszeichen stehen.
+	const anmeldung = anmeldung_konfig();
+	const basis_adresse = ingress_pfad || !(anmeldung.lokal || anmeldung.oidc) ? '' : event.url.origin.replace(/["&]/g, encodeURIComponent);
+	// Als App in Home Assistant steht die Adresse nicht in einer .env, und fehlt sie dort, ist `event.url.origin` nur geraten.
+	const ha_app = !HA_APP_SLUG ? '' : direkte_origin_lesen() ? 'mit-adresse' : 'ohne-adresse';
+	/** Eine Seite mit allen Platzhaltern aus app.html, für Personen und Stationen dieselben: Was hier fehlt, stünde roh im HTML. */
+	const seite = (akzent: string) =>
+		resolve(event, {
+			transformPageChunk: ({ html }) =>
+				html
+					.replace('%styr.akzent%', akzent)
+					.replace('%styr.akzent-css%', AKZENT_CSS)
+					.replace('%styr.adresse%', () => basis_adresse)
+					.replace('%styr.ha-app%', ha_app)
+		});
 
 	/*
 	 * Schnittstelle für Kurzbefehle, Sprachassistenten und Home Assistant
@@ -372,15 +397,7 @@ const einlass: Handle = async ({ event, resolve }) => {
 			if (!station_darf(pfad) && !offen.some((o) => pfad.startsWith(o))) {
 				redirect(303, pfad_mit_basis(ingress_pfad, '/vorrat/station'));
 			}
-			return fertigen(
-				await resolve(event, {
-					transformPageChunk: ({ html }) =>
-						html
-							.replace('%styr.akzent%', akzent_oder_standard(null))
-							.replace('%styr.akzent-css%', AKZENT_CSS)
-							.replace('%styr.adresse%', basis_adresse)
-				})
-			);
+			return fertigen(await seite(akzent_oder_standard(null)));
 		}
 		// Entfernt oder neu gekoppelt: zurück zum Koppeln, nicht zur Anmeldung.
 		event.cookies.delete(STATION_COOKIE, { path: '/' });
@@ -419,15 +436,6 @@ const einlass: Handle = async ({ event, resolve }) => {
 	// Die Akzentfarbe steht schon im ausgelieferten HTML. Ueber das
 	// Layout allein kaeme sie erst nach dem Laden des Skripts an, und die
 	// Seite blitzte kurz in Petrol auf.
-	const akzent = akzent_oder_standard(event.locals.benutzer?.akzent);
-	return fertigen(
-		await resolve(event, {
-			transformPageChunk: ({ html }) =>
-				html
-					.replace('%styr.akzent%', akzent)
-					.replace('%styr.akzent-css%', AKZENT_CSS)
-					.replace('%styr.adresse%', basis_adresse)
-		})
-	);
+	return fertigen(await seite(akzent_oder_standard(event.locals.benutzer?.akzent)));
 };
 

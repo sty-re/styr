@@ -30,14 +30,15 @@ Styr kann ein Rezept auch [vom Foto lesen oder aufschreiben, was du sagst](https
 
 ## Installieren
 
-Am einfachsten läuft Styr als App in Home Assistant OS. Der Knopf fügt Styr im App-Store hinzu. Die App bringt ihre eigene Datenbank mit, steht in der Seitenleiste, und die Integration richtet sich von selbst ein.
+Am einfachsten läuft Styr als App in Home Assistant OS. Der Knopf fügt Styr im App-Store hinzu. Die App bringt ihre eigene Datenbank, eine Seite für die Seitenleiste und die Integration mit.
 
 <div class="wege"><a class="knopf" href="https://my.home-assistant.io/redirect/supervisor_addon/?addon=caed59fb_styr&amp;repository_url=https%3A%2F%2Fgithub.com%2Fsty-re%2Fstyr-homeassistant">In Home Assistant hinzufügen</a><a href="https://docs.sty.re/home-assistant/">Mehr zu Home Assistant</a></div>
 
-Ohne Home Assistant kommt Styr als Docker-Abbild mit einer Compose-Datei. Auf einem Server mit Docker reichen zwei Befehle:
+Ohne Home Assistant kommt Styr als Docker-Abbild mit einer Compose-Datei. Auf einem Server mit Docker, in die mittlere Zeile kommt die Adresse deines Servers:
 
 ```sh
 curl -O https://raw.githubusercontent.com/sty-re/styr/main/docker/docker-compose.yml
+echo 'ORIGIN=http://192.168.1.20:3000' > .env
 docker compose up -d
 ```
 

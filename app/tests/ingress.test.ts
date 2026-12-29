@@ -2,7 +2,7 @@
  * Home Assistant Ingress: Laufzeit-Basis-Pfad (`X-Ingress-Path`) und
  * Anmeldung über Supervisor-Köpfe (`X-Remote-User-*`).
  */
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { db } from '#lib/server/db';
 import { benutzer, einladung } from '#lib/server/db/schema';
@@ -11,15 +11,20 @@ import { system_schluessel_anlegen } from '#lib/server/api_schluessel';
 import {
 	antwort_fuer_ingress,
 	direkte_origin_setzen,
+	ha_benutzer_lesen,
 	ingress_konfig_setzen,
 	ingress_pfad_pruefen,
-	set_cookie_mit_basis
+	set_cookie_mit_basis,
+	csrf_erlaubt
 } from '#lib/server/ingress';
 import { einladung_anlegen } from '#lib/server/einladung';
+import { erstes_konto_anlegen, oidc_zulassen } from '#lib/server/konten';
 import { person_entfernen } from '#lib/server/personen';
 import { handle } from '../src/hooks.server';
 import { GET as manifest_get } from '../src/routes/manifest.webmanifest/+server';
+import { load as kurzbefehle_load } from '../src/routes/einstellungen/kurzbefehle/+page.server';
 import { load as anmelden_load } from '../src/routes/anmelden/+page.server';
+import { load as einrichten_load } from '../src/routes/einrichten/+page.server';
 import { load as einstellungen_load } from '../src/routes/einstellungen/+page.server';
 import { load as einladung_load } from '../src/routes/einladung/[token]/+page.server';
 import {
@@ -51,6 +56,7 @@ async function hook_aufrufen(opts: {
 	cookies?: Record<string, string>;
 	/** Wie ein Seitenwechsel im Browser (`__data.json`). */
 	seitenwechsel?: boolean;
+	html?: string;
 	resolve?: (event: { locals: App.Locals }) => Response | Promise<Response>;
 }) {
 	const pfad = opts.pfad ?? '/heute';
@@ -78,8 +84,12 @@ async function hook_aufrufen(opts: {
 	try {
 		const res = await handle({
 			event: event as never,
-			resolve: async (e) =>
-				opts.resolve
+			resolve: async (e, optionen) => {
+				if (opts.html !== undefined) {
+					const html = await optionen?.transformPageChunk?.({ html: opts.html, done: true });
+					return new Response(html ?? opts.html, { headers: { 'content-type': 'text/html' } });
+				}
+				return opts.resolve
 					? opts.resolve(e as never)
 					: new Response(
 							JSON.stringify({
@@ -88,7 +98,8 @@ async function hook_aufrufen(opts: {
 								ingressPfad: e.locals.ingressPfad ?? ''
 							}),
 							{ status: 200, headers: { 'content-type': 'application/json' } }
-						)
+						);
+			}
 		});
 		return { res, event };
 	} catch (wurf) {
@@ -312,6 +323,28 @@ describe('Ingress-Laufzeitpräfix (Weiterleitungen, Cookies, Action-JSON, Manife
 		expect((await actionNeu.json()).location).toBe('/api/hassio_ingress/tok99/liste');
 	});
 
+	it('lässt das Cookie auch ohne HTTPS vor Home Assistant durch, wenn ORIGIN mit https beginnt', async () => {
+		ingress_konfig_setzen({ aktiv: true, vertraut: ['172.30.32.2'], anmeldung: 'eingeladen' });
+		const sicher = 'styr_sitzung=abc; Max-Age=60; Path=/; HttpOnly; Secure; SameSite=Lax';
+		const cookie = async (kopf: Record<string, string>, ip?: string) => {
+			const { res } = await hook_aufrufen({
+				pfad: '/anmelden',
+				origin: 'https://styr.example.net',
+				ip,
+				headers: { 'x-ingress-path': '/api/hassio_ingress/tok99', ...kopf },
+				resolve: () => new Response(null, { status: 303, headers: { location: '/heute', 'set-cookie': sicher } })
+			});
+			return res!.headers.get('set-cookie');
+		};
+		const ohne = 'styr_sitzung=abc; Max-Age=60; Path=/api/hassio_ingress/tok99/; HttpOnly; SameSite=Lax';
+		// Ein Browser wirft ein Secure-Cookie weg, das über http kommt. Dann führte jede Anmeldung zurück zur Anmeldung.
+		expect(await cookie({ 'x-forwarded-proto': 'http' })).toBe(ohne);
+		expect(await cookie({})).toBe(ohne);
+		expect(await cookie({ 'x-forwarded-proto': 'https' })).toBe(ohne.replace('HttpOnly;', 'HttpOnly; Secure;'));
+		// Ohne Home Assistant davor entscheidet allein ORIGIN, was auch immer jemand in die Kopfzeile schreibt.
+		expect(await cookie({ 'x-forwarded-proto': 'http' }, '192.168.1.99')).toBe(sicher);
+	});
+
 	it('liefert manifest.webmanifest mit und ohne Ingress-Präfix', async () => {
 		const normal = await (await manifest_get({ locals: { ingressPfad: '' } } as never)).json();
 		expect(normal.start_url).toBe('/');
@@ -327,7 +360,111 @@ describe('Ingress-Laufzeitpräfix (Weiterleitungen, Cookies, Action-JSON, Manife
 	});
 });
 
+describe('Als App in Home Assistant', () => {
+	it('Umlaute: Home Assistant schickt UTF-8, Node liest Latin-1', () => {
+		const wie_node = (t: string) => Buffer.from(t, 'utf8').toString('latin1');
+		const name = (t: string) => ha_benutzer_lesen(new Headers({ 'x-remote-user-id': 'ha-1', 'x-remote-user-display-name': t }))!.anzeigename;
+		expect([wie_node('Jörg Müller'), wie_node('Łukasz 🐈'), 'Anna', 'J\u00f6rg'].map(name)).toEqual(['Jörg Müller', 'Łukasz 🐈', 'Anna', 'Jörg']);
+	});
+
+	it('das erste Konto entsteht nur in Home Assistant, auch bei OIDC, danach geht es überall', async () => {
+		ingress_konfig_setzen({ aktiv: true, vertraut: ['172.30.32.2'], anmeldung: 'eingeladen' });
+		konfig_setzen({ lokal: true, oidc: { issuer: 'https://sso.example.net', client_id: 's', name: 'SSO', anmeldung: 'alle', gruppen: [], emails: [] } });
+		const ben = { sub: 's1', benutzername: 'ben', anzeigename: 'Ben', email: null, email_bestaetigt: true, gruppen: [], bild_url: null };
+		await expect(erstes_konto_anlegen({ anzeigename: 'X', benutzername: 'xx', passwort: 'x'.repeat(12) })).rejects.toThrow('in Home Assistant');
+		await expect(oidc_zulassen(ben)).rejects.toMatchObject({ grund: 'zuerst_in_ha' });
+		// Über den offenen Port steht dort kein Formular, das am Ende doch nicht geht.
+		expect(await einrichten_load({ locals: {} } as never)).toEqual({ lokal: false, oidc: null });
+		const anna = await hook_aufrufen({ headers: { 'x-ingress-path': '/api/hassio_ingress/tok99', 'x-remote-user-id': 'ha-1', 'x-remote-user-name': 'anna' } });
+		expect(anna.event.locals.benutzer?.benutzername).toBe('anna');
+		expect(await oidc_zulassen(ben)).toMatchObject({ benutzername: 'ben' });
+	});
+});
+
+describe('Formulare aus der Seitenleiste', () => {
+	const erlaubt = (kopf: Record<string, string>, { vertraut = true, basis = '/api/hassio_ingress/abc123' } = {}) => {
+		const url = new URL('https://styr.example.net/x');
+		const headers = { 'content-type': 'application/x-www-form-urlencoded', 'x-forwarded-host': 'haus.example.com', 'x-forwarded-proto': 'https', ...kopf };
+		return csrf_erlaubt(new Request(url, { method: 'POST', headers, body: 'a=1' }), url, vertraut, basis);
+	};
+	it('gehen auch, bevor das Skript da ist: Wegen Home Assistant nennt der Browser dann keine Herkunft', () => {
+		expect([erlaubt({ origin: 'null' }), erlaubt({ origin: 'null', 'sec-fetch-site': 'same-origin' })]).toEqual([true, true]);
+		// Von einer fremden Seite, nicht über den Supervisor oder ohne Sitzungspfad gilt das nicht.
+		expect([erlaubt({ origin: 'null', 'sec-fetch-site': 'cross-site' }), erlaubt({ origin: 'null' }, { vertraut: false }), erlaubt({ origin: 'null' }, { basis: '' })]).toEqual([false, false, false]);
+	});
+	it('gehen auch hinter einem Proxy, der den Namen ohne Port weiterreicht', () => {
+		expect(erlaubt({ origin: 'https://haus.example.com:8443' })).toBe(true);
+		expect(erlaubt({ origin: 'https://[fd00::1]:8443', 'x-forwarded-host': '[fd00::1]' })).toBe(true);
+		expect(erlaubt({ origin: 'https://haus.example.com', 'x-forwarded-host': 'haus.example.com:8123' })).toBe(true);
+		const fremd: Record<string, string>[] = [
+			{ origin: 'https://boese.example:8443' },
+			{ origin: 'https://haus.example.com.boese.example' },
+			{ origin: 'http://haus.example.com:8443' },
+			// Dieselbe Maschine, ein anderer Dienst. Sagt der Browser das, gilt es.
+			{ origin: 'https://haus.example.com:9000', 'sec-fetch-site': 'same-site' }
+		];
+		expect(fremd.map((kopf) => erlaubt(kopf))).toEqual(fremd.map(() => false));
+	});
+	it('gehen auch hinter einem Proxy, der nur den inneren Namen nennt, wenn der Browser sagt, dass es dieselbe Seite ist', () => {
+		const innen = { origin: 'https://haus.example.com', 'x-forwarded-host': 'homeassistant:8123' };
+		expect(erlaubt({ ...innen, 'sec-fetch-site': 'same-origin' })).toBe(true);
+		expect([erlaubt(innen), erlaubt({ ...innen, 'sec-fetch-site': 'cross-site' }), erlaubt({ ...innen, 'sec-fetch-site': 'same-origin' }, { vertraut: false })]).toEqual([false, false, false]);
+	});
+});
+
+describe('Ein abgelehntes Formular', () => {
+	const HIER = 'http://nas.local:3000';
+	const antwort = async (kopf: Record<string, string> = {}, pfad = '/liste?/umschalten') => {
+		const r = (await hook_aufrufen({ pfad, origin: HIER, method: 'POST', body: 'a=1', ip: '10.0.0.9', headers: { 'content-type': 'application/x-www-form-urlencoded', origin: 'http://alt.example.net', ...kopf } })).res!;
+		expect(r.status).toBe(403);
+		return r;
+	};
+	/** Was die Seite daraus liest (SvelteKit, `deserialize`). */
+	const satz = async (r: Response) => {
+		const d = await r.json();
+		return d.type === 'failure' ? [d.status, JSON.parse(d.data)[JSON.parse(d.data)[0].fehler], d.fehler === JSON.parse(d.data)[1]] : d;
+	};
+	afterEach(() => direkte_origin_setzen(undefined));
+
+	it('sagt, unter welcher Adresse es weitergeht: Nach einem Umzug ist man unter der alten noch angemeldet', async () => {
+		direkte_origin_setzen('https://styr.example.net');
+		expect(await satz(await antwort())).toEqual([403, 'Unter dieser Adresse nimmt Styr nichts an. Öffne https://styr.example.net.', true]);
+		// Bevor das Skript da ist, schickt der Browser selbst.
+		const roh = await antwort({ accept: 'text/html,application/xhtml+xml' });
+		expect([roh.headers.get('content-type'), await roh.text()]).toEqual(['text/plain; charset=utf-8', 'Unter dieser Adresse nimmt Styr nichts an. Öffne https://styr.example.net.']);
+		// Vor der Anmeldung steht auf der Seite schon, was fehlt (AdressHinweis.svelte).
+		for (const pfad of ['/einrichten', '/anmelden', '/einladung/abc', '/passwort/abc']) expect(await satz(await antwort({}, pfad))).toEqual([403, 'Unter dieser Adresse nimmt Styr nichts an.', true]);
+	});
+	it('sagt es nicht, wenn es daran nicht liegt', async () => {
+		direkte_origin_setzen('https://styr.example.net');
+		const nichts = { message: 'Cross-site POST form submissions are forbidden' };
+		const anders: Record<string, string>[] = [{ origin: 'null' }, { origin: 'https://boese.example', 'sec-fetch-site': 'cross-site' }, { origin: 'https://styr.example.net' }];
+		for (const kopf of anders) expect(await satz(await antwort(kopf)), JSON.stringify(kopf)).toEqual(nichts);
+		// In der Seitenleiste gehört die Adresse zu Home Assistant.
+		ingress_konfig_setzen({ aktiv: true, vertraut: ['10.0.0.9'], anmeldung: 'eingeladen' });
+		expect(await satz(await antwort({ 'x-ingress-path': '/api/hassio_ingress/tok1' }))).toEqual(nichts);
+	});
+	it('schickt niemanden ins Leere: ohne eigene Adresse oder mit localhost aus der Vorlage gehört diese hier eingetragen', async () => {
+		for (const eigene of [null, 'http://localhost:3000']) {
+			direkte_origin_setzen(eigene);
+			expect(await satz(await antwort())).toEqual([403, 'Unter dieser Adresse nimmt Styr nichts an. Trag sie auf dem Server als ORIGIN ein.', true]);
+		}
+		// Am Server selbst führt localhost ans Ziel.
+		expect((await satz(await antwort({ origin: 'http://127.0.0.1:3000' })))[1]).toBe('Unter dieser Adresse nimmt Styr nichts an. Öffne http://localhost:3000.');
+	});
+});
+
 describe('Anmeldung, Personen, Einladungen und CSRF mit Ingress', () => {
+	it('sagt beim Anmelden nur im Direktzugriff, welche ORIGIN in die Compose-Datei gehört', async () => {
+		ingress_konfig_setzen({ aktiv: true, vertraut: ['172.30.32.2'], anmeldung: 'eingeladen' });
+		const seite = { pfad: '/anmelden', origin: 'https://styr.example.org', html: '<html data-adresse="%styr.adresse%" data-ha-app="%styr.ha-app%">' };
+		const direkt = await hook_aufrufen(seite);
+		// Ohne HA_APP_SLUG ist es Docker, auch hinter Ingress. Die App prüft tests/seitenleiste.test.ts.
+		expect(await direkt.res?.text()).toBe('<html data-adresse="https://styr.example.org" data-ha-app="">');
+		const ingress = await hook_aufrufen({ ...seite, headers: { 'x-ingress-path': '/api/hassio_ingress/tok1' } });
+		expect(await ingress.res?.text()).toBe('<html data-adresse="" data-ha-app="">');
+	});
+
 	it('erster HA-Nutzer wird trotz Systemschlüssel und HA_INGRESS_ANMELDUNG=eingeladen das erste Konto', async () => {
 		ingress_konfig_setzen({ aktiv: true, vertraut: ['172.30.32.2'], anmeldung: 'eingeladen' });
 		await system_schluessel_anlegen('Home Assistant (App)', 'haushalt');
@@ -364,6 +501,7 @@ describe('Anmeldung, Personen, Einladungen und CSRF mit Ingress', () => {
 
 		const ueberIngress = (await anmelden_load({
 			url: new URL('http://styr.test/anmelden'),
+			request: new Request('http://styr.test/anmelden'),
 			locals: { ingressPfad: '/api/hassio_ingress/tok1' }
 		} as never)) as { nurIngress: boolean; imIngress: boolean };
 		expect(ueberIngress.nurIngress).toBe(true);
@@ -591,4 +729,16 @@ describe('Anmeldung, Personen, Einladungen und CSRF mit Ingress', () => {
 		});
 		expect(bearerPost.res?.status).toBe(200);
 	});
+});
+
+it('zeigt für Kurzbefehle nur eine direkt erreichbare Styr-Adresse', async () => {
+	const url = new URL('http://ha.lan:8123/einstellungen/kurzbefehle');
+	const laden = (ingressPfad: string) => kurzbefehle_load({ url, locals: { ingressPfad } } as never);
+	direkte_origin_setzen(null);
+	expect(await laden('/api/hassio_ingress/abc')).toMatchObject({ direkt: null, adresse: null });
+	direkte_origin_setzen('http://ha.lan:8123/app/abc_styr');
+	expect(await laden('/api/hassio_ingress/abc')).toMatchObject({ direkt: null, adresse: null });
+	direkte_origin_setzen('https://styr.example.org/');
+	expect(await laden('/api/hassio_ingress/abc')).toMatchObject({ direkt: 'https://styr.example.org', adresse: 'https://styr.example.org/api/liste' });
+	expect(await laden('')).toMatchObject({ direkt: 'http://ha.lan:8123', adresse: 'http://ha.lan:8123/api/liste' });
 });

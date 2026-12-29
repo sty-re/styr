@@ -13,8 +13,11 @@
  * Weiterleitungen (HTTP 3xx und SvelteKit-Action-/Data-JSON), Cookie-Pfade
  * (`Path=…`) und die Anmeldung über `X-Remote-User-*`.
  */
+import { json } from '@sveltejs/kit';
 import { count, eq, sql } from 'drizzle-orm';
 import { HA_APP_SLUG, HA_INGRESS, HA_INGRESS_ANMELDUNG, HA_INGRESS_VERTRAUT } from '$app/env/private';
+import { ADRESSE_EINTRAGEN, EINLADUNG_HINWEIS } from '#lib/ha_app';
+import { ist_ha_panel } from '#lib/verbund';
 import { db } from './db';
 import { benutzer, type Benutzer } from './db/schema';
 import { einladung_einloesen } from './einladung';
@@ -66,7 +69,7 @@ export function direkte_origin_lesen(): string | null {
 	const roh = origin_override !== undefined ? origin_override : process.env.ORIGIN;
 	if (!roh) return null;
 	const sauber = roh.trim().replace(/\/+$/, '');
-	if (!sauber) return null;
+	if (!sauber || ist_ha_panel(sauber)) return null;
 	try {
 		const u = new URL(sauber);
 		if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
@@ -75,6 +78,14 @@ export function direkte_origin_lesen(): string | null {
 		return null;
 	}
 }
+
+/**
+ * Unter welcher Adresse ein anderes Gerät Styr erreicht: für Links, Kurzbefehle, das
+ * Kalender-Abo und Scanstationen. In der Seitenleiste ist `url.origin` ohne ORIGIN die Adresse
+ * von Home Assistant. `null`: Styr kennt seine eigene nicht (lib/ha_app.ts sagt, was zu tun ist).
+ */
+export const direkte_adresse = (urlOrigin: string, ingressPfad: string | undefined): string | null =>
+	ingressPfad ? direkte_origin_lesen() : urlOrigin;
 
 /** Seite von Styr in Home Assistant, wenn es dort als App läuft. */
 export const ha_seitenpfad = () => (HA_APP_SLUG ? `/app/${HA_APP_SLUG}` : null);
@@ -110,7 +121,15 @@ function ist_formular_anfrage(request: Request): boolean {
  * - Bei `HA_INGRESS=an`, vertrauenswürdiger Supervisor-IP und gültigem `X-Ingress-Path`:
  *   akzeptiert zusätzlich einen `Origin`, dessen Host (und falls mitgesendet Protokoll)
  *   zum weitergeleiteten `X-Forwarded-Host` (oder `Host`) passt – auch wenn ein festes
- *   `ORIGIN` für den Direktzugriff gesetzt ist.
+ *   `ORIGIN` für den Direktzugriff gesetzt ist. Der Port muss nicht passen: Ein Proxy vor
+ *   Home Assistant reicht oft nur den Namen weiter.
+ * - Dort gilt auch `Origin: null`. Home Assistant schickt mit jeder Antwort
+ *   `Referrer-Policy: no-referrer`, und dann nennt der Browser bei einem Formular, das er
+ *   selbst abschickt, bevor das Skript da ist, keine Herkunft. Eine fremde Seite kommt so
+ *   nicht herein: Sie kennt den Sitzungspfad nicht, und das Cookie von Home Assistant
+ *   bekommt sie nicht mit (`SameSite=Strict`).
+ * - Sagt der Browser selbst, dass es dieselbe Seite ist (`Sec-Fetch-Site`, nur über https und
+ *   auf localhost), genügt das: Manche Proxys nennen Home Assistant nur einen inneren Namen.
  */
 export function csrf_erlaubt(
 	request: Request,
@@ -136,6 +155,10 @@ export function csrf_erlaubt(
 
 	if (!ingressVertraut || !ingressPfad) return false;
 
+	const sagt_der_browser = request.headers.get('sec-fetch-site');
+	if (sagt_der_browser === 'same-origin') return true;
+	if (requestOrigin === 'null') return sagt_der_browser === null;
+
 	let geparst: URL;
 	try {
 		geparst = new URL(requestOrigin);
@@ -148,7 +171,7 @@ export function csrf_erlaubt(
 	const hostRoh = fwdHostRoh !== null ? fwdHostRoh : request.headers.get('host');
 	const zielHost = hostRoh?.split(',', 1)[0].trim().toLowerCase();
 	if (!zielHost) return false;
-	if (geparst.host.toLowerCase() !== zielHost) return false;
+	if (geparst.host.toLowerCase() !== zielHost && !(sagt_der_browser === null && geparst.hostname.toLowerCase() === zielHost.replace(/:\d+$/, ''))) return false;
 
 	const fwdProto = request.headers.get('x-forwarded-proto')?.split(',', 1)[0].trim().toLowerCase();
 	if (fwdProto) {
@@ -161,8 +184,32 @@ export function csrf_erlaubt(
 	return true;
 }
 
-export const INGRESS_EINLADUNG_HINWEIS =
-	'Über Home Assistant Ingress lässt sich kein Einladungslink teilen, weil die Ingress-Adresse nur für deine Sitzung gilt. Ohne direkte Adresse (ORIGIN) öffnen weitere Personen Styr einfach über die Seitenleiste von Home Assistant – dafür in den App-Einstellungen „Alle Home-Assistant-Konten“ wählen oder eine direkte Adresse (ORIGIN) hinterlegen.';
+const NUR_HIER = /^https?:\/\/(localhost|127\.\d+\.\d+\.\d+|\[::1\])(:|$)/;
+/**
+ * Die Antwort auf ein Formular, das `csrf_erlaubt()` nicht durchlässt. Fremd ist die Seite dahinter selten: Meist kommt jemand nach einem
+ * Umzug über das alte Lesezeichen, ist dort noch angemeldet, sieht alles und kann nichts ändern. Dann steht dabei, wo es weitergeht. Das
+ * sagt der Server und nicht die Seite: Lag sie beim Umzug schon offen, kennt nur er die neue Adresse. Als Ergebnis einer Aktion steht
+ * der Satz da, wo auch andere Fehler stehen.
+ */
+export function formular_ablehnen(request: Request, pfad: string, ingressPfad: string): Response {
+	const hier = request.headers.get('origin');
+	const eigene = direkte_origin_lesen();
+	const fremd = !hier || hier === 'null' || ['cross-site', 'same-site'].includes(request.headers.get('sec-fetch-site') ?? '');
+	let fehler: string | null = null;
+	// In der Seitenleiste gehört die Adresse zu Home Assistant.
+	if (!fremd && !ingressPfad && hier !== eigene) {
+		// localhost aus der Vorlage führt nur am Server selbst ans Ziel.
+		const erreichbar = eigene && (!NUR_HIER.test(eigene) || NUR_HIER.test(hier)) ? eigene : null;
+		// Vor der Anmeldung steht auf der Seite schon, was zu tun ist (AdressHinweis.svelte).
+		const weiter = /^\/(einrichten|anmelden|einladung|passwort|verbinden)(\/|$)/.test(pfad) ? '' : erreichbar ? ` Öffne ${erreichbar}.` : ` ${HA_APP_SLUG ? ADRESSE_EINTRAGEN : 'Trag sie auf dem Server als ORIGIN ein.'}`;
+		fehler = `Unter dieser Adresse nimmt Styr nichts an.${weiter}`;
+	}
+	const text = fehler ?? `Cross-site ${request.method} form submissions are forbidden`;
+	// Der Browser hat selbst abgeschickt, bevor das Skript da war.
+	if (request.headers.get('accept')?.includes('text/html')) return new Response(text, { status: 403, headers: { 'content-type': 'text/plain; charset=utf-8' } });
+	// `data` so verpackt, wie SvelteKit das Ergebnis einer Aktion verschickt.
+	return json(fehler ? { type: 'failure', status: 403, data: JSON.stringify([{ fehler: 1 }, fehler]), fehler } : { message: text }, { status: 403 });
+}
 
 export const INGRESS_PASSWORT_HINWEIS =
 	'Über Home Assistant Ingress lässt sich kein Link zum neuen Passwort teilen, weil die Ingress-Adresse nur für deine Sitzung gilt. Dafür in den App-Einstellungen eine direkte Adresse (ORIGIN) hinterlegen.';
@@ -180,14 +227,9 @@ export function einladungs_adresse_bauen(
 	ingressPfad: string,
 	art: 'einladung' | 'passwort' = 'einladung'
 ): { adresse: string; direktUeberOrigin: boolean } | { adresse: null; hinweis: string } {
-	if (!ingressPfad) {
-		return { adresse: `${urlOrigin}/${art}/${token}`, direktUeberOrigin: false };
-	}
-	const direkt = direkte_origin_lesen();
-	if (direkt) {
-		return { adresse: `${direkt}/${art}/${token}`, direktUeberOrigin: true };
-	}
-	return { adresse: null, hinweis: art === 'passwort' ? INGRESS_PASSWORT_HINWEIS : INGRESS_EINLADUNG_HINWEIS };
+	const direkt = direkte_adresse(urlOrigin, ingressPfad);
+	if (direkt) return { adresse: `${direkt}/${art}/${token}`, direktUeberOrigin: Boolean(ingressPfad) };
+	return { adresse: null, hinweis: art === 'passwort' ? INGRESS_PASSWORT_HINWEIS : EINLADUNG_HINWEIS };
 }
 
 /** Prüft, ob die anfragende IP zu den vertrauenswürdigen Proxys gehört. */
@@ -234,10 +276,16 @@ export function ingress_pfad_pruefen(roh: string | null | undefined): string {
 
 /** Liest die HA-Supervisor-Benutzerköpfe aus einer Anfrage. */
 export function ha_benutzer_lesen(headers: Headers): HaBenutzer | null {
-	const id = headers.get('x-remote-user-id')?.trim();
+	/** Home Assistant schickt UTF-8, Node liest Kopfzeilen als Latin-1: Aus „Jörg“ wurde „JÃ¶rg“. */
+	const lies = (n: string) => {
+		const roh = headers.get(n) ?? '';
+		const t = Buffer.from(roh, 'latin1').toString('utf8');
+		return (t.includes('\ufffd') ? roh : t).trim();
+	};
+	const id = lies('x-remote-user-id');
 	if (!id || id.length > 128) return null;
-	const name = headers.get('x-remote-user-name')?.trim() || id;
-	const anzeige = headers.get('x-remote-user-display-name')?.trim() || name;
+	const name = lies('x-remote-user-name') || id;
+	const anzeige = lies('x-remote-user-display-name') || name;
 	return {
 		id,
 		benutzername: name.slice(0, 60),
@@ -341,6 +389,13 @@ export async function ha_benutzer_zulassen(
 
 class EinladungUngueltigFehler extends Error {}
 
+/** Hat jemand die Person hinter diesem Konto aus dem Haushalt entfernt? Dann hilft keine Option der App, nur „Zurückholen“. */
+export async function ha_entfernt(ha: HaBenutzer | null): Promise<boolean> {
+	if (!ha) return false;
+	const [b] = await db.select({ am: benutzer.entferntAm }).from(benutzer).where(eq(benutzer.haBenutzerId, ha.id)).limit(1);
+	return !!b?.am;
+}
+
 /** Setzt `basis` vor einen absoluten App-Pfad (`/heute` → `/api/hassio_ingress/…/heute`). */
 export function pfad_mit_basis(basis: string, ziel: string): string {
 	if (!basis || !ziel.startsWith('/') || ziel.startsWith('//')) return ziel;
@@ -348,9 +403,16 @@ export function pfad_mit_basis(basis: string, ziel: string): string {
 	return `${basis}${ziel}`;
 }
 
-/** Passt `Path=…` in einem `Set-Cookie`-Wert an den Ingress-Präfix an. */
-export function set_cookie_mit_basis(cookieKopf: string, basis: string): string {
+/**
+ * Steht vor Home Assistant HTTPS? `event.url` sagt es nicht: Mit einem festen `ORIGIN` gilt überall dessen Protokoll, auch wenn der
+ * Browser Home Assistant über http geöffnet hat.
+ */
+export const browser_ueber_https = (kopf: Headers) => kopf.get('x-forwarded-proto')?.split(',', 1)[0].trim().toLowerCase() === 'https';
+
+/** Passt `Path=…` in einem `Set-Cookie`-Wert an den Ingress-Präfix an. Ohne HTTPS fällt `Secure` weg, sonst verwirft der Browser das Cookie. */
+export function set_cookie_mit_basis(cookieKopf: string, basis: string, https = true): string {
 	if (!basis) return cookieKopf;
+	if (!https) cookieKopf = cookieKopf.replace(/;\s*secure(?=\s*(;|$))/i, '');
 	if (!/;\s*path=/i.test(cookieKopf)) {
 		return `${cookieKopf}; Path=${basis}/`;
 	}
@@ -366,7 +428,7 @@ export function set_cookie_mit_basis(cookieKopf: string, basis: string): string 
 /**
  * Passt eine Server-Antwort für den Betrieb hinter `X-Ingress-Path` an:
  * - HTTP-3xx-`Location`-Köpfe erhalten den Präfix.
- * - `Set-Cookie`-Köpfe werden auf `Path=<basis>/…` eingegrenzt.
+ * - `Set-Cookie`-Köpfe werden auf `Path=<basis>/…` eingegrenzt, ohne `https` auch ohne `Secure`.
  * - SvelteKit-Action- und `__data.json`-JSON-Antworten mit `location` erhalten
  *   ebenfalls den Präfix, damit `use:enhance` und der Client-Router im Ingress bleiben.
  * - SSE-Ströme (`text/event-stream`) und andere Antworten bleiben unangetastet.
@@ -374,7 +436,8 @@ export function set_cookie_mit_basis(cookieKopf: string, basis: string): string 
 export async function antwort_fuer_ingress(
 	antwort: Response,
 	basis: string,
-	ist_action_oder_data: boolean
+	ist_action_oder_data: boolean,
+	https = true
 ): Promise<Response> {
 	if (!basis) return antwort;
 
@@ -398,7 +461,7 @@ export async function antwort_fuer_ingress(
 	if (aendert_cookies) {
 		koepfe.delete('set-cookie');
 		for (const c of cookies) {
-			koepfe.append('set-cookie', set_cookie_mit_basis(c, basis));
+			koepfe.append('set-cookie', set_cookie_mit_basis(c, basis, https));
 		}
 	}
 

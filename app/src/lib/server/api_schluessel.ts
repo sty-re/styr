@@ -231,8 +231,14 @@ const weg = async (welche: SQL | undefined, tx: Tx) =>
  * waren. Die offenen Ströme schließt der Aufrufer danach: Vorher gälte der
  * Schlüssel beim Wiederkommen noch.
  */
-/** Beim Trennen: alle. */
-export const verbund_schluessel_loeschen = (tx: Tx) => weg(undefined, tx);
+/** Beim Trennen und wenn ein anderes Pleje an die Stelle des bisherigen tritt: alle, bis auf `ausser`. */
+export const verbund_schluessel_loeschen = (tx: Tx, ausser?: string) => weg(ausser ? ne(apiSchluessel.id, ausser) : undefined, tx);
+
+/** Woran der jüngste hängt: Meldet sich Styr von selbst neu an, erbt der nächste das. `null`: Styr hat Pleje keinen ausgestellt. */
+export async function verbund_herkunft(): Promise<Herkunft | null> {
+	const [s] = await db.select({ von: apiSchluessel.angelegtVon, ueber: apiSchluessel.ueberId }).from(apiSchluessel).where(eq(apiSchluessel.fuer, 'pleje')).orderBy(desc(apiSchluessel.angelegtAm)).limit(1);
+	return s ?? null;
+}
 
 /** Pleje hat `id` angenommen: Was davor kam, hält es nicht mehr. */
 export const aeltere_loeschen = (id: string, tx: Tx) => weg(sql`${apiSchluessel.angelegtAm} < (select s.angelegt_am from api_schluessel s where s.id = ${id})`, tx);
@@ -243,7 +249,7 @@ export const verbund_schluessel_aufraeumen = () =>
 	);
 
 /** Eben ausgestellt, aber nie angekommen: wieder weg. */
-export const schluessel_verwerfen = (id: string) => db.delete(apiSchluessel).where(eq(apiSchluessel.id, id));
+export const schluessel_verwerfen = (id: string, tx: Tx | typeof db = db) => tx.delete(apiSchluessel).where(eq(apiSchluessel.id, id));
 
 /** Der Schlüssel vom Anklopfen hat ausgedient. Unter derselben Sperre, unter der Pleje sich einträgt: Danach kommt es damit nicht mehr herein. */
 export const klopfschluessel_verwerfen = (id: string) =>
