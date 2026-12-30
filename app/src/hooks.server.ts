@@ -9,6 +9,7 @@ import {
 	sitzung_pruefen,
 	sitzungs_cookie_setzen
 } from '#lib/server/auth';
+import { adresse_von } from '#lib/server/absender';
 import { anmeldung_konfig } from '#lib/server/anmeldung_konfig';
 import { abgleich_wenn_faellig, alle_wenn_faellig } from '#lib/server/abgleich';
 import { bereich_reicht, klopfschluessel_loeschen, schluessel_aufloesen, type SchluesselBereich } from '#lib/server/api_schluessel';
@@ -24,6 +25,7 @@ import { metriken_starten, metriken_stoppen } from '#lib/server/metriken';
 import { morgen_starten, morgen_stoppen } from '#lib/server/morgen';
 import { off_an, produktbilder_nachziehen } from '#lib/server/open_food_facts';
 import { rezepte_umziehen } from '#lib/server/rezept_umzug';
+import { zu_gross } from '#lib/server/zu_gross';
 import { verbund_nachholen } from '#lib/server/verbund';
 import {
 	antwort_fuer_ingress,
@@ -175,16 +177,10 @@ const offen = [
 async function waage_einlass(event: RequestEvent, resolve: Parameters<Handle>[0]['resolve']) {
 	if (!waagen_an()) return json({ fehler: 'Küchenwaagen sind in diesem Styr ausgeschaltet (WAAGEN).' }, { status: 404 });
 	if (event.url.pathname === '/waage/v1/koppeln') {
-		let absender = 'unbekannt';
-		try {
-			absender = event.getClientAddress();
-		} catch {
-			// Im Test und hinter manchen Proxys gibt es keine Adresse.
-		}
-		if (!koppeln_bremsen(absender)) {
+		if (!koppeln_bremsen(adresse_von(event))) {
 			return json({ fehler: 'Zu viele Versuche. In einer Minute noch einmal.' }, { status: 429 });
 		}
-		return resolve(event);
+		return (await ohne_anmeldung(event)) ?? resolve(event);
 	}
 	if (event.url.pathname === '/waage/v1/ca') return resolve(event);
 	const kopf = event.request.headers.get('authorization')?.match(/^Bearer\s+(\S+)$/i);
@@ -201,6 +197,12 @@ const NUR: Partial<Record<SchluesselBereich, { wege: RegExp; satz: string }>> = 
 };
 
 /**
+ * Keine andere Seite darf Styr einbetten und jemanden darin etwas antippen lassen, was er nicht sieht. In der Seitenleiste von Home
+ * Assistant geht es weiter: Dort ist es dieselbe Adresse.
+ */
+const SCHUTZ = { 'content-security-policy': "frame-ancestors 'self'", 'x-frame-options': 'SAMEORIGIN', 'x-content-type-options': 'nosniff', 'referrer-policy': 'same-origin' };
+
+/**
  * Nennt eine Anfrage ihre Person (`x-styr-person`, lib/rezept_leitung.ts),
  * trägt die Antwort das Kennzeichen `x-styr`, gleich mit welchem Status.
  * Daran unterscheidet der Rezepteditor eine Antwort von Styr von der eines
@@ -212,6 +214,7 @@ const NUR: Partial<Record<SchluesselBereich, { wege: RegExp; satz: string }>> = 
 export const handle: Handle = async (anfrage) => {
 	ohne_nullzeichen(anfrage.event.request);
 	const antwort = await einlass(anfrage);
+	for (const [k, w] of Object.entries(SCHUTZ)) if (!antwort.headers.has(k)) antwort.headers.set(k, w);
 	if (antwort.status >= 400 || anfrage.event.request.headers.has('x-styr-person')) antwort.headers.set('x-styr', '1');
 	return antwort;
 };
@@ -239,6 +242,14 @@ function ohne_nullzeichen(anfrage: Request): void {
 			}
 		}
 	});
+}
+
+/** Was jemand ohne Anmeldung schickt, darf nicht groß sein. Danach steht eine neue Anfrage da, und auch aus der fallen Nullzeichen heraus. */
+async function ohne_anmeldung(event: RequestEvent): Promise<Response | null> {
+	const { request } = event;
+	const nein = await zu_gross(event);
+	if (event.request !== request) ohne_nullzeichen(event.request);
+	return nein;
 }
 
 const einlass: Handle = async ({ event, resolve }) => {
@@ -311,7 +322,7 @@ const einlass: Handle = async ({ event, resolve }) => {
 	const ist_api_v1 = event.url.pathname === '/api/v1' || event.url.pathname.startsWith('/api/v1/');
 	const ist_befehl = /^\/api\/v1\/befehle(\/|$)/.test(event.url.pathname);
 	// Wer von nebenan klopft, hat noch keinen Schlüssel (lib/server/klopfen.ts).
-	if (event.url.pathname === '/api/v1/anklopfen') return fertigen(await resolve(event));
+	if (event.url.pathname === '/api/v1/anklopfen') return fertigen((await ohne_anmeldung(event)) ?? (await resolve(event)));
 	if (ist_api || ist_metrics) {
 		const kopf = event.request.headers.get('authorization')?.match(/^Bearer\s+(\S+)$/i);
 		if (kopf) {
@@ -432,6 +443,9 @@ const einlass: Handle = async ({ event, resolve }) => {
 		const ziel = event.url.pathname + (event.url.search.startsWith('?/') ? '' : event.url.search);
 		redirect(303, pfad_mit_basis(ingress_pfad, `/anmelden?weiter=${encodeURIComponent(ziel)}`));
 	}
+
+	const nein = event.locals.benutzer ? null : await ohne_anmeldung(event);
+	if (nein) return fertigen(nein);
 
 	// Die Akzentfarbe steht schon im ausgelieferten HTML. Ueber das
 	// Layout allein kaeme sie erst nach dem Laden des Skripts an, und die

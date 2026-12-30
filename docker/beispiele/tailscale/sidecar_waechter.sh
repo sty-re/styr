@@ -10,6 +10,10 @@
 #
 # Erkennung: Ist der Sidecar später gestartet als die App, ist die App
 # verwaist. Dann wird sie neu gestartet und das ins Log geschrieben.
+#
+# Nach einem Stromausfall startet Docker bis Fassung 28 die App manchmal vor
+# dem Sidecar. Dann bleibt sie ganz aus, mit „cannot join network“. Wer sie
+# selbst anhält, dem startet der Wächter sie nicht wieder.
 set -u
 LOG=${STYR_WAECHTER_LOG:-/var/log/styr-waechter.log}
 APP=${STYR_APP:-styr}
@@ -23,7 +27,14 @@ exec 9>/run/styr-waechter.lock
 flock -n 9 || exit 0
 
 laeuft "$TS" || exit 0
-laeuft "$APP" || exit 0
+if ! laeuft "$APP"; then
+  case "$(docker inspect -f '{{.State.Error}}' "$APP" 2>/dev/null)" in
+    *'cannot join network'*)
+      echo "$(ts) $APP blieb nach dem Hochfahren aus - starte" >> "$LOG"
+      docker start "$APP" >/dev/null 2>&1 || echo "$(ts) FEHLER: $APP liess sich nicht starten" >> "$LOG" ;;
+  esac
+  exit 0
+fi
 
 app_start=$(date -d "$(start "$APP")" +%s 2>/dev/null) || exit 0
 ts_start=$(date -d "$(start "$TS")" +%s 2>/dev/null) || exit 0

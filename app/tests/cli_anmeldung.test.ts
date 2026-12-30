@@ -80,7 +80,7 @@ describe('styr anmelden', () => {
 		await klick(ben, 'bestaetigen', { code: a.code, name: 'x', bereich: 'alles' });
 		await person_entfernen(ben.id, anna.id);
 		// Auch nicht, wenn sie gleich wieder dazugehört.
-		await person_zurueckholen(ben.id);
+		await person_zurueckholen(ben.id, anna.id);
 		expect((await post(abholen, { geheimnis: a.geheimnis })).status).toBe(410);
 		expect(await db.$count(apiSchluessel)).toBe(0);
 	});

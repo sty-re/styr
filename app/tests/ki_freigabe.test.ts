@@ -29,6 +29,9 @@ const mit = (muster: RegExp) => SERVER.filter((d) => muster.test(ohne_kommentare
 /** Alles, womit der Server jemanden anspricht, und warum es keine Freigabe braucht. */
 const NACH_DRAUSSEN: Record<string, string> = {
 	'src/lib/server/abgleich.ts': 'Anmeldung beim eigenen OIDC-Anbieter',
+	'src/lib/server/absender.ts': 'spricht niemanden an, zählt nur Adressen zusammen (isIPv6)',
+	'src/lib/server/anbieter.ts': 'Anmeldung beim eigenen OIDC-Anbieter',
+	'src/lib/server/bild_abruf.ts': 'das Profilbild unter der Adresse, die der eigene OIDC-Anbieter nennt',
 	'src/lib/server/ha-sync.ts': 'eigenes Home Assistant aus HA_BASIS: die Einkaufsliste',
 	'src/lib/server/ki_konfig.ts': 'spricht niemanden an, prüft nur Adressen (isIP, DNS)',
 	'src/lib/server/ki.ts': 'FREIGABE: die einzige Tür zu einem Anbieter',

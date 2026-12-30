@@ -24,7 +24,7 @@ Ohne weitere Angaben erzeugt der erste Start Datenbank-Passwort und
 VAPID-Schlüssel selbst. Für die App auf dem Home-Bildschirm und für
 Mitteilungen braucht es HTTPS: entweder hinter einem Reverse-Proxy
 oder wie in [docker/beispiele/tailscale/](../docker/beispiele/tailscale/LIESMICH.md)
-mit einem Tailscale-Sidecar, der das Zertifikat mitbringt.
+mit einem Container für Tailscale daneben, der das Zertifikat mitbringt.
 
 Die Einkaufsliste im Supermarkt ist der Fall, in dem ein Ausfall
 auffällt. Styr sollte deshalb dort laufen, wo auch die Anmeldung läuft:
@@ -58,14 +58,16 @@ einzeln oder zusammen, eingestellt über die Umgebung
   ist): Benutzername und Passwort, Argon2id nach OWASP (19 MiB, t=2,
   p=1) im PHC-Format in `benutzer.passwort_hash`
   ([passwort.ts](../app/src/lib/server/passwort.ts)). Fehlversuche
-  zählt der Server im Speicher je Name (5) und je Adresse (20), dann
-  15 Minuten Sperre, jede weitere doppelt so lang. Ein unbekannter Name
+  zählt der Server im Speicher je Name und Adresse (5), je Adresse (20)
+  und je Name von überall (50), dann 15 Minuten Sperre, jede weitere
+  doppelt so lang. Ein unbekannter Name
   kostet dieselbe Zeit wie ein falsches Passwort.
 - **OIDC** (`OIDC_ISSUER` und `OIDC_CLIENT_ID`, Secret freiwillig, ohne
   ist es ein öffentlicher Client mit PKCE): Authorization Code mit PKCE
   über openid-client ([auth.ts](../app/src/lib/server/auth.ts)). Die
   Person hängt an `benutzer.oidc_sub`. Scopes `openid profile email`,
-  dazu `offline_access`, wenn die Discovery es anbietet, oder genau
+  dazu `offline_access` und bei `OIDC_GRUPPEN` auch `groups`, wenn die
+  Discovery es anbietet, oder genau
   `OIDC_SCOPES`.
 
 Wer ein Konto bekommt ([konten.ts](../app/src/lib/server/konten.ts)):
@@ -466,7 +468,7 @@ Daten, die den Haushalt verlassen.
 | Ausgehend aus Node (OIDC-Anbieter, Push-Dienste von Apple, Google und Mozilla, Rezeptimport) | handelt überall `X25519MLKEM768` aus | `tls.connect` im Container, `getEphemeralKeyInfo()`; Node 26.13.1 mit OpenSSL 3.5.9 |
 | Sitzungs-ID, API-Schlüssel, Kalender-Token, PKCE | symmetrisch oder Zufall ab 192 Bit, unkritisch | Code |
 | Web Push (RFC 8291) | Nutzlast mit ECDH P-256 verschlüsselt, VAPID ES256 – legt der Standard fest | – |
-| Sicherung | Dumps unverschlüsselt (gzip), wie `backup_run.sh` im Tailscale-Beispiel sie schreibt | – |
+| Sicherung | Dumps unverschlüsselt, wie der Dienst `sicherung` sie schreibt | – |
 
 Ob Safari und Chrome am Gerät hybrid aushandeln, lässt sich nur dort
 prüfen; der Server bietet es an. Zertifikat und ID-Token bleiben
@@ -1033,5 +1035,5 @@ schlägt klarere Sätze vor ([ki.md](ki.md)).
 ## Was absichtlich (noch) nicht entschieden ist
 
 - **Sicherung.** In der Standarddatei macht das der Dienst `sicherung`, im
-  Tailscale-Beispiel `backup_run.sh`. Offen: die Verschlüsselung,
+  alten Aufbau mit Tailscale `backup_run.sh`. Offen: die Verschlüsselung,
   siehe „Kryptografie und Quantencomputer“.

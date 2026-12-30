@@ -108,6 +108,17 @@
 		zurueckziehen = null;
 		void tick().then(() => form_widerrufen?.requestSubmit());
 	}
+
+	/** Gehört dem Haushalt, nicht der Person. Wer das nicht will, erneuert die Adresse oder trennt die Station selbst. */
+	const bleibt = $derived(
+		data.bleibt.abo && data.bleibt.stationen
+			? 'Das Kalender-Abo läuft weiter, bis du seine Adresse erneuerst, die Scanstationen, bis du sie trennst.'
+			: data.bleibt.abo
+				? 'Das Kalender-Abo läuft weiter, bis du seine Adresse erneuerst.'
+				: data.bleibt.stationen
+					? 'Die Scanstationen laufen weiter, bis du sie trennst.'
+					: null
+	);
 </script>
 
 {#if neu}
@@ -248,7 +259,7 @@
 <Aktionsblatt
 	offen={entfernen !== null}
 	nachricht={entfernen
-		? `${entfernen.anzeigename} wird auf allen Geräten abgemeldet, Kurzbefehle und Mitteilungen enden. Einkäufe, Buchungen und Rezepte bleiben mit dem Namen stehen.${entfernen.verbindet.length ? ` Die Verbindung mit ${entfernen.verbindet.join(' und ')} hat ${entfernen.anzeigename} eingerichtet. Danach einmal neu verbinden.` : ''}`
+		? `${entfernen.anzeigename} wird auf allen Geräten abgemeldet, Kurzbefehle und Mitteilungen enden. Einkäufe, Buchungen und Rezepte bleiben mit dem Namen stehen.${entfernen.verbindet.length ? ` Die Verbindung mit ${entfernen.verbindet.join(' und ')} hat ${entfernen.anzeigename} eingerichtet. Danach einmal neu verbinden.` : ''}${bleibt ? ` ${bleibt}` : ''}`
 		: undefined}
 	aktionen={entfernen
 		? [

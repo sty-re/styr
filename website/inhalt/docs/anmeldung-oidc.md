@@ -1,7 +1,7 @@
 ---
 titel: Anmeldung über OpenID Connect
 nav: Anmeldung über OIDC
-beschreibung: Styr an Authentik, Keycloak, Pocket ID oder einen anderen OIDC-Anbieter anbinden. Redirect-URI, Variablen, wer ein Konto anlegen darf und was bei Fehlern zu tun ist.
+beschreibung: Styr an Authentik, Authelia, Keycloak, Pocket ID oder einen anderen OIDC-Anbieter anbinden. Redirect-URI, Variablen, wer ein Konto anlegen darf und was bei Fehlern zu tun ist.
 reihe: 4
 ---
 
@@ -22,7 +22,7 @@ Mit OIDC sind die lokalen Konten mit Passwort aus, es sei denn, `LOKALE_KONTEN=a
 
 - **Redirect-URI:** die Adresse von Styr mit `/anmelden/rueckruf`, also `<ORIGIN>/anmelden/rueckruf`. Zum Beispiel `https://styr.example.org/anmelden/rueckruf`.
 - **Client:** vertraulich mit Client-Secret oder öffentlich ohne Secret. Ein öffentlicher Client meldet sich nur mit PKCE an.
-- **Scopes:** Styr fragt `openid profile email` an, dazu `offline_access`, wenn der Anbieter es anbietet. Mit `offline_access` bekommt Styr ein Refresh-Token und gleicht Name, E-Mail und Bild einmal am Tag ab. Ohne bleibt es beim Stand der letzten Anmeldung.
+- **Scopes:** Styr fragt `openid profile email` an, dazu `offline_access`, wenn der Anbieter es anbietet. Mit `offline_access` bekommt Styr ein Refresh-Token und gleicht Name, E-Mail und Bild einmal am Tag ab. Ohne bleibt es beim Stand der letzten Anmeldung. Ist `OIDC_GRUPPEN` gesetzt, fragt Styr auch `groups` an, wenn es den Scope beim Anbieter gibt.
 
 Styr liest diese Ansprüche aus dem ID-Token oder der Userinfo:
 
@@ -75,6 +75,10 @@ Wer sich schon einmal über den Anbieter angemeldet hat, darf das immer wieder. 
 
 Regelt schon der Anbieter, wer sich bei Styr anmelden darf, passt `OIDC_ANMELDUNG=alle`.
 
+Geprüft wird das nur beim Anlegen des Kontos. Wer beim Anbieter gesperrt wird oder aus der Gruppe fällt, bleibt in Styr angemeldet. Sofort beendet das nur **Entfernen** unter **Einstellungen › Personen**.
+
+**Abmelden** gilt nur für Styr. Beim Anbieter bleibst du angemeldet, und wer Styr auf diesem Gerät wieder öffnet, ist je nach Anbieter ohne Passwort als du drin. Auf einem gemeinsamen Gerät meldest du dich deshalb auch beim Anbieter ab.
+
 ## Authentik
 
 1. In der Admin-Oberfläche **Applications** › **Applications** › **New Application**.
@@ -94,6 +98,36 @@ OIDC_NAME=Authentik
 ```
 
 Der Issuer enthält den Slug der Anwendung. Authentik liefert die Gruppen mit dem Scope `profile` im Anspruch `groups`, `OIDC_GRUPPEN` funktioniert also ohne weitere Einstellung.
+
+## Authelia
+
+Das Secret erzeugst du mit
+
+```sh
+docker run --rm authelia/authelia:latest authelia crypto hash generate pbkdf2 --variant sha512 --random --random.length 72 --random.charset rfc3986
+```
+
+`Random Password` kommt in die `.env` von Styr, `Digest` in die `configuration.yml` von Authelia. Dort steht unter `identity_providers` › `oidc` der Client:
+
+```yaml
+    clients:
+      - client_id: styr
+        client_name: Styr
+        client_secret: '<Digest>'
+        authorization_policy: one_factor
+        redirect_uris: ['https://styr.example.org/anmelden/rueckruf']
+        scopes: [openid, profile, email, groups, offline_access]
+        grant_types: [authorization_code, refresh_token]
+```
+
+```env
+OIDC_ISSUER=https://auth.example.org
+OIDC_CLIENT_ID=styr
+OIDC_CLIENT_SECRET=<Random Password>
+OIDC_NAME=Authelia
+```
+
+Ohne `offline_access` und `refresh_token` geht die Anmeldung auch, nur kommen Name und Bild dann nicht täglich nach.
 
 ## Keycloak
 
@@ -129,11 +163,24 @@ OIDC_NAME=Pocket ID
 OIDC_ANMELDUNG=alle
 ```
 
-Der Issuer ist die Adresse von Pocket ID selbst. Weil Pocket ID im Reiter **Access** schon regelt, wer hineinkommt, passt `OIDC_ANMELDUNG=alle`. Den Anspruch `groups` gibt Pocket ID nur mit dem Scope `groups` heraus. Wer `OIDC_GRUPPEN` nutzen will, setzt zusätzlich `OIDC_SCOPES=openid profile email groups offline_access`.
+Der Issuer ist die Adresse von Pocket ID selbst. Weil Pocket ID im Reiter **Access** schon regelt, wer hineinkommt, passt `OIDC_ANMELDUNG=alle`.
 
 ## Andere Anbieter
 
 Jeder Anbieter mit OpenID Connect Discovery geht. Er braucht die Redirect-URI von oben und sollte `preferred_username` und `name` liefern. Fehlen sie im ID-Token, holt Styr sie aus der Userinfo.
+
+## Eigene Zertifizierungsstelle
+
+Kommen die Zertifikate im Haus aus einer eigenen Stelle, etwa von Caddy mit `tls internal`, kennt Styr sie nicht und erreicht nichts, was dahinter liegt: den Anbieter für die Anmeldung und die anderen Apps. Lege ihr Stammzertifikat als `ca.crt` neben die Compose-Datei (bei Caddy liegt es unter `/data/caddy/pki/authorities/local/root.crt`) und führe dort aus:
+
+```sh
+chmod 644 ca.crt
+docker compose cp ca.crt styr:/geheim/ca.crt
+printf '\nNODE_EXTRA_CA_CERTS=/geheim/ca.crt\n' >> .env
+docker compose up -d
+```
+
+Die Sicherung spielt `ca.crt` nicht zurück. Nach einem Umzug auf einen neuen Rechner führst du dort die Zeile mit `docker compose cp` und danach `docker compose restart styr` noch einmal aus.
 
 ## Fehlerbehebung
 
@@ -145,13 +192,16 @@ docker compose logs styr | grep anmeldung
 
 | Styr zeigt | Ursache und Abhilfe |
 |---|---|
-| „… ist nicht erreichbar“ | Styr erreicht `OIDC_ISSUER` nicht. Vom Server aus muss `<OIDC_ISSUER>/.well-known/openid-configuration` antworten. DNS, Netz zwischen den Containern und Zertifikat prüfen. |
+| „… ist nicht erreichbar“ | Styr erreicht `OIDC_ISSUER` nicht. Vom Server aus muss `<OIDC_ISSUER>/.well-known/openid-configuration` antworten. DNS und Netz zwischen den Containern prüfen. |
+| „Zertifikat nicht anerkannt“ | Das Zertifikat des Anbieters stammt aus einer [eigenen Zertifizierungsstelle](#eigene-zertifizierungsstelle), die Styr noch nicht kennt. |
 | „Rücksprungadresse abgelehnt“ | Die Redirect-URI beim Anbieter passt nicht. Sie muss genau `<ORIGIN>/anmelden/rueckruf` lauten, mit demselben Schema und ohne Schrägstrich am Ende. Stimmt `ORIGIN` nicht, stimmt auch die Adresse nicht. Keycloak und Pocket ID melden das auf ihrer eigenen Seite („Invalid parameter: redirect_uri“ bzw. „is not registered for this client“). |
 | „… kennt Styr nicht“ | Der Anbieter lehnt Client-ID oder Secret ab (`invalid_client`). Werte vergleichen. Ein vertraulicher Client braucht das Secret, ein öffentlicher keins. |
+| „… lehnt die Anfrage ab“ | Der Client darf beim Anbieter nicht nach allen Scopes fragen (`invalid_scope`). Dort `openid`, `profile` und `email` erlauben, für `OIDC_GRUPPEN` auch `groups`. |
 | „Die Uhr geht falsch“ | Die Zeit im Token passt nicht zur Uhr des Servers. Auf beiden Rechnern NTP prüfen. |
 | „Kein Zugang“ | Für die Person gibt es noch kein Konto, und sie hat weder Einladung noch passende Gruppe oder Adresse. Einladen oder `OIDC_ANMELDUNG`, `OIDC_GRUPPEN`, `OIDC_EMAILS` anpassen. |
 | „Anmeldung abgebrochen“ | Die Anmeldung wurde beim Anbieter abgebrochen oder abgelehnt. |
 | „Anmeldung abgelaufen“ | Der Anmeldeversuch war älter als zehn Minuten oder lief in einem anderen Fenster. Noch einmal anmelden. |
+| Leere Seite unter der Adresse des Anbieters | Er läuft gerade nicht. Wer schon angemeldet ist, bleibt es. |
 | „Einladung gilt nicht mehr“ | Die Einladung ist abgelaufen, benutzt oder zurückgezogen. Eine neue anlegen. |
 
 Wird der Name oder das Bild nicht täglich nachgezogen, fehlt meist `offline_access`: Ohne Refresh-Token gleicht Styr nur bei der Anmeldung ab.

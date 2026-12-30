@@ -20,8 +20,12 @@ import { leeren } from './hilfe';
 import { eigenes_bild_entfernen, eigenes_bild_setzen } from '#lib/server/profil';
 
 // auth.ts liest die OIDC-Zugangsdaten; die braucht hier niemand.
-vi.mock('../src/lib/server/auth.ts', () => ({
+vi.mock('../src/lib/server/anbieter.ts', async (echt) => ({
+	...(await echt<object>()),
 	hole_konfiguration: async () => ({}),
+	beim_anbieter: (fragen: (konfig: unknown) => unknown) => fragen({})
+}));
+vi.mock('../src/lib/server/auth.ts', () => ({
 	ansprueche_lesen: (a: Record<string, unknown>) => ({
 		sub: String(a.sub),
 		benutzername: String(a.preferred_username),

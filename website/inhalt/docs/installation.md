@@ -140,15 +140,26 @@ ADDRESS_HEADER=x-forwarded-for
 
 `ADDRESS_HEADER` sagt Styr, in welcher Kopfzeile der Proxy die Adresse des Geräts nennt. Sonst sieht Styr nur den Proxy, und wer sich zu oft vertippt, sperrt alle anderen mit aus. Ohne Proxy weglassen, dann könnte jeder eine Adresse erfinden.
 
-`STYR_PORT=127.0.0.1:3000` passt für einen Proxy direkt auf dem Rechner. Läuft er in einem Container, hängst du ihn und Styr in ein gemeinsames Docker-Netz und leitest an `http://styr:3000` weiter. Die Zeile mit `STYR_PORT` bleibt auch dann stehen, sonst ist der Port im ganzen Heimnetz offen.
+**Proxy in einem Container:** Er leitet an `http://styr:3000` weiter und braucht dafür Styrs Docker-Netz. Das kommt in seine Compose-Datei, bei Caddy so:
+
+```yaml
+services:
+  caddy:
+    networks: [default, styr_default]
+networks:
+  styr_default:
+    external: true
+```
+
+Die Zeile mit `STYR_PORT` bleibt auch dann stehen, sonst ist der Port im ganzen Heimnetz offen.
 
 **Nur im Heimnetz:** Zeigt der Name auf eine Adresse wie `192.168.1.20`, bekommt Caddy das Zertifikat nur über die [DNS-Challenge](https://caddyserver.com/docs/automatic-https#dns-challenge), denn von außen ist der Rechner nicht zu erreichen. Eine FRITZ!Box verwirft solche Namen ab Werk, und im WLAN findet kein Gerät Styr. Trag den ganzen Namen dort unter **Heimnetz › Netzwerk › Netzwerkeinstellungen** beim DNS-Rebind-Schutz als Ausnahme ein. Je nach FRITZ!OS steckt der hinter „weitere Einstellungen“ oder „Erweiterte Netzwerkeinstellungen ändern“.
 
 ### Ohne offenen Port: Tailscale
 
-Im Repo liegt unter [docker/beispiele/tailscale](https://github.com/sty-re/styr/tree/main/docker/beispiele/tailscale) ein Aufbau mit einem Tailscale-Container daneben. Er meldet sich als eigenes Gerät im Tailnet an, holt das Zertifikat selbst und reicht die Anfragen an Styr weiter. Styr ist dann für alle Geräte im Tailnet unter `https://<name>.<tailnet>.ts.net` erreichbar, ohne Reverse-Proxy und ohne Port nach außen. Auf dem iPhone muss Tailscale dafür an sein.
+Neben Styr läuft dabei ein kleiner Container mit Tailscale: [Styr mit eigenem Namen im Tailnet](https://github.com/sty-re/styr/blob/main/docker/beispiele/tailscale/LIESMICH.md). Er meldet sich als eigenes Gerät an, holt das Zertifikat selbst und reicht die Anfragen an Styr weiter. Styr ist dann für alle Geräte im Tailnet unter `https://<name>.<tailnet>.ts.net` erreichbar, ohne Reverse-Proxy und ohne Port nach außen. Auf dem iPhone muss Tailscale dafür an sein.
 
-Die Anleitung dort beschreibt die Anmeldung des Knotens, den Start und ein Skript für tägliche Sicherungen.
+Das geht auch, wenn Styr schon läuft. Deine Daten bleiben, wo sie sind.
 
 ## Weiter
 

@@ -32,7 +32,7 @@ Das alte Abbild bleibt liegen, etwa 75 MB. `docker image prune -f` löscht es, z
 
 In ihr steckt die nächtliche Sicherung, und das Aktualisieren ändert sie nicht. Eigene Änderungen daran kommen vorher in die `.env` oder in eine `docker-compose.override.yml`. Dazu gehören die Werte für OIDC, die unsere Anleitung bis 0.3.1 dort eintragen ließ ([so sehen sie in der `.env` aus](/anmeldung-oidc/#in-styr)).
 
-**Nur für die Standarddatei.** Hast du das [Beispiel mit Tailscale](https://github.com/sty-re/styr/blob/main/docker/beispiele/tailscale/LIESMICH.md) genommen, bleibst du bei dessen Datei und aktualisierst, wie es dort steht. Sonst im Ordner mit der `docker-compose.yml`:
+**Nur für die Standarddatei.** Läuft Styr im [alten Aufbau mit `styr-ts`](https://github.com/sty-re/styr/blob/main/docker/beispiele/tailscale/ALTE-FASSUNG.md), bleibst du bei dessen Datei und aktualisierst, wie es dort steht. Sonst im Ordner mit der `docker-compose.yml`:
 
 ```sh
 { test -e docker-compose.yml.vorher || cp docker-compose.yml docker-compose.yml.vorher; } &&

@@ -69,7 +69,7 @@ Ein eigener Direktzugriff über HTTPS ist nötig für:
 So wird der Direktzugriff eingerichtet:
 
 1. In der App unter **Konfiguration** › **Netzwerk** den Schalter **Deaktivierte Ports einblenden** einschalten und dem Port `3000/tcp` einen Host-Port zuweisen (etwa `3000`).
-2. Einen HTTPS-Reverse-Proxy (z. B. Caddy, Nginx Proxy Manager, Traefik oder Tailscale Serve) vor `http://<home-assistant-ip>:3000` setzen und `X-Forwarded-Proto` sowie `X-Forwarded-Host` weiterreichen.
+2. Einen HTTPS-Reverse-Proxy (z. B. Caddy, Nginx Proxy Manager, Traefik oder Tailscale Serve) vor `http://<home-assistant-ip>:3000` setzen und `X-Forwarded-Proto`, `X-Forwarded-Host` und `X-Forwarded-For` weiterreichen. An der letzten erkennt Styr, wer Passwörter rät. Ohne sie könnte ein Fremder alle aussperren.
 3. Unter **Optionen** den Schalter **Nicht verwendete optionale Konfigurationsoptionen einblenden** einschalten, die Adresse aus dem Browser bei **Öffentliche Adresse (ORIGIN, optional)** (`origin`) eintragen und die App neu starten. Ingress und Direktzugriff laufen danach parallel.
 4. Für die Anmeldung an der direkten Adresse in Styr unter Einstellungen › **Personen** dich selbst einladen und über den Link ein zweites Konto mit Passwort anlegen. Dein Konto aus der Seitenleiste hat kein Passwort. Auch über OIDC entsteht ein zweites Konto. Mitteilungen und persönliche Einstellungen gehören zu dem Konto, mit dem du angemeldet bist.
 

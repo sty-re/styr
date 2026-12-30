@@ -17,12 +17,12 @@ import { konfig_setzen } from '#lib/server/anmeldung_konfig';
 import {
 	anmeldung_abschliessen,
 	anmeldung_beginnen,
-	hole_konfiguration,
 	sitzung_anlegen,
 	sitzung_beenden,
 	sitzungs_hash
 } from '#lib/server/auth';
 import { abgleichen } from '#lib/server/abgleich';
+import { hole_konfiguration } from '#lib/server/anbieter';
 import { oidc_zulassen } from '#lib/server/konten';
 import { grund_von } from '#lib/server/anmeldefehler';
 

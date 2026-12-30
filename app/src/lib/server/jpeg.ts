@@ -89,6 +89,7 @@ export function jpeg_lesen(daten: Uint8Array): Rgb {
 	let restart = 0;
 	let pos = 2;
 	let fertig = false;
+	let durchgaenge = 0;
 
 	const u16 = (p: number) => (daten[p] << 8) | daten[p + 1];
 
@@ -138,6 +139,8 @@ export function jpeg_lesen(daten: Uint8Array): Rgb {
 			breite = u16(p + 3);
 			const n = daten[p + 5];
 			if (!breite || !hoehe) throw new JpegFehler('Das JPEG hat keine Größe.');
+			// Die Maße stehen nur im Kopf: 600 Bytes können 65 535 × 65 535 behaupten, und gerechnet würde jeder Punkt.
+			if (breite * hoehe > 50_000_000) throw new JpegFehler('Das Foto ist zu groß.');
 			if (n !== 1 && n !== 3) throw new JpegFehler('Nur Graustufen und YCbCr.');
 			komponenten = [];
 			for (let i = 0; i < n; i++) {
@@ -171,6 +174,8 @@ export function jpeg_lesen(daten: Uint8Array): Rgb {
 		} else if (marke === 0xda) {
 			if (komponenten.length === 0) throw new JpegFehler('Scan vor dem Bildkopf.');
 			const n = daten[p];
+			// Jede Farbe steht in genau einem Durchgang. Sonst rechneten drei Megabyte leere Durchgänge einen Tag lang.
+			if (n > komponenten.length || ++durchgaenge > komponenten.length) throw new JpegFehler('Das JPEG hat zu viele Durchgänge.');
 			const im_scan: Komponente[] = [];
 			for (let i = 0; i < n; i++) {
 				const k = komponenten.find((x) => x.id === daten[p + 1 + i * 2]);

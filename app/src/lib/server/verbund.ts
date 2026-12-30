@@ -24,6 +24,7 @@ import { kurz_lesen, kurzer_satz } from './kurz';
 import { alle_stroeme_schliessen } from './live';
 import { grund as grund_von } from './log';
 import { pflege_vergessen, pleje_lesen } from './pflege';
+import { keine_antwort } from './woran';
 import { adresse_glatt, HA_PANEL_HINWEIS, ist_ha_panel, pleje_deuten, type PlejeInfo } from '#lib/verbund';
 
 /** Mit einem Satz für die Oberfläche oder die Schnittstelle. */
@@ -39,7 +40,7 @@ async function nachfragen(z: Zugang) {
 		return pleje_deuten(r.status, await kurz_lesen(r).catch(() => null));
 	} catch (f) {
 		console.warn('Styr: Pleje nicht erreichbar:', grund_von(f));
-		return { fehler: 'Unter dieser Adresse antwortet niemand.' };
+		return { fehler: keine_antwort(f) };
 	}
 }
 
@@ -123,8 +124,9 @@ async function absagen(z: Zugang): Promise<boolean> {
 		console.warn('Styr: Pleje weiß nichts vom Trennen:', grund_von(f))
 	);
 	const d = r && (await kurz_lesen(r).catch(() => null));
-	// Auch ein Proxy oder eine Anmeldeseite davor antwortet. Ein Nein mit einem Satz sagt Pleje selbst: Dort ist schon getrennt, oder der Schlüssel durfte nur lesen, und es kannte Styr nie.
-	const weiss_es = Boolean((r?.ok && d?.getrennt === true) || ((r?.status === 401 || r?.status === 403) && typeof d?.fehler === 'string'));
+	// Auch ein Proxy oder eine Anmeldeseite davor antwortet. Ein Nein mit einem Satz sagt Pleje selbst: Dort ist schon getrennt, oder der Schlüssel durfte nur lesen. Dann kennt es Styr nur, wenn es dort jemand von Hand eingetragen hat.
+	const nein = typeof d?.fehler === 'string' && r?.status;
+	const weiss_es = Boolean(r?.ok && d?.getrennt === true) || nein === 401 || (nein === 403 && ['aus', null].includes(await sicht_von_pleje(z)));
 	const da = await pleje_lesen();
 	if (da?.url !== z.url || !('fehler' in (await nachfragen(da)))) return weiss_es;
 	await wegnehmen(async (tx) => (await pleje_lesen(tx))?.schluessel === da.schluessel);

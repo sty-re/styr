@@ -39,7 +39,7 @@ Mit OIDC gibt es weitere Wege ohne Einladung, etwa über eine Gruppe beim Anbiet
 
 ## Passwort ändern
 
-Unter Einstellungen › **Profil** › **Passwort**: bisheriges und neues Passwort eintragen, dann **Passwort ändern**. Alle anderen Geräte werden dabei abgemeldet, das aktuelle bleibt angemeldet.
+Unter Einstellungen › **Profil** › **Passwort**: bisheriges und neues Passwort eintragen, dann **Passwort ändern**. Alle anderen Geräte werden dabei abgemeldet und bekommen keine Mitteilungen mehr, das aktuelle bleibt angemeldet. Auf den eigenen meldest du dich neu an und schaltest die Mitteilungen wieder ein.
 
 Wer sich über OIDC anmeldet, ändert Name, E-Mail und Passwort beim Anbieter. Styr übernimmt Name und Bild von dort.
 
@@ -58,7 +58,7 @@ l as (insert into passwort_link (token_hash, benutzer_id, laeuft_ab_am)
 select 'https://styr.example.org/passwort/' || t from t, l"
 ```
 
-Der Link gilt einmal und eine Stunde. Hatte jemand die Person entfernt, ist sie damit wieder da. Bleibt die Ausgabe leer, stimmt der Benutzername nicht, oder die Person hat kein Passwort. Ist OIDC eingerichtet, gilt der Link nur mit `LOKALE_KONTEN=an` in der `.env`. Welche Namen es gibt, zeigt `docker compose exec -T db psql -U styr -d styr -Atc 'select benutzername from benutzer'`. Im Tailscale-Beispiel heißt `db` dort `styr-db`.
+Der Link gilt einmal und eine Stunde. Hatte jemand die Person entfernt, ist sie damit wieder da. Bleibt die Ausgabe leer, stimmt der Benutzername nicht, oder die Person hat kein Passwort. Ist OIDC eingerichtet, gilt der Link nur mit `LOKALE_KONTEN=an` in der `.env`. Welche Namen es gibt, zeigt `docker compose exec -T db psql -U styr -d styr -Atc 'select benutzername from benutzer'`. Im alten Aufbau mit `styr-ts` heißt `db` dort `styr-db`.
 
 Hat niemand ein Passwort, etwa nach dem [Umzug aus der App in Home Assistant](/home-assistant/#von-der-app-nach-docker-umziehen) oder weil es den OIDC-Anbieter nicht mehr gibt, lädst du dich auf demselben Weg selbst ein. Steht noch OIDC in der `.env`, nimmst du diese Zeilen vorher heraus und führst `docker compose up -d` aus, sonst zeigt der Link kein Formular. Auch hier die Adresse anpassen:
 
@@ -72,6 +72,8 @@ select 'https://styr.example.org/einladung/' || t from t, e"
 ```
 
 Unter dem Link legst du ein Konto mit Passwort an. Das alte entfernst du danach unter **Personen**.
+
+Heißt es dort „Diesen Benutzernamen gibt es schon“, gehört der Name deinem früheren Konto mit Passwort. Der erste Befehl oben holt es zurück.
 
 ## Eigenes Bild
 

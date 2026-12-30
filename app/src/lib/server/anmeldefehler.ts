@@ -4,11 +4,14 @@
  * Text, das Log bekommt die Einzelheiten.
  */
 import { fuers_log } from './log';
+import { woran } from './woran';
 
 export type FehlerGrund =
 	| 'issuer'
+	| 'zertifikat'
 	| 'redirect'
 	| 'client'
+	| 'scope'
 	| 'uhr'
 	| 'verboten'
 	| 'abgelehnt'
@@ -20,8 +23,10 @@ export type FehlerGrund =
 
 export const FEHLERGRUENDE: readonly FehlerGrund[] = [
 	'issuer',
+	'zertifikat',
 	'redirect',
 	'client',
+	'scope',
 	'uhr',
 	'verboten',
 	'abgelehnt',
@@ -62,6 +67,12 @@ export function fehler_text(grund: FehlerGrund, u: FehlerUmfeld): { titel: strin
 				hilfe:
 					'OIDC_ISSUER prüfen: Unter dieser Adresse plus /.well-known/openid-configuration muss der Server von Styr aus eine Antwort bekommen (DNS, Netz, Zertifikat).'
 			};
+		case 'zertifikat':
+			return {
+				titel: 'Zertifikat nicht anerkannt',
+				text: `Styr kennt die Stelle nicht, die das Zertifikat von ${u.issuer ?? u.name} ausgestellt hat.`,
+				hilfe: 'Eine eigene Zertifizierungsstelle braucht Styr als Datei, siehe NODE_EXTRA_CA_CERTS in der Anleitung.'
+			};
 		case 'redirect':
 			return {
 				titel: 'Rücksprungadresse abgelehnt',
@@ -75,6 +86,12 @@ export function fehler_text(grund: FehlerGrund, u: FehlerUmfeld): { titel: strin
 				hilfe:
 					'OIDC_CLIENT_ID und OIDC_CLIENT_SECRET mit dem Client beim Anbieter vergleichen. Ein öffentlicher Client braucht kein Secret, ein vertraulicher eins.'
 			};
+		case 'scope':
+			return {
+				titel: `${u.name} lehnt die Anfrage ab`,
+				text: 'Styr darf dort nicht nach allem fragen, was es braucht (invalid_scope).',
+				hilfe: 'Dem Client beim Anbieter die Scopes openid, profile und email erlauben, für OIDC_GRUPPEN auch groups. Oder OIDC_SCOPES anpassen.'
+			};
 		case 'uhr':
 			return {
 				titel: 'Die Uhr geht falsch',
@@ -84,8 +101,9 @@ export function fehler_text(grund: FehlerGrund, u: FehlerUmfeld): { titel: strin
 		case 'verboten': {
 			const wege = [
 				u.anmeldung === 'alle' && !u.gruppen.length && !u.emails.length ? null : 'eine Einladung aus Einstellungen › Personen',
-				u.gruppen.length ? `eine dieser Gruppen: ${u.gruppen.join(', ')}` : null,
-				u.emails.length ? `eine dieser Adressen: ${u.emails.join(', ')}` : null
+				// Welche, steht nur im Log: Diese Seite sieht jeder, auch ohne Anmeldung.
+				u.gruppen.length ? 'eine freigegebene Gruppe' : null,
+				u.emails.length ? 'eine freigegebene E-Mail-Adresse' : null
 			].filter(Boolean);
 			return {
 				titel: 'Kein Zugang',
@@ -145,7 +163,8 @@ export function grund_von(ursache: unknown): FehlerGrund {
 	const o = ursache as { error?: unknown; code?: unknown; cause?: unknown } | null;
 	const fehler = typeof o?.error === 'string' ? o.error : '';
 	const alles = `${text_von(ursache)} ${text_von(o?.cause)}`.toLowerCase();
-	if (fehler === 'invalid_client' || fehler === 'unauthorized_client') return 'client';
+	if (fehler === 'invalid_client' || fehler === 'unauthorized_client' || o?.code === 'OAUTH_WWW_AUTHENTICATE_CHALLENGE') return 'client';
+	if (fehler === 'invalid_scope') return 'scope';
 	if (/redirect[_ ]?ur[il]/.test(alles)) return 'redirect';
 	if (o?.code === 'OAUTH_JWT_TIMESTAMP_CHECK_FAILED') return 'uhr';
 	if (fehler === 'access_denied' || fehler === 'login_required' || fehler === 'consent_required') return 'abgelehnt';
@@ -161,7 +180,8 @@ export function grund_von(ursache: unknown): FehlerGrund {
  * sonst als nichtssagendes "[object Response]" im Log.
  */
 export async function fehler_ins_log(wo: string, ursache: unknown) {
-	console.error(`[anmeldung] ${wo}:`, ursache instanceof Error && 'params' in ursache ? fuers_log(ursache) : ursache);
+	// Die erste Zeile sagt schon alles: Wer das Log nach „[anmeldung]“ durchsucht, sieht nur sie.
+	console.error(`[anmeldung] ${wo}: ${woran(ursache)}\n`, ursache instanceof Error && 'params' in ursache ? fuers_log(ursache) : ursache);
 	const inneres = (ursache as { cause?: unknown })?.cause;
 	for (const kandidat of [ursache, inneres]) {
 		if (kandidat instanceof Response) {

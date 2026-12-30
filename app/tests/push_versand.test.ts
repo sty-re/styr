@@ -134,6 +134,9 @@ describe('Ein Gerät eintragen', () => {
 	it.each([
 		['nichts', null],
 		['eine Adresse ohne https', { anmeldung: { ...gut, endpoint: 'http://10.0.0.1/' } }],
+		...['https://192.168.1.1/api', 'https://[fd00::1]/x', 'https://127.0.0.1:8443/y', 'https://nas/x', 'https://nas.fritz.box/x', 'https://nas.example.ts.net/', 'https://push.example.org:8443/x', 'https://ich@push.example.org/x'].map(
+			(endpoint): [string, unknown] => [`einen Nachbarn im Haus (${endpoint})`, { anmeldung: { ...gut, endpoint } }]
+		),
 		['etwas anderes als Text', { anmeldung: { ...gut, endpoint: { a: 1 } } }],
 		['krumme Schlüssel', { anmeldung: { ...gut, keys: { p256dh: 'ä', auth: 7 } } }]
 	])('lehnt %s ab', async (_, koerper) => expect(await melden(koerper)).toBe(400));

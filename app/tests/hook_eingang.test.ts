@@ -35,6 +35,10 @@ describe('Ein Nullzeichen', () => {
 });
 
 describe('Nicht angemeldet', () => {
+	it.each(['/anmelden', '/passwort/abc', '/station/koppeln', '/api/v1/anklopfen'])('nimmt %s nur kurze Formulare an', async (weg) => {
+		const status = async (laenge: number) => (await anfragen({ method: 'POST', body: new URLSearchParams({ name: 'x'.repeat(laenge) }) }, async (e) => new Response(String(((await e.request.formData()).get('name') as string).length)), {}, weg)).status;
+		expect([await status(200), await status(200_000)]).toEqual([200, 413]);
+	});
 	it.each([
 		['/liste?laden=aldi', '/anmelden?weiter=%2Fliste%3Fladen%3Daldi'],
 		['/liste?/umschalten', '/anmelden?weiter=%2Fliste']
@@ -51,5 +55,23 @@ describe('Das Kennzeichen `x-styr`', () => {
 	it('sonst nur, wer eine Person nennt', async () => {
 		expect((await anfragen({}, () => new Response('x'))).headers.has('x-styr')).toBe(false);
 		expect((await anfragen({}, () => new Response('x'), { 'x-styr-person': 'anna' })).headers.get('x-styr')).toBe('1');
+	});
+});
+
+describe('Einbetten', () => {
+	it.each([['/anmelden', 200], ['/liste', 303], ['/api/v1/info', 401]])('keine fremde Seite darf %s in einen Rahmen setzen', async (pfad, status) => {
+		const url = new URL(pfad, 'https://styr.example.net');
+		const event = { request: new Request(url), url, route: { id: pfad }, cookies: { get: () => undefined, set: () => {}, delete: () => {} }, locals: {}, getClientAddress: () => '192.0.2.1' };
+		const r = await Promise.resolve(handle({ event: event as never, resolve: (async () => new Response('seite')) as never })).catch((e: { status: number }) => e);
+		// Eine Umleitung wirft SvelteKit. Der Browser zeigt sie nie an, also braucht sie den Schutz nicht.
+		if (r instanceof Response) expect([r.status, r.headers.get('content-security-policy'), r.headers.get('x-frame-options'), r.headers.get('x-content-type-options')]).toEqual([status, "frame-ancestors 'self'", 'SAMEORIGIN', 'nosniff']);
+		else expect(r.status).toBe(status);
+	});
+	it('lässt stehen, was ein Weg strenger setzt, etwa bei hochgeladenen Bildern', async () => {
+		const url = new URL('/anmelden', 'https://styr.example.net');
+		const event = { request: new Request(url), url, route: { id: '/anmelden' }, cookies: { get: () => undefined, set: () => {}, delete: () => {} }, locals: {}, getClientAddress: () => '192.0.2.1' };
+		const streng = "default-src 'none'; sandbox";
+		const r = await handle({ event: event as never, resolve: (async () => new Response('bild', { headers: { 'content-security-policy': streng } })) as never });
+		expect(r.headers.get('content-security-policy')).toBe(streng);
 	});
 });

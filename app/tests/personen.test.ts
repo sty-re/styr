@@ -24,6 +24,7 @@ import {
 	personen_lesen,
 	PersonFehler
 } from '#lib/server/personen';
+import { abo_einrichten } from '#lib/server/kalender_abo';
 import { actions as personen_aktionen, load as personen_laden } from '../src/routes/einstellungen/personen/+page.server';
 import { actions as passwort_aktionen } from '../src/routes/passwort/[token]/+page.server';
 import { leeren } from './hilfe';
@@ -219,8 +220,12 @@ describe('Person entfernen (styr-intern #94)', () => {
 
 		const { wert } = await aktion(personen_aktionen, 'zurueckholen', { id: anna.id }, jan);
 		expect(wert).toEqual({ zurueckgeholt: 'Anna' });
+		// Was dem Haushalt gehört, läuft weiter, wenn jemand geht. Der Dialog sagt es nur, wenn es das gibt.
+		expect(geladen.bleibt).toEqual({ abo: false, stationen: false });
+		await abo_einrichten();
+		expect(((await personen_laden({ locals: { benutzer: jan } } as any)) as any).bleibt).toEqual({ abo: true, stationen: false });
 		expect((await lokal_anmelden('anna', PASSWORT, 'a')).ok).toBe(true);
-		await person_zurueckholen(anna.id);
+		await person_zurueckholen(anna.id, jan.id);
 	});
 });
 
@@ -295,10 +300,10 @@ describe('Link zum neuen Passwort (styr-intern #93)', () => {
 		const jan = await lokale_person('jan');
 		const anna = await lokale_person('anna');
 		for (let i = 0; i < 5; i++) await lokal_anmelden('anna', 'falsch-falsch-falsch', 'a');
-		expect(await lokal_anmelden('anna', PASSWORT, 'b')).toMatchObject({ ok: false, grund: 'gesperrt' });
+		expect(await lokal_anmelden('anna', PASSWORT, 'a')).toMatchObject({ ok: false, grund: 'gesperrt' });
 
 		const { token } = await passwort_link_anlegen(anna.id, jan.id);
 		await passwort_neu_setzen(token, NEU);
-		expect((await lokal_anmelden('anna', NEU, 'b')).ok).toBe(true);
+		expect((await lokal_anmelden('anna', NEU, 'a')).ok).toBe(true);
 	});
 });

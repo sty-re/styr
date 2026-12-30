@@ -83,10 +83,17 @@ export async function person_entfernen(id: string, von: string, jetzt = new Date
 	return b;
 }
 
-export async function person_zurueckholen(id: string): Promise<Benutzer> {
-	const b = await person(id);
+export async function person_zurueckholen(id: string, von: string): Promise<Benutzer> {
+	const b = await db.transaction(async (tx) => {
+		const beide = await tx.select().from(benutzer).where(inArray(benutzer.id, [id, von])).orderBy(asc(benutzer.id)).for('update');
+		const b = beide.find((x) => x.id === id);
+		if (!b) throw new PersonFehler('Diese Person gibt es nicht mehr.', 404);
+		// Eine Anfrage kann schon an der Anmeldung vorbei sein, wenn jemand entfernt wird. Sonst holte er sich damit selbst zurück.
+		if (beide.find((x) => x.id === von)?.entferntAm !== null) throw new PersonFehler('Du gehörst selbst nicht mehr zum Haushalt.');
+		if (b.entferntAm) await tx.update(benutzer).set({ entferntAm: null }).where(eq(benutzer.id, id));
+		return b;
+	});
 	if (!b.entferntAm) return b;
-	await db.update(benutzer).set({ entferntAm: null }).where(eq(benutzer.id, id));
 	console.log(`[personen] ${b.benutzername} zurückgeholt.`);
 	return { ...b, entferntAm: null };
 }
@@ -170,7 +177,7 @@ export async function passwort_link_lesen(token: string): Promise<{
  * wer es sonst noch kennt); die Seite meldet sie danach auf diesem Gerät
  * neu an. Wirft `PersonFehler`, wenn der Link nicht (mehr) gilt.
  */
-export async function passwort_neu_setzen(token: string, passwort: string): Promise<Benutzer> {
+export async function passwort_neu_setzen(token: string, passwort: string, endpunkt = ''): Promise<Benutzer> {
 	if (!MUSTER.test(token) || !anmeldung_konfig().lokal) throw new PersonFehler(LINK_TEXTE.unbekannt, 404);
 	const mangel = passwort_mangel(passwort);
 	if (mangel) throw new PersonFehler(mangel);
@@ -198,9 +205,12 @@ export async function passwort_neu_setzen(token: string, passwort: string): Prom
 		// Inzwischen entfernt: Den Link nicht verbrauchen, alles zurück.
 		if (!p) throw new PersonFehler(LINK_TEXTE.unbekannt, 404);
 		await tx.delete(sitzung).where(eq(sitzung.benutzerId, p.id));
+		await tx.delete(pushAnmeldung).where(and(eq(pushAnmeldung.benutzerId, p.id), ne(pushAnmeldung.endpunkt, endpunkt)));
 		return p;
 	});
 	if (!b) throw new PersonFehler((await passwort_link_lesen(token)).stand === 'benutzt' ? LINK_TEXTE.benutzt : LINK_TEXTE.abgelaufen);
+	// Wer mit dem alten Passwort hereinkam, hört nicht weiter zu.
+	alle_stroeme_schliessen();
 	// Wer sich vorher ausgesperrt hat, soll nicht noch warten müssen.
 	bremse_freigeben(b.benutzername);
 	console.log(`[personen] ${b.benutzername} hat das Passwort über einen Link neu gesetzt.`);

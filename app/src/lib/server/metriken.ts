@@ -152,10 +152,21 @@ export function als_text(reihen: Reihe[]): string {
 	return zeilen.join('\n') + '\n';
 }
 
+/** `http://name:passwort@server/…` nimmt `fetch` nicht an und schriebe das Passwort in seine Fehlermeldung. */
+export function metrik_ziel(adresse: string): { url: string; kopf: Record<string, string> } {
+	const u = new URL(adresse);
+	// Ein loses % ist keine Kodierung, dann gilt es, wie es dasteht.
+	const wer = [u.username, u.password].map((s) => (/%(?![\da-f]{2})/i.test(s) ? s : decodeURIComponent(s))).join(':');
+	u.username = u.password = '';
+	return { url: u.href, kopf: wer === ':' ? {} : { authorization: `Basic ${Buffer.from(wer).toString('base64')}` } };
+}
+
 export async function metriken_senden(): Promise<void> {
 	if (!METRIK_URL) return;
-	const antwort = await fetch(METRIK_URL, {
+	const { url, kopf } = metrik_ziel(METRIK_URL);
+	const antwort = await fetch(url, {
 		method: 'POST',
+		headers: kopf,
 		body: als_text(await sammeln()),
 		signal: AbortSignal.timeout(8000)
 	});

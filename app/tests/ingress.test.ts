@@ -14,6 +14,7 @@ import {
 	ha_benutzer_lesen,
 	ingress_konfig_setzen,
 	ingress_pfad_pruefen,
+	peer_ip_lesen,
 	set_cookie_mit_basis,
 	csrf_erlaubt
 } from '#lib/server/ingress';
@@ -392,6 +393,10 @@ describe('Formulare aus der Seitenleiste', () => {
 		// Von einer fremden Seite, nicht über den Supervisor oder ohne Sitzungspfad gilt das nicht.
 		expect([erlaubt({ origin: 'null', 'sec-fetch-site': 'cross-site' }), erlaubt({ origin: 'null' }, { vertraut: false }), erlaubt({ origin: 'null' }, { basis: '' })]).toEqual([false, false, false]);
 	});
+	it('kommen von keiner fremden Seite, auch nicht über einen Verweis mit `ping`', () => {
+		const fremd = { origin: 'https://boese.example' };
+		for (const art of ['application/x-www-form-urlencoded', 'multipart/form-data; boundary=x', 'text/plain', 'text/ping', 'Text/Ping; charset=utf-8']) expect(erlaubt({ ...fremd, 'content-type': art }), art).toBe(false);
+	});
 	it('gehen auch hinter einem Proxy, der den Namen ohne Port weiterreicht', () => {
 		expect(erlaubt({ origin: 'https://haus.example.com:8443' })).toBe(true);
 		expect(erlaubt({ origin: 'https://[fd00::1]:8443', 'x-forwarded-host': '[fd00::1]' })).toBe(true);
@@ -741,4 +746,13 @@ it('zeigt für Kurzbefehle nur eine direkt erreichbare Styr-Adresse', async () =
 	direkte_origin_setzen('https://styr.example.org/');
 	expect(await laden('/api/hassio_ingress/abc')).toMatchObject({ direkt: 'https://styr.example.org', adresse: 'https://styr.example.org/api/liste' });
 	expect(await laden('')).toMatchObject({ direkt: 'http://ha.lan:8123', adresse: 'http://ha.lan:8123/api/liste' });
+});
+
+describe('Wer am anderen Ende sitzt', () => {
+	const kopfzeile = () => '172.30.32.2';
+	it('sagt der Socket. Hat er keine Adresse mehr, ist es niemand Vertrautes, auch wenn eine Kopfzeile das behauptet', () => {
+		expect(peer_ip_lesen({ platform: { req: { socket: { remoteAddress: '192.0.2.7' } } }, getClientAddress: kopfzeile })).toBe('192.0.2.7');
+		for (const req of [{ socket: { remoteAddress: undefined } }, { socket: undefined }, {}]) expect(peer_ip_lesen({ platform: { req }, getClientAddress: kopfzeile })).toBeNull();
+	});
+	it('ohne Socket, in der Entwicklung und in Tests, sagt es SvelteKit', () => expect(peer_ip_lesen({ getClientAddress: kopfzeile })).toBe('172.30.32.2'));
 });

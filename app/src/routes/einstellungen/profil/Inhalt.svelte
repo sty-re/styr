@@ -1,9 +1,11 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { enhance } from '$app/forms';
 	import { bild_verkleinern } from '#lib/bild';
 	import { einstellungs_aktion, neu_laden_holen } from '#lib/einstellungen';
 	import { pfad } from '#lib/pfad';
+	import { endpunkt_hier } from '#lib/push';
 	import Feld from '#lib/components/Feld.svelte';
 	import Plakette from '#lib/components/Plakette.svelte';
 	import type { ActionData, PageData } from './$types';
@@ -23,6 +25,8 @@
 	let bild_laedt = $state(false);
 	let bild_fehler = $state<string | null>(null);
 	let passwort_form: HTMLFormElement | undefined = $state();
+	let endpunkt = $state('');
+	onMount(async () => (endpunkt = await endpunkt_hier()));
 
 	const pw_fehler = $derived(form && 'passwort_fehler' in form ? form.passwort_fehler : null);
 	const pw_fertig = $derived(form && 'passwort' in form ? form.passwort : null);
@@ -98,6 +102,7 @@
 			bind:this={passwort_form}
 		>
 			<input type="text" name="benutzername" value={benutzer?.benutzername ?? ''} autocomplete="username" hidden />
+			<input type="hidden" name="endpunkt" value={endpunkt} />
 			<Feld
 				label="Bisheriges Passwort"
 				name="alt"
@@ -127,7 +132,7 @@
 						: ''}
 			</p>
 		{:else}
-			<p class="fussnote">Alle anderen Geräte werden dabei abgemeldet, dieses bleibt angemeldet.</p>
+			<p class="fussnote">Alle anderen Geräte werden dabei abgemeldet und bekommen keine Mitteilungen mehr. Dieses bleibt angemeldet.</p>
 		{/if}
 	</section>
 {:else if data.anbieter}

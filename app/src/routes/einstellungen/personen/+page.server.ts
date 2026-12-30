@@ -4,6 +4,8 @@ import { einladung_widerrufen, einladungen_offen } from '#lib/server/einladung';
 import { als_fail } from '#lib/server/fehler';
 import { EINLADUNG_HINWEIS } from '#lib/ha_app';
 import { direkte_origin_lesen } from '#lib/server/ingress';
+import { abo_token } from '#lib/server/kalender_abo';
+import { stationen_an, stationen_lesen } from '#lib/server/station_geraet';
 import { ist_uuid } from '#lib/uuid';
 import { einladungslink, passwortlink, person_entfernen, person_zurueckholen, personen_lesen } from '#lib/server/personen';
 
@@ -23,6 +25,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 		ingressHinweis: ingressOhneOrigin ? EINLADUNG_HINWEIS : null,
 		personen,
 		entfernt,
+		/** Was dem Haushalt gehört und weiterläuft, wenn jemand geht. */
+		bleibt: { abo: (await abo_token()) !== null, stationen: stationen_an() && (await stationen_lesen()).length > 0 },
 		einladungen: (await einladungen_offen()).map((e) => ({
 			id: e.id,
 			von: e.von,
@@ -45,8 +49,8 @@ export const actions: Actions = {
 		return { entfernt: b.anzeigename };
 	}),
 
-	zurueckholen: async ({ request, locals }) => personen_aktion(request, locals, async (id) => {
-		const b = await person_zurueckholen(id);
+	zurueckholen: async ({ request, locals }) => personen_aktion(request, locals, async (id, ich) => {
+		const b = await person_zurueckholen(id, ich);
 		return { zurueckgeholt: b.anzeigename };
 	}),
 

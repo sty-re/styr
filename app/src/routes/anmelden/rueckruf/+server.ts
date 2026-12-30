@@ -1,5 +1,6 @@
 import type { RequestHandler } from './$types';
 import { redirect } from '@sveltejs/kit';
+import { naechster_versuch } from '#lib/server/anbieter';
 import {
 	anmeldung_abschliessen,
 	sitzung_anlegen,
@@ -17,7 +18,18 @@ export const GET: RequestHandler = async ({ url, cookies }) => {
 	const oidc_fehler = url.searchParams.get('error');
 	if (oidc_fehler) {
 		const beschreibung = url.searchParams.get('error_description') ?? '';
-		console.error('[anmeldung] Der Anbieter hat abgelehnt:', oidc_fehler, beschreibung);
+		// Beides steht in der Adresse, und die kann sich jeder ausdenken: Mit einem Umbruch darin schriebe er sonst eigene Zeilen ins Log.
+		console.error('[anmeldung] Der Anbieter hat abgelehnt:', JSON.stringify(`${oidc_fehler} ${beschreibung}`.trim().slice(0, 300)));
+		const versuch = naechster_versuch(url.searchParams, cookies.get('styr_state'));
+		if (versuch) {
+			console.log(
+				versuch === 1
+					? '[anmeldung] Noch einmal ohne offline_access. Bis der Client es beim Anbieter darf, gleicht Styr Name und Bild nur bei der Anmeldung ab.'
+					: '[anmeldung] Noch einmal ohne groups. Nennt der Anbieter die Gruppen nicht auch so, kommt niemand Neues herein, bis der Client es dort darf.'
+			);
+			const einladung = cookies.get('styr_einladung');
+			redirect(303, `/anmelden/oidc?${new URLSearchParams({ versuch: String(versuch), weiter: weiter_lesen(cookies.get('styr_weiter')), ...(einladung ? { einladung } : {}) })}`);
+		}
 		zur_fehlerseite(grund_von({ error: oidc_fehler, error_description: beschreibung }));
 	}
 

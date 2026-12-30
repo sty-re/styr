@@ -141,7 +141,7 @@ docker run --rm -v styr_geheim:/geheim:ro alpine \
 
 Dazu die `docker-compose.yml` und die `.env`. Dump, `.env` und das Archiv enthalten Schlüssel und Sitzungen: nicht für andere lesbar ablegen und nicht auf demselben Rechner allein aufbewahren.
 
-Für tägliche Sicherungen per Cron liegt im Repo ein Skript, das den Dump prüft und alte Sicherungen nach 30 Tagen löscht: [backup_run.sh](https://github.com/sty-re/styr/blob/main/docker/beispiele/tailscale/backup_run.sh). Es ist für den Aufbau mit Tailscale geschrieben, die Einstellungen stehen im Kopf.
+Für tägliche Sicherungen per Cron liegt im Repo ein Skript, das den Dump prüft und alte Sicherungen nach 30 Tagen löscht: [backup_run.sh](https://github.com/sty-re/styr/blob/main/docker/beispiele/tailscale/backup_run.sh). Es ist für den [alten Aufbau mit `styr-ts`](https://github.com/sty-re/styr/blob/main/docker/beispiele/tailscale/ALTE-FASSUNG.md) geschrieben, die Einstellungen stehen im Kopf.
 
 ### Einen eigenen Dump zurückspielen
 

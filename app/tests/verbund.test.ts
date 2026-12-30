@@ -514,12 +514,21 @@ describe('Trennen', () => {
 	});
 
 	it.each([
-		['dort ist schon getrennt', 401],
-		['der Schlüssel durfte nur lesen, und Pleje kannte Styr nie', 403]
-	])('sagt nichts, wenn Pleje selbst ablehnt: %s', async (_, status) => {
+		['dort ist schon getrennt', 401, undefined],
+		['der Schlüssel durfte nur lesen, und Pleje kannte Styr nie', 403, 'aus'],
+		['der Schlüssel durfte nur lesen, und Pleje sagt nicht, ob es Styr kennt', 403, undefined]
+	])('sagt nichts, wenn Pleje selbst ablehnt: %s', async (_, status, stand) => {
 		await verbinden({ url, schluessel: SCHLUESSEL, vorschlag: null });
+		welt.sicht = stand ? { stand } : undefined;
 		welt.statt_trennen = [status, { fehler: 'Dieser Schlüssel gilt nicht (mehr).' }];
 		expect(await aktion('trennen')).toEqual({ getrennt: true });
+	});
+
+	it.each(['verbunden', 'fehler'])('durfte der Schlüssel nur lesen und steht Styr in Pleje von Hand (%s), fehlt dort noch das Trennen', async (stand) => {
+		await verbinden({ url, schluessel: SCHLUESSEL, vorschlag: null });
+		welt.sicht = { stand };
+		welt.statt_trennen = [403, { fehler: 'Dieser Schlüssel darf nur lesen.' }];
+		expect(await aktion('trennen')).toEqual({ getrennt: true, grund: 'Getrennt. Pleje hat es nicht bestätigt. Trenne dort auch.' });
 	});
 
 	it('trennt auch, wenn Pleje nicht mehr da ist', async () => {

@@ -4,7 +4,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { db } from '#lib/server/db';
 import { einkaufsposten, lebensmittel, vorrat } from '#lib/server/db/schema';
-import { als_text, sammeln, tag_schluessel } from '#lib/server/metriken';
+import { als_text, metrik_ziel, sammeln, tag_schluessel } from '#lib/server/metriken';
 import { leeren } from './hilfe';
 
 beforeEach(leeren);
@@ -61,4 +61,9 @@ describe('Metriken', () => {
 				'# HELP styr_b B\n# TYPE styr_b gauge\nstyr_b{ort="Keller \\"unten\\""} 0\n'
 		);
 	});
+});
+
+it('METRIK_URL mit Zugangsdaten: Sie gehen als Kopfzeile mit und stehen in keiner Adresse', () => {
+	expect(metrik_ziel('http://schreiber:ge%20heim@vm:8428/api/v1/import/prometheus')).toEqual({ url: 'http://vm:8428/api/v1/import/prometheus', kopf: { authorization: `Basic ${Buffer.from('schreiber:ge heim').toString('base64')}` } });
+	expect(metrik_ziel('http://vm:8428/x')).toEqual({ url: 'http://vm:8428/x', kopf: {} });
 });

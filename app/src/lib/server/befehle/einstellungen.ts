@@ -131,7 +131,7 @@ const profil = [
 	}),
 	befehl({
 		name: 'profil.passwort_aendern',
-		beschreibung: 'Ändert das eigene Passwort, nur mit dem bisherigen. Alle Sitzungen im Browser enden, Schlüssel gelten weiter.',
+		beschreibung: 'Ändert das eigene Passwort, nur mit dem bisherigen. Alle Sitzungen im Browser enden, und auf keinem Gerät kommen noch Mitteilungen an. Schlüssel gelten weiter.',
 		art: 'zerstoerend',
 		felder: { alt: geheim('Bisheriges Passwort'), neu: geheim('Neues Passwort, mindestens 10 Zeichen') },
 		deckt: ['/einstellungen/profil?/passwort'],
@@ -258,7 +258,7 @@ const personen = [
 		idempotent: true,
 		felder: { person: PERSON },
 		deckt: ['/einstellungen/personen?/zurueckholen'],
-		tun: async (e) => ({ zurueckgeholt: (await person_zurueckholen(await person_id(e.person))).anzeigename }),
+		tun: async (e, z) => ({ zurueckgeholt: (await person_zurueckholen(await person_id(e.person), person(z).id)).anzeigename }),
 		anzeige: (r) => `${r.zurueckgeholt} gehört wieder zum Haushalt.`
 	}),
 	befehl({

@@ -100,6 +100,8 @@ const FORMULAR_TYPEN = new Set([
 	'application/x-www-form-urlencoded',
 	'multipart/form-data',
 	'text/plain',
+	// Ein Verweis mit `ping` schickt auch das von einer fremden Seite aus.
+	'text/ping',
 	'application/x-sveltekit-formdata'
 ]);
 
@@ -241,17 +243,18 @@ export function ist_vertraute_ip(ip: string | null | undefined, vertraut: readon
 }
 
 /**
- * Liest die echte Peer-Adresse (bevorzugt direkt aus dem Node-Socket, damit
- * ein gesetztes `ADDRESS_HEADER=x-forwarded-for` nicht zur Fälschung der
- * Supervisor-IP taugt; Rückfall auf `getClientAddress()` für Dev und Tests).
+ * Liest die echte Peer-Adresse, direkt aus dem Node-Socket: Mit
+ * `ADDRESS_HEADER=x-forwarded-for` nennt `getClientAddress()`, was in der
+ * Anfrage steht, und damit gäbe sich jeder als Supervisor aus. Trennt die
+ * Gegenseite sofort wieder, hat der Socket keine Adresse mehr. Dann ist sie
+ * unbekannt. Nur in Dev und Tests, wo es keinen gibt, zählt `getClientAddress()`.
  */
 export function peer_ip_lesen(event: {
 	platform?: unknown;
 	getClientAddress?: () => string;
 }): string | null {
-	const sock = (event.platform as { req?: { socket?: { remoteAddress?: string } } } | undefined)
-		?.req?.socket?.remoteAddress;
-	if (sock) return sock;
+	const { req } = (event.platform ?? {}) as { req?: { socket?: { remoteAddress?: string } } };
+	if (req) return req.socket?.remoteAddress ?? null;
 	try {
 		return event.getClientAddress?.() ?? null;
 	} catch {
@@ -319,12 +322,13 @@ export async function ha_benutzer_zulassen(
 		if (!einladungToken) return null;
 		return db
 			.transaction(async (tx) => {
+				// Erst einlösen, wie in konten.ts.
+				if (!(await einladung_einloesen(tx, einladungToken, vorhanden.id))) throw new EinladungUngueltigFehler();
 				const [zurueck] = await tx
 					.update(benutzer)
 					.set({ entferntAm: null, anzeigename: ha.anzeigename || vorhanden.anzeigename, zuletztGesehenAm: new Date() })
 					.where(eq(benutzer.id, vorhanden.id))
 					.returning();
-				if (!(await einladung_einloesen(tx, einladungToken, vorhanden.id))) throw new EinladungUngueltigFehler();
 				return zurueck;
 			})
 			.catch((f) => {

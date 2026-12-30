@@ -15,6 +15,7 @@
  */
 import { createHash, randomBytes } from 'node:crypto';
 import { eq } from 'drizzle-orm';
+import { absender } from './absender';
 import { db } from './db';
 import { benutzer } from './db/schema';
 import { schluessel_ausstellen, schluessel_platz, type ApiBereich } from './api_schluessel';
@@ -58,7 +59,7 @@ export function cli_vergessen() {
 export function cli_beginnen(name_roh: string, bereich: ApiBereich, adresse: string, jetzt = Date.now()) {
 	aufraeumen(jetzt);
 	// Erst die Warteschlange: Ist sie voll, soll der Versuch nicht auch noch zählen.
-	if (anfragen.size >= OFFEN_HOECHSTENS || !beginne.erlaubt(adresse, jetzt)) {
+	if (anfragen.size >= OFFEN_HOECHSTENS || !beginne.erlaubt(absender(adresse), jetzt)) {
 		throw new Fachfehler('Zu viele Anfragen. Bitte in ein paar Minuten noch einmal versuchen.', 429);
 	}
 	// Der Name kommt von außen und steht auf der Seite: eine Zeile, ohne Steuerzeichen.
