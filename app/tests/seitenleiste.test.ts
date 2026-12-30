@@ -209,8 +209,8 @@ describe('Falsche Adresse', () => {
 	});
 
 	it('nennt der Hinweis die Option der App statt .env und docker compose', () => {
-		expect(falsche_adresse('http://nas.local:3000', EIGENE)).toBe(
-			'Styr ist auf https://styr.example.org eingestellt, du hast http://nas.local:3000 geöffnet. Unter dieser Adresse klappt das Anmelden nicht. Trag http://nas.local:3000 in Home Assistant in den Einstellungen der App Styr unter „Öffentliche Adresse (ORIGIN, optional)“ ein und starte die App neu.'
+		expect(falsche_adresse('https://neu.example.org', EIGENE)).toBe(
+			'Styr ist auf https://styr.example.org eingestellt, du hast https://neu.example.org geöffnet. Unter dieser Adresse klappt das Anmelden nicht. Trag https://neu.example.org in Home Assistant in den Einstellungen der App Styr unter „Öffentliche Adresse (ORIGIN, optional)“ ein und starte die App neu.'
 		);
 		// Ohne Option nennt der Server eine Adresse, die niemand eingestellt hat.
 		const leer = falsche_adresse('http://nas.local:3000', null);
@@ -219,7 +219,9 @@ describe('Falsche Adresse', () => {
 		expect(leer).toMatch(/ Das Feld erscheint dort erst mit „Nicht verwendete optionale Konfigurationsoptionen einblenden“\.$/);
 		expect(braucht_adresse('Das Abo braucht')).toMatch(/ Beide Felder erscheinen dort erst mit „Deaktivierte Ports einblenden“ und „Nicht verwendete optionale Konfigurationsoptionen einblenden“\.$/);
 		const hinweis = readFileSync('src/lib/components/AdressHinweis.svelte', 'utf8');
-		expect(hinweis).toMatch(/\{#if falsch\.ha_app\}\s*\{falsche_adresse\(/);
+		expect(hinweis).toMatch(/\{:else if falsch\.ha_app\}\s*\{falsche_adresse\(/);
+		// Auf HTTPS eingestellt und ohne geöffnet: Wer dann umstellt, macht ohne HTTPS weiter.
+		expect(hinweis).toMatch(/falsch\.ha_app !== 'ohne-adresse' && dort_oeffnen\(falsch\.erwartet, falsch\.hier\)[^]*Öffne stattdessen <a href=\{falsch\.erwartet\}>/);
 	});
 });
 

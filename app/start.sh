@@ -37,14 +37,11 @@ if [ -z "${VAPID_PUBLIC_KEY:-}" ] || [ -z "${VAPID_PRIVATE_KEY:-}" ]; then
 	fi
 fi
 
-# Web Push braucht eine Kontaktadresse. Ohne eigene nimmt Styr die
-# eigene Adresse, wenn sie https ist, sonst die Projektseite.
+# Der Push-Dienst verlangt eine Kontaktadresse. Ohne eigene nennt Styr die
+# Projektseite. Mit ORIGIN nähme Apple keine Mitteilung an, wenn es den Namen
+# nur zu Hause gibt (haus.lan, nas.local), und es verriete, wo Styr läuft.
 if [ -n "${VAPID_PUBLIC_KEY:-}" ] && [ -z "${VAPID_SUBJECT:-}" ]; then
-	case "${ORIGIN:-}" in
-		https://*) VAPID_SUBJECT=$ORIGIN ;;
-		*) VAPID_SUBJECT=https://sty.re ;;
-	esac
-	export VAPID_SUBJECT
+	export VAPID_SUBJECT=https://sty.re
 fi
 
 echo "Styr: Migrationen einspielen …"

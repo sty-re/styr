@@ -3,6 +3,7 @@
  * hier wirklich, nur verschickt wird nichts: An einem Kontakt, den es nicht nimmt,
  * scheiterte sonst jede Mitteilung mit einem Fehler 500.
  */
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { db } from '#lib/server/db';
 import { benutzer, pushAnmeldung } from '#lib/server/db/schema';
@@ -75,12 +76,12 @@ it.each(['Anna', 'styr.example.net', 'http://styr.example.net', 'https://localho
 	}
 );
 
-it('die Vorgabe ist die eigene Adresse, wenn sie mit https beginnt, wie in start.sh', async () => {
-	vi.stubEnv('ORIGIN', 'https://styr.example.net/');
-	expect((await mit('Anna')).kontakt).toBe('https://styr.example.net');
-	vi.resetModules();
-	vi.stubEnv('ORIGIN', 'http://192.168.1.20:3000');
+it('die eigene Adresse geht nie an den Push-Dienst: Apple lehnt Namen ab, die es nur zu Hause gibt', async () => {
+	vi.stubEnv('ORIGIN', 'https://nas.local:3000');
 	expect((await mit('Anna')).kontakt).toBe('https://sty.re');
+	const start = readFileSync(new URL('../start.sh', import.meta.url), 'utf8');
+	expect(start).toContain('export VAPID_SUBJECT=https://sty.re\n');
+	expect(start).not.toMatch(/VAPID_SUBJECT=\S*ORIGIN/);
 });
 
 it('ohne Kontakt bleiben Mitteilungen aus, und mit unbrauchbaren Schlüsseln auch, ohne Fehler bei jedem Versuch', async () => {

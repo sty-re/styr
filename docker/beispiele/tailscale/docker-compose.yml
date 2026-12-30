@@ -28,13 +28,15 @@ services:
       # ein Auth-Key. Er steht dann im Klartext in .env.
       TS_AUTHKEY: ${TS_AUTHKEY:-}
     volumes:
-      - ./ts-state:/var/lib/tailscale
-      - ./serve.json:/config/serve.json:ro
+      # z: Mit SELinux, etwa auf Fedora, dürfen die Container sonst nicht hinein.
+      - ./ts-state:/var/lib/tailscale:z
+      - ./serve.json:/config/serve.json:ro,z
       - /dev/net/tun:/dev/net/tun
     cap_add:
       - NET_ADMIN
       - NET_RAW
     logging:
+      driver: json-file
       options: { max-size: '20m', max-file: '3' }
 
   styr:
@@ -53,9 +55,7 @@ services:
         condition: service_started
       styr-db:
         condition: service_healthy
-    env_file:
-      - path: .env
-        required: false
+    env_file: .env
     environment:
       ORIGIN: ${ORIGIN:?ORIGIN in .env setzen, z. B. https://styr.tailnet-name.ts.net}
       TZ: ${TZ:-Europe/Berlin}
@@ -66,8 +66,9 @@ services:
       ADDRESS_HEADER: x-forwarded-for
       STYR_DB_HOST: styr-db
     volumes:
-      - ./geheim:/geheim
+      - ./geheim:/geheim:z
     logging:
+      driver: json-file
       options: { max-size: '20m', max-file: '3' }
 
   styr-db:
@@ -89,6 +90,9 @@ services:
         chmod 750 /geheim
         chown 70:1001 /geheim/db_passwort
         chmod 440 /geheim/db_passwort
+        # Eine neue Datenbank gleich ganz auf die Platte schreiben. Fiele kurz darauf
+        # der Strom aus, ließe sie sonst niemanden mehr hinein.
+        echo sync > /docker-entrypoint-initdb.d/sync.sh
         exec docker-entrypoint.sh "$$@"
       - sh
     command: [postgres]
@@ -100,14 +104,15 @@ services:
     volumes:
       # Ab Postgres 18 auf /var/lib/postgresql, nicht auf .../data.
       # ./postgres gehört danach uid 70: kein `chown -R` über den Ordner.
-      - ./postgres:/var/lib/postgresql
-      - ./geheim:/geheim
+      - ./postgres:/var/lib/postgresql:z
+      - ./geheim:/geheim:z
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U styr -d styr']
-      interval: 10s
+      interval: 5s
       timeout: 5s
-      retries: 5
-      start_period: 30s
-      start_interval: 2s
+      retries: 10
+      # Auf einer langsamen SD-Karte dauert der erste Start Minuten.
+      start_period: 5m
     logging:
+      driver: json-file
       options: { max-size: '20m', max-file: '3' }

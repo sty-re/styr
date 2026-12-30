@@ -77,11 +77,12 @@ den entdeckten Eintrag **Styr**.
 Mehr dazu in [styr-homeassistant](https://github.com/sty-re/styr-homeassistant)
 und unter [docs.sty.re/home-assistant](https://docs.sty.re/home-assistant/).
 
-**Mit Docker Compose** auf einem eigenen Server:
+**Mit Docker Compose** auf einem eigenen Server, Docker ab 24 und Compose ab 2.20:
 
 ```sh
-mkdir styr && cd styr
+mkdir -p styr/sicherungen && cd styr
 curl -fsSLo docker-compose.yml https://raw.githubusercontent.com/sty-re/styr/main/docker/docker-compose.yml
+touch .env && chmod 600 .env
 ```
 
 **Nur bei Zugriff von einem anderen Gerät** die Browseradresse vor dem Start
@@ -94,7 +95,7 @@ echo 'ORIGIN=http://192.168.1.20:3000' >> .env
 Starte Styr anschließend mit Docker Compose.
 
 ```sh
-docker compose up -d --wait --wait-timeout 240
+docker compose up -d --wait --wait-timeout 420
 ```
 
 Öffne genau die Adresse aus `ORIGIN` und lege gleich das erste Konto an.

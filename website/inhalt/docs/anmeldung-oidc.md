@@ -11,6 +11,13 @@ Styr meldet Personen selbst über OpenID Connect an, ohne vorgeschalteten Proxy.
 
 Mit OIDC sind die lokalen Konten mit Passwort aus, es sei denn, `LOKALE_KONTEN=an` ist gesetzt. Gibt es nur OIDC, führt die Anmeldeseite gleich zum Anbieter. Gibt es beides, steht unter dem Formular „Mit … anmelden“.
 
+**Gibt es schon Konten mit Passwort,** ordnet Styr sie dem Anbieter nicht zu. Wer sich darüber anmeldet, bekommt ein neues Konto. So steigt ihr um:
+
+1. Setze neben den Werten für OIDC auch `LOKALE_KONTEN=an`. Sonst kommt niemand mehr hinein.
+2. Lade unter **Einstellungen › Personen** jede Person noch einmal ein, auch dich selbst.
+3. Jede meldet sich ab, öffnet ihren Link und tippt unter dem Formular auf **Mit … annehmen**. Das Formular selbst legt wieder ein Konto mit Passwort an. Danach schaltet jede auf ihren Geräten die Mitteilungen wieder ein.
+4. Sind alle drin, entfernst du die alten Konten und nimmst `LOKALE_KONTEN=an` wieder heraus. Hatte ein altes Konto Pleje oder Kvit verbunden, verbindest du danach neu.
+
 ## Beim Anbieter
 
 - **Redirect-URI:** die Adresse von Styr mit `/anmelden/rueckruf`, also `<ORIGIN>/anmelden/rueckruf`. Zum Beispiel `https://styr.example.org/anmelden/rueckruf`.
@@ -30,16 +37,18 @@ Styr liest diese Ansprüche aus dem ID-Token oder der Userinfo:
 
 ## In Styr
 
-Im Abschnitt `environment` von `styr` in der Compose-Datei:
+In die `.env` neben der `docker-compose.yml`:
 
-```yaml
-OIDC_ISSUER: https://auth.example.org/application/o/styr/
-OIDC_CLIENT_ID: styr
-OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET}
-OIDC_NAME: Authentik
+```env
+OIDC_ISSUER=https://auth.example.org/application/o/styr/
+OIDC_CLIENT_ID=styr
+OIDC_CLIENT_SECRET=…
+OIDC_NAME=Authentik
 ```
 
-Das Secret steht dann in der `.env` als `OIDC_CLIENT_SECRET=…`. Nach `docker compose up -d` prüft Styr die Werte beim Start. Ist nur eine der beiden Pflichtangaben gesetzt, startet der Container nicht und sagt im Log, was fehlt.
+Stehen sie bei dir noch in der Compose-Datei, übertrage sie in die `.env`, bevor du eine neue Compose-Datei lädst. Sonst sind sie danach weg, und niemand kommt mehr über den Anbieter hinein.
+
+Enthält ein Wert `$` oder ein Leerzeichen mit `#`, setzt du ihn in einfache Anführungszeichen. Nach `docker compose up -d` prüft Styr die Werte beim Start. Ist nur eine der beiden Pflichtangaben gesetzt, startet der Container nicht und sagt im Log, was fehlt.
 
 | Variable | Bedeutung |
 |---|---|
@@ -57,7 +66,7 @@ Genaue Beschreibungen stehen unter [Umgebungsvariablen](/umgebungsvariablen/).
 
 ## Wer ein Konto anlegen darf
 
-Wer schon ein Konto hat, darf sich immer anmelden. Die erste Anmeldung in einem leeren Styr legt das erste Konto an. In der [App für Home Assistant](/home-assistant/) entsteht es stattdessen beim ersten Öffnen in der Seitenleiste. Für alle anderen gilt:
+Wer sich schon einmal über den Anbieter angemeldet hat, darf das immer wieder. Die erste Anmeldung in einem leeren Styr legt das erste Konto an. In der [App für Home Assistant](/home-assistant/) entsteht es stattdessen beim ersten Öffnen in der Seitenleiste. Für alle anderen gilt:
 
 - `OIDC_ANMELDUNG=eingeladen` (Standard): ein neues Konto nur mit einer [Einladung](/erstes-konto/#weitere-personen-einladen) oder wenn die Person zu `OIDC_GRUPPEN` oder `OIDC_EMAILS` passt.
 - `OIDC_ANMELDUNG=alle`: jede Person, die der Anbieter durchlässt. Sind `OIDC_GRUPPEN` oder `OIDC_EMAILS` gesetzt, nur wer dazu passt.
@@ -77,11 +86,11 @@ Regelt schon der Anbieter, wer sich bei Styr anmelden darf, passt `OIDC_ANMELDUN
 7. Für den täglichen Abgleich unter **Advanced protocol settings** bei den Scopes die Zuordnung für `offline_access` hinzufügen. Ohne sie gibt Authentik kein Refresh-Token heraus.
 8. Speichern.
 
-```yaml
-OIDC_ISSUER: https://auth.example.org/application/o/styr/
-OIDC_CLIENT_ID: <Client ID>
-OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET}
-OIDC_NAME: Authentik
+```env
+OIDC_ISSUER=https://auth.example.org/application/o/styr/
+OIDC_CLIENT_ID=<Client ID>
+OIDC_CLIENT_SECRET=<Client Secret>
+OIDC_NAME=Authentik
 ```
 
 Der Issuer enthält den Slug der Anwendung. Authentik liefert die Gruppen mit dem Scope `profile` im Anspruch `groups`, `OIDC_GRUPPEN` funktioniert also ohne weitere Einstellung.
@@ -94,11 +103,11 @@ Der Issuer enthält den Slug der Anwendung. Authentik liefert die Gruppen mit de
 4. Unter **Valid redirect URIs** `https://styr.example.org/anmelden/rueckruf` eintragen und speichern.
 5. Das Secret steht im Reiter **Credentials**.
 
-```yaml
-OIDC_ISSUER: https://sso.example.org/realms/<realm>
-OIDC_CLIENT_ID: styr
-OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET}
-OIDC_NAME: Keycloak
+```env
+OIDC_ISSUER=https://sso.example.org/realms/<realm>
+OIDC_CLIENT_ID=styr
+OIDC_CLIENT_SECRET=<Secret>
+OIDC_NAME=Keycloak
 ```
 
 `offline_access` ist in Keycloak ein optionaler Scope, den Styr von selbst anfragt.
@@ -112,15 +121,15 @@ Für `OIDC_GRUPPEN` braucht Keycloak einen Mapper: Im Client unter **Client scop
 3. Auf dem Reiter **General** das Client-Secret kopieren, es erscheint nur einmal. Die Client-ID steht unter **Connection details**.
 4. Im Reiter **Access** festlegen, wer sich anmelden darf (**Selected groups** oder **All users**), und speichern. Ein neuer Client lässt sonst niemanden herein.
 
-```yaml
-OIDC_ISSUER: https://id.example.org
-OIDC_CLIENT_ID: <Client ID>
-OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET}
-OIDC_NAME: Pocket ID
-OIDC_ANMELDUNG: alle
+```env
+OIDC_ISSUER=https://id.example.org
+OIDC_CLIENT_ID=<Client ID>
+OIDC_CLIENT_SECRET=<Client Secret>
+OIDC_NAME=Pocket ID
+OIDC_ANMELDUNG=alle
 ```
 
-Der Issuer ist die Adresse von Pocket ID selbst. Weil Pocket ID im Reiter **Access** schon regelt, wer hineinkommt, passt `OIDC_ANMELDUNG: alle`. Den Anspruch `groups` gibt Pocket ID nur mit dem Scope `groups` heraus. Wer `OIDC_GRUPPEN` nutzen will, setzt zusätzlich `OIDC_SCOPES: openid profile email groups offline_access`.
+Der Issuer ist die Adresse von Pocket ID selbst. Weil Pocket ID im Reiter **Access** schon regelt, wer hineinkommt, passt `OIDC_ANMELDUNG=alle`. Den Anspruch `groups` gibt Pocket ID nur mit dem Scope `groups` heraus. Wer `OIDC_GRUPPEN` nutzen will, setzt zusätzlich `OIDC_SCOPES=openid profile email groups offline_access`.
 
 ## Andere Anbieter
 

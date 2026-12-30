@@ -163,21 +163,6 @@
 		return () => window.removeEventListener('scroll', rollen);
 	});
 
-	/*
-	 * Offline-Mittelweg (2026-12-05): Verbindung beobachten, wartende
-	 * Haken nachsenden, und beim Wechsel in den Hintergrund die Liste
-	 * frisch merken lassen – das ist meist der Moment vor dem Laden.
-	 */
-	onMount(() => {
-		const aus = verbindung_beobachten();
-		const versteckt = () => document.visibilityState === 'hidden' && liste_merken_lassen();
-		document.addEventListener('visibilitychange', versteckt);
-		return () => {
-			aus();
-			document.removeEventListener('visibilitychange', versteckt);
-		};
-	});
-
 	/* Ein Rezept, das ohne Netz im Gerät blieb, geht hoch, auch wenn der Editor längst zu ist. */
 	onMount(() => {
 		const wer = page.data.benutzer?.id;
@@ -271,6 +256,27 @@
 	 * das Aufnehmen beim Kochen (rezepte/[id]/aufnehmen).
 	 */
 	const station = $derived(pfad_ohne.startsWith('/vorrat/station') || /^\/rezepte\/(?:[^/]+\/)?aufnehmen/.test(pfad_ohne));
+
+	/*
+	 * Offline-Mittelweg (2026-12-05): Verbindung beobachten, wartende
+	 * Haken nachsenden, und beim Wechsel in den Hintergrund die Liste
+	 * frisch merken lassen – das ist meist der Moment vor dem Laden.
+	 *
+	 * Erst wenn jemand angemeldet ist (2026-12-30): Vorher leitet /live um,
+	 * und nach dem Anmelden stand bis zu eine Minute „Ohne Verbindung“ da.
+	 * Die Scanstation ist keine Person, darf aber mithören.
+	 */
+	const hoert_zu = $derived(Boolean(page.data.benutzer) || station);
+	$effect(() => {
+		if (!hoert_zu) return;
+		const aus = untrack(verbindung_beobachten);
+		const versteckt = () => document.visibilityState === 'hidden' && liste_merken_lassen();
+		document.addEventListener('visibilitychange', versteckt);
+		return () => {
+			aus();
+			document.removeEventListener('visibilitychange', versteckt);
+		};
+	});
 
 	/** Der Rezepteditor füllt am Telefon den Bildschirm, ab 768 px bleibt die Seitenleiste daneben. */
 	const editor = $derived(/^\/rezepte\/[^/]+\/bearbeiten/.test(pfad_ohne));

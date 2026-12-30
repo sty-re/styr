@@ -2,7 +2,7 @@
  * Personen entfernen und zurückholen (styr-intern #94) und der Link zum neuen
  * Passwort (styr-intern #93), lib/server/personen.ts.
  */
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { db } from '#lib/server/db';
 import { apiSchluessel, benutzer, kauf, lebensmittel, passwortLink, pushAnmeldung, sitzung } from '#lib/server/db/schema';
@@ -10,16 +10,18 @@ import { konfig_setzen } from '#lib/server/anmeldung_konfig';
 import { bremse_zuruecksetzen, lokal_anmelden, passwort_hashen } from '#lib/server/passwort';
 import { konto_mit_einladung, oidc_zulassen } from '#lib/server/konten';
 import { einladung_anlegen } from '#lib/server/einladung';
+import { kvit_annehmen, kvit_lesen } from '#lib/server/kvit';
 import { AnmeldeFehler } from '#lib/server/anmeldefehler';
-import { ansprueche_lesen, sitzung_pruefen, sitzungs_hash } from '#lib/server/auth';
+import { ansprueche_lesen, SITZUNGSDAUER_MS, sitzung_pruefen, sitzungs_hash } from '#lib/server/auth';
 import { GET as ereignisse_get } from '../src/routes/api/v1/ereignisse/+server';
-import { schluessel_anlegen, schluessel_pruefen } from '#lib/server/api_schluessel';
+import { schluessel_anlegen, schluessel_pruefen, system_schluessel_anlegen } from '#lib/server/api_schluessel';
 import {
 	passwort_link_anlegen,
 	passwort_link_lesen,
 	passwort_neu_setzen,
 	person_entfernen,
 	person_zurueckholen,
+	personen_lesen,
 	PersonFehler
 } from '#lib/server/personen';
 import { actions as personen_aktionen, load as personen_laden } from '../src/routes/einstellungen/personen/+page.server';
@@ -139,11 +141,45 @@ describe('Person entfernen (styr-intern #94)', () => {
 		expect(ende).toBe(true);
 	});
 
+	it('nennt vorher die Verbindungen, die mit ihr enden', async () => {
+		const [anna, bo] = [await lokale_person('anna'), await lokale_person('bo')];
+		await system_schluessel_anlegen('Pleje', 'haushalt', { fuer: 'pleje', von: anna.id });
+		// Kvit kommt mit dem Schlüssel herein, den Styr ihm beim Verbinden ausstellt (kvit.ts).
+		const kvit = await system_schluessel_anlegen('Kvit', 'kassenbon', { von: anna.id });
+		const herkunft = (id: string) => ({ id, fuer: null, von: anna.id, ueber: null }) as never;
+		await kvit_annehmen({ url: 'http://kvit:3000', link: null, instanz_id: null }, herkunft(kvit.id));
+		// Klopft gerade jemand, steht noch keine Verbindung.
+		await system_schluessel_anlegen('Pleje', 'klopfen', { fuer: 'pleje', von: bo.id });
+		await schluessel_anlegen(bo.id, 'Kurzbefehl');
+		const verbindet = async () => Object.fromEntries((await personen_lesen()).personen.map((p) => [p.benutzername, p.verbindet]));
+		expect(await verbindet()).toEqual({ anna: ['Kvit', 'Pleje'], bo: [] });
+		await person_entfernen(anna.id, bo.id);
+		expect(await verbindet()).toEqual({ bo: [] });
+		expect(await kvit_lesen()).toBeNull();
+		// Von Hand verbunden, mit einem eigenen Schlüssel: Auch der endet mit der Person.
+		await schluessel_anlegen(bo.id, 'Kvit', 'haushalt');
+		const [eigener] = await db.select().from(apiSchluessel).where(eq(apiSchluessel.name, 'Kvit'));
+		await kvit_annehmen({ url: 'http://kvit:3000', link: null, instanz_id: null }, herkunft(eigener.id));
+		expect(await verbindet()).toEqual({ bo: ['Kvit'] });
+	});
+
 	it('lässt sich nicht selbst entfernen', async () => {
 		const jan = await lokale_person('jan');
 		await expect(person_entfernen(jan.id, jan.id)).rejects.toBeInstanceOf(PersonFehler);
 		const { wert } = await aktion(personen_aktionen, 'entfernen', { id: jan.id }, jan);
 		expect(wert).toMatchObject({ status: 400 });
+	});
+
+	it('die 90 Tage einer Sitzung zählen ab dem letzten Öffnen', async () => {
+		const anna = await lokale_person('anna');
+		await sitzungen(anna.id, 'handy');
+		const in_tagen = (tage: number) => db.update(sitzung).set({ laeuftAbAm: new Date(Date.now() + tage * 86_400_000) });
+		await in_tagen(88);
+		// Lässt sich das gerade nicht eintragen, gilt die Anmeldung trotzdem.
+		vi.spyOn(db, 'update').mockImplementationOnce(() => ({ set: () => ({ where: () => Promise.reject(new Error('No space left on device')) }) }) as never);
+		expect(await sitzung_pruefen('handy')).toEqual({ benutzer: expect.objectContaining({ id: anna.id }) });
+		expect((await sitzung_pruefen('handy'))?.verlaengert_bis?.getTime()).toBeGreaterThan(Date.now() + SITZUNGSDAUER_MS - 60_000);
+		expect((await sitzung_pruefen('handy'))?.verlaengert_bis).toBeUndefined();
 	});
 
 	it('sperrt auch eine Sitzung oder einen Schlüssel, die beim Entfernen durchrutschen', async () => {

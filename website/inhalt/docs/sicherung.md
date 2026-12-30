@@ -13,32 +13,109 @@ Die Befehle gehen von der Compose-Datei aus der [Installation](/installation/) a
 
 ## Nächtliche Sicherung
 
-Mit der Standarddatei läuft ein dritter Dienst. Er sichert zwischen 3 und 4 Uhr
-die mitgelieferte Datenbank und das Volume `geheim`. Er prüft den Dump und
-löscht erst nach einer erfolgreichen Sicherung Stände ab 30 Tagen.
-Pro Tag gibt es einen Stand. Vorzeitig sichern geht mit
+Hast du mit 0.3.1 oder früher angefangen, gilt dieser Abschnitt erst, wenn du die
+[Compose-Datei erneuert](/aktualisieren/#die-compose-datei-erneuern) hast.
+
+Mit der Standarddatei läuft ein dritter Dienst. Er sichert jede Nacht nach 3 Uhr
+die mitgelieferte Datenbank und das Volume `geheim` in den Ordner `sicherungen`.
+War der Rechner da aus, holt er es kurz nach dem Einschalten nach. Er prüft jede
+Sicherung und löscht danach, was 30 Tage alt ist. Die sieben jüngsten bleiben immer.
+Von Hand, etwa vor einem Update, geht es mit
 `docker compose run --rm sicherung jetzt`. Die Meldungen stehen in
-`docker compose logs sicherung`.
+`docker compose logs sicherung`. Ist die Platte voll, steht auch dort nichts.
+Sieh deshalb ab und zu mit `ls sicherungen` nach, ob es einen Stand von heute gibt.
+
+Ein anderer, eigener Ordner, etwa auf einer zweiten Platte, steht in der `.env`:
+`SICHERUNGEN=/mnt/platte/styr`. Leg ihn vorher selbst an, sonst gehört er root. Er ist
+dann überall gemeint, wo hier `sicherungen` steht. Die Platte muss eingehängt sein,
+bevor Docker startet, sonst landet alles ohne Meldung auf der Systemplatte.
+`findmnt -T /mnt/platte/styr` zeigt, wo es wirklich liegt. Auf einer Freigabe mit Samba geht es genauso, mit NFS nur, wenn root dort schreiben darf (`no_root_squash`). Probier es gleich mit `docker compose run --rm sicherung jetzt`.
+
+Fällt mitten im Sichern der Strom aus, bleibt ein Ordner `.teil-…` liegen, den nur
+`ls -A sicherungen` zeigt. Läuft gerade keine Sicherung, löscht ihn
+`rm -rf sicherungen/.teil-*`.
+
+Fotos stecken in jedem Stand. 100 Rezeptfotos sind etwa 40 MB, in 30 Ständen gut
+1 GB.
 
 Kopiere `sicherungen/`, deine `.env` und die Compose-Dateien, auch eine
 `docker-compose.override.yml`, regelmäßig verschlüsselt auf einen anderen
-Rechner. Die Dateien enthalten Schlüssel.
+Rechner. Auf eine zweite Platte geht es im Ordner der App mit
+`cp -rf sicherungen .env docker-compose*.yml /mnt/kopie/styr/`, auch jedes weitere Mal. Den
+Zielordner legst du vorher an.
+
+Die Dateien enthalten Schlüssel. Lesen darf sie nur, wem der Ordner
+`sicherungen` gehört. Hat Docker ihn angelegt, ist das root. Dann führst du hier
+einmal `sudo chown -R "$USER" sicherungen` aus, das gilt auch für die nächsten.
+Auf FAT, exFAT, NTFS und Netzfreigaben hilft das nicht: Dort liest sie, wer die Platte
+oder Freigabe öffnen darf.
 Für eine externe Datenbank brauchst du eine eigene Sicherung.
 
-Auf einem leeren Rechner vor dem ersten Start die Dateien zurückkopieren.
-Steht in der `docker-compose.override.yml` ein gemeinsames Netz, legst du es
-zuerst an, etwa mit `docker network create bryggers`.
-Das Datum aus `sicherungen/styr-JJJJ-MM-TT` einsetzen.
+### Eine Sicherung zurückspielen
+
+`ls sicherungen` zeigt, was es gibt. Hinter `zurueck` kommt, was hinter `styr-`
+steht. Die zweite Sicherung eines Tages, etwa die vor einem Update, trägt auch die
+Uhrzeit. Auf **demselben Rechner**:
 
 ```sh
-docker compose run --rm sicherung zurueck 2026-12-28 &&
-docker compose up -d
+docker compose run --rm sicherung zurueck 2026-12-28-0915 ersetzen &&
+docker compose up -d --force-recreate
 ```
 
-Der erste Befehl startet die Datenbank, prüft die Prüfsummen und spielt den
-Stand in einer Transaktion ein. Die Datenbank behält ihr neues Passwort.
-Die Schlüssel für Mitteilungen kommen aus der Sicherung. Bei vorhandenen
-Tabellen bricht der Befehl ab.
+Mit `ersetzen` sichert der erste Befehl zuerst, was jetzt da steht. Der alte Stand
+kommt erst an dessen Stelle, wenn er ganz eingespielt ist. Was jemand in diesen Sekunden
+einträgt, geht verloren. Personen, Passwörter, Anmeldungen und Schlüssel sind danach wieder
+die von damals: Wen du seitdem entfernt hast, den entfernst du noch einmal. Es braucht Platz für eine weitere Sicherung und für die
+Datenbank ein zweites Mal. Fällt dabei der Strom aus, führst du beide Befehle noch
+einmal aus.
+
+Passt alles, sicherst du gleich noch einmal mit `docker compose run --rm sicherung jetzt`.
+Sonst ist der jüngste Stand bis zur Nacht der, den du gerade verworfen hast.
+
+**Startet die Datenbank nicht mehr, oder scheitert schon das Sichern,** gib ihr nach einem
+Stromausfall zuerst ein paar Minuten, und sieh mit `df -h` nach, ob die Platte voll ist.
+Dann machst du Platz, etwa mit `docker image prune -f`, und versuchst es noch einmal.
+Hilft beides nicht, prüfst du die Sicherung, die du haben willst:
+
+```sh
+(cd sicherungen/styr-2026-12-28-0915 && sha256sum -c SHA256SUMS)
+```
+
+Steht hinter jeder Datei `OK`, löschst du die Datenbank mit `docker compose down -v` und
+führst die beiden Befehle noch einmal aus. Alles, was seit dieser Sicherung dazukam, ist
+dann weg. Der Ordner `sicherungen` bleibt liegen.
+
+### Eine Sicherung prüfen
+
+Ohne `ersetzen` liest `docker compose run --rm sicherung zurueck 2026-12-28-0915` den ganzen Stand und meldet, ob er in Ordnung oder beschädigt ist. Solange hier Daten stehen, ändert der Befehl nichts.
+
+**Probier sie nicht in einem zweiten Ordner auf demselben Rechner aus.** Der Name `styr` steht fest in der Compose-Datei, deshalb gehört auch der zweite Ordner zu deinem laufenden Styr: `docker compose up -d` übernimmt dort die echte Datenbank, `docker compose down -v` löscht sie. Ein zweites, eigenes Styr braucht vor dem ersten Start in seiner `.env` `COMPOSE_PROJECT_NAME=styr-zwei`, einen anderen Port, etwa `STYR_PORT=3099`, und das passende `ORIGIN`. Steht dort `SICHERUNGEN`, nimmt es einen anderen Ordner, sonst sichert nachts nur eins von beiden. Steht in einer mitkopierten `docker-compose.override.yml` das Netz `bryggers`, nimmst du es dort heraus. Sonst heißen für die anderen Apps beide `styr`.
+
+### Auf einen neuen Rechner umziehen
+
+Läuft der alte noch, führst du dort zuerst
+`docker compose run --rm sicherung jetzt && docker compose down` aus. Sonst fehlt, was seit
+der Nacht dazukam, und beide schicken Mitteilungen.
+
+Dann kopierst du die Dateien vor dem ersten Start auf den neuen. Steht in der
+`docker-compose.override.yml` ein gemeinsames Netz, legst du es zuerst an, etwa mit
+`docker network create bryggers`. Heißt der Rechner jetzt anders, änderst du `ORIGIN` in
+der `.env`, ebenso einen Pfad in `SICHERUNGEN`. Dann spielst du den jüngsten Stand ein:
+
+```sh
+docker compose run --rm sicherung zurueck 2026-12-28-0915 &&
+docker compose up -d --force-recreate
+```
+
+**Hast du nur den Ordner `sicherungen`,** folgst du der
+[Installation](/installation/) bis vor `docker compose up -d` und legst ihn dann
+in den Ordner der App. Was sonst in der `.env` stand, trägst du neu ein.
+Dann kommen die beiden Befehle darüber.
+
+Die Geräte behalten ihre Mitteilungen, die Schlüssel dafür stecken in der Sicherung.
+Bei einer neuen Adresse legst du Styr auf jedem Telefon neu auf den Home-Bildschirm und
+schaltest die Mitteilungen dort wieder ein. In Home Assistant trägst du die neue Adresse über
+**Neu konfigurieren** ein.
 
 ## Alternative mit eigener Sicherung
 
@@ -62,15 +139,15 @@ docker run --rm -v styr_geheim:/geheim:ro alpine \
   tar czf - -C /geheim . > geheim-$(date +%Y%m%d).tar.gz
 ```
 
-Dazu die `docker-compose.yml` und, falls vorhanden, die `.env`. Dump, `.env` und das Archiv enthalten Schlüssel und Sitzungen: nicht für andere lesbar ablegen und nicht auf demselben Rechner allein aufbewahren.
+Dazu die `docker-compose.yml` und die `.env`. Dump, `.env` und das Archiv enthalten Schlüssel und Sitzungen: nicht für andere lesbar ablegen und nicht auf demselben Rechner allein aufbewahren.
 
 Für tägliche Sicherungen per Cron liegt im Repo ein Skript, das den Dump prüft und alte Sicherungen nach 30 Tagen löscht: [backup_run.sh](https://github.com/sty-re/styr/blob/main/docker/beispiele/tailscale/backup_run.sh). Es ist für den Aufbau mit Tailscale geschrieben, die Einstellungen stehen im Kopf.
 
-## Wiederherstellen
+### Einen eigenen Dump zurückspielen
 
-Auf einem frischen Server oder nach einem Verlust der Volumes:
+Das gilt nur für Dumps, die du selbst angelegt hast. Auf einem frischen Server oder nach einem Verlust der Volumes:
 
-1. `docker-compose.yml` und, falls vorhanden, `.env` in einen leeren Ordner legen. Sind von vorher noch Reste da, erst `docker compose down -v`.
+1. `docker-compose.yml` und `.env` in einen leeren Ordner legen. Hattest du keine, legt `touch .env` eine leere an. **Läuft Styr auf diesem Rechner schon,** folgst du stattdessen [Über einen bestehenden Stand](#ueber-einen-bestehenden-stand): Auch der leere Ordner gehört zu ihm, und `docker compose down -v` löscht es. Sind auf dem neuen Rechner von einem früheren Versuch noch Reste da, erst `docker compose down -v`.
 2. Die Volumes anlegen, ohne etwas zu starten, und `geheim` zurückspielen, bevor die Datenbank zum ersten Mal startet:
 
    ```sh
@@ -97,13 +174,12 @@ Auf einem frischen Server oder nach einem Verlust der Volumes:
    docker compose up -d
    ```
 
-### Über einen bestehenden Stand
+#### Über einen bestehenden Stand
 
-Soll eine Sicherung einen laufenden Stand ersetzen, erst Styr anhalten und die Datenbank leeren, dann mit Schritt 4 weitermachen:
+Soll ein eigener Dump einen laufenden Stand ersetzen, erst Styr anhalten und die Datenbank leeren, dann mit Schritt 4 weitermachen. Was seit der Sicherung eingetragen wurde, ist danach weg:
 
 ```sh
-docker compose stop styr
+gunzip -t styr-JJJJMMTT.sql.gz &&
+docker compose stop styr &&
 docker compose exec -T db psql -U styr -d postgres -c 'DROP DATABASE styr' -c 'CREATE DATABASE styr'
 ```
-
-Was seit der Sicherung eingetragen wurde, ist danach weg.

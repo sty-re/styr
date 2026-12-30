@@ -5,7 +5,7 @@
  *
  * Alles hier meldet die Änderung selbst.
  */
-import { and, asc, desc, eq, gte, inArray, isNull, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, inArray, isNull, ne, sql } from 'drizzle-orm';
 import { db } from './db';
 import { bonName, einkaufsposten, lebensmittel, produkt, vorrat, vorratBuchung, vorratCharge } from './db/schema';
 import { bon_sperren } from './bon_zeilen';
@@ -211,7 +211,14 @@ export async function bestand_buchen(d: Record<string, unknown>, benutzerId: str
 		} else {
 			const gewaehlt = await zeile_waehlen(lm.id, einheit, 'aus', ort_roh || null, db, charge);
 			if (!gewaehlt) {
-				throw new Fachfehler('Laut Styr ist davon nichts im Vorrat.', 409, { ergebnis: 'leer' });
+				// Liegt es nur in einer anderen Einheit da, klänge „nichts“, als wäre es alle.
+				const da = await db.select({ menge: vorrat.menge, einheit: vorrat.einheit }).from(vorrat).where(and(eq(vorrat.lebensmittelId, lm.id), gt(vorrat.menge, 0)));
+				const anders = da.length > 0 && da.every((v) => v.einheit !== einheit);
+				throw new Fachfehler(
+					anders ? `Im Vorrat steht davon: ${da.map((v) => menge_zeigen(v.menge, v.einheit)).join(' und ')}. In der Einheit „${einheit}“ ist nichts da.` : 'Laut Styr ist davon nichts im Vorrat.',
+					409,
+					{ ergebnis: 'leer' }
+				);
 			}
 			vorratId = gewaehlt;
 		}

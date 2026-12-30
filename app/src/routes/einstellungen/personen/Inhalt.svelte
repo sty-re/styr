@@ -248,7 +248,7 @@
 <Aktionsblatt
 	offen={entfernen !== null}
 	nachricht={entfernen
-		? `${entfernen.anzeigename} wird auf allen Geräten abgemeldet, Kurzbefehle und Mitteilungen enden. Einkäufe, Buchungen und Rezepte bleiben mit dem Namen stehen.`
+		? `${entfernen.anzeigename} wird auf allen Geräten abgemeldet, Kurzbefehle und Mitteilungen enden. Einkäufe, Buchungen und Rezepte bleiben mit dem Namen stehen.${entfernen.verbindet.length ? ` Die Verbindung mit ${entfernen.verbindet.join(' und ')} hat ${entfernen.anzeigename} eingerichtet. Danach einmal neu verbinden.` : ''}`
 		: undefined}
 	aktionen={entfernen
 		? [

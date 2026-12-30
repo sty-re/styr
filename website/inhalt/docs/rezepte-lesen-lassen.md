@@ -135,7 +135,7 @@ Neue Rezepte werden ein Entwurf, bis man sie mit `styr rezepte fertig` freigibt 
 
 ## Wenn es nicht geht
 
-- **Styr startet nicht:** Die letzte Zeile im Log sagt, welche Angabe fehlt.
+- **Styr startet nicht:** Die letzte Zeile im Log sagt, welche Angabe fehlt. In der App für Home Assistant startet Styr trotzdem, nur ohne das Lesen, und das Protokoll der App nennt die Angabe.
 - **„nimmt den Schlüssel nicht an“:** `KI_SCHLUESSEL` prüfen, bei neuen Konten auch, ob Guthaben da ist.
 - **„gibt es das Modell nicht“:** Name in `KI_MODELL` prüfen, bei Ollama mit `ollama list`.
 - **„hat zu lange gebraucht“:** weniger Seiten auf einmal, oder ein kleineres Modell.

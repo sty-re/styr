@@ -13,14 +13,15 @@ Styr besteht aus drei Containern für App, PostgreSQL und Sicherung. Alle drei s
 
 ## Voraussetzungen
 
-- Ein Linux-Server mit Docker Engine ab 25 und dem Compose-Plugin ab 2.24 (`docker compose`).
+- Ein Linux-Server mit 64 Bit, Docker Engine ab 24 und dem Compose-Plugin ab 2.20. `docker version` und `docker compose version` zeigen beide. Fehlt ein Befehl oder ist eine Fassung zu alt, nimm Docker aus dem [Paketverzeichnis von Docker](https://docs.docker.com/engine/install/). Das Snap-Paket, das Ubuntu beim Installieren anbietet, findet die Dateien nur im eigenen Home-Ordner. Woanders heißt es „no configuration file provided: not found“. Statt der Befehlszeile gehen auch [Portainer oder Dockge](https://github.com/bryggers/.github/blob/main/ZUSAMMEN.md#mit-portainer-oder-dockge).
 - Eine Adresse, unter der Styr erreichbar ist. Für die App auf dem Home-Bildschirm, Mitteilungen und die Kamera braucht es HTTPS, siehe [unten](#https).
 
 ## Starten
 
 ```sh
-mkdir styr && cd styr
+mkdir -p styr/sicherungen && cd styr
 curl -fsSLo docker-compose.yml https://raw.githubusercontent.com/sty-re/styr/main/docker/docker-compose.yml
+touch .env && chmod 600 .env
 ```
 
 **Nur bei Zugriff von einem anderen Gerät** die Browseradresse vor dem Start
@@ -33,7 +34,7 @@ echo 'ORIGIN=http://192.168.1.20:3000' >> .env
 Starte Styr anschließend mit Docker Compose.
 
 ```sh
-docker compose up -d --wait --wait-timeout 240
+docker compose up -d --wait --wait-timeout 420
 ```
 
 Öffne genau die Adresse aus [ORIGIN](#origin). Läuft der Browser auf dem Server selbst, öffne `http://localhost:3000`. Die erste Person, die die Seite öffnet, legt das erste Konto an ([Erstes Konto](/erstes-konto/)). Öffne die Seite deshalb gleich nach dem Start selbst.
@@ -51,7 +52,9 @@ docker compose logs -f styr
 3. Styr spielt die Migrationen ein. Bricht eine ab, startet der Container nicht.
 4. Der Server startet auf Port 3000.
 
-Für das Erzeugen der Passwörter und Schlüssel braucht es keine `.env`. Die Daten liegen in den Volumes `postgres` und `geheim`. Das Volume `geheim` gehört in jede [Sicherung](/sicherung/): Ohne die VAPID-Schlüssel müssen nach einer Wiederherstellung alle Geräte die Mitteilungen neu einschalten.
+Geht dabei der Rechner aus und Styr kommt danach nicht hoch, führst du `docker compose up -d` noch einmal aus. Hilft das nicht, startest du den Rechner neu und versuchst es wieder. Bringt auch das nichts, fängst du mit `docker compose down -v` von vorn an. Das löscht alles, was schon in Styr steht.
+
+Für das Erzeugen der Passwörter und Schlüssel darf die `.env` leer bleiben. Die Daten liegen in den Volumes `postgres` und `geheim`. Das Volume `geheim` gehört in jede [Sicherung](/sicherung/): Ohne die VAPID-Schlüssel müssen nach einer Wiederherstellung alle Geräte die Mitteilungen neu einschalten.
 
 ## Einstellungen in der .env
 
@@ -136,6 +139,10 @@ ADDRESS_HEADER=x-forwarded-for
 ```
 
 `ADDRESS_HEADER` sagt Styr, in welcher Kopfzeile der Proxy die Adresse des Geräts nennt. Sonst sieht Styr nur den Proxy, und wer sich zu oft vertippt, sperrt alle anderen mit aus. Ohne Proxy weglassen, dann könnte jeder eine Adresse erfinden.
+
+`STYR_PORT=127.0.0.1:3000` passt für einen Proxy direkt auf dem Rechner. Läuft er in einem Container, hängst du ihn und Styr in ein gemeinsames Docker-Netz und leitest an `http://styr:3000` weiter. Die Zeile mit `STYR_PORT` bleibt auch dann stehen, sonst ist der Port im ganzen Heimnetz offen.
+
+**Nur im Heimnetz:** Zeigt der Name auf eine Adresse wie `192.168.1.20`, bekommt Caddy das Zertifikat nur über die [DNS-Challenge](https://caddyserver.com/docs/automatic-https#dns-challenge), denn von außen ist der Rechner nicht zu erreichen. Eine FRITZ!Box verwirft solche Namen ab Werk, und im WLAN findet kein Gerät Styr. Trag den ganzen Namen dort unter **Heimnetz › Netzwerk › Netzwerkeinstellungen** beim DNS-Rebind-Schutz als Ausnahme ein. Je nach FRITZ!OS steckt der hinter „weitere Einstellungen“ oder „Erweiterte Netzwerkeinstellungen ändern“.
 
 ### Ohne offenen Port: Tailscale
 

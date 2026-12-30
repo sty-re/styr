@@ -2,6 +2,58 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2026-12-30: **0.3.2 · Sichern, umziehen und wieder hineinkommen.** Als Fassung und als Abbild.
+  - Wer die Compose-Datei neu lädt, bekommt eine bessere Sicherung:
+    - Sie gehört, wem der Ordner `sicherungen` gehört. Bisher gehörte sie root und ließ sich ohne `sudo` nicht kopieren.
+      Hat Docker den Ordner angelegt, braucht es einmal `sudo chown -R "$USER" sicherungen`.
+    - War der Rechner zwischen 3 und 4 Uhr aus, holt Styr sie nach. Bisher gab es an dem Tag keine.
+    - `sicherung jetzt` geht mehrmals am Tag. Bisher brach es ab, wenn die Nacht schon gesichert war, und vor einem
+      Update fehlte der ganze Tag.
+    - Die sieben jüngsten bleiben immer. Bisher löschte die erste Nacht nach fünf Wochen Pause alle anderen, genauso wie
+      eine Uhr, die vorging.
+    - War die Platte beim letzten Schritt voll, hieß es „gesichert“, obwohl sich der Stand nicht zurückspielen ließ.
+      Jetzt fällt es auf, und die Nacht versucht es wieder.
+    - Mit `SICHERUNGEN` in der `.env` liegt sie in einem anderen Ordner, etwa auf einer zweiten Platte oder einer
+      Freigabe.
+    - Der Dienst hält sofort an. Bisher wartete Docker bei jedem Anhalten zehn Sekunden auf ihn.
+    - Zurück geht es auch auf demselben Rechner. Mit `ersetzen` am Ende sichert der Befehl zuerst, was jetzt da steht,
+      und spielt dann den alten Stand ein. Bisher brach er ab, und die Anleitung nannte keinen Weg. Ohne `ersetzen` sagt
+      er nur, ob der Stand in Ordnung oder beschädigt ist.
+  - Die neue Compose-Datei läuft ab Docker 24 und Compose 2.20, das sind die Fassungen auf einer Synology. Bisher
+    brauchte es 25 und 2.24. Neben ihr muss jetzt eine `.env` liegen. Hast du keine, legt `touch .env` eine leere an.
+  - Mitteilungen aufs iPhone kamen nicht an, wenn Styr unter einem Namen läuft, den es nur zu Hause gibt, etwa
+    `https://nas.local:3000`. Apple nimmt ihn nicht als Kontakt an. Ohne eigenen `VAPID_SUBJECT` nennt Styr jetzt
+    `https://sty.re`. Lehnt ein Push-Dienst ab, steht seine Antwort im Log.
+  - Fiel beim allerersten Start der Strom aus, kam Styr danach auch mit `docker compose up -d` nicht mehr hoch. Die neue
+    Datenbank steht jetzt gleich ganz auf der Platte.
+  - Auf einer sehr langsamen SD-Karte brach der allererste Start ab, weil Docker nur 80 Sekunden auf die Datenbank
+    wartete. Jetzt wartet es gut fünf Minuten.
+  - Ein zweiter Ordner auf demselben Rechner ist dieselbe App: `docker compose up -d` übernimmt dort die echte
+    Datenbank, `docker compose down -v` löscht sie. Die Anleitung warnt jetzt davor und sagt, wie man eine Sicherung
+    stattdessen prüft.
+  - Auf Fedora mit dem Docker von dort entstand nie eine Sicherung: SELinux ließ den Dienst nicht in den Ordner. Das
+    Beispiel mit Tailscale startete dort gar nicht. Beides geht jetzt.
+  - Steht Docker auf dem Protokoll journald, startet Styr jetzt auch. Bisher brach es dort ab.
+  - In Portainer startet die Compose-Datei mit `ENV_DATEI=stack.env`, und jeder Wert kommt an. Bisher fehlten dort still
+    alle, die nicht einzeln in der Datei stehen. Wie es mit Portainer und Dockge geht, steht in der gemeinsamen
+    Anleitung.
+  - Eine Anmeldung hält 90 Tage ohne Benutzung. Bisher waren es je nach Zeitpunkt nur 45.
+  - Öffnet man Styr über http, obwohl es auf https eingestellt ist, nennt die Seite jetzt die richtige Adresse. Bisher
+    riet sie zum Umstellen, und danach ging es unter https nicht mehr.
+  - Wer mit der App in Home Assistant angefangen hat, nimmt nach Docker mit, was in Styr steht. Optionen und
+    Mitteilungen richtet man dort neu ein. Der Weg steht in der Anleitung.
+  - Nach dem Anmelden stand bis zu eine Minute lang „Ohne Verbindung“ da, und so lange kam nichts von anderen an.
+  - Entfernt man die Person, die Styr mit Pleje oder Kvit verbunden hat, steht jetzt vorher da, dass die Verbindung
+    endet.
+  - Lagen 2 kg Reis im Vorrat und Home Assistant wollte eine Packung entnehmen, hieß es „nichts im Vorrat“. Jetzt steht
+    da, was da ist.
+  - Ab Docker 25 gilt Styr beim Start nach wenigen Sekunden als gesund statt nach einer halben Minute. Wer alle vier
+    Apps nach der gemeinsamen Anleitung startet, wartet entsprechend kürzer.
+  - Die Anleitung nennt den Weg zurück auf demselben Rechner, den Weg hinein, wenn die einzige Person ihr Passwort
+    vergessen hat, und was beim Umstieg auf OIDC zu tun ist. Die Werte für OIDC gehören in die `.env`: In der
+    Compose-Datei waren sie nach dem nächsten Herunterladen weg.
+  - **Beim Update:** Einmal die [Compose-Datei erneuern](https://docs.sty.re/aktualisieren/#die-compose-datei-erneuern).
+    Sonst bleibt es bei der bisherigen Sicherung.
 - 2026-12-29: **0.3.1 · Einrichten, verbinden und umziehen.** Alles seit 0.3.0 als Fassung und als Abbild. Einzustellen ist
   nichts, und eine Migration gibt es nicht. Zurück auf 0.3.0 geht deshalb auch. Die App für Home Assistant springt von
   0.2.0 auf 0.3.1 und passt dabei die Datenbank an.
@@ -603,9 +655,9 @@ Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
   SQL-Migrationen (Inhalt bleibt fest) und „Teil von #3“, das schon das neue
   Repo meint. Regel dazu in `CLAUDE.md` unter Dauerregeln.
 
-- 2026-12-18: **Zurück zu Petrol.** Jan will wieder Linus' Farbe: App-Symbol
-  und Standard-Akzent sind wieder Petrol `#0b6274` (dunkel `#6ccfdd`), wie
-  in Linus' Symbol vom 2026-12-18. Der Commit „App-Symbol und
+- 2026-12-18: **Zurück zu Petrol.** App-Symbol und Standard-Akzent sind
+  wieder Petrol `#0b6274` (dunkel `#6ccfdd`), wie im Symbol vom selben Tag.
+  Der Commit „App-Symbol und
   Standard-Akzent in Indigo“ ist zurückgenommen, mit seinen Symbolen,
   Karten, Tests, Webseitenfarben und Bildschirmfotos. Die Migration
   `0026_akzent_indigo` bleibt stehen, weil sie auf Instanzen schon lief;
@@ -613,8 +665,8 @@ Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
   Konten, die Indigo tragen, behalten es. Indigo bleibt wählbar.
   `docs/bilder/symbol-rund.svg` für das README ebenfalls in Petrol.
 
-- 2026-12-18: **Waagen-Zeichen auf sty.re/waage zurückgenommen.** Jan
-  gefiel es nicht. Die Seite beginnt wieder nur mit Titel und Vorspann,
+- 2026-12-18: **Waagen-Zeichen auf sty.re/waage zurückgenommen.** Es
+  gefiel nicht. Die Seite beginnt wieder nur mit Titel und Vorspann,
   `zeichen:` und `ZEICHEN` in `bauen.mjs` sind wieder entfernt.
 
 - 2026-12-18: **Waagen-Zeichen auf sty.re/waage.** Die Seite beginnt wie

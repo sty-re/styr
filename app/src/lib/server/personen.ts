@@ -19,10 +19,10 @@
  * Scanstationen und das Kalender-Abo gehören dem Haushalt und bleiben.
  */
 import { createHash, randomBytes } from 'node:crypto';
-import { and, asc, eq, gt, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
 import { anmeldung_konfig } from './anmeldung_konfig';
 import { db } from './db';
-import { apiSchluessel, benutzer, benutzerBild, einladung, passwortLink, pushAnmeldung, sitzung, type Benutzer } from './db/schema';
+import { apiSchluessel, benutzer, benutzerBild, einladung, passwortLink, pushAnmeldung, sitzung, verbindung, type Benutzer } from './db/schema';
 import { schluessel_loeschen, verbund_sperren } from './api_schluessel';
 import { sitzung_beenden_hash } from './auth';
 import { alle_stroeme_schliessen } from './live';
@@ -229,6 +229,13 @@ export async function personen_lesen() {
 		.from(benutzer)
 		.leftJoin(benutzerBild, eq(benutzerBild.benutzerId, benutzer.id))
 		.orderBy(asc(benutzer.angelegtAm));
+	// Mit wem Styr verbunden ist, weil diese Person es eingerichtet hat: Entfernt man sie, endet auch das (person_entfernen).
+	// Kvits Schlüssel steht an der Verbindung, auch wenn ihn jemand von Hand angelegt hat, Plejes trägt nur einen Vermerk.
+	const verbunden = await db
+		.selectDistinct({ von: apiSchluessel.angelegtVon, eigener: apiSchluessel.benutzerId, app: sql<'kvit' | 'pleje'>`coalesce(${verbindung.app}, ${apiSchluessel.fuer})` })
+		.from(apiSchluessel)
+		.leftJoin(verbindung, eq(verbindung.schluesselId, apiSchluessel.id))
+		.where(or(isNotNull(verbindung.app), and(eq(apiSchluessel.fuer, 'pleje'), ne(apiSchluessel.bereich, 'klopfen'))));
 	const zeile = (p: (typeof personen)[number]) => ({
 		id: p.id,
 		anzeigename: p.anzeigename,
@@ -237,7 +244,8 @@ export async function personen_lesen() {
 		bildUrl: bild_adresse(p.id, p.geholtAm),
 		art: p.lokal ? 'Passwort' : p.oidc ? (k.oidc?.name ?? 'SSO') : p.ha ? 'Home Assistant' : null,
 		// Ein Link zum neuen Passwort nützt nur, wenn lokale Konten an sind.
-		passwort: !!p.lokal && k.lokal
+		passwort: !!p.lokal && k.lokal,
+		verbindet: [...new Set(verbunden.filter((v) => (v.von ?? v.eigener) === p.id).map((v) => (v.app === 'kvit' ? 'Kvit' : 'Pleje')))].sort()
 	});
 	return {
 		personen: personen.filter((p) => !p.entferntAm).map(zeile),

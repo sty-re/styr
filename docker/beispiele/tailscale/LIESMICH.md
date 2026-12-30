@@ -16,7 +16,7 @@ Home-Bildschirm mit Mitteilungen.
 
 ## Einrichten
 
-Auf einem Linux-Host mit Docker Engine ab 25 und Compose ab 2.24, hier in
+Auf einem Linux-Host mit Docker Engine ab 24 und Compose ab 2.20, hier in
 `/opt/styr`. In der Admin-Konsole von Tailscale müssen MagicDNS und
 HTTPS-Zertifikate eingeschaltet sein (unter „DNS“).
 
@@ -112,6 +112,7 @@ Neustart, siehe [Wenn der Sidecar neu startet](#wenn-der-sidecar-neu-startet).
 ## Neue Fassung
 
 ```bash
+sudo bash backup_run.sh &&
 docker compose pull styr && docker compose up -d styr
 ```
 
@@ -140,12 +141,24 @@ Prometheus-kompatible Adresse. Einstellungen stehen jeweils im Kopf der
 Skripte.
 
 ```
-10 3 * * * root /opt/styr/backup_run.sh
-0  * * * * root STYR_BACKUP_METRIK_URL=http://victoriametrics:8428/api/v1/import/prometheus /opt/styr/push_backup_metrics.sh
+10 3 * * * root bash /opt/styr/backup_run.sh
+0  * * * * root STYR_BACKUP_METRIK_URL=http://victoriametrics:8428/api/v1/import/prometheus bash /opt/styr/push_backup_metrics.sh
 ```
 
-Zurückspielen in eine leere Datenbank:
+Zurückspielen in einem leeren Ordner, neben den Compose-Dateien, `serve.json` und der
+gesicherten `.env`. Läuft Styr auf diesem Rechner noch, hältst du es vorher in seinem
+Ordner mit `docker compose down` an. Zum Ausprobieren taugt das nicht: Der neue Ordner
+nimmt ihm die Container weg, und was jemand einträgt, landet dort. Kopier auch
+`ts-state` mit, dann bleibt es derselbe Knoten. Gibt es den Ordner nicht mehr, löschst
+du den alten Knoten in der Admin-Konsole, sonst heißt der neue `styr-1`, und öffnest
+nach dem letzten Befehl den Link aus `docker compose logs styr-ts`. Steht in der
+`docker-compose.override.yml` das Netz `bryggers`, legst du es vorher mit
+`docker network create bryggers` an. Zuerst kommt `geheim`, dann nur die Datenbank, dann
+der Rest:
 
-```bash
-gunzip -c backup/styr-db-JJJJMMTT-HHMMSS.sql.gz | docker exec -i styr-db psql -U styr -d styr
+```sh
+sudo tar xzf geheim-….tar.gz &&
+docker compose up -d --wait styr-db &&
+gunzip -c styr-db-….sql.gz | docker compose exec -T styr-db psql -q -U styr -d styr &&
+docker compose up -d
 ```

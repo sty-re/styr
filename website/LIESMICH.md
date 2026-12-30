@@ -15,7 +15,7 @@ Das Ergebnis liegt in `website/dist/sty.re/` und `website/dist/docs.sty.re/`, je
 
 - Jede Doku-Seite hat oben einen Kopf mit `titel`, `beschreibung` (für `<meta name="description">` und Open Graph), `reihe` (Reihenfolge in der Seitenleiste) und freiwillig `nav` (kürzerer Name für die Seitenleiste). Der Dateiname wird zum Pfad: `installation.md` → `https://docs.sty.re/installation/`.
 - Die Seite „Umgebungsvariablen“ entsteht aus `app/src/env.ts`. Neue Variablen erscheinen beim nächsten Bau von selbst. Lässt sich die Datei nicht lesen, bricht der Bau ab.
-- Interne Links schreibt man wurzelrelativ (`/sicherung/#wiederherstellen`). Ein Link auf eine Seite oder einen Anker, den es nicht gibt, bricht den Bau ab. Ein fehlendes Bild gibt eine Warnung.
+- Interne Links schreibt man wurzelrelativ (`/sicherung/#eine-sicherung-zurueckspielen`). Ein Link auf eine Seite oder einen Anker, den es nicht gibt, bricht den Bau ab. Ein fehlendes Bild gibt eine Warnung.
 - Bildschirmfotos bindet man als `![Beschreibung](bild:liste "**Titel** Satz darunter")` ein. Das wird zu `bilder/liste-hell.png` und `bilder/liste-dunkel.png`, je nach Farbschema. Ein Foto im Querformat (vom Rechner) steht breit. Mehrere solcher Zeilen hintereinander werden eine Bildreihe.
 - Das Styr-Symbol kommt unverändert aus `app/static/`.
 - Eigene Bilder bindet man als `![Beschreibung](/bilder/waage/wiegen.png "**Titel** Satz darunter")` ein. Breite und Höhe liest der Bau aus der Datei (PNG oder JPEG). Ein Bild allein steht breit, mehrere Zeilen hintereinander werden eine Reihe.

@@ -23,7 +23,6 @@ import { VAPID_PRIVATE_KEY, VAPID_SUBJECT } from '$app/env/private';
 import { VAPID_PUBLIC_KEY } from '$app/env/public';
 import { db } from './db';
 import { pushAnmeldung } from './db/schema';
-import { direkte_origin_lesen } from './ingress';
 import { fuers_log } from './log';
 import { fertig, gemeldet, geraet_weg } from './zuletzt';
 
@@ -42,9 +41,8 @@ function kontakt_lesen(roh: string): string | null {
 function kontakt(): string {
 	const eigener = kontakt_lesen(VAPID_SUBJECT!);
 	if (eigener) return eigener;
-	const vorgabe = kontakt_lesen(direkte_origin_lesen() ?? '') ?? 'https://sty.re';
-	console.warn(`Push: VAPID_SUBJECT taugt nicht als Kontakt, nötig ist eine E-Mail-Adresse oder eine https-Adresse (nicht localhost). Es gilt ${vorgabe}.`);
-	return vorgabe;
+	console.warn('Push: VAPID_SUBJECT taugt nicht als Kontakt, nötig ist eine E-Mail-Adresse oder eine https-Adresse (nicht localhost). Es gilt https://sty.re.');
+	return 'https://sty.re';
 }
 
 let eingerichtet: boolean | undefined;
@@ -141,7 +139,7 @@ export async function an_benutzer(
 					console.warn(`Push: Anmeldung ${g.id} ist abgelaufen, entfernt.`);
 				} else {
 					// Nicht der ganze Fehler: `WebPushError` trägt den Endpunkt, und wer den hat, kann dem Gerät schreiben.
-					console.error(`Push an ${g.geraetename ?? g.id} fehlgeschlagen: ${code ? `Antwort ${code}` : fehler instanceof Error ? fehler.message : String(fehler)}`);
+					console.error(`Push an ${g.geraetename ?? g.id} fehlgeschlagen: ${fehler instanceof WebPushError ? `Antwort ${code} ${String(fehler.body ?? '').replace(/[\p{C}\s]+/gu, ' ').slice(0, 200)}`.trim() : fehler instanceof Error ? fehler.message : String(fehler)}`);
 				}
 				return;
 			}

@@ -2,7 +2,7 @@
 # Täglicher logischer Dump der Styr-Datenbank, per Cron zum Beispiel
 # um 03:10:
 #
-#   10 3 * * * root /opt/styr/backup_run.sh
+#   10 3 * * * root bash /opt/styr/backup_run.sh
 #
 # Ein pg_dump lässt sich einzeln zurückspielen, auch nur eine Tabelle,
 # und ist beim Verdacht auf Datenfehler das bessere Mittel als eine

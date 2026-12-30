@@ -9,7 +9,7 @@ reihe: 1
 Installiere Styr nur einmal. Unter **Home Assistant OS** kannst du die App verwenden. Bei **Home Assistant Container** läuft Styr separat mit [Docker Compose](/installation/). Läuft Styr bereits in Docker, kannst du es auch unter Home Assistant OS direkt über die [Integration](/home-assistant/#integration-installieren) einbinden. Eine zusätzliche App würde einen zweiten Haushalt mit eigener Datenbank anlegen.
 
 - **Home-Assistant-App:** Führt Styr samt eigener PostgreSQL-18-Datenbank direkt in Home Assistant OS oder Supervised aus, mit eigenem Eintrag in der Seitenleiste (Ingress), automatischen Hot-Backups und Supervisor-Erkennung.
-- **Home-Assistant-Integration:** Bindet ein beliebiges Styr über `/api/v1/` mit Live-Ereignissen (SSE) ein – egal ob Styr als Home-Assistant-App oder extern mit Docker Compose läuft.
+- **Home-Assistant-Integration:** Bindet ein beliebiges Styr über `/api/v1/` mit Live-Ereignissen (SSE) ein, egal ob Styr als App in Home Assistant oder extern mit Docker Compose läuft.
 
 Beide liegen im Repository `https://github.com/sty-re/styr-homeassistant`.
 
@@ -42,7 +42,7 @@ Die meisten Optionen ohne Wert blendet Home Assistant aus, bis du **Nicht verwen
 | `local_accounts` | `auto` | Anmeldung mit Benutzername und Passwort für den Direktzugriff (`auto`, `on`, `off`). Bei `auto` aktiv, solange kein OIDC konfiguriert ist. |
 | `household_name` | *(leer)* | Optionaler Haushaltsname für `/api/v1/info` und die Anzeige in Home Assistant. |
 | `origin` | *(leer)* | Adresse für den Direktzugriff (z. B. `https://styr.example.org`). Wird auch für teilbare Einladungslinks genutzt; Formulare über Ingress bleiben daneben nutzbar. |
-| `vapid_subject` | *(leer)* | Kontaktadresse für Web Push (z. B. `mailto:admin@example.org`). Standard ist `origin`, sonst `https://sty.re`. |
+| `vapid_subject` | *(leer)* | Kontaktadresse für Web Push (z. B. `mailto:admin@example.org`). Standard ist `https://sty.re`. |
 | `open_food_facts` | `false` | Schlägt unbekannte Strichcodes bei Open Food Facts nach (siehe [Scanstation](/scanstation/)). |
 | `open_food_facts_contact` | *(leer)* | Optionaler Kontakt für die `User-Agent`-Kennung bei Open Food Facts. |
 | `scan_stations` | `false` | Schaltet [Scanstationen](/scanstation/) ein. Sie brauchen den Direktzugriff. |
@@ -55,7 +55,7 @@ Die meisten Optionen ohne Wert blendet Home Assistant aus, bis du **Nicht verwen
 
 `scan_stations`, `kitchen_scales`, `ai_*` und `speech_*` gibt es ab Fassung 0.2.0.1 der App. Das Mikrofon geht nur, wenn Home Assistant über HTTPS geöffnet ist.
 
-### Direktzugriff – wann er nötig ist
+### Wann der Direktzugriff nötig ist
 
 Ohne freigegebenen Port ist Styr ausschließlich über Home Assistant Ingress erreichbar. Für den Browser am Computer und den schnellen Zugriff in der Home-Assistant-App reicht das aus.
 
@@ -87,6 +87,28 @@ Läuft Styr in Docker und Pleje als App, gib entsprechend den Port der Pleje-App
 
 Bei jeder Home-Assistant-Sicherung der App zieht Styr im laufenden Betrieb ein konsistentes Datenbank-Abbild (`pg_dump` nach `/data/backup/styr.dump`, inklusive aller Rezept- und Produktfotos) und räumt die Zwischendatei nach dem Archivieren wieder weg. Beim Wiederherstellen spielt die App das Abbild in einer Transaktion zurück und führt fehlende Migrationen aus.
 
+### Von der App nach Docker umziehen
+
+Kommt später ein eigener Rechner für Docker dazu, nimmst du mit, was in Styr steht. Die Optionen der App trägst du neu in die `.env` ein ([Umgebungsvariablen](/umgebungsvariablen/)), und die Mitteilungen schaltet jede Person unter der neuen Adresse wieder ein. Umgekehrt geht es nicht.
+
+1. In Home Assistant unter Einstellungen › System › **Backups** ein Backup anlegen, in dem die App **Styr** steckt, und herunterladen. Fragt Home Assistant dabei nach dem Verschlüsselungscode, gib ihn ein. Danach die App anhalten.
+2. Auf dem neuen Rechner der [Installation](/installation/) folgen, bis vor `docker compose up -d`. Das Backup kommt als `Backup.tar` in denselben Ordner.
+3. Dort die Daten einspielen und Styr starten:
+
+   ```sh
+   tar -xOf Backup.tar caed59fb_styr.tar.gz | tar -xzO data/backup/styr.dump > styr.dump &&
+   docker compose up -d --wait db &&
+   docker compose exec -T db pg_restore -U styr -d styr --exit-on-error --single-transaction --no-owner --no-acl < styr.dump &&
+   docker compose up -d --wait
+   ```
+
+   Meldet er `already exists`, lief Styr hier schon einmal. Dann löschst du mit `docker compose down -v`, was dort schon steht, und führst den Block noch einmal aus.
+
+4. Dein Konto aus der Seitenleiste hat kein Passwort. Hast du noch kein zweites, [lädst du dich auf dem Server selbst ein](/erstes-konto/#niemand-kommt-mehr-hinein).
+5. In Home Assistant unter Einstellungen › **Geräte & Dienste** › **Styr** im Menü ⋮ **Neu konfigurieren** wählen und die neue Adresse und einen [neuen Schlüssel](/home-assistant/#manuell-mit-schluessel-einrichten) eintragen. Entitäten und Automationen bleiben. Danach die App deinstallieren. Nur angehalten startet sie mit dem nächsten Neustart wieder, und die Integration wechselt zu ihr zurück. Neue Fassungen der Integration holst du ab jetzt [im Marketplace](/home-assistant/#ueber-den-marketplace-externes-styr-oder-eigene-verwaltung).
+6. Pleje kennt noch die alte Adresse. In Home Assistant verbindet die Integration von Pleje die beiden neu: unter **Konfigurieren** den Schalter **Pleje und Styr miteinander verbinden** einschalten. Sonst geht es in Styr unter Einstellungen › **Verbindungen**.
+7. Läuft alles, löschst du `Backup.tar` und `styr.dump`, auch das Backup unter deinen Downloads. Darin stehen Schlüssel, und verschlüsselt ist es dort nicht mehr.
+
 ## Integration installieren
 
 ### Über die App (automatisch)
@@ -105,7 +127,7 @@ Läuft Styr außerhalb von Home Assistant (z. B. mit Docker Compose) oder soll d
 2. [Styr im Marketplace öffnen](https://my.home-assistant.io/redirect/marketplace_repository/?owner=sty-re&repository=styr-homeassistant&category=integration). Ohne den Link: unter Einstellungen › **Marketplace** auf **Über Link hinzufügen** tippen und `https://github.com/sty-re/styr-homeassistant` eintragen. Ist GitHub noch nicht verbunden, fragt der Marketplace danach.
 3. **Styr** installieren. Danach öffnet sich die Einrichtung, sie fragt nach Adresse und [Schlüssel](/home-assistant/#manuell-mit-schluessel-einrichten).
 
-In einem älteren Home Assistant den Ordner `custom_components/styr` aus dem Repository nach `/config/custom_components/` kopieren und Home Assistant neu starten.
+In einem älteren Home Assistant, ab 2026.9, den Ordner `custom_components/styr` aus dem Repository nach `/config/custom_components/` kopieren und Home Assistant neu starten.
 
 ### Manuell mit Schlüssel einrichten
 
@@ -137,11 +159,15 @@ Die Integration legt ein Gerät **Styr** mit diesen Entitäten an:
 | `event` | Kochtimer abgelaufen | Löst aus, wenn ein Timer im Kochmodus abläuft. |
 | `button` | Fehlende Zutaten für Essensplan auf die Liste | Überträgt fehlende Zutaten des laufenden Plans auf die Einkaufsliste. |
 
+Die IDs auf dieser Seite, etwa `todo.styr_einkaufsliste`, gelten für ein deutsches Home Assistant ohne Haushaltsnamen. Hat dein Haushalt einen (`HAUSHALT_NAME`, in der App `household_name`), steht er mit darin: Bei „Musterhaus“ heißt die Liste `todo.styr_musterhaus_einkaufsliste`. Gib ihr dann unter **Sprachassistenten** den Alias „Styr Einkaufsliste“, sonst versteht Home Assistant „Füge Milch zur Styr Einkaufsliste hinzu“ falsch.
+
 Zusätzlich gibt es standardmäßig deaktivierte Diagnose- und Detail-Entitäten, die sich bei Bedarf auf der Geräteseite aktivieren lassen: `binary_sensor` **Live-Verbindung** (Status des SSE-Streams) sowie die Sensoren **Fehlende Essensplan-Zutaten**, **Noch einzuräumen** und **Aktive Kochsitzungen**.
 
 ## Aktionen
 
 Alle Aktionen sind unter dem Dienstbereich `styr` verfügbar. Abfrage-Aktionen liefern strukturierte Daten über `response_variable`.
+
+Sind zwei Styr eingerichtet, etwa für ein Ferienhaus, braucht jede Aktion zusätzlich `entry_id`. Im Editor wählst du dafür unter **Styr-Instanz** den Haushalt. Damit die beiden verschieden heißen, gib ihnen vor dem Einrichten je einen Namen: `HAUSHALT_NAME` in der `.env`, in der App `household_name`.
 
 - `styr.add_item` – Posten auf die Einkaufsliste setzen (`text` oder `name`, optional `amount`, `unit`, `note`, `allow_duplicate`).
 - `styr.book_stock` – Vorrat einräumen oder entnehmen (`action`: `einraeumen`/`entnehmen`, `amount`, dazu `stock_id`, `food_id` oder `name`, optional `unit`, `location`, `best_before`, `idempotency_key`).
@@ -186,9 +212,9 @@ sequence:
       message: >-
         {% if heute.essen_heute %}
           Heute gibt es {{ heute.essen_heute | map(attribute='name') | join(', ') }}.
-        {% else %}
+        {%- else %}
           Für heute ist noch nichts geplant.
-        {% endif %}
+        {%- endif %}
         Auf der Liste: {{ heute.liste_offen_anzahl }}.
 ```
 
@@ -216,7 +242,7 @@ action:
 mode: queued
 ```
 
-Alternativ lässt sich direkt die Entität `event.styr_bestand_unter_mindestmenge` als Zustands-Auslöser in der Automations-Oberfläche verwenden.
+In der Automations-Oberfläche nimmst du dafür den Auslöser **Ereignis empfangen** mit der Entität `event.styr_bestand_unter_mindestmenge` und dem Ereignistyp „Unter Mindestmenge“. Der Zustands-Auslöser löst auch aus, wenn Styr eine Weile weg war oder die Integration neu geladen wird.
 
 ## Assist
 
@@ -234,11 +260,20 @@ Einkäufe per Sprache nutzt Home Assistants eingebaute To-do-Steuerung:
 
 - **Integration erscheint nicht unter „Entdeckt“:** Home Assistant nach dem ersten Start der App einmal neu starten. Prüfen, ob `install_integration` aktiv ist und `/config/custom_components/styr` angelegt wurde.
 - **Weitere Home-Assistant-Konten kommen nicht in Styr rein:** Standardmäßig steht `ha_ingress_registration` auf `invited` (nur das erste Konto wird automatisch angelegt). Auf `all` umstellen. Eine Einladung schaltet das Konto aus Home Assistant nicht frei, sie legt über die Direktadresse ein eigenes Styr-Konto an.
-- **Kein Einladungslink über Ingress:** Ingress-Adressen sind an die eigene Sitzung gebunden. Für teilbare Einladungslinks `origin` auf die Direktadresse setzen – oder `ha_ingress_registration` auf `all` stellen, sodass weitere Personen Styr einfach über die Seitenleiste öffnen.
+- **Kein Einladungslink über Ingress:** Ingress-Adressen sind an die eigene Sitzung gebunden. Für teilbare Einladungslinks `origin` auf die Direktadresse setzen. Oder `ha_ingress_registration` auf `all` stellen, dann öffnen weitere Personen Styr einfach über die Seitenleiste.
 - **Kein Web Push und keine iPhone-Home-Screen-App:** Beides funktioniert nur über eine eigene HTTPS-Adresse außerhalb von Ingress (siehe „Direktzugriff“).
 - **HTTP 403 beim manuellen Einrichten:** Der API-Schlüssel hat noch den Bereich `liste`. Unter Einstellungen › **Kurzbefehle** einen neuen Schlüssel mit Bereich **Haushalt (API v1)** anlegen.
+- **Styr hat eine neue Adresse:** Unter Einstellungen › **Geräte & Dienste** › **Styr** im Menü ⋮ **Neu konfigurieren** wählen und die neue Adresse und den Schlüssel eintragen. Den alten Schlüssel zeigt Styr nicht noch einmal. Hast du ihn nicht mehr, lege unter **Kurzbefehle** einen neuen an.
 - **Änderungen erscheinen verzögert:** Auf der Geräteseite die Diagnose-Entität **Live-Verbindung** aktivieren. Bei einem externen Styr hinter einem Reverse Proxy darf der Proxy `/api/v1/ereignisse` nicht puffern (`X-Accel-Buffering: no`). Ohne SSE fragt die Integration alle fünf Minuten nach, einstellbar unter **Konfigurieren**.
-- **Schlüssel der App versehentlich widerrufen:** App einmal neu starten – sie legt dann selbst einen neuen Systemschlüssel an und aktualisiert die Supervisor-Erkennung.
+- **Schlüssel der App versehentlich widerrufen:** App einmal neu starten. Sie legt dann selbst einen neuen Systemschlüssel an und aktualisiert die Supervisor-Erkennung.
+
+## Entfernen
+
+1. Unter Einstellungen › **Geräte & Dienste** › **Styr** den Eintrag löschen.
+2. Läuft Styr außerhalb von Home Assistant, dort unter Einstellungen › **Kurzbefehle** den Schlüssel widerrufen. Hat Home Assistant damit Pleje und Styr verbunden, verbindest du die beiden danach in Pleje neu.
+3. Die Integration im Marketplace entfernen oder den Ordner `custom_components/styr` löschen und Home Assistant neu starten.
+
+Die App deinstallierst du unter Einstellungen › **Apps** › **Styr**. Dabei gehen ihre Daten verloren, sie stecken danach nur noch in den Backups von Home Assistant.
 
 ## Einweg-Spiegelung (ohne Integration)
 

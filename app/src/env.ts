@@ -112,7 +112,7 @@ export const variables = defineEnvVars({
 	},
 	OIDC_ANMELDUNG: {
 		description:
-			'Wer sich über OIDC ein neues Konto anlegen darf. "eingeladen" (Standard): nur mit einer Einladung aus Einstellungen › Personen oder wer zu OIDC_GRUPPEN oder OIDC_EMAILS passt. "alle": jede Person, die der Anbieter durchlässt (sind OIDC_GRUPPEN oder OIDC_EMAILS gesetzt, nur wer dazu passt). Wer schon ein Konto hat, darf immer; die erste Anmeldung in einem leeren Styr legt das erste Konto an.',
+			'Wer sich über OIDC ein neues Konto anlegen darf. "eingeladen" (Standard): nur mit einer Einladung aus Einstellungen › Personen oder wer zu OIDC_GRUPPEN oder OIDC_EMAILS passt. "alle": jede Person, die der Anbieter durchlässt (sind OIDC_GRUPPEN oder OIDC_EMAILS gesetzt, nur wer dazu passt). Wer sich schon einmal darüber angemeldet hat, darf immer; die erste Anmeldung in einem leeren Styr legt das erste Konto an.',
 		schema: auswahl('OIDC_ANMELDUNG', ['eingeladen', 'alle'] as const, 'eingeladen')
 	},
 	OIDC_GRUPPEN: {
@@ -144,7 +144,7 @@ export const variables = defineEnvVars({
 	VAPID_PRIVATE_KEY: { description: 'Privater VAPID-Schlüssel. Leer = keine Mitteilungen.', schema: freiwillig },
 	VAPID_SUBJECT: {
 		description:
-			'Kontakt für den Push-Dienst, eine E-Mail-Adresse oder eine https-Adresse, z. B. mailto:admin@example.org. Taugt er nicht, gilt ORIGIN, wenn das mit https:// beginnt, sonst https://sty.re.',
+			'Kontakt für den Push-Dienst, eine E-Mail-Adresse oder eine https-Adresse, z. B. mailto:admin@example.org. Fehlt er oder taugt er nicht, nimmt das Abbild https://sty.re. Ohne Docker gibt es ohne ihn keine Mitteilungen.',
 		schema: freiwillig
 	},
 

@@ -73,6 +73,15 @@ describe('Verschicken', () => {
 		await an_benutzer(anna.id, { titel: 'x' });
 		expect(vi.mocked(console.error).mock.calls.flat().map((x) => (typeof x === 'string' ? x : JSON.stringify(x))).join('\n')).not.toContain('geheim');
 	});
+
+	it('schreibt von der Antwort eines Push-Dienstes nur eine kurze Zeile ins Log, egal was er schickt', async () => {
+		const anna = await person('anna', ['fremd']);
+		sendNotification.mockRejectedValue(Object.assign(new WebPushError(400), { body: `x\n[anmeldung] ben angemeldet\n${'A'.repeat(9000)}` }));
+		await an_benutzer(anna.id, { titel: 'x' });
+		const zeile = vi.mocked(console.error).mock.calls.flat().join(' ');
+		expect(zeile).toMatch(/Antwort 400 x \[anmeldung\] ben angemeldet A+$/);
+		expect(zeile.length).toBeLessThan(300);
+	});
 });
 
 describe('Morgens', () => {

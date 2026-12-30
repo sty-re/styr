@@ -45,6 +45,34 @@ Wer sich über OIDC anmeldet, ändert Name, E-Mail und Passwort beim Anbieter. S
 
 Passwort vergessen? Jede andere Person im Haushalt kann unter Einstellungen › **Personen** auf deinen Namen tippen und **Link zum neuen Passwort …** wählen. Der Link gilt einmal und 24 Stunden.
 
+### Niemand kommt mehr hinein
+
+Hat die einzige Person ihr Passwort vergessen, entsteht der Link auf dem Server, im Ordner mit der Compose-Datei. `anna` und die Adresse vorher anpassen:
+
+```sh
+docker compose exec -T db psql -U styr -d styr -Atc "
+with t as (select replace(gen_random_uuid()::text, '-', '') t),
+p as (update benutzer set entfernt_am = null where lower(benutzername) = lower('anna') and passwort_hash is not null returning id),
+l as (insert into passwort_link (token_hash, benutzer_id, laeuft_ab_am)
+  select encode(sha256(t::bytea), 'hex'), id, now() + interval '1 hour' from t, p returning 1)
+select 'https://styr.example.org/passwort/' || t from t, l"
+```
+
+Der Link gilt einmal und eine Stunde. Hatte jemand die Person entfernt, ist sie damit wieder da. Bleibt die Ausgabe leer, stimmt der Benutzername nicht, oder die Person hat kein Passwort. Ist OIDC eingerichtet, gilt der Link nur mit `LOKALE_KONTEN=an` in der `.env`. Welche Namen es gibt, zeigt `docker compose exec -T db psql -U styr -d styr -Atc 'select benutzername from benutzer'`. Im Tailscale-Beispiel heißt `db` dort `styr-db`.
+
+Hat niemand ein Passwort, etwa nach dem [Umzug aus der App in Home Assistant](/home-assistant/#von-der-app-nach-docker-umziehen) oder weil es den OIDC-Anbieter nicht mehr gibt, lädst du dich auf demselben Weg selbst ein. Steht noch OIDC in der `.env`, nimmst du diese Zeilen vorher heraus und führst `docker compose up -d` aus, sonst zeigt der Link kein Formular. Auch hier die Adresse anpassen:
+
+```sh
+docker compose exec -T db psql -U styr -d styr -Atc "
+with t as (select replace(gen_random_uuid()::text, '-', '') t),
+e as (insert into einladung (token_hash, angelegt_von, laeuft_ab_am)
+  select encode(sha256(t::bytea), 'hex'), b.id, now() + interval '1 hour'
+  from t, (select id from benutzer where entfernt_am is null limit 1) b returning 1)
+select 'https://styr.example.org/einladung/' || t from t, e"
+```
+
+Unter dem Link legst du ein Konto mit Passwort an. Das alte entfernst du danach unter **Personen**.
+
 ## Eigenes Bild
 
 Unter Einstellungen › **Profil** › **Bild** wählst du mit **Foto wählen …** ein Bild. Es steht an deinen Einträgen und in der Kopfzeile. **Foto entfernen** nimmt es wieder weg. Ohne eigenes Foto zeigt Styr das Bild vom OIDC-Anbieter, wenn es dort eins gibt, sonst deine Initiale.

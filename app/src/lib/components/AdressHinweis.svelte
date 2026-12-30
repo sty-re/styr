@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { dort_oeffnen } from '#lib/adresse';
 	import { falsche_adresse } from '#lib/ha_app';
 
 	/**
@@ -23,7 +24,10 @@
 
 {#if falsch}
 	<p class="warnung" role="alert">
-		{#if falsch.ha_app}
+		{#if falsch.ha_app !== 'ohne-adresse' && dort_oeffnen(falsch.erwartet, falsch.hier)}
+			Styr ist auf {falsch.erwartet} eingestellt, du hast {falsch.hier} geöffnet. Unter dieser Adresse
+			klappt das Anmelden nicht. Öffne stattdessen <a href={falsch.erwartet}>{falsch.erwartet}</a>.
+		{:else if falsch.ha_app}
 			{falsche_adresse(falsch.hier, falsch.ha_app === 'mit-adresse' ? falsch.erwartet : null)}
 		{:else}
 			Styr ist auf {falsch.erwartet} eingestellt, du hast {falsch.hier} geöffnet. Unter dieser Adresse

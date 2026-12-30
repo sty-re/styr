@@ -215,8 +215,7 @@ Styr ohne Mitteilungen, und die Einstellungen zeigen den Punkt nicht.
 In der Seitenleiste von Home Assistant auch nicht: Der Service Worker
 gehört dort Home Assistant, samt seiner Push-Anmeldung, und Styr rührt
 beides nicht an (`push_moeglich()` in `lib/push.ts`). Ein unbrauchbarer
-`VAPID_SUBJECT` hält nichts auf: Das steht im Log, und es gilt `ORIGIN`,
-wenn das mit https beginnt, sonst `https://sty.re`.
+`VAPID_SUBJECT` hält nichts auf: Das steht im Log, und es gilt `https://sty.re`.
 
 **Die Zustellung läuft über den Push-Dienst des Herstellers, nicht über
 Styr.** Eine Mitteilung kommt also auch an, wenn Styr nur in einem
@@ -476,8 +475,8 @@ klassisch signiert, das ist kein Mitschnitt-Problem.
 **Entschieden am 2026-12-06: beides bleibt, wie es ist.**
 Die Push-Nutzlast (über den Push-Dienst des Herstellers, etwa „Heute:
 Linsen-Dal“) bleibt mit Inhalt; eine Mitteilung ohne Inhalt wird nicht
-gebaut. Die Dumps bleiben unverschlüsselt und sind nur für root lesbar
-(styr-intern #50). Wer das neu bewertet: symmetrisch verschlüsseln (`age` mit
+gebaut. Die Dumps bleiben unverschlüsselt und sind nur für den lesbar, dem
+der Ordner gehört (styr-intern #50). Wer das neu bewertet: symmetrisch verschlüsseln (`age` mit
 Passphrase oder die Schlüsseldatei des Sicherungssystems), nie mit
 klassischem öffentlichem Schlüssel.
 
@@ -1033,6 +1032,6 @@ schlägt klarere Sätze vor ([ki.md](ki.md)).
 
 ## Was absichtlich (noch) nicht entschieden ist
 
-- **Sicherung.** Ein täglicher `pg_dump` ist der empfohlene Weg
-  (`backup_run.sh` im Tailscale-Beispiel). Offen: die Verschlüsselung,
+- **Sicherung.** In der Standarddatei macht das der Dienst `sicherung`, im
+  Tailscale-Beispiel `backup_run.sh`. Offen: die Verschlüsselung,
   siehe „Kryptografie und Quantencomputer“.
