@@ -495,6 +495,8 @@ test.describe('Unter schlechten Umständen', () => {
 		await expect(page.getByText('Ohne Verbindung. Dein Stand bleibt auf diesem Gerät.')).toBeVisible();
 		await zweiter.getByRole('button', { name: 'Zurück: Rezepte' }).click();
 		await expect.poll(async () => (await zweiter.request.get(`/rezepte/${id}/dokument`)).status()).toBe(410);
+		// Gelöscht ist es, bevor die App zur Übersicht wechselt. Auf einem langsamen Rechner fiele das sonst mitten in den nächsten Aufruf.
+		await expect(zweiter).toHaveURL(/\/rezepte$/);
 		await schliessen(page);
 		await context.setOffline(false);
 		await oeffnen(zweiter, '/heute');
