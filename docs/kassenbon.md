@@ -203,7 +203,9 @@ Styr vergibt einen Schlüssel nur für Kassenbons. Du musst ihn weder anlegen no
 
 **Kvit in Home Assistant** öffnet die App-Seite für Home-Assistant-Administratoren. Wähle **Benutzeroberfläche öffnen** und dann **Kvit öffnen**. Du kannst Kvit auch direkt über seine Adresse öffnen, im Heimnetz normalerweise am Port 3400. Hat Kvit eine feste Adresse angegeben, führt **Kvit öffnen** in Styr direkt dorthin.
 
-Für die Artikel auf einem Bon braucht Kvit eine KI, die Bilder lesen kann. In Kvit 0.8.6 für Home Assistant lässt sie sich noch nicht einrichten. Die Rezept-Einstellung von Styr gilt nur für Styr.
+Startet Kvit noch, öffne **Verbindungen** erneut, sobald Kvit läuft. Styr sucht dann sofort wieder.
+
+Ab Kvit 0.8.9 genügt der Text, den Paperless beim Einlesen erkennt. Prüfe die Zuordnung der Artikel in Kvit. Eine Bilderkennung kannst du dort zusätzlich einschalten. Die Rezept-Einstellung von Styr gilt nur für Styr.
 
 In Docker genügt auf einem Rechner ein gemeinsamer Hostname
 oder eine IP mit den Standardports (Styr 3000, Pleje 3100, Vink 3300, Kvit 3400).

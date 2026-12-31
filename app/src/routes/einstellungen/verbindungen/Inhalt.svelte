@@ -288,7 +288,7 @@
 			{:else if data.kvit.link.startsWith('/')}
 				Für die App-Seite brauchst du Adminrechte in Home Assistant. Du kannst Kvit auch über seine eigene Adresse öffnen.
 			{/if}
-			Um Artikel auf Kassenbons zu erkennen, braucht Kvit eine KI, die Bilder lesen kann.
+			Kvit liest die Artikel aus dem Text von Paperless. Dafür brauchst du keine KI.
 		</p>
 		<form method="POST" action={pfad('/einstellungen/verbindungen?/kvit_trennen')} use:enhance={aktion} bind:this={form_kvit} hidden></form>
 	</section>
