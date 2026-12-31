@@ -193,7 +193,10 @@ Kauf gehört dann dem Scan (`kaeufe_uebergeben()`).
 
 ## Mit Kvit verbinden
 
-Auf einem Rechner genügt ein gemeinsamer Hostname
+Laufen Styr und Kvit als Apps auf demselben Home Assistant, finden sie
+sich unter „Gefunden“. Dafür musst du keine zusätzlichen Ports freigeben.
+
+In Docker genügt auf einem Rechner ein gemeinsamer Hostname
 oder eine IP mit den Standardports (Styr 3000, Pleje 3100, Vink 3300, Kvit 3400).
 Auch getrennte Namen wie `styr.example.net` und `kvit.example.net` gehen.
 Beide Adressen müssen aus den Containern erreichbar sein. Dann steht die andere App in den Einstellungen unter
