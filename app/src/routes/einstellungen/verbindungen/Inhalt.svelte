@@ -277,7 +277,11 @@
 				<span class="spalte">{kurz(data.kvit.url)}</span>
 				<span class="wert">verbunden</span>
 			</div>
-			<a class="zeile akzent" href={data.kvit.link} target="_blank" rel="noopener noreferrer external" onclick={nach_safari}>Kvit öffnen</a>
+			{#if data.kvit.link}
+				<a class="zeile akzent" href={data.kvit.link} target="_blank" rel="noopener noreferrer external" onclick={nach_safari}>
+					{data.kvit.link.startsWith('/') ? 'Kvit in Home Assistant' : 'Kvit öffnen'}
+				</a>
+			{/if}
 			<button type="button" class="zeile rot knopfzeile" onclick={() => (frage_kvit = true)}>Verbindung trennen</button>
 		</div>
 		<p class="fussnote">Kvit liest Kassenbons und räumt sie in den Vorrat ein. Ob es vorher fragt, steht dort in den Einstellungen.</p>

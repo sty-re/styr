@@ -1,5 +1,6 @@
 import { fail, type RequestEvent } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
+import { HA_APP_SLUG } from '$app/env/private';
 import { ist_ha_panel } from '#lib/verbund';
 import type { Partner } from '#lib/klopfen';
 import type { Benutzer } from '#lib/server/db/schema';
@@ -9,13 +10,21 @@ import { pflege_zeigen_setzen } from '#lib/server/profil';
 import { kvit_lesen, kvit_trennen } from '#lib/server/kvit';
 import { VerbundFehler, pleje_stand, trennen, verbinden } from '#lib/server/verbund';
 
+/** Der Supervisor kennt den internen Namen. Nur Home Assistant kennt den freigegebenen Port. */
+function kvit_link(adresse: string, ingress: boolean): string | null {
+	const app = /^http:\/\/(local|[0-9a-f]{8})-kvit:3000$/.exec(adresse);
+	if (!app) return adresse;
+	if (ingress) return `/config/app/${app[1]}_kvit/info`;
+	return HA_APP_SLUG ? null : adresse;
+}
+
 /** Verbindungen zu anderen Apps (lib/server/verbund.ts, kvit.ts), für den ganzen Haushalt. */
 export const load: PageServerLoad = async ({ locals }) => {
 	const kvit = await kvit_lesen();
 	return {
 		pleje: await pleje_stand(),
 		pflege_zeigen: locals.benutzer?.pflegeZeigen ?? true,
-		kvit: kvit && { url: kvit.url, link: kvit.link ?? kvit.url, seit: kvit.geaendertAm.toISOString() }
+		kvit: kvit && { url: kvit.url, link: kvit_link(kvit.link ?? kvit.url, !!locals.ingressPfad), seit: kvit.geaendertAm.toISOString() }
 	};
 };
 

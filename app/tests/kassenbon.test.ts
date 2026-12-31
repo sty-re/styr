@@ -544,6 +544,19 @@ describe('Verbindung mit Kvit', () => {
 	};
 	const ANGEBOT = { app: 'kvit', url: 'https://kvit.example.net/', instanz_id: 'k-1' };
 
+	it.each([
+		['http://local-kvit:3000', null, '/config/app/local_kvit/info'],
+		['http://8a37b347-kvit:3000', 'http://8a37b347-kvit:3000', '/config/app/8a37b347_kvit/info'],
+		['http://local-kvit:3000', 'https://kvit.example.net', 'https://kvit.example.net'],
+		['http://local-kvit.haus.lan:3000', null, 'http://local-kvit.haus.lan:3000']
+	])('öffnet Kvit aus der Seitenleiste über eine erreichbare Adresse (%s, %s)', async (url, link, ziel) => {
+		const anna = await person('anna');
+		const { klartext } = await schluessel_anlegen(anna.id, 'Kvit', 'haushalt');
+		expect((await melden(klartext, { ...ANGEBOT, url, link })).status).toBe(200);
+		const locals = { benutzer: anna, ingressPfad: '/api/hassio_ingress/test' };
+		expect(await verbindungen_laden({ locals } as never)).toMatchObject({ kvit: { url, link: ziel } });
+	});
+
 	it('meldet sich an, steht in den Einstellungen und lässt sich dort trennen', async () => {
 		const anna = await person('anna');
 		const { id, klartext } = await schluessel_anlegen(anna.id, 'Kvit', 'haushalt');

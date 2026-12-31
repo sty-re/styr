@@ -195,6 +195,13 @@ Kauf gehört dann dem Scan (`kaeufe_uebergeben()`).
 
 Laufen Styr und Kvit als Apps auf demselben Home Assistant, finden sie
 sich unter „Gefunden“. Dafür musst du keine zusätzlichen Ports freigeben.
+Um die Verbindung in Kvit zu erlauben, melde dich mit einem Konto an,
+das in Paperless Superuser ist.
+
+Ohne eigene Adresse für Kvit öffne in der Seitenleiste von Home Assistant
+**Styr › Einstellungen › Verbindungen › Kvit in Home Assistant**. Tippe auf
+**Benutzeroberfläche öffnen**. Mit einer festen Adresse führt **Kvit öffnen**
+direkt dorthin.
 
 In Docker genügt auf einem Rechner ein gemeinsamer Hostname
 oder eine IP mit den Standardports (Styr 3000, Pleje 3100, Vink 3300, Kvit 3400).

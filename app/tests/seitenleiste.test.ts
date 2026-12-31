@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { braucht_adresse, falsche_adresse, kein_zugang } from '#lib/ha_app';
 import { db } from '#lib/server/db';
-import { benutzer, sitzung, type Benutzer } from '#lib/server/db/schema';
+import { benutzer, sitzung, verbindung, type Benutzer } from '#lib/server/db/schema';
 import { konfig_setzen } from '#lib/server/anmeldung_konfig';
 import { schluessel_ausstellen } from '#lib/server/api_schluessel';
 import { sitzung_anlegen, sitzungs_hash } from '#lib/server/auth';
@@ -20,6 +20,7 @@ import { load as anmelden } from '../src/routes/anmelden/+page.server';
 import { GET as zum_anbieter } from '../src/routes/anmelden/oidc/+server';
 import { POST as befehl_ausfuehren } from '../src/routes/api/v1/befehle/[name]/+server';
 import { load as einstellungen } from '../src/routes/einstellungen/+page.server';
+import { load as verbindungen } from '../src/routes/einstellungen/verbindungen/+page.server';
 import { load as kalender } from '../src/routes/einstellungen/kalender/+page.server';
 import { load as mitteilungen } from '../src/routes/einstellungen/mitteilungen/+page.server';
 import { actions as personen_aktionen, load as personen } from '../src/routes/einstellungen/personen/+page.server';
@@ -308,4 +309,9 @@ describe('Adressen für andere Geräte', () => {
 		expect((await befehl('kalender.zeigen')).ergebnis.abo.https).toBe(`${EIGENE}/kalender/abo/${token}.ics`);
 		expect((await befehl('stationen.koppeln', { station: 'Keller' })).anzeige[0].text).toContain(`Auf dem Gerät öffnen: ${EIGENE}/station/koppeln?code=`);
 	});
+});
+
+it('bietet am offenen Port keine interne Kvit-Adresse als Browserlink an', async () => {
+	await db.insert(verbindung).values({ app: 'kvit', url: 'http://local-kvit:3000', schluessel: '' });
+	expect(await verbindungen({ locals: {} } as never)).toMatchObject({ kvit: { link: null } });
 });
