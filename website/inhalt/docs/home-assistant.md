@@ -73,6 +73,20 @@ So wird der Direktzugriff eingerichtet:
 3. Unter **Optionen** den Schalter **Nicht verwendete optionale Konfigurationsoptionen einblenden** einschalten, die Adresse aus dem Browser bei **Öffentliche Adresse (ORIGIN, optional)** (`origin`) eintragen und die App neu starten. Ingress und Direktzugriff laufen danach parallel.
 4. Für die Anmeldung an der direkten Adresse in Styr unter Einstellungen › **Personen** dich selbst einladen und über den Link ein zweites Konto mit Passwort anlegen. Dein Konto aus der Seitenleiste hat kein Passwort. Auch über OIDC entsteht ein zweites Konto. Mitteilungen und persönliche Einstellungen gehören zu dem Konto, mit dem du angemeldet bist.
 
+### Styr und Kvit verbinden
+
+Ab Styr 0.3.4 und Kvit 0.8.6 finden sich die beiden Apps auf demselben Home Assistant.
+
+1. Öffne [Kvit](https://github.com/bryggers/kvit-homeassistant) und melde dich mit deinem persönlichen Paperless-Konto mit Superuser-Rechten an. Das Dienstkonto von Kvit darf auf „Nur lesen“ bleiben.
+2. Öffne Styr in der Seitenleiste. Tippe unter **Einstellungen › Verbindungen** bei **Kvit** auf **Verbinden**.
+3. Vergleiche die Zahl in beiden Apps. Tippe in Kvit nur bei gleicher Zahl auf **Erlauben**.
+
+Styr vergibt einen Schlüssel nur für Kassenbons. Du musst ihn weder anlegen noch kopieren. Der Styr-Port kann geschlossen bleiben. Die Home-Assistant-Integration brauchst du dafür nicht.
+
+**Kvit in Home Assistant** öffnet die App-Seite für Home-Assistant-Administratoren. Wähle **Benutzeroberfläche öffnen** und dann **Kvit öffnen**. Du kannst Kvit auch direkt über seine Adresse öffnen, im Heimnetz normalerweise am Port 3400. Hat Kvit eine feste Adresse angegeben, führt **Kvit öffnen** in Styr direkt dorthin.
+
+Für die Artikel auf einem Bon braucht Kvit eine KI, die Bilder lesen kann. In Kvit 0.8.6 für Home Assistant lässt sie sich noch nicht einrichten. Die Rezept-Einstellung von Styr gilt nur für Styr.
+
 ### Styr und Pleje als Apps in Home Assistant
 
 Laufen beide als App in Home Assistant, findet Styr Pleje von selbst. Tippe in Styr unter Einstellungen › **Verbindungen** bei „Gefunden“ auf **Verbinden** und merke dir die Zahl. Öffne dann Pleje und tippe auf **Erlauben**, wenn dort dieselbe steht. Das geht ab Styr 0.3.1 und Pleje 0.5.0, einen Schlüssel brauchst du dafür nicht.

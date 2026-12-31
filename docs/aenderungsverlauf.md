@@ -2,6 +2,10 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2026-12-31: **0.3.4 · Styr und Kvit in Home Assistant verbinden.** Unter Einstellungen › Verbindungen finden sich die beiden Apps. Vergleiche die Zahl und erlaube die Verbindung in der anderen App. Kvit bekommt nur die Rechte für Kassenbons. Der Styr-Port kann geschlossen bleiben.
+  - Aus der Seitenleiste öffnet Styr die App-Seite von Kvit, wenn Kvit keine eigene Browseradresse angegeben hat.
+  - Kvit 0.8.6 für Home Assistant hat noch keine Einstellung für die automatische Erkennung der Artikel auf einem Bon.
+
 - 2026-12-30: **0.3.3 · Anmeldedienste, eigene Zertifikate und mehr Schutz.** Als Fassung und als Abbild.
   - Entfernst du eine Person, steht vorher da, dass Kalender-Abo und Scanstationen weiterlaufen.
   - Durfte der eingetragene Schlüssel nur lesen, blieb nach dem Trennen offen, dass Pleje Styr noch kennt. Jetzt steht

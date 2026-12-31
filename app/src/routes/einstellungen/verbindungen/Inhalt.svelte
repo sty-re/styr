@@ -19,8 +19,7 @@
 	 * Weg dorthin. Bei Pleje genügt es, auf einer Seite zu verbinden, die
 	 * andere bekommt es mit (lib/server/verbund.ts). Steht Pleje nebenan,
 	 * klopft Styr an, und niemand muss etwas kopieren (lib/server/klopfen.ts).
-	 * Kvit steht erst da, wenn es sich gemeldet hat (lib/server/kvit.ts):
-	 * Eingerichtet wird es dort.
+	 * Kvit kann auf beiden Seiten anklopfen. Von Hand verbindet man es in Kvit.
 	 */
 	type Antwort = { fehler?: string; url?: string; verbunden?: boolean; grund?: string | null } | null;
 	let { data, form }: { data: PageData; form: Antwort } = $props();
@@ -160,8 +159,7 @@
 				Unter der Nachbar&shy;adresse gefunden. Verbunden ist es erst, wenn du es dort erlaubst. Danach zeigt Styr auf „Heute“, was zu
 				pflegen ist, und Pleje kennt den Vorrat an Batterien und setzt fehlende auf die Einkaufsliste.
 			{:else}
-				Unter der Nachbar&shy;adresse gefunden. Verbunden ist es erst, wenn du es dort erlaubst. Danach räumt Kvit Kassenbons in den
-				Vorrat ein.
+				Öffne Kvit mit einem Paperless-Konto mit Superuser-Rechten. Vergleiche die Zahl und tippe in Kvit auf „Erlauben“, wenn sie übereinstimmt.
 			{/if}
 		</p>
 	</section>
@@ -284,7 +282,14 @@
 			{/if}
 			<button type="button" class="zeile rot knopfzeile" onclick={() => (frage_kvit = true)}>Verbindung trennen</button>
 		</div>
-		<p class="fussnote">Kvit liest Kassenbons und räumt sie in den Vorrat ein. Ob es vorher fragt, steht dort in den Einstellungen.</p>
+		<p class="fussnote">
+			{#if !data.kvit.link}
+				Öffne Kvit über seine eigene Adresse oder in Home Assistant unter Einstellungen › Apps.
+			{:else if data.kvit.link.startsWith('/')}
+				Für die App-Seite brauchst du Adminrechte in Home Assistant. Du kannst Kvit auch über seine eigene Adresse öffnen.
+			{/if}
+			Um Artikel auf Kassenbons zu erkennen, braucht Kvit eine KI, die Bilder lesen kann.
+		</p>
 		<form method="POST" action={pfad('/einstellungen/verbindungen?/kvit_trennen')} use:enhance={aktion} bind:this={form_kvit} hidden></form>
 	</section>
 {/if}

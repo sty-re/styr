@@ -74,6 +74,10 @@ den entdeckten Eintrag **Styr**.
 
 [![Styr in Home Assistant hinzufügen](https://my.home-assistant.io/badges/supervisor_addon.svg)](https://my.home-assistant.io/redirect/supervisor_addon/?addon=caed59fb_styr&repository_url=https%3A%2F%2Fgithub.com%2Fsty-re%2Fstyr-homeassistant)
 
+Läuft [Kvit](https://github.com/bryggers/kvit-homeassistant) auf demselben
+Home Assistant, kannst du [beide Apps unter Einstellungen › Verbindungen
+koppeln](docs/kassenbon.md#mit-kvit-verbinden). Der Styr-Port bleibt geschlossen.
+
 Mehr dazu in [styr-homeassistant](https://github.com/sty-re/styr-homeassistant)
 und unter [docs.sty.re/home-assistant](https://docs.sty.re/home-assistant/).
 

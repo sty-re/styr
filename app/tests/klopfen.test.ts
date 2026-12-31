@@ -154,6 +154,14 @@ describe('Der Schlüssel, den Kvit beim Anklopfen bekommt', () => {
 		vi.restoreAllMocks();
 	});
 
+	it('erkennt Kvit auf demselben Home Assistant ohne freigegebenen Styr-Port', async () => {
+		direkte_origin_setzen(null);
+		umgebung.eigene = 'http://caed59fb-styr:3000';
+		const karte = async (von: string) => (await rufen('GET', '/api/v1/anklopfen?von=' + encodeURIComponent(von))).daten;
+		expect(await karte('http://8a37b347-kvit:3000')).toEqual({ app: 'styr', nachbar: true });
+		expect(await karte('http://caed59fb-kvit:3000')).toEqual({ app: 'styr', nachbar: false });
+	});
+
 	it('öffnet nur, was ein Kassenbon braucht', async () => {
 		const { klartext: token } = await kvits();
 		expect((await rufen('POST', '/api/v1/befehle/kassenbon.wissen', { token, body: {} })).daten.ergebnis).toHaveProperty('orte');

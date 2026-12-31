@@ -193,15 +193,17 @@ Kauf gehört dann dem Scan (`kaeufe_uebergeben()`).
 
 ## Mit Kvit verbinden
 
-Laufen Styr und Kvit als Apps auf demselben Home Assistant, finden sie
-sich unter „Gefunden“. Dafür musst du keine zusätzlichen Ports freigeben.
-Um die Verbindung in Kvit zu erlauben, melde dich mit einem Konto an,
-das in Paperless Superuser ist.
+Laufen Styr und Kvit als Apps auf demselben Home Assistant, finden sie sich automatisch.
 
-Ohne eigene Adresse für Kvit öffne in der Seitenleiste von Home Assistant
-**Styr › Einstellungen › Verbindungen › Kvit in Home Assistant**. Tippe auf
-**Benutzeroberfläche öffnen**. Mit einer festen Adresse führt **Kvit öffnen**
-direkt dorthin.
+1. Öffne [Kvit](https://github.com/bryggers/kvit-homeassistant) und melde dich mit deinem persönlichen Paperless-Konto mit Superuser-Rechten an. Das Dienstkonto von Kvit darf auf „Nur lesen“ bleiben.
+2. Öffne Styr in der Seitenleiste. Tippe unter **Einstellungen › Verbindungen** bei **Kvit** auf **Verbinden**.
+3. Vergleiche die Zahl in beiden Apps. Tippe in Kvit nur bei gleicher Zahl auf **Erlauben**.
+
+Styr vergibt einen Schlüssel nur für Kassenbons. Du musst ihn weder anlegen noch kopieren. Der Styr-Port kann geschlossen bleiben. Die Home-Assistant-Integration brauchst du dafür nicht.
+
+**Kvit in Home Assistant** öffnet die App-Seite für Home-Assistant-Administratoren. Wähle **Benutzeroberfläche öffnen** und dann **Kvit öffnen**. Du kannst Kvit auch direkt über seine Adresse öffnen, im Heimnetz normalerweise am Port 3400. Hat Kvit eine feste Adresse angegeben, führt **Kvit öffnen** in Styr direkt dorthin.
+
+Für die Artikel auf einem Bon braucht Kvit eine KI, die Bilder lesen kann. In Kvit 0.8.6 für Home Assistant lässt sie sich noch nicht einrichten. Die Rezept-Einstellung von Styr gilt nur für Styr.
 
 In Docker genügt auf einem Rechner ein gemeinsamer Hostname
 oder eine IP mit den Standardports (Styr 3000, Pleje 3100, Vink 3300, Kvit 3400).

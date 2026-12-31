@@ -11,6 +11,6 @@ export const TEXTE: Record<Partner, { /** Was der Schlüssel erlaubt, den die Ap
 	kvit: {
 		hier: 'Lebensmittel und Lagerorte sehen, Kassenbons einräumen, Gekauftes von der Einkaufsliste nehmen',
 		dort: 'Nichts. Beträge und Dokumente bleiben in Kvit.',
-		danach: 'Kassenbons räumst du ab jetzt in Kvit mit einem Tipp in den Vorrat.'
+		danach: 'Um Artikel auf Kassenbons zu erkennen, braucht Kvit eine KI, die Bilder lesen kann.'
 	}
 };
