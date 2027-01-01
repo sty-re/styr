@@ -297,6 +297,12 @@
 <section>
 	<h2>Home Assistant</h2>
 	<div class="karte">
+		{#if !data.haApp}
+			<a class="zeile" href={pfad('/home-assistant')} data-sveltekit-reload>
+				<span>Integration einrichten</span>
+				<span class="wert"><Symbol name="winkel-rechts" groesse="0.95em" /></span>
+			</a>
+		{/if}
 		<a class="zeile" href={pfad('/einstellungen/kurzbefehle')} onclick={zu_den_schluesseln}>
 			<span>Schlüssel anlegen</span>
 			<span class="wert"><Symbol name="winkel-rechts" groesse="0.95em" /></span>
@@ -307,9 +313,9 @@
 		</a>
 	</div>
 	<p class="fussnote">
-		Die Integration bringt Einkaufsliste, Essensplan und Vorrat nach Home Assistant. Sie braucht einen Schlüssel mit dem
-		Bereich „Haushalt (API v1)“. Läuft Styr als App in Home Assistant, starte Home Assistant nach der Installation einmal neu
-		und bestätige Styr unter „Geräte &amp; Dienste“.
+		Die Integration bringt Einkaufsliste, Essensplan und Vorrat nach Home Assistant.
+		{#if data.haApp}Starte Home Assistant nach der Installation einmal neu und bestätige Styr unter „Geräte &amp; Dienste“.
+		{:else}Vergleiche die Zahl in beiden Apps. Für ältere Versionen legst du einen Schlüssel mit dem Bereich „Haushalt (API v1)“ an.{/if}
 	</p>
 </section>
 

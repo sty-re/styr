@@ -139,13 +139,17 @@ Läuft Styr außerhalb von Home Assistant (z. B. mit Docker Compose) oder soll d
 
 1. Bei Nutzung der App zuerst `install_integration` ausschalten.
 2. [Styr im Marketplace öffnen](https://my.home-assistant.io/redirect/marketplace_repository/?owner=sty-re&repository=styr-homeassistant&category=integration). Ohne den Link: unter Einstellungen › **Marketplace** auf **Über Link hinzufügen** tippen und `https://github.com/sty-re/styr-homeassistant` eintragen. Ist GitHub noch nicht verbunden, fragt der Marketplace danach.
-3. **Styr** installieren. Danach öffnet sich die Einrichtung, sie fragt nach Adresse und [Schlüssel](/home-assistant/#manuell-mit-schluessel-einrichten).
+3. Installiere **Styr**. Falls die Einrichtung nicht von selbst startet, öffne **Einstellungen › Geräte & Dienste › Integration hinzufügen › Styr**.
+4. Gib die Adresse ein, unter der Home Assistant Styr erreicht. Lass das Feld für den Schlüssel leer und öffne den Link neben der Zahl.
+5. Vergleiche beide Zahlen. Stimmen sie überein, tippe in Styr auf **Erlauben** und bestätige in Home Assistant. Die Zahl gilt fünf Minuten.
+
+In Styr findest du den Marketplace und die Eingabe der Zahl unter **Einstellungen › Verbindungen › Home Assistant › Integration einrichten**. Unter **Einstellungen › Kurzbefehle** kannst du den Zugang widerrufen. Mit älteren Versionen kannst du weiter einen [Schlüssel von Hand eintragen](/home-assistant/#manuell-mit-schluessel-einrichten).
 
 In einem älteren Home Assistant, ab 2026.9, den Ordner `custom_components/styr` aus dem Repository nach `/config/custom_components/` kopieren und Home Assistant neu starten.
 
 ### Manuell mit Schlüssel einrichten
 
-Für eine externe Styr-Instanz (oder ohne Supervisor-Erkennung):
+Falls du die Verbindung mit einem eigenen Schlüssel einrichten möchtest, gehe so vor.
 
 1. In Styr unter Einstellungen › **Kurzbefehle** › **Für Home Assistant …** einen Schlüssel anlegen und den einmalig angezeigten `styr_…`-Schlüssel kopieren. Fehlt der Knopf, wähle **Neuer Schlüssel …** und den Bereich **Haushalt (API v1)**. „Nur Einkaufsliste“ reicht für die Integration nicht. Sperrt der Browser das Kopieren, etwa bei HTTP im Heimnetz, öffnet sich ein Feld. Tippe hinein und wähle „Kopieren“.
 2. In Home Assistant unter Einstellungen › **Geräte & Dienste** › **Integration hinzufügen** › **Styr** wählen.

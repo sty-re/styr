@@ -315,14 +315,14 @@ const einlass: Handle = async ({ event, resolve }) => {
 	 * `/api/liste` und `/metrics`, für `/api/v1/` ist der Bereich `haushalt`
 	 * nötig. Die Befehle (`/api/v1/befehle`, `/api/mcp`) prüfen den Bereich je
 	 * Befehl selbst (lib/server/befehle/). Ohne Schlüssel gilt unter `/api/`
-	 * wie überall die Sitzung. Nur zum Anklopfen braucht es nichts von beidem.
+	 * wie überall die Sitzung. Ausnahmen sind Anfragen zum Verbinden.
 	 */
 	const ist_api = event.url.pathname.startsWith('/api/');
 	const ist_metrics = event.url.pathname === '/metrics';
 	const ist_api_v1 = event.url.pathname === '/api/v1' || event.url.pathname.startsWith('/api/v1/');
 	const ist_befehl = /^\/api\/v1\/befehle(\/|$)/.test(event.url.pathname);
 	// Wer von nebenan klopft, hat noch keinen Schlüssel (lib/server/klopfen.ts).
-	if (event.url.pathname === '/api/v1/anklopfen') return fertigen((await ohne_anmeldung(event)) ?? (await resolve(event)));
+	if (event.url.pathname === '/api/v1/anklopfen' || event.url.pathname === '/api/v1/home-assistant') return fertigen((await ohne_anmeldung(event)) ?? (await resolve(event)));
 	if (ist_api || ist_metrics) {
 		const kopf = event.request.headers.get('authorization')?.match(/^Bearer\s+(\S+)$/i);
 		if (kopf) {

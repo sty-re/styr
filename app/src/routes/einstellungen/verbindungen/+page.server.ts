@@ -22,6 +22,7 @@ function kvit_link(adresse: string, ingress: boolean): string | null {
 export const load: PageServerLoad = async ({ locals }) => {
 	const kvit = await kvit_lesen();
 	return {
+		haApp: !!HA_APP_SLUG,
 		pleje: await pleje_stand(),
 		pflege_zeigen: locals.benutzer?.pflegeZeigen ?? true,
 		kvit: kvit && { url: kvit.url, link: kvit_link(kvit.link ?? kvit.url, !!locals.ingressPfad), seit: kvit.geaendertAm.toISOString() }

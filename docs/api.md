@@ -21,7 +21,7 @@ Jeder Schlüssel hat einen **Geltungsbereich (`bereich`)**:
 
 - Zwei engere stellt Styr im [Verbund](#anklopfen) selbst aus, zur Auswahl stehen sie nicht: `klopfen` taugt nur zum Verbinden, `kassenbon` bekommt Kvit und öffnet nur `POST /api/v1/befehle/kassenbon.…`, `GET /api/v1/info` und den eigenen Verbund. Alles andere antwortet ihnen mit **HTTP 403**, auch `/metrics`.
 - Ein Schlüssel mit Bereich `liste` erhält auf jedem Endpunkt unter `/api/v1/` außer `/api/v1/befehle` **HTTP 403** mit einer klaren Fehlermeldung (`{"fehler": "…"}`).
-- Ohne gültigen Schlüssel (und ohne Browser-Sitzung) liefert jeder Endpunkt **HTTP 401**. Einzige Ausnahme ist [Anklopfen](#anklopfen).
+- Ohne gültigen Schlüssel (und ohne Browser-Sitzung) liefert jeder Endpunkt **HTTP 401**. Ausnahmen sind [Anklopfen](#anklopfen) und [Home Assistant verbinden](#home-assistant-verbinden).
 - Ungültige UUIDs in Pfaden oder Nutzlasten liefern überall einheitlich **HTTP 400**.
 - Systemschlüssel (`system = true`, `benutzer_id = null`, z. B. von der Home-Assistant-App angelegt) funktionieren ohne zugeordnete Person, bekommen den Bereich `alles` nie und blockieren keine Ersteinrichtung; sie erscheinen unter **Einstellungen › Kurzbefehle** und können dort widerrufen werden.
 - **`GET /metrics`** liefert Zahlen für Prometheus ([architektur.md](architektur.md)). Es verlangt einen Schlüssel aus der Tabelle oben, egal welchen; eine Browser-Sitzung genügt dort nicht.
@@ -93,6 +93,21 @@ Wenn Styr Pleje erreicht, aber der Rückweg fehlt, erscheint unter **Einstellung
 **Kvit** (Belege neben Paperless) liest Kassenbons und räumt sie hier ein, alles Weitere in [kassenbon.md](kassenbon.md). Es geht nur in eine Richtung: Kvit kommt mit einem Schlüssel herein, den jemand in Styr angelegt oder den es beim [Anklopfen](#anklopfen) bekommen hat, und meldet sich damit einmal an, damit die Verbindung zu sehen und zu trennen ist. `POST` mit `{ "app": "kvit", "url": "https://kvit.example.net" }` antwortet wie `GET /api/v1/info`, ohne Schlüssel **403**. Mit `link` nennt es dazu die Adresse für den Browser, wenn Styr es unter einer anderen erreicht. `DELETE /api/v1/verbund/kvit` trennt, und der Schlüssel, mit dem sich Kvit angemeldet hat, gilt nicht mehr.
 
 Verbunden liest Pleje den Vorrat an Batterien und setzt fehlende auf die Einkaufsliste. Styr zeigt auf „Heute“ die Zahl der fälligen Aufgaben (`GET {url}/api/v1/heute`, `lib/server/pflege.ts`), wartet dafür aber nie länger als gut eine Sekunde.
+
+### Home Assistant verbinden
+
+`POST /api/v1/home-assistant` nimmt JSON ohne Anmeldung an.
+Mit `{"action":"start","app":"styr"}` erhält die Integration eine sechsstellige
+Zahl (`user_code`), einen geheimen `device_code` und die Frist `expires_in` in
+Sekunden. Nur die Zahl steht im Link `/home-assistant?code=123456`.
+Den Zugriff bestätigt die angemeldete Person in der App.
+
+Mit `{"action":"redeem","app":"styr","device_code":"…"}` erhält die Integration
+einmalig `api_key` für den Bereich `haushalt`. Bis zur Freigabe antwortet die
+App mit 202. Bei fehlender Berechtigung oder vollem Schlüsselspeicher gilt 409,
+bei Ablehnung, Ablauf oder erneutem Abruf 410 und bei zu vielen Starts 429.
+Offene Anfragen verfallen nach fünf Minuten und bei einem Neustart.
+Verwende HTTPS oder ein vertrautes privates Netz.
 
 ### Anklopfen
 
