@@ -2,6 +2,8 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2027-01-01: **0.3.6 · Home Assistant ohne Schlüsselkopie verbinden.** Öffne **Einstellungen › Verbindungen › Home Assistant › Integration einrichten**. Gib in Home Assistant die Adresse von Styr ein und lass das Schlüsselfeld leer. Vergleiche die sechsstellige Zahl in beiden Apps und bestätige den Zugriff.
+
 - 2026-12-31: **0.3.5 · Kvit und Pleje nach dem Start finden.** Fehlt Kvit oder Pleje direkt nach dem Start, öffne **Einstellungen › Verbindungen** erneut, sobald beide Apps laufen. Styr sucht dann sofort wieder.
   - Für Kassenbons genügt ab Kvit 0.8.9 der Text von Paperless. Styr erklärt das jetzt auch beim Verbinden.
   - Für die Entwicklung nutzt das Datenbankwerkzeug die bereits installierte Version 0.28.2 von esbuild.
