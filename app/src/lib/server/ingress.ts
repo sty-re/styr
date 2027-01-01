@@ -14,7 +14,7 @@
  * (`Path=…`) und die Anmeldung über `X-Remote-User-*`.
  */
 import { json } from '@sveltejs/kit';
-import { count, eq, sql } from 'drizzle-orm';
+import { and, count, eq, isNotNull, ne, sql } from 'drizzle-orm';
 import { HA_APP_SLUG, HA_INGRESS, HA_INGRESS_ANMELDUNG, HA_INGRESS_VERTRAUT } from '$app/env/private';
 import { ADRESSE_EINTRAGEN, EINLADUNG_HINWEIS } from '#lib/ha_app';
 import { ist_ha_panel } from '#lib/verbund';
@@ -296,6 +296,12 @@ export function ha_benutzer_lesen(headers: Headers): HaBenutzer | null {
 	};
 }
 
+/** Repariert nur den bekannten Latin-1-Schaden, wenn Home Assistant den richtigen Namen bestätigt. */
+function ha_benutzername_berichtigen(alt: string, aktuell: string): string | null {
+	const repariert = Buffer.from(alt, 'latin1').toString('utf8');
+	return repariert !== alt && !repariert.includes('\ufffd') && repariert === aktuell ? repariert : null;
+}
+
 /**
  * Verknüpft eine HA-Benutzer-ID mit dem bestehenden Styr-Konto oder legt nach
  * denselben Regeln wie bei OIDC ein neues an:
@@ -337,9 +343,24 @@ export async function ha_benutzer_zulassen(
 			});
 	}
 	if (vorhanden) {
+		const namensKorrektur = ha_benutzername_berichtigen(vorhanden.benutzername, ha.benutzername);
+		const [konflikt] = namensKorrektur && vorhanden.passwortHash
+			? await db
+					.select({ id: benutzer.id })
+					.from(benutzer)
+					.where(
+						and(
+							ne(benutzer.id, vorhanden.id),
+							isNotNull(benutzer.passwortHash),
+							sql`lower(${benutzer.benutzername}) = lower(${namensKorrektur})`
+						)
+					)
+					.limit(1)
+			: [];
 		const [aktualisiert] = await db
 			.update(benutzer)
 			.set({
+				...(namensKorrektur && !konflikt ? { benutzername: namensKorrektur } : {}),
 				anzeigename: ha.anzeigename || vorhanden.anzeigename,
 				zuletztGesehenAm: new Date()
 			})
