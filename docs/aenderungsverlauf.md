@@ -2,7 +2,7 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
-- 2027-01-01: **Freigaben für Home Assistant.** Neue Zugänge starten mit Zahlen aus „Heute“. Wähle unter **Einstellungen › Kurzbefehle**, welche Inhalte Home Assistant lesen und ändern darf. Vorhandene Zugänge behalten ihre Rechte. Assist beantwortet auch Fragen zur Einkaufsliste, zu Vorräten, zum Essen von morgen und zu Kochtimern. Ereignisdetails sind anfangs aus.
+- 2027-01-01: **0.3.7 · Freigaben für Home Assistant.** Neue Zugänge starten mit Zahlen aus „Heute“. Wähle unter **Einstellungen › Kurzbefehle**, welche Inhalte Home Assistant lesen und ändern darf. Vorhandene Zugänge behalten ihre Rechte. Assist beantwortet auch Fragen zur Einkaufsliste, zu Vorräten, zum Essen von morgen und zu Kochtimern. Ereignisdetails sind anfangs aus.
 
 - 2027-01-01: **0.3.6 · Home Assistant ohne Schlüsselkopie verbinden.** Öffne **Einstellungen › Verbindungen › Home Assistant › Integration einrichten**. Gib in Home Assistant die Adresse von Styr ein und lass das Schlüsselfeld leer. Vergleiche die sechsstellige Zahl in beiden Apps und bestätige den Zugriff.
 
