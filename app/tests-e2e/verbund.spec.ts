@@ -49,14 +49,15 @@ test('Pleje nach fehlendem Rückweg und widerrufenem Schlüssel wieder verbinden
 	}
 });
 
-test('Home Assistant erhält einen Haushaltsschlüssel und die Basisadresse von Styr', async ({ page }) => {
+test('Home Assistant erhält die Basisadresse und startet nur mit den Zahlen aus Heute', async ({ page }) => {
 	await oeffnen(page, '/einstellungen/verbindungen');
 	const haupt = page.getByRole('main');
 	await haupt.getByRole('link', { name: 'Schlüssel anlegen' }).click();
 	await haupt.getByRole('button', { name: 'Für Home Assistant …' }).click();
 	const blatt = page.getByRole('dialog', { name: 'Neuer Schlüssel' });
 	await expect(blatt.getByLabel('Name')).toHaveValue('Home Assistant');
-	await expect(blatt.getByLabel('Bereich')).toHaveValue('haushalt');
+	await expect(blatt.getByRole('switch')).toHaveCount(4);
+	await expect(blatt.getByRole('switch', { checked: true })).toHaveCount(0);
 	await blatt.getByRole('button', { name: 'Anlegen', exact: true }).click();
 	await expect(haupt.getByRole('heading', { name: 'Neuer Schlüssel „Home Assistant“ (Haushalt (API v1))' })).toBeVisible();
 	const adresse = haupt.getByRole('button', { name: /Adresse kopieren/ });
@@ -71,6 +72,11 @@ test('Home Assistant erhält einen Haushaltsschlüssel und die Basisadresse von 
 	await expect(feld).toHaveValue(/^styr_/);
 	await neu_laden(page);
 	await expect(haupt.getByRole('button', { name: 'Schlüssel kopieren' })).toHaveCount(0);
+	await haupt.getByRole('button', { name: 'Freigaben ändern' }).click();
+	const freigaben = page.getByRole('dialog', { name: 'Home Assistant' });
+	await expect(freigaben.getByRole('switch')).toHaveCount(4);
+	await expect(freigaben.getByRole('switch', { checked: true })).toHaveCount(0);
+	await freigaben.getByRole('button', { name: 'Abbrechen' }).click();
 	await haupt.getByRole('button', { name: 'Widerrufen', exact: true }).click();
 	await absetzen(page);
 	await page.getByRole('dialog', { name: /Home Assistant/ }).getByRole('button', { name: 'Schlüssel widerrufen' }).click();
