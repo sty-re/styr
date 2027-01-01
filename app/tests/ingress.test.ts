@@ -12,6 +12,7 @@ import {
 	antwort_fuer_ingress,
 	direkte_origin_setzen,
 	ha_benutzer_lesen,
+	ha_benutzer_zulassen,
 	ingress_konfig_setzen,
 	ingress_pfad_pruefen,
 	peer_ip_lesen,
@@ -109,6 +110,30 @@ async function hook_aufrufen(opts: {
 }
 
 describe('Ingress-Anmeldung (Sicherheit)', () => {
+	it('repariert den alten Benutzernamen nur bei bestätigtem Latin-1-Schaden', async () => {
+		const [kaputt] = await db
+			.insert(benutzer)
+			.values({ haBenutzerId: 'ha-joerg', benutzername: 'JÃ¶rg', anzeigename: 'JÃ¶rg' })
+			.returning();
+		const [normal] = await db
+			.insert(benutzer)
+			.values({ haBenutzerId: 'ha-anna', benutzername: 'anna', anzeigename: 'Anna' })
+			.returning();
+		const [mitKonflikt] = await db
+			.insert(benutzer)
+			.values({ haBenutzerId: 'ha-jorg-2', benutzername: 'JÃ¶rg', anzeigename: 'JÃ¶rg', passwortHash: 'hash' })
+			.returning();
+		await db.insert(benutzer).values({ benutzername: 'Jörg', anzeigename: 'Jörg', passwortHash: 'hash' });
+
+		const berichtigt = await ha_benutzer_zulassen({ id: 'ha-joerg', benutzername: 'Jörg', anzeigename: 'Jörg' });
+		const nicht_umbenannt = await ha_benutzer_zulassen({ id: 'ha-anna', benutzername: 'Anne', anzeigename: 'Anne' });
+		const namensKonflikt = await ha_benutzer_zulassen({ id: 'ha-jorg-2', benutzername: 'Jörg', anzeigename: 'Jörg' });
+
+		expect(berichtigt).toMatchObject({ id: kaputt.id, benutzername: 'Jörg', anzeigename: 'Jörg' });
+		expect(nicht_umbenannt).toMatchObject({ id: normal.id, benutzername: 'anna', anzeigename: 'Anne' });
+		expect(namensKonflikt).toMatchObject({ id: mitKonflikt.id, benutzername: 'JÃ¶rg' });
+	});
+
 	it('ignoriert X-Remote-User-* und X-Ingress-Path ohne HA_INGRESS=an, selbst von 172.30.32.2', async () => {
 		ingress_konfig_setzen({ aktiv: false, vertraut: ['172.30.32.2'], anmeldung: 'alle' });
 		const r = await hook_aufrufen({
