@@ -4,7 +4,7 @@
 	 * `role="switch"` – VoiceOver sagt "Schalter, an". toggles.md: das
 	 * Systemgruen (aus der Torterei, 2026-12-04), Lage des Knopfs als zweiter Traeger neben der Farbe.
 	 */
-	let { text, checked = $bindable(false), disabled = false }: { text: string; checked?: boolean; disabled?: boolean } =
+	let { text, name, checked = $bindable(false), disabled = false }: { text: string; name?: string; checked?: boolean; disabled?: boolean } =
 		$props();
 </script>
 
@@ -13,7 +13,7 @@
 	<!-- `switch` (Safari 17.4+): der Systemschalter, der auf dem iPhone von
 	     selbst haptisch rückmeldet (playing-haptics.md). Als Spread, weil die
 	     Typen das Attribut noch nicht kennen. -->
-	<input type="checkbox" role="switch" {...{ switch: true }} bind:checked {disabled} />
+	<input type="checkbox" role="switch" {...{ switch: true }} bind:checked {name} {disabled} />
 </label>
 
 <style>

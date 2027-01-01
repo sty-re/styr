@@ -11,6 +11,7 @@
  * Alle 25 Sekunden geht ein Kommentar (`: herzschlag`) über die Leitung.
  */
 import type { RequestHandler } from './$types';
+import { ereignisdaten, strom_erlaubt } from '#lib/server/ha_freigaben';
 import { v1_zugang } from '#lib/server/api_v1';
 import { strom_registrieren, zuhoeren_ereignisse } from '#lib/server/live';
 
@@ -24,7 +25,9 @@ export const GET: RequestHandler = ({ request, locals }) => {
 	let aufraeumen = () => {};
 
 	const strom = new ReadableStream<Uint8Array>({
-		start(steuerung) {
+		async start(steuerung) {
+			const schluessel = locals.apiSchluessel?.id;
+			let bereit = false;
 			const schreiben = (text: string) => {
 				try {
 					steuerung.enqueue(kodierer.encode(text));
@@ -33,13 +36,11 @@ export const GET: RequestHandler = ({ request, locals }) => {
 				}
 			};
 
-			schreiben('retry: 3000\n: verbunden\n\n');
-
 			const abmelden = zuhoeren_ereignisse((ereignis) => {
 				// Die Küchenwaage meldet jedes Gewicht, eine Aufnahme jeden Handgriff; das gehört nicht in die Schnittstelle v1.
 				// Und dass es klopft, geht nur die offenen Seiten etwas an.
-				if (ereignis.art === 'waage' || ereignis.art === 'aufnahme' || ereignis.art === 'klopfen') return;
-				schreiben(`event: ${ereignis.art}\ndata: ${JSON.stringify(ereignis.daten)}\n\n`);
+				if (!bereit || ereignis.art === 'waage' || ereignis.art === 'aufnahme' || ereignis.art === 'klopfen') return;
+				schreiben(`event: ${ereignis.art}\ndata: ${JSON.stringify(locals.haFreigaben ? ereignisdaten(ereignis, locals.haFreigaben) : ereignis.daten)}\n\n`);
 			});
 			const herz = setInterval(() => schreiben(': herzschlag\n\n'), HERZSCHLAG_MS);
 			herz.unref?.();
@@ -56,8 +57,16 @@ export const GET: RequestHandler = ({ request, locals }) => {
 				}
 				aufraeumen = () => {};
 			};
-			austragen = strom_registrieren(() => aufraeumen());
-			request.signal.addEventListener('abort', () => aufraeumen());
+			austragen = strom_registrieren(() => aufraeumen(), schluessel);
+			request.signal.addEventListener('abort', () => aufraeumen(), { once: true });
+			try {
+				if (request.signal.aborted || (schluessel && !(await strom_erlaubt(schluessel, locals.haFreigaben ?? null)))) return aufraeumen();
+				bereit = true;
+				schreiben('retry: 3000\n: verbunden\n\n');
+			} catch (fehler) {
+				aufraeumen();
+				throw fehler;
+			}
 		},
 		cancel() {
 			aufraeumen();

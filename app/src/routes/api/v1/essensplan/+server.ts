@@ -16,7 +16,19 @@ export const GET: RequestHandler = async ({ locals, url }) => {
 	const zugang = v1_zugang(locals);
 	if (!zugang.ok) return zugang.antwort;
 	try {
-		return json(await plan_lesen(url.searchParams.get('von'), url.searchParams.get('bis')));
+		const p = await plan_lesen(url.searchParams.get('von'), url.searchParams.get('bis'));
+		const f = locals.haFreigaben;
+		if (!f) return json(p);
+		return json({
+			...p,
+			fehlt_anzahl: f.liste ? p.fehlt_anzahl : p.bedarf.filter((b) => b.zustand === 'fehlt' || b.zustand === 'knapp').length,
+			bedarf: p.bedarf.map((b) => ({
+				...b,
+				vorhanden: f.vorrat ? b.vorhanden : null,
+				steht_auf_der_liste: f.liste ? b.steht_auf_der_liste : null,
+				fehlt_noch: f.liste ? b.fehlt_noch : undefined
+			}))
+		});
 	} catch (f) {
 		return als_antwort(f);
 	}

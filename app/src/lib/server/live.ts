@@ -81,7 +81,7 @@ type EreignisHoerer = (ereignis: Ereignis) => void;
 type Hoerer = (bereich: Bereich) => void;
 
 const hoerer = new Set<EreignisHoerer>();
-const stroeme = new Set<() => void>();
+const stroeme = new Map<() => void, string | undefined>();
 
 /** Meldet einen Kanal für alle Ereignisse (inkl. Nutzlast) an. Gibt die Abmeldung zurück. */
 export function zuhoeren_ereignisse(fn: EreignisHoerer): () => void {
@@ -93,19 +93,18 @@ export function zuhoeren_ereignisse(fn: EreignisHoerer): () => void {
  * Registriert einen offenen SSE-Strom (`/live`, `/api/v1/ereignisse`), damit er
  * bei SIGTERM/SIGINT sofort geschlossen wird und der Server ohne 30-Sekunden-Pause beendet.
  */
-export function strom_registrieren(schliessen: () => void): () => void {
-	stroeme.add(schliessen);
+export function strom_registrieren(schliessen: () => void, id?: string): () => void {
+	stroeme.set(schliessen, id);
 	return () => stroeme.delete(schliessen);
 }
 
 /**
  * Schließt alle offenen SSE-Ströme: beim Herunterfahren, und wenn ein Zugang
  * wegfällt (Schlüssel widerrufen, Person oder Waage entfernt). Alle verbinden sich in
- * Sekunden neu, wer nicht mehr darf, scheitert dabei. So muss niemand Buch
- * führen, welcher Strom wem gehört.
+ * Sekunden neu. Styr prüft die Berechtigung bei jeder Verbindung erneut.
  */
 export function alle_stroeme_schliessen(): void {
-	for (const schliessen of [...stroeme]) {
+	for (const schliessen of [...stroeme.keys()]) {
 		try {
 			schliessen();
 		} catch {
@@ -150,4 +149,9 @@ export function melden(bereich: Bereich): void {
 export function liste_geaendert(): void {
 	liste_spiegeln();
 	melden('liste');
+}
+
+/** Andere Haushaltsgeräte bleiben beim Ändern der Freigaben verbunden. */
+export function schluessel_stroeme_schliessen(id: string) {
+	for (const [schliessen, wer] of stroeme) if (wer === id) schliessen();
 }

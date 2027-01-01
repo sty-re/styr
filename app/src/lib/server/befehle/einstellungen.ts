@@ -44,6 +44,7 @@ import { push_bereit } from '../push';
 import { koppelangaben, station_anlegen, station_entfernen, stationen_an, stationen_zeigen } from '../station_geraet';
 import { kvit_lesen, kvit_trennen } from '../kvit';
 import { pleje_stand, trennen, verbinden } from '../verbund';
+import { STANDARD } from '#lib/ha_freigaben';
 import { AKZENTE } from '#lib/akzente';
 import { braucht_adresse } from '#lib/ha_app';
 import { bereich_name } from '#lib/schluesselbereiche';
@@ -315,12 +316,14 @@ const schluessel = [
 		art: 'schreibend',
 		felder: {
 			name: text('Wofür', { hoechstens: 60 }),
+			home_assistant: frei(ja_nein('Im Bereich haushalt nur die Zahlen für Home Assistant freigeben. Weitere Rechte vergibst du in Styr.')),
 			bereich: auswahl('liste: nur Einkaufsliste, haushalt: Schnittstelle v1, alles: wie die Person selbst', API_BEREICHE)
 		},
 		deckt: ['/einstellungen/kurzbefehle?/anlegen'],
 		tun: async (e, z) => {
 			if (!bereich_reicht(z.bereich, e.bereich)) throw new Fachfehler('Ein Schlüssel legt nur Schlüssel mit höchstens seinem Bereich an.', 403);
-			const { id, name, klartext, bereich } = await schluessel_ausstellen(person(z).id, e.name, e.bereich, z.schluesselId);
+			if (e.home_assistant && e.bereich !== 'haushalt') throw new Fachfehler('Wähle für Home Assistant den Bereich Haushalt.');
+			const { id, name, klartext, bereich } = await schluessel_ausstellen(person(z).id, e.name, e.bereich, z.schluesselId, e.home_assistant ? STANDARD : undefined);
 			return { id, name, bereich, schluessel: klartext };
 		},
 		anzeige: (r) => ({ text: `${r.schluessel}\nDer Schlüssel „${r.name}“ steht nur dieses eine Mal hier.`, id: r.id })

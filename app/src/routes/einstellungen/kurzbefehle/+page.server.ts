@@ -1,3 +1,5 @@
+import { auswahl } from '#lib/ha_freigaben';
+import { sichern } from '#lib/server/ha_freigaben';
 import { fail } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { direkte_adresse } from '#lib/server/ingress';
@@ -49,8 +51,19 @@ export const actions: Actions = {
 		const bereich_roh = String(daten.get('bereich') ?? 'liste').trim();
 		const bereich: ApiBereich = ist_api_bereich(bereich_roh) ? bereich_roh : 'liste';
 		try {
-			const { name, klartext } = await schluessel_ausstellen(locals.benutzer.id, String(daten.get('name') ?? ''), bereich);
+			const { name, klartext } = await schluessel_ausstellen(locals.benutzer.id, String(daten.get('name') ?? ''), bereich, null, bereich === 'haushalt' && daten.get('home_assistant') === 'ja' ? auswahl(daten) : undefined);
 			return { neu: { name, klartext, bereich } };
+		} catch (f) {
+			return als_fail(f);
+		}
+	},
+
+	freigaben: async ({ request, locals }) => {
+		if (!locals.benutzer) return fail(401);
+		const d = await request.formData();
+		try {
+			await sichern(String(d.get('id')), locals.benutzer.id, String(d.get('vorher')), auswahl(d));
+			return { gesichert: true };
 		} catch (f) {
 			return als_fail(f);
 		}

@@ -8,7 +8,7 @@
 import { and, asc, eq, gte, lte, sql } from 'drizzle-orm';
 import { db } from './db';
 import { essensplan, rezept } from './db/schema';
-import { auf_die_liste, bedarf_fuer, bedarf_fuer_rezept, fehlendes, type Bedarf } from './essensplan';
+import { auf_die_liste, bedarf_fuer, bedarf_fuer_rezept, fehlendes, fehlt_noch, type Bedarf } from './essensplan';
 import { Fachfehler } from './fehler';
 import { liste_geaendert, melden } from './live';
 import { zeilen_anlegen } from './rueckgaengig';
@@ -97,6 +97,7 @@ export async function plan_lesen(von_roh?: string | null, bis_roh?: string | nul
 			vorhanden: b.vorhanden,
 			zustand: b.zustand,
 			steht_auf_der_liste: b.stehtAufDerListe,
+			fehlt_noch: fehlt_noch(b),
 			rezepte: b.rezepte
 		})),
 		fehlt_anzahl: fehlendes(bedarf).length

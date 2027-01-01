@@ -141,7 +141,7 @@ Läuft Styr außerhalb von Home Assistant (z. B. mit Docker Compose) oder soll d
 2. [Styr im Marketplace öffnen](https://my.home-assistant.io/redirect/marketplace_repository/?owner=sty-re&repository=styr-homeassistant&category=integration). Ohne den Link: unter Einstellungen › **Marketplace** auf **Über Link hinzufügen** tippen und `https://github.com/sty-re/styr-homeassistant` eintragen. Ist GitHub noch nicht verbunden, fragt der Marketplace danach.
 3. Installiere **Styr**. Falls die Einrichtung nicht von selbst startet, öffne **Einstellungen › Geräte & Dienste › Integration hinzufügen › Styr**.
 4. Gib die Adresse ein, unter der Home Assistant Styr erreicht. Lass das Feld für den Schlüssel leer und öffne den Link neben der Zahl.
-5. Vergleiche beide Zahlen. Stimmen sie überein, tippe in Styr auf **Erlauben** und bestätige in Home Assistant. Die Zahl gilt fünf Minuten.
+5. Vergleiche beide Zahlen. Stimmen sie überein, wähle in Styr die Freigaben, tippe auf **Erlauben** und bestätige in Home Assistant. Die Zahl gilt fünf Minuten.
 
 In Styr findest du den Marketplace und die Eingabe der Zahl unter **Einstellungen › Verbindungen › Home Assistant › Integration einrichten**. Unter **Einstellungen › Kurzbefehle** kannst du den Zugang widerrufen. Mit älteren Versionen kannst du weiter einen [Schlüssel von Hand eintragen](/home-assistant/#manuell-mit-schluessel-einrichten).
 
@@ -155,31 +155,46 @@ Falls du die Verbindung mit einem eigenen Schlüssel einrichten möchtest, gehe 
 2. In Home Assistant unter Einstellungen › **Geräte & Dienste** › **Integration hinzufügen** › **Styr** wählen.
 3. Die von Home Assistant erreichbare Basisadresse von Styr (z. B. `https://styr.example.org`, ohne `/api/liste`) und den Schlüssel eintragen.
 
-Über **Konfigurieren** an der Integration lassen sich später der Ablauf-Horizont in Tagen (Standard `3`) sowie der Abrufintervall-Rückfall anpassen.
+## Was Home Assistant sehen und ändern darf
+
+Bei einer neuen Verbindung bekommt Home Assistant zunächst die Zahlen aus **Heute**, den Verbindungsstatus und Ereignisse ohne Namen. Das gilt auch für den automatisch angelegten Zugang der App. Bei Docker wählst du die Freigaben direkt beim Vergleich der Zahlen.
+
+Öffne in Styr **Einstellungen › Kurzbefehle**. Tippe beim passenden Zugang auf **Freigaben ändern**. Den automatisch angelegten Zugang findest du unter **Integrationen (Systemschlüssel)**. Änderungen gelten beim nächsten Abruf. Styr beendet dazu die laufende Live-Verbindung. Home Assistant verbindet sich selbst wieder.
+
+| Freigabe | Was sie ermöglicht |
+| --- | --- |
+| Einkaufsliste lesen | Offene und abgehakte Posten mit Mengen und Notizen anzeigen. |
+| Einkaufsliste ändern | Einträge anlegen, bearbeiten, abhaken und löschen. Es wird nichts bestellt. |
+| Vorrat und Scans lesen | Bestände, Mengen, Lagerorte und Angaben zu Scans sehen. |
+| Vorrat buchen und zurücknehmen | Einräumen, entnehmen und Buchungen rückgängig machen. Ändert sich dabei auch die Liste, braucht es beide Schreibfreigaben. |
+| Essensplan und Rezepte lesen | Gerichte, Rezepte, Bilder und den Vorratsstatus der Zutaten sehen. Bestandsmengen und Listeneinträge brauchen die jeweilige weitere Freigabe. |
+| Essensplan ändern | Gerichte im Kalender eintragen, verschieben, bearbeiten und löschen. |
+| Kochschritte und Timer lesen | Rezepttitel, aktuellen Schritt und Restzeiten sehen. Die Namen der Mitkochenden bleiben in Styr. |
+
+Für Änderungen brauchst du jeweils auch Leserechte. Um fehlende Zutaten zu übernehmen, gib **Essensplan und Rezepte lesen** und **Einkaufsliste ändern** frei.
+
+**Bestehende Zugänge behalten ihre Rechte.** Aktualisiere Styr und die Integration. Wähle dann bei einem bisherigen Haushaltsschlüssel **Zugriff einschränken**. Verwenden andere Programme denselben Schlüssel, gib ihnen vorher einen eigenen. Mit **Widerrufen** beendest du den Zugang ganz.
+
+Wer in Home Assistant auf die Entitäten zugreifen kann, sieht auch die freigegebenen Inhalte. Der Name des heutigen Gerichts kann im Verlauf stehen. Die Integration nimmt Listen, Zutaten, Rezepte und Kochschritte als Sensorattribute vom Verlauf aus. Bereits gespeicherte Daten bleiben erhalten.
 
 ## Entitäten
 
-Die Integration legt ein Gerät **Styr** mit diesen Entitäten an:
+Home Assistant legt pro Haushalt ein Gerät mit 33 Entitäten an. Bereiche ohne Freigabe zeigen **Nicht verfügbar**. Bei einem Verbindungsfehler bleiben der Zeitpunkt des letzten erfolgreichen Abrufs und die Live-Verbindung ablesbar. Assist meldet, wenn aktuelle Daten fehlen.
 
-| Plattform | Entität | Funktion |
-| --- | --- | --- |
-| `todo` | Einkaufsliste | Zweiseitige Liste (hinzufügen, ändern, abhaken, löschen) mit Live-Abgleich über SSE. |
-| `calendar` | Essensplan | Zeigt geplante Essen; unterstützt Anlegen, Verschieben/Ändern und Löschen. |
-| `sensor` | Offene Posten auf der Liste | Anzahl offener Einträge auf der Einkaufsliste. |
-| `sensor` | Braucht Nachschub | Anzahl Vorräte unter Mindestmenge oder knapp. |
-| `sensor` | Läuft bald ab | Anzahl Vorräte innerhalb des eingestellten Ablauf-Fensters (`tage`). |
-| `sensor` | Heutiges Essen | Titel des heutigen Essens (oder `unknown`, wenn nichts geplant ist). |
-| `sensor` | Rezepte | Anzahl gespeicherter Rezepte. |
-| `binary_sensor` | Läuft heute ab | `on`, wenn mindestens ein Vorrat heute oder bereits abgelaufen ist. |
-| `image` | Heutiges Rezeptfoto | Foto des heutigen geplanten Rezepts. |
-| `event` | Bestand unter Mindestmenge | Löst aus, wenn eine Buchung den Bestand unter die Mindestmenge drückt. |
-| `event` | Stations-Scan | Löst bei jedem Scan an einer gekoppelten Scanstation aus. |
-| `event` | Kochtimer abgelaufen | Löst aus, wenn ein Timer im Kochmodus abläuft. |
-| `button` | Fehlende Zutaten für Essensplan auf die Liste | Überträgt fehlende Zutaten des laufenden Plans auf die Einkaufsliste. |
+| Bereich | Entitäten und Bedeutung |
+| --- | --- |
+| Einkauf | Offene Posten, abgehakte Posten, bald wieder fällige Einkäufe und die Einkaufsliste als To-do-Liste. |
+| Vorrat | Posten mit Bestand, Nachschubbedarf, noch einzuräumende Einkäufe, bald ablaufende Posten, heute erreichtes und überschrittenes Datum. **Läuft heute ab** ist auch bei überschrittenem Datum aktiv. |
+| Heute | Anzahl der Gerichte und fehlenden Zutaten, jeweils auch als Ja/Nein-Signal. Mit Freigabe siehst du die Namen unter **Heutiges Essen** und das erste verfügbare Rezeptfoto. |
+| Planung | Kalender, Tage mit Essensplan, fehlende Zutaten im Zeitraum und eine Taste zum Übernehmen auf die Liste. Mit Listenfreigabe berücksichtigt Styr auch die bereits eingeplanten Einkaufsmengen. |
+| Rezepte | Anzahl der Rezepte, davon jetzt kochbar und fast kochbar. Bei fast kochbaren Rezepten fehlen höchstens zwei Zutaten. |
+| Kochen | Aktive Kochsitzungen und laufende Timer, jeweils als Zahl und Ja/Nein-Signal. |
+| Verbindung | Live-Verbindung und letzter erfolgreicher Abruf. |
+| Ereignisse | Bestand unter Mindestmenge, Stations-Scan und abgelaufener Kochtimer. |
 
-Die IDs auf dieser Seite, etwa `todo.styr_einkaufsliste`, gelten für ein deutsches Home Assistant ohne Haushaltsnamen. Hat dein Haushalt einen (`HAUSHALT_NAME`, in der App `household_name`), steht er mit darin: Bei „Musterhaus“ heißt die Liste `todo.styr_musterhaus_einkaufsliste`. Gib ihr dann unter **Sprachassistenten** den Alias „Styr Einkaufsliste“, sonst versteht Home Assistant „Füge Milch zur Styr Einkaufsliste hinzu“ falsch.
+Öffne in Home Assistant **Einstellungen › Geräte & Dienste › Styr › Konfigurieren**. Die Vorschau für Vorräte reicht anfangs bis drei Tage nach heute. **Läuft bald ab** zählt auch bereits abgelaufene Posten. Der Essensplan umfasst heute und sechs weitere Tage. Es gilt der Tag des Styr-Haushalts.
 
-Zusätzlich gibt es standardmäßig deaktivierte Diagnose- und Detail-Entitäten, die sich bei Bedarf auf der Geräteseite aktivieren lassen: `binary_sensor` **Live-Verbindung** (Status des SSE-Streams) sowie die Sensoren **Fehlende Essensplan-Zutaten**, **Noch einzuräumen** und **Aktive Kochsitzungen**.
+Die Beispiele verwenden `todo.styr_einkaufsliste`. Mit dem Haushaltsnamen „Musterhaus“ heißt sie etwa `todo.styr_musterhaus_einkaufsliste`. Vergib unter **Sprachassistenten** den Alias „Styr Einkaufsliste“, wenn du sie so ansprechen willst.
 
 ## Aktionen
 
@@ -196,7 +211,7 @@ Sind zwei Styr eingerichtet, etwa für ein Ferienhaus, braucht jede Aktion zusä
 
 ### Beispiele in YAML
 
-Einen Posten eintragen:
+Mit **Einkaufsliste ändern** kannst du einen Posten eintragen.
 
 ```yaml
 action: styr.add_item
@@ -207,7 +222,7 @@ data:
   note: ungesüßt
 ```
 
-Eine Packung aus dem Vorrat entnehmen:
+Mit **Vorrat buchen und zurücknehmen** kannst du eine Packung entnehmen.
 
 ```yaml
 action: styr.book_stock
@@ -218,7 +233,7 @@ data:
   unit: Packung
 ```
 
-Den Tagesüberblick in einem Skript abfragen und als Mitteilung senden:
+Dieses Skript schickt eine Mitteilung. Für die Namen der Gerichte braucht es **Essensplan und Rezepte lesen**.
 
 ```yaml
 sequence:
@@ -228,7 +243,9 @@ sequence:
     data:
       title: Styr heute
       message: >-
-        {% if heute.essen_heute %}
+        {% if heute.essen_heute is not defined %}
+          Geplante Gerichte heute {{ heute.zahlen.essen_heute }}.
+        {%- elif heute.essen_heute %}
           Heute gibt es {{ heute.essen_heute | map(attribute='name') | join(', ') }}.
         {%- else %}
           Für heute ist noch nichts geplant.
@@ -240,7 +257,9 @@ sequence:
 
 Echtzeit-Ereignisse aus `/api/v1/ereignisse` aktualisieren die jeweiligen `event`-Entitäten und werden zusätzlich auf dem Event-Bus von Home Assistant als `styr_event` veröffentlicht (`event_type`: `bestand_unter_minimum`, `station_scan` oder `kochtimer_abgelaufen`).
 
-Beispiel einer Automation, die eine Mitteilung schickt, sobald ein Vorrat unter seine Mindestmenge fällt:
+Standardmäßig enthält ein Scan nur den Vorgang, etwa „Entnehmen“. Für Artikel, Mengen, Stationen oder Kochtexte brauchst du die passende Lesefreigabe in Styr und unter **Konfigurieren** die Option **Details in Ereignissen speichern**. Diese Angaben können dann im Verlauf und in Automationen stehen. Ausschalten löscht frühere Einträge nicht.
+
+Die folgende Mitteilung nutzt **Vorrat und Scans lesen** und die Ereignisdetails.
 
 ```yaml
 alias: Styr – Bestand unter Mindestmenge melden
@@ -254,9 +273,13 @@ action:
     data:
       title: Vorrat knapp
       message: >-
-        {{ trigger.event.data.name }}: nur noch
-        {{ trigger.event.data.menge }} {{ trigger.event.data.einheit }}
-        (Mindestmenge {{ trigger.event.data.mindestmenge }}).
+        {% if trigger.event.data.name is defined %}
+          {{ trigger.event.data.name }}: nur noch
+          {{ trigger.event.data.menge }} {{ trigger.event.data.einheit }}
+          (Mindestmenge {{ trigger.event.data.mindestmenge }}).
+        {% else %}
+          Ein Vorrat liegt unter der Mindestmenge.
+        {% endif %}
 mode: queued
 ```
 
@@ -264,12 +287,17 @@ In der Automations-Oberfläche nimmst du dafür den Auslöser **Ereignis empfang
 
 ## Assist
 
-Die Integration bringt deutsche und englische Sätze für den Essensplan mit:
+Assist versteht die Fragen auf Deutsch und Englisch. Ohne Detailfreigabe nennt Assist verfügbare Zahlen oder weist auf die fehlende Freigabe hin. Bei mehreren Haushalten ergänze den Namen, etwa „Was essen wir morgen im Ferienhaus?“.
 
-- „Was gibt es heute zu essen?“ / „Was kochen wir heute?“ / „Was steht heute auf dem Essensplan?“
-- Antwortet mit den für heute geplanten Gerichten und nennt fehlende Zutaten, falls noch etwas fehlt.
+- „Was steht auf der Einkaufsliste?“
+- „Was müssen wir nachkaufen?“
+- „Was läuft bald ab?“ und „Was ist schon abgelaufen?“
+- „Was gibt es heute zu essen?“ und „Was essen wir morgen?“
+- „Was fehlt für das Essen heute?“
+- „Was können wir jetzt kochen?“
+- „Wie viele Kochtimer laufen?“
 
-Einkäufe per Sprache nutzt Home Assistants eingebaute To-do-Steuerung:
+Für Einkäufe per Sprache brauchst du die Schreibfreigabe und die To-do-Steuerung von Home Assistant.
 
 - „Füge Milch zur Styr Einkaufsliste hinzu.“
 - Soll der kürzere Satz „Füge Milch zur Einkaufsliste hinzu“ direkt in Styr landen, darf Home Assistants eigene Integration **Einkaufsliste** nicht parallel aktiv sein. Entferne sie unter Einstellungen › **Geräte & Dienste** (falls ungenutzt) und gib der Entität `todo.styr_einkaufsliste` unter **Sprachassistenten** den Alias „Einkaufsliste“.
@@ -280,9 +308,9 @@ Einkäufe per Sprache nutzt Home Assistants eingebaute To-do-Steuerung:
 - **Weitere Home-Assistant-Konten kommen nicht in Styr rein:** Standardmäßig steht `ha_ingress_registration` auf `invited` (nur das erste Konto wird automatisch angelegt). Auf `all` umstellen. Eine Einladung schaltet das Konto aus Home Assistant nicht frei, sie legt über die Direktadresse ein eigenes Styr-Konto an.
 - **Kein Einladungslink über Ingress:** Ingress-Adressen sind an die eigene Sitzung gebunden. Für teilbare Einladungslinks `origin` auf die Direktadresse setzen. Oder `ha_ingress_registration` auf `all` stellen, dann öffnen weitere Personen Styr einfach über die Seitenleiste.
 - **Kein Web Push und keine iPhone-Home-Screen-App:** Beides funktioniert nur über eine eigene HTTPS-Adresse außerhalb von Ingress (siehe „Direktzugriff“).
-- **HTTP 403 beim manuellen Einrichten:** Der API-Schlüssel hat noch den Bereich `liste`. Unter Einstellungen › **Kurzbefehle** einen neuen Schlüssel mit Bereich **Haushalt (API v1)** anlegen.
-- **Styr hat eine neue Adresse:** Unter Einstellungen › **Geräte & Dienste** › **Styr** im Menü ⋮ **Neu konfigurieren** wählen und die neue Adresse und den Schlüssel eintragen. Den alten Schlüssel zeigt Styr nicht noch einmal. Hast du ihn nicht mehr, lege unter **Kurzbefehle** einen neuen an.
-- **Änderungen erscheinen verzögert:** Auf der Geräteseite die Diagnose-Entität **Live-Verbindung** aktivieren. Bei einem externen Styr hinter einem Reverse Proxy darf der Proxy `/api/v1/ereignisse` nicht puffern (`X-Accel-Buffering: no`). Ohne SSE fragt die Integration alle fünf Minuten nach, einstellbar unter **Konfigurieren**.
+- **HTTP 403 beim manuellen Einrichten:** Der API-Schlüssel hat noch den Bereich `liste`. Kopple Styr mit der sechsstelligen Zahl oder nutze **Einstellungen › Kurzbefehle › Für Home Assistant …**. Bei einer einzelnen gesperrten Aktion prüfe die Freigaben.
+- **Styr hat eine neue Adresse:** Unter Einstellungen › **Geräte & Dienste** › **Styr** im Menü ⋮ **Neu konfigurieren** wählen und die neue Adresse eintragen. Lass das Schlüsselfeld leer und bestätige die Zahl in Styr. Das geht auch beim erneuten Anmelden nach einem Widerruf. Home Assistant prüft, ob der Haushalt derselbe ist.
+- **Änderungen erscheinen verzögert:** Auf der Geräteseite **Live-Verbindung** und **Letzter erfolgreicher Abruf** prüfen. Bei einem externen Styr hinter einem Reverse Proxy darf der Proxy `/api/v1/ereignisse` nicht puffern (`X-Accel-Buffering: no`). Die Integration prüft den Stand auch mit Live-Verbindung alle fünf Minuten. Für den Betrieb ohne Live-Verbindung kannst du das Intervall unter **Konfigurieren** ändern.
 - **Schlüssel der App versehentlich widerrufen:** App einmal neu starten. Sie legt dann selbst einen neuen Systemschlüssel an und aktualisiert die Supervisor-Erkennung.
 
 ## Entfernen

@@ -5,6 +5,8 @@
 	import { braucht_adresse } from '#lib/ha_app';
 	import { pfad } from '#lib/pfad';
 	import Aktionsblatt from '#lib/components/Aktionsblatt.svelte';
+	import { STANDARD, FELDER, stand } from '#lib/ha_freigaben';
+	import HaFreigaben from '#lib/components/HaFreigaben.svelte';
 	import Blatt from '#lib/components/Blatt.svelte';
 	import { BEREICHE, bereich_name, type ApiBereich } from '#lib/schluesselbereiche';
 	import type { ActionData, PageData } from './$types';
@@ -20,6 +22,9 @@
 	/* Als Seite (+page.svelte) und im Einstellungsblatt (2026-12-04). */
 	const aktion = einstellungs_aktion();
 
+	let fuer_home_assistant = $state(false);
+	let wahl = $state({ ...STANDARD });
+	let ziel = $state<PageData['schluessel'][number] | null>(null);
 	let blatt_offen = $state(false);
 	let widerrufen = $state<{ id: string; name: string } | null>(null);
 	let kopiert = $state<string | null>(null);
@@ -49,6 +54,8 @@
 
 	function blatt_oeffnen(fuer_ha = false) {
 		von_hand = null;
+		fuer_home_assistant = fuer_ha;
+		wahl = { ...STANDARD };
 		name_wert = fuer_ha ? 'Home Assistant' : 'Kurzbefehl iPhone';
 		bereich_wert = fuer_ha ? 'haushalt' : 'liste';
 		blatt_offen = true;
@@ -71,6 +78,18 @@
 
 	const kopfzeile = (s: string) => `Authorization: Bearer ${s}`;
 </script>
+
+{#snippet schluesseltext(s: PageData['schluessel'][number])}
+	<span class="spalte">
+		<span>{s.name}</span>
+		<span class="klein">{s.anfang}… · {s.freigaben ? 'Home Assistant' : bereich_name(s.bereich)} · {zuletzt(s.zuletztBenutztAm)}</span>
+		{#if s.bereich === 'haushalt' && !s.fuer}
+			<button type="button" class="textknopf akzent" onclick={() => (ziel = s)}>
+				{s.freigaben ? 'Freigaben ändern' : 'Zugriff einschränken'}
+			</button>
+		{/if}
+	</span>
+{/snippet}
 
 {#snippet manuell(wert: string)}
 	<p class="fussnote" role="status">Die Zwischenablage ist gesperrt. Tippe ins Feld und wähle „Kopieren“.</p>
@@ -117,10 +136,7 @@
 		<div class="karte">
 			{#each data.schluessel as s (s.id)}
 				<div class="zeile">
-					<span class="spalte">
-						<span>{s.name}</span>
-						<span class="klein">{s.anfang}… · {bereich_name(s.bereich)} · {zuletzt(s.zuletztBenutztAm)}</span>
-					</span>
+					{@render schluesseltext(s)}
 					<button type="button" class="textknopf rot" onclick={() => (widerrufen = { id: s.id, name: s.name })}>
 						Widerrufen
 					</button>
@@ -147,7 +163,7 @@
 			<p class="fussnote">
 				Ein Schlüssel mit Bereich „Nur Einkaufsliste“ liest und schreibt nur die Einkaufsliste
 				(<code>/api/liste</code>). „Haushalt (API v1)“ öffnet zusätzlich die vollständige Schnittstelle
-				<code>/api/v1/</code>, etwa für Home Assistant. An keine andere Seite von Styr kommt man damit.
+				<code>/api/v1/</code>, auch für Änderungen. Für Home Assistant kannst du die Freigaben einzeln wählen.
 			</p>
 		{/if}
 	</section>
@@ -158,10 +174,7 @@
 			<div class="karte">
 				{#each data.systemSchluessel as s (s.id)}
 					<div class="zeile">
-						<span class="spalte">
-							<span>{s.name}</span>
-							<span class="klein">{s.anfang}… · {bereich_name(s.bereich)} · {zuletzt(s.zuletztBenutztAm)}</span>
-						</span>
+						{@render schluesseltext(s)}
 						<button type="button" class="textknopf rot" onclick={() => (widerrufen = { id: s.id, name: s.name })}>
 							Widerrufen
 						</button>
@@ -233,6 +246,12 @@
 <form method="POST" action={pfad('/einstellungen/kurzbefehle?/anlegen')} use:enhance={aktion} bind:this={form_anlegen} hidden>
 	<input type="hidden" name="name" value={name_wert} />
 	<input type="hidden" name="bereich" value={bereich_wert} />
+	{#if fuer_home_assistant}
+		<input type="hidden" name="home_assistant" value="ja" />
+		{#each FELDER as feld}
+			{#if wahl[feld]}<input type="hidden" name={feld} value="on" />{/if}
+		{/each}
+	{/if}
 </form>
 <form method="POST" action={pfad('/einstellungen/kurzbefehle?/widerrufen')} use:enhance={aktion} bind:this={form_widerrufen} hidden>
 	<input type="hidden" name="id" value={widerruf_id} />
@@ -258,6 +277,7 @@
 					autocomplete="off"
 				/>
 			</label>
+			{#if !fuer_home_assistant}
 			<label class="blatt-zeile">
 				<span>Bereich</span>
 				<select bind:value={bereich_wert}>
@@ -266,8 +286,11 @@
 					{/each}
 				</select>
 			</label>
+			{/if}
 		</div>
-		{#if bereich_wert !== 'alles'}
+		{#if fuer_home_assistant}
+			<HaFreigaben bind:wahl />
+		{:else if bereich_wert !== 'alles'}
 			<p class="blatt-fussnote">
 				{#if bereich_wert === 'haushalt'}
 					Vollständiger Zugriff auf <code>/api/v1/</code> (Einkaufsliste, Vorrat, Essensplan, Rezepte, Ereignisse),
@@ -278,6 +301,28 @@
 			</p>
 		{/if}
 	</form>
+</Blatt>
+
+<Blatt offen={ziel !== null} titel="Home Assistant" onschliessen={() => (ziel = null)}>
+	{#snippet links()}
+		<button type="button" class="kopfknopf" onclick={() => (ziel = null)}>Abbrechen</button>
+	{/snippet}
+	{#snippet rechts()}
+		<button type="submit" form="ha-freigaben" class="kopfknopf fett">Sichern</button>
+	{/snippet}
+	{#if ziel}
+		{#key ziel.id}
+			<form id="ha-freigaben" method="POST" action={pfad('/einstellungen/kurzbefehle?/freigaben')} use:enhance={aktion} onsubmit={() => { void tick().then(() => (ziel = null)); }}>
+				<input type="hidden" name="id" value={ziel.id} />
+				<input type="hidden" name="vorher" value={stand(ziel.freigaben)} />
+				<p class="blatt-fussnote">Zugang „{ziel.name}“</p>
+				{#if !ziel.freigaben}
+					<p class="blatt-fussnote">Mit dem Sichern gilt dieser Schlüssel nur noch für Home Assistant. Andere Programme brauchen einen eigenen Schlüssel.</p>
+				{/if}
+				<HaFreigaben anfang={ziel.freigaben ?? STANDARD} />
+			</form>
+		{/key}
+	{/if}
 </Blatt>
 
 <Aktionsblatt

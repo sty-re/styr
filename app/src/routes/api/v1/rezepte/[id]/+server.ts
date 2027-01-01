@@ -11,7 +11,7 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 	if (!zugang.ok) return zugang.antwort;
 	if (!ist_uuid(params.id)) return json({ fehler: 'Ungültige Rezept-ID.' }, { status: 400 });
 	try {
-		return json({ rezept: await rezept_lesen(params.id) });
+		return json({ rezept: await rezept_lesen(params.id, { mit_liste: !locals.haFreigaben || locals.haFreigaben.liste }) });
 	} catch (f) {
 		return als_antwort(f);
 	}

@@ -1,3 +1,4 @@
+import { auswahl } from '#lib/ha_freigaben';
 import { error, fail } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { serveradresse } from '#lib/server/ha_kopplung';
@@ -19,7 +20,7 @@ export const actions: Actions = {
 		const id = String(form.get('id'));
 		const zahl = String(form.get('zahl'));
 		if (wahl !== 'ja' && wahl !== 'nein') return fail(400, { fehler: 'Bitte wähle Erlauben oder Ablehnen.' });
-		if (!integration.entscheiden(id, zahl, wahl === 'ja' ? von.id : null)) {
+		if (!integration.entscheiden(id, zahl, wahl === 'ja' ? von.id : null, auswahl(form))) {
 			return fail(410, { fehler: 'Diese Anfrage gilt nicht mehr. Beginne in Home Assistant noch einmal.' });
 		}
 		return { erlaubt: wahl === 'ja' };

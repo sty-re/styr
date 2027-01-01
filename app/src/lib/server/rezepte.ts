@@ -98,7 +98,9 @@ const schritte_zeigen = (r: EntfaltetesRezept) =>
  * Ein Rezept mit Schritten, Zutaten und ihrem Stand im Vorrat, für
  * `portionen` oder wie es dasteht. Entwürfe nur auf Wunsch.
  */
-export async function rezept_lesen(id: string, { portionen, entwuerfe = false }: { portionen?: number; entwuerfe?: boolean } = {}) {
+export async function rezept_lesen(id: string, {
+	portionen, entwuerfe = false, mit_liste = true
+}: { portionen?: number; entwuerfe?: boolean; mit_liste?: boolean } = {}) {
 	const [gefunden] = ist_uuid(id)
 		? await db
 				.select({
@@ -118,7 +120,7 @@ export async function rezept_lesen(id: string, { portionen, entwuerfe = false }:
 	if (!gefunden || !r) throw new Fachfehler(FEHLT, 404);
 
 	const heute = heute_als_text();
-	const [[zuletzt], [demnaechst], bedarf] = await Promise.all([
+	const [[zuletzt], [demnaechst], zutatenbedarf] = await Promise.all([
 		db
 			.select({ datum: max(essensplan.datum) })
 			.from(essensplan)
@@ -130,6 +132,7 @@ export async function rezept_lesen(id: string, { portionen, entwuerfe = false }:
 		bedarf_fuer_rezept(id, portionen)
 	]);
 
+	const bedarf = mit_liste ? zutatenbedarf : zutatenbedarf.map((b) => ({ ...b, stehtAufDerListe: false }));
 	const stand = new Map(bedarf.map((b) => [b.lebensmittelId, b]));
 	const hatBild = Boolean(gefunden.hatBild);
 

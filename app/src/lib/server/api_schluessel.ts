@@ -13,6 +13,7 @@
  * - **Nur für `/api/` und `/metrics`.** Mit einem Schlüssel kommt man an
  *   keine Seite, nur an die schmale Schnittstelle (hooks.server.ts).
  */
+import { STANDARD, type Freigaben } from '#lib/ha_freigaben';
 import { createHash, randomBytes } from 'node:crypto';
 import { and, desc, eq, inArray, lt, ne, or, sql, type SQL } from 'drizzle-orm';
 import { db } from './db';
@@ -52,8 +53,8 @@ export const HOECHSTENS = 10;
  * - `alles`: handelt als die Person, der der Schlüssel gehört, und darf,
  *   was sie in der Oberfläche darf (Befehle, MCP, CLI). Nie für Systemschlüssel.
  *
- * Alle öffnen `/metrics`: Prometheus soll keinen Vollzugriff brauchen, und wer
- * die Einkaufsliste lesen darf, erfährt aus den Zahlen nichts Neues.
+ * Alle drei allgemeinen Bereiche öffnen `/metrics`. Für Zugänge mit Freigaben
+ * gelten nur die Wege aus ha_freigaben.ts.
  */
 export const API_BEREICHE = ['liste', 'haushalt', 'alles'] as const;
 export type ApiBereich = (typeof API_BEREICHE)[number];
@@ -78,11 +79,11 @@ export const bereich_reicht = (hat: SchluesselBereich, braucht: ApiBereich): boo
  * Befehl `schluessel.anlegen`), endet er auch mit dem: Ein widerrufener
  * Schlüssel hinterlässt keinen Nachfolger.
  */
-export async function schluessel_anlegen(benutzerId: string, name: string, bereich: ApiBereich = 'liste', ueber: string | null = null, tx: Tx = db) {
+export async function schluessel_anlegen(benutzerId: string, name: string, bereich: ApiBereich = 'liste', ueber: string | null = null, tx: Tx = db, freigaben?: Freigaben) {
 	const klartext = VORSATZ + randomBytes(24).toString('base64url');
 	const [zeile] = await tx
 		.insert(apiSchluessel)
-		.values({ benutzerId, system: false, name, hash: hash(klartext), anfang: klartext.slice(0, 9), bereich, ueberId: ueber })
+		.values({ benutzerId, system: false, name, hash: hash(klartext), anfang: klartext.slice(0, 9), bereich, ueberId: ueber, freigaben })
 		.returning({ id: apiSchluessel.id });
 	return { id: zeile.id, klartext, bereich };
 }
@@ -101,14 +102,14 @@ export async function schluessel_platz(benutzerId: string, tx: Tx = db): Promise
  * eine Person, die gerade entfernt wird, noch einen. Der Klartext kommt
  * genau einmal zurück und steht danach nirgends mehr.
  */
-export async function schluessel_ausstellen(benutzerId: string, name_roh: string, bereich: ApiBereich, ueber: string | null = null) {
+export async function schluessel_ausstellen(benutzerId: string, name_roh: string, bereich: ApiBereich, ueber: string | null = null, freigaben?: Freigaben) {
 	const name = name_roh.trim() || 'Kurzbefehl';
 	if (name.length > 60) throw new Fachfehler('Der Name ist zu lang.');
 	return db.transaction(async (tx) => {
 		const [b] = await tx.select({ entferntAm: benutzer.entferntAm }).from(benutzer).where(eq(benutzer.id, benutzerId)).for('update');
 		if (!b || b.entferntAm) throw new Fachfehler('Diese Person gehört nicht mehr zum Haushalt.', 403);
 		await schluessel_platz(benutzerId, tx);
-		return { name, ...(await schluessel_anlegen(benutzerId, name, bereich, ueber, tx)) };
+		return { name, ...(await schluessel_anlegen(benutzerId, name, bereich, ueber, tx, freigaben)) };
 	});
 }
 
@@ -149,6 +150,8 @@ export async function schluessel_von(benutzerId: string) {
 			name: apiSchluessel.name,
 			anfang: apiSchluessel.anfang,
 			bereich: apiSchluessel.bereich,
+			freigaben: apiSchluessel.freigaben,
+			fuer: apiSchluessel.fuer,
 			angelegtAm: apiSchluessel.angelegtAm,
 			zuletztBenutztAm: apiSchluessel.zuletztBenutztAm
 		})
@@ -165,6 +168,8 @@ export async function system_schluessel_liste() {
 			name: apiSchluessel.name,
 			anfang: apiSchluessel.anfang,
 			bereich: apiSchluessel.bereich,
+			freigaben: apiSchluessel.freigaben,
+			fuer: apiSchluessel.fuer,
 			angelegtAm: apiSchluessel.angelegtAm,
 			zuletztBenutztAm: apiSchluessel.zuletztBenutztAm
 		})
@@ -273,6 +278,7 @@ export type SchluesselHerkunft = {
 };
 
 export type SchluesselTreffer = {
+	freigaben?: Freigaben;
 	id: string;
 	name: string;
 	system: boolean;
@@ -320,7 +326,7 @@ export async function schluessel_aufloesen(klartext: string, { probe = false } =
 	let bereich: ApiBereich = ist_api_bereich(s.bereich) ? s.bereich : 'liste';
 	// „alles“ handelt als Person. Ein Systemschlüssel hat keine.
 	if (s.system && bereich === 'alles') bereich = 'haushalt';
-	return { ...wer, bereich };
+	return { ...wer, bereich, ...(s.freigaben ? { freigaben: { ...STANDARD, ...s.freigaben } } : {}) };
 }
 
 /**

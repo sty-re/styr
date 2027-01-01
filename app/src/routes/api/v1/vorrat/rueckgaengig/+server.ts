@@ -21,7 +21,8 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		return json({ fehler: 'Ungültige buchung_id.' }, { status: 400 });
 	}
 	try {
-		return json(await buchung_zuruecknehmen(id));
+		const f = locals.haFreigaben;
+		return json(await buchung_zuruecknehmen(id, { liste_aendern: !f || (f.liste && f.liste_aendern) }));
 	} catch (f) {
 		return als_antwort(f);
 	}

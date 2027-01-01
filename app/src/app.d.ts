@@ -5,6 +5,7 @@ declare global {
 		interface Locals {
 			benutzer?: Benutzer;
 			/** Geltungsbereich bei Anmeldung per API-Schlüssel. */
+			haFreigaben?: import('#lib/ha_freigaben').Freigaben;
 			apiBereich?: import('#lib/server/api_schluessel').SchluesselBereich;
 			/** Der Schlüssel selbst und woran er hängt, ob von einer Person oder vom Haushalt (Verbund). */
 			apiSchluessel?: import('#lib/server/api_schluessel').SchluesselHerkunft;

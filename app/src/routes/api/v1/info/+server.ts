@@ -9,5 +9,5 @@ export const GET: RequestHandler = async ({ locals }) => {
 	const zugang = v1_zugang(locals, { verbund: true });
 	if (!zugang.ok) return zugang.antwort;
 	const klopft = locals.apiBereich === 'klopfen' ? { klopft_bei: klopft_bei(locals.apiSchluessel!.id) } : {};
-	return json({ ...(await instanz_info()), bereich: locals.apiBereich ?? null, ...klopft });
+	return json({ ...(await instanz_info()), bereich: locals.apiBereich ?? null, ...klopft, ...(locals.haFreigaben ? { freigaben: locals.haFreigaben } : {}) });
 };

@@ -257,7 +257,7 @@ export async function bestand_buchen(d: Record<string, unknown>, benutzerId: str
 }
 
 /** Nimmt eine Buchung zurück; ohne Id die jüngste offene der letzten zehn Minuten. */
-export async function buchung_zuruecknehmen(buchungId: string | null) {
+export async function buchung_zuruecknehmen(buchungId: string | null, { liste_aendern = true } = {}) {
 	let id = buchungId;
 	if (!id) {
 		const [letzte] = await db
@@ -274,7 +274,13 @@ export async function buchung_zuruecknehmen(buchungId: string | null) {
 		if (!letzte) throw new Fachfehler('Keine aktuelle Buchung zum Zurücknehmen gefunden.', 404);
 		id = letzte.id;
 	}
-	const r = await zuruecknehmen(id);
+	const r = await db.transaction(async (tx) => {
+		const ergebnis = await zuruecknehmen(id, tx);
+		if (!liste_aendern && (ergebnis.liste || (ergebnis.art === 'zurueck' && ergebnis.buchung?.kaufId))) {
+			throw new Fachfehler('Diese Buchung ändert auch die Einkaufsliste. Gib dafür „Einkaufsliste ändern“ in Styr frei.', 403);
+		}
+		return ergebnis;
+	});
 	if (r.art === 'fehlt') throw new Fachfehler('Diese Buchung gibt es nicht.', 404);
 	if (r.art === 'schon') throw new Fachfehler('Diese Buchung wurde schon zurückgenommen.', 409);
 	vorrat_geaendert(r.liste);

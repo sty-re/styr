@@ -16,7 +16,7 @@ Jeder Schlüssel hat einen **Geltungsbereich (`bereich`)**:
 | Bereich | Erlaubte Wege | Zweck |
 |---|---|---|
 | `liste` (Standard, alle bisherigen Schlüssel) | `/api/liste`, `/metrics` | Kurzbefehle, Siri, einfache Listen-Automationen, Prometheus |
-| `haushalt` | `/api/liste`, `/metrics` und vollständig `/api/v1/` | Home-Assistant-Integration, Haushalts-Automationen |
+| `haushalt` | `/api/liste`, `/metrics` und vollständig `/api/v1/` | Eigene Haushalts-Automationen, sofern keine Freigaben gelten |
 | `alles` | dazu alle Befehle unter `/api/v1/befehle` und `/api/mcp` | Kommandozeile `styr`, Assistenten (MCP). Handelt als die Person, der der Schlüssel gehört |
 
 - Zwei engere stellt Styr im [Verbund](#anklopfen) selbst aus, zur Auswahl stehen sie nicht: `klopfen` taugt nur zum Verbinden, `kassenbon` bekommt Kvit und öffnet nur `POST /api/v1/befehle/kassenbon.…`, `GET /api/v1/info` und den eigenen Verbund. Alles andere antwortet ihnen mit **HTTP 403**, auch `/metrics`.
@@ -24,8 +24,20 @@ Jeder Schlüssel hat einen **Geltungsbereich (`bereich`)**:
 - Ohne gültigen Schlüssel (und ohne Browser-Sitzung) liefert jeder Endpunkt **HTTP 401**. Ausnahmen sind [Anklopfen](#anklopfen) und [Home Assistant verbinden](#home-assistant-verbinden).
 - Ungültige UUIDs in Pfaden oder Nutzlasten liefern überall einheitlich **HTTP 400**.
 - Systemschlüssel (`system = true`, `benutzer_id = null`, z. B. von der Home-Assistant-App angelegt) funktionieren ohne zugeordnete Person, bekommen den Bereich `alles` nie und blockieren keine Ersteinrichtung; sie erscheinen unter **Einstellungen › Kurzbefehle** und können dort widerrufen werden.
-- **`GET /metrics`** liefert Zahlen für Prometheus ([architektur.md](architektur.md)). Es verlangt einen Schlüssel aus der Tabelle oben, egal welchen; eine Browser-Sitzung genügt dort nicht.
+- **`GET /metrics`** liefert Zahlen für Prometheus ([architektur.md](architektur.md)). Dafür brauchst du einen der drei allgemeinen Schlüssel ohne zusätzliche Freigaben.
 - Kein API-Schlüssel öffnet HTML-Seiten außerhalb von `/api/`. Rezeptbilder für Clients liegen deshalb unter `/api/v1/rezepte/{id}/bild`.
+
+### Freigaben für Home Assistant
+
+Neue Zugänge für Home Assistant haben den Bereich `haushalt` und zusätzlich `freigaben` in `GET /api/v1/info`. Bei einem vorhandenen Objekt gilt nur, was ausdrücklich auf `true` steht. Ohne das Objekt gelten die bisherigen Bereichsrechte. Unter **Einstellungen › Kurzbefehle** lässt sich ein bisheriger Haushaltsschlüssel auf Home Assistant einschränken.
+
+- `info`, `heute` und `ereignisse` sind lesbar. Im Tagesüberblick stehen das Datum, die bisherigen Zähler und `zahlen` mit `abgelaufen`, `ablauf_heute`, `essen_heute`, `fehlt_heute`, `bald_dran`, `kochen` und `timer`. Ohne Lesefreigabe fehlen die zugehörigen Listen.
+- `liste` gibt die Einkaufsliste und Einkaufsvorschläge frei. `vorrat` erlaubt die Bestände und Scandetails. `essen` umfasst den Plan, Rezepte, Bilder und den Zutatenstatus. `kochen` teilt die laufenden Schritte und Timer ohne Personennamen.
+- `liste_aendern`, `vorrat_aendern` und `essen_aendern` setzen die jeweilige Lesefreigabe voraus. Fehlende Zutaten auf die Liste zu setzen braucht `essen` und Schreibzugriff auf die Liste. Wenn eine Rückbuchung die Liste mitändert, braucht sie beide Schreibrechte.
+- Ohne `liste` ist der Listenstatus von Zutaten und Vorräten `null`. Fehlende Mengen zählen dann unabhängig von der Liste. Mit Listenfreigabe gibt `bedarf[].fehlt_noch` an, ob trotz der eingeplanten Einkaufsmenge noch etwas fehlt. Ohne `vorrat` bleibt die vorhandene Menge bei Zutaten `null`.
+- Ohne passende Freigabe überträgt der Ereignisstrom bei Scans nur `aktion` und bei Mindestmenge oder Kochtimer ein leeres Objekt. Ändern sich die Rechte, schließt Styr den Strom. Beim Neuverbinden zuerst die Freigaben abrufen.
+
+Andere Wege wie `/metrics`, `/api/liste`, Befehle, MCP und der Verbund sind für diese Zugänge gesperrt. Fehlende Freigaben ergeben HTTP 403.
 
 ## Fehlerformat
 
@@ -100,7 +112,7 @@ Verbunden liest Pleje den Vorrat an Batterien und setzt fehlende auf die Einkauf
 Mit `{"action":"start","app":"styr"}` erhält die Integration eine sechsstellige
 Zahl (`user_code`), einen geheimen `device_code` und die Frist `expires_in` in
 Sekunden. Nur die Zahl steht im Link `/home-assistant?code=123456`.
-Den Zugriff bestätigt die angemeldete Person in der App.
+Die angemeldete Person wählt die Freigaben in Styr und bestätigt den Zugriff. Angaben zu Rechten beim Start oder Abruf haben keine Wirkung.
 
 Mit `{"action":"redeem","app":"styr","device_code":"…"}` erhält die Integration
 einmalig `api_key` für den Bereich `haushalt`. Bis zur Freigabe antwortet die

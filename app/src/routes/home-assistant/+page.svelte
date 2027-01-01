@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import HaFreigaben from '#lib/components/HaFreigaben.svelte';
 	import Anmeldeseite from '#lib/components/Anmeldeseite.svelte';
 	import { pfad } from '#lib/pfad';
 	import { nach_safari } from '#lib/nach_safari';
@@ -27,7 +28,7 @@
 		<a class="neben" href={pfad('/')}>Zurück zu Styr</a>
 	</Anmeldeseite>
 {:else if data.anfrage}
-	<Anmeldeseite titel="Home Assistant verbinden?" text="Home Assistant darf Einkaufsliste, Essensplan und Vorrat in Styr lesen und ändern.">
+	<Anmeldeseite titel="Home Assistant verbinden?" text="Wähle, was Home Assistant lesen und ändern darf.">
 		<strong class="zahl">{data.anfrage.zahl}</strong>
 		<p>Erlaube den Zugriff nur, wenn du die Einrichtung selbst gestartet hast und Home Assistant dieselbe Zahl zeigt.</p>
 		<form method="POST" use:enhance={() => {
@@ -38,6 +39,7 @@
 		}}>
 			<input type="hidden" name="id" value={data.anfrage.id} />
 			<input type="hidden" name="zahl" value={data.anfrage.zahl} />
+			<HaFreigaben />
 			<button class="haupt" name="wahl" value="ja" disabled={sendet}>Erlauben</button>
 			<button class="neben" name="wahl" value="nein" disabled={sendet}>Ablehnen</button>
 		</form>

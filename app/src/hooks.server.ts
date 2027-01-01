@@ -12,6 +12,7 @@ import {
 import { adresse_von } from '#lib/server/absender';
 import { anmeldung_konfig } from '#lib/server/anmeldung_konfig';
 import { abgleich_wenn_faellig, alle_wenn_faellig } from '#lib/server/abgleich';
+import { erlaubt as ha_erlaubt } from '#lib/server/ha_freigaben';
 import { bereich_reicht, klopfschluessel_loeschen, schluessel_aufloesen, type SchluesselBereich } from '#lib/server/api_schluessel';
 import { STATION_COOKIE, station_darf, station_pruefen, stationen_an, stations_cookie_optionen } from '#lib/server/station_geraet';
 import { koppeln_bremsen, waage_pruefen, waagen_an } from '#lib/server/waage_geraet';
@@ -328,6 +329,12 @@ const einlass: Handle = async ({ event, resolve }) => {
 		if (kopf) {
 			const treffer = await schluessel_aufloesen(kopf[1], { probe: event.url.pathname === '/api/v1/info' });
 			if (!treffer) return json({ fehler: 'Dieser Schlüssel gilt nicht (mehr).' }, { status: 401 });
+			if (treffer.freigaben) {
+				if (!ha_erlaubt(treffer.freigaben, event.request.method, event.url.pathname)) {
+					return json({ fehler: 'Prüfe die Freigaben in Styr unter Einstellungen › Kurzbefehle.' }, { status: 403 });
+				}
+				event.locals.haFreigaben = treffer.freigaben;
+			}
 			const nur = NUR[treffer.bereich];
 			if (nur && !nur.wege.test(`${event.request.method} ${event.url.pathname}`)) return json({ fehler: nur.satz }, { status: 403 });
 			if (treffer.benutzer) event.locals.benutzer = treffer.benutzer;

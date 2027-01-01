@@ -8,7 +8,8 @@ info:
     `/api/v1/` erfordern entweder eine Browser-Sitzung oder einen
     API-Schlüssel (`Authorization: Bearer styr_…`) mit dem Bereich
     `haushalt`. Schlüssel mit dem Bereich `liste` werden auf `/api/v1/`
-    mit HTTP 403 abgewiesen.
+    mit HTTP 403 abgewiesen. Für Home Assistant gelten zusätzlich die
+    Freigaben aus der Instanzinformation.
   license:
     name: AGPL-3.0-or-later
 servers:
@@ -924,6 +925,9 @@ paths:
         Hält die HTTP-Verbindung offen und sendet Ereignisse über den gemeinsamen
         Live-Bus (`lib/server/live.ts`). Alle 25 Sekunden folgt ein Kommentar
         `: herzschlag`.
+        Ohne Freigabe enthält ein Scan nur die Aktion. Bei Mindestmenge und
+        Kochtimer bleibt die Nutzlast dann leer. Änderungen der Freigaben
+        beenden den Strom.
         Ereignisnamen (`event:`):
         - `liste`, `vorrat`, `essensplan`, `rezepte`, `kochen` → `data: {}`
         - `bestand_unter_minimum` → `EreignisBestandUnterMinimum`
@@ -1170,6 +1174,17 @@ components:
       type: object
       required: [app, version, instanz_id, haushalt_name, link, ha_pfad, funktionen, bereich]
       properties:
+        freigaben:
+          type: object
+          description: Bei Home-Assistant-Zugängen gelten nur ausdrücklich aktivierte Rechte. Ohne dieses Objekt gelten die Bereichsrechte.
+          properties:
+            liste: {type: boolean}
+            liste_aendern: {type: boolean}
+            vorrat: {type: boolean}
+            vorrat_aendern: {type: boolean}
+            essen: {type: boolean}
+            essen_aendern: {type: boolean}
+            kochen: {type: boolean}
         app:
           type: string
           const: styr
@@ -1221,21 +1236,20 @@ components:
 
     HeuteAntwort:
       type: object
-      required:
-        - heute
-        - essen_heute
-        - fehlt_fuer_heute
-        - liste_offen_anzahl
-        - liste_offen
-        - vorrat_nachschub_anzahl
-        - vorrat_nachschub
-        - vorrat_eingang_anzahl
-        - ablaufend_anzahl
-        - ablaufend
-        - woche
-        - bald_dran
-        - kochen
+      description: Home-Assistant-Zugänge erhalten Zahlen und nur die freigegebenen Detailfelder.
+      required: [heute, liste_offen_anzahl, vorrat_nachschub_anzahl, vorrat_eingang_anzahl, ablaufend_anzahl]
       properties:
+        zahlen:
+          type: object
+          required: [abgelaufen, ablauf_heute, essen_heute, fehlt_heute, bald_dran, kochen, timer]
+          properties:
+            abgelaufen: {type: integer, minimum: 0}
+            ablauf_heute: {type: integer, minimum: 0}
+            essen_heute: {type: integer, minimum: 0}
+            fehlt_heute: {type: integer, minimum: 0}
+            bald_dran: {type: integer, minimum: 0}
+            kochen: {type: integer, minimum: 0}
+            timer: {type: integer, minimum: 0}
         heute:
           type: string
           format: date
@@ -1276,7 +1290,7 @@ components:
                 type: string
                 enum: [fehlt, knapp]
               auf_der_liste:
-                type: boolean
+                type: [boolean, 'null']
         liste_offen_anzahl:
           type: integer
         liste_offen:
@@ -1343,7 +1357,7 @@ components:
           type: array
           items:
             type: object
-            required: [rezept_id, titel, namen, schritt, schritte, text, timer]
+            required: [rezept_id, titel, schritt, schritte, text, timer]
             properties:
               rezept_id:
                 type: string
@@ -1534,7 +1548,7 @@ components:
         braucht_nachschub:
           type: boolean
         steht_auf_der_liste:
-          type: boolean
+          type: [boolean, 'null']
         notiz:
           type: [string, 'null']
         geaendert_am:
@@ -1689,7 +1703,10 @@ components:
           type: string
           enum: [da, knapp, fehlt, unklar]
         steht_auf_der_liste:
+          type: [boolean, 'null']
+        fehlt_noch:
           type: boolean
+          description: Reicht auch die Menge auf der Einkaufsliste nicht aus? Fehlt ohne Listenfreigabe.
         rezepte:
           type: array
           items:

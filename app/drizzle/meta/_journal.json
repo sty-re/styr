@@ -288,6 +288,13 @@
       "when": 1798367889224,
       "tag": "0040_kochsitzung",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1798828375445,
+      "tag": "0041_ha_freigaben",
+      "breakpoints": true
     }
   ]
 }

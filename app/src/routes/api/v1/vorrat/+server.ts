@@ -12,5 +12,9 @@ export const GET: RequestHandler = async ({ locals, url }) => {
 	const zugang = v1_zugang(locals);
 	if (!zugang.ok) return zugang.antwort;
 	const n = url.searchParams.get('nachschub');
-	return json(await bestand_lesen({ nur_nachschub: n === '1' || n === 'true' }));
+	const v = await bestand_lesen({ nur_nachschub: n === '1' || n === 'true' });
+	if (locals.haFreigaben && !locals.haFreigaben.liste) {
+		return json({ ...v, bestand: v.bestand.map((b) => ({ ...b, steht_auf_der_liste: null })) });
+	}
+	return json(v);
 };

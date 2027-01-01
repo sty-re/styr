@@ -1078,6 +1078,8 @@ export const apiSchluessel = pgTable(
 		anfang: text('anfang').notNull(),
 		/** Geltungsbereich: `liste` (nur /api/liste) oder `haushalt` (vollständige /api/v1/). */
 		bereich: text('bereich').notNull().default('liste'),
+		/** Nur bei einer Verbindung mit Home Assistant. Ohne Auswahl gilt der bisherige Bereich. */
+		freigaben: jsonb('freigaben').$type<import('#lib/ha_freigaben').Freigaben>(),
 		/** Vom Verbund für diese App ausgestellt (`pleje`, lib/server/verbund.ts); „Trennen“ löscht ihn mit. `kvit` nur an dem vom Anklopfen (lib/server/api_schluessel.ts). */
 		fuer: text('fuer'),
 		/**

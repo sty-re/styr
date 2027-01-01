@@ -61,6 +61,7 @@ const AUSNAHMEN: Record<string, string> = {
 	'/einstellungen/verbindungen?/klopfen_zurueck': 'Anklopfen: wie oben',
 	'/einstellungen/verbindungen?/klopfen_erlauben': 'Anklopfen: soll ein Mensch im Browser tun',
 	'/einstellungen/verbindungen?/klopfen_ablehnen': 'Anklopfen: soll ein Mensch im Browser tun',
+	'/einstellungen/kurzbefehle?/freigaben': 'Nur die angemeldete Person darf den Zugriff von Home Assistant festlegen',
 	'/home-assistant?/default': 'Die Freigabe bestätigt jemand in Styr selbst',
 	'POST /api/v1/home-assistant': 'Home Assistant hat noch keinen Schlüssel',
 	'POST /api/v1/anklopfen': 'Pleje klopft an: hat noch keinen Schlüssel',
