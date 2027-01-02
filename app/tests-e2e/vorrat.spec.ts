@@ -453,6 +453,21 @@ test('Der Hauscode markiert die Vorgabe und behält die Eingabe nach einem Fehle
 	await expect(page.getByRole('button', { name: 'Weiter bearbeiten' })).toBeVisible();
 });
 
+test('Nach einem Fehler beim Sichern geht das Tippen im Feld weiter', async ({ page, erwartete_fehler }) => {
+	erwartete_fehler.push(/status of 400/);
+	await oeffnen(page, '/vorrat');
+	await page.getByRole('button', { name: /^Mehl .*ändern$/ }).click();
+	const blatt = page.getByRole('dialog', { name: 'Mehl' });
+	const feld = blatt.getByRole('textbox', { name: 'Mindestmenge' });
+	await feld.fill('5oo');
+	await page.keyboard.press('Enter');
+	await expect(blatt.getByRole('alert')).toBeVisible();
+	await expect(feld).toBeFocused();
+	await page.keyboard.press('Backspace');
+	await page.keyboard.type('2');
+	await expect(feld).toHaveValue('5o2');
+});
+
 test('Gibt es den Namen schon, bleibt „Sichern“ nach der Rückfrage bereit', async ({ page }) => {
 	await oeffnen(page, '/vorrat');
 	await page.getByRole('button', { name: /^Mehl .*ändern$/ }).click();

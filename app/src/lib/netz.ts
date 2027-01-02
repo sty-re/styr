@@ -267,6 +267,7 @@ export function blatt_sichern(was: string | (() => string), { im_blatt, melden }
 		const { formElement: form, submitter } = hinaus;
 		if (form.inert) return hinaus.cancel();
 		const dialog = form.closest('dialog');
+		const feld = form.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null;
 		let vorbei = false;
 		const offen = () => !vorbei && form.isConnected && !!dialog?.open;
 		const danach = await netz_sicher(was, async (eingang) => {
@@ -298,6 +299,8 @@ export function blatt_sichern(was: string | (() => string), { im_blatt, melden }
 		dialog?.addEventListener('close', geschlossen);
 		return (eingang) => {
 			if (!vorbei) freigeben();
+			// `inert` hat dem Feld den Fokus genommen. Nach einem Fehler tippt man dort weiter.
+			if (eingang.result.type !== 'success' && offen() && document.activeElement === document.body) feld?.focus({ preventScroll: true });
 			return danach(eingang);
 		};
 	};
