@@ -734,7 +734,7 @@
 		{/if}
 
 		{#snippet waage_zahl(g: { g: number; stabil: boolean; ueberlast: boolean })}
-			<p class="waage" class:unruhig={!g.stabil} use:statusmeldung>{g.ueberlast ? 'Zu schwer' : gramm_zeigen(g.g)}</p>
+			<p class="waage" class:unruhig={!g.stabil} use:statusmeldung data-stumm={g.stabil || g.ueberlast ? undefined : ''}>{g.ueberlast ? 'Zu schwer' : gramm_zeigen(g.g)}</p>
 		{/snippet}
 
 		{#snippet schrittfoto(s: EntfalteterSchritt)}

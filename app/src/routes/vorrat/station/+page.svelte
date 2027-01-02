@@ -763,7 +763,7 @@
 					{#if hm?.aelter}<p class="meldung knapp">{hm.aelter}</p>{/if}
 					{#if hm?.datum}<p class="haltbar-datum">{hm.datum}</p>{/if}
 					{#if !b.zurueckgenommen}
-						<div class="fuss">
+						<div class="fuss" data-stumm>
 							<div class="stepper">
 								<button type="button" aria-label="Einer weniger" disabled={b.anzahl <= 1 || !b.jeScan} onclick={() => anzahl_setzen(b, b.anzahl - 1)}><Symbol name="minus" groesse="1em" /></button>
 								<span class="trenner" aria-hidden="true"></span>
@@ -782,7 +782,7 @@
 						<p class="klein">{anzeige.text}</p>
 						{#if anzeige.nochmal}
 							{@const n = anzeige.nochmal}
-							<button type="button" class="kapselknopf" onclick={() => trotzdem_entnehmen(n)}>Trotzdem entnehmen</button>
+							<button type="button" class="kapselknopf" data-stumm onclick={() => trotzdem_entnehmen(n)}>Trotzdem entnehmen</button>
 						{/if}
 					</div>
 				{:else}
@@ -794,7 +794,7 @@
 						{:else}
 							<p class="gross">Zum Entnehmen scannen</p>
 							<p class="klein">Einräumen startet von selbst, sobald du etwas scannst, das gerade eingekauft wurde.</p>
-							<button type="button" class="kapselknopf" onclick={runde_starten}><Symbol name="pfeil-runter" groesse="1.1em" /> Einräumen starten</button>
+							<button type="button" class="kapselknopf" data-stumm onclick={runde_starten}><Symbol name="pfeil-runter" groesse="1.1em" /> Einräumen starten</button>
 						{/if}
 					</div>
 				{/if}

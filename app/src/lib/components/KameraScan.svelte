@@ -392,7 +392,7 @@
 				<div class="zeile klein">
 					<span>jetzt {menge_zeigen(b.jetzt, b.einheit)}{anzeige.hinweis ? ` · ${anzeige.hinweis}` : ''}</span>
 					{#if !anzeige.zurueck}
-						<span class="knoepfe">
+						<span class="knoepfe" data-stumm>
 							<button type="button" class="leise" onclick={() => (aendern_offen = true)}>Ändern</button>
 							<button type="button" class="leise" onclick={rueckgaengig}>Rückgängig</button>
 						</span>
@@ -405,7 +405,7 @@
 				<strong>{anzeige.titel}</strong>
 				<span class="klein">{anzeige.text}</span>
 				{#if code}
-					<button type="button" class="leise auf-signal" disabled={beschaeftigt} onclick={() => stattdessen_einraeumen(code)}>Stattdessen einräumen</button>
+					<button type="button" class="leise auf-signal" data-stumm disabled={beschaeftigt} onclick={() => stattdessen_einraeumen(code)}>Stattdessen einräumen</button>
 				{/if}
 			</div>
 		{:else}

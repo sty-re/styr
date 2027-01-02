@@ -10,6 +10,15 @@ import type { Page } from '@playwright/test';
 const zeile = (page: Page, name: string) =>
 	page.getByRole('main').getByRole('listitem').filter({ has: page.getByRole('button', { name: `Mehr ${name}`, exact: true }) });
 
+/** Schreibt mit, was die Vorlesestimme bekommt. */
+const mitschreiben = (page: Page) =>
+	page.addInitScript(() => {
+		const gesagt: string[] = [];
+		Object.assign(window, { gesagt });
+		Object.defineProperty(HTMLElement.prototype, 'ariaNotify', { configurable: true, value: (text: string) => void gesagt.push(text) });
+	});
+const gesagt = (page: Page) => page.evaluate(() => (window as unknown as { gesagt: string[] }).gesagt);
+
 test('„Braucht Nachschub“ zeigt, was alle ist oder zur Neige geht', async ({ page }) => {
 	await oeffnen(page, '/vorrat');
 	await expect(page.getByText('3 Sachen brauchen Aufmerksamkeit')).toBeVisible();
@@ -340,4 +349,45 @@ test('Gibt es den Namen schon, bleibt „Sichern“ nach der Rückfrage bereit',
 	await expect.poll(() => ist_grau(sichern)).toBe(false);
 	await feld.fill('Mehl');
 	await expect.poll(() => ist_grau(sichern)).toBe(true);
+});
+
+test('Die Scanstation sagt die Buchung an, nicht die Knöpfe darunter', async ({ page }) => {
+	await mitschreiben(page);
+	await oeffnen(page, '/vorrat/station');
+	await page.getByRole('button', { name: 'Code von Hand' }).click();
+	await page.getByLabel('Code', { exact: true }).fill('9520123456788');
+	await page.getByRole('button', { name: 'Scannen', exact: true }).click();
+	await expect(page.getByRole('button', { name: 'Falsches Produkt?' })).toBeVisible();
+	await expect.poll(async () => (await gesagt(page)).join(' | ')).toMatch(/Tomaten .*jetzt/);
+	await page.getByRole('button', { name: 'Rückgängig' }).click();
+	await expect(page.getByRole('button', { name: 'Falsches Produkt?' })).toHaveCount(0);
+	expect((await gesagt(page)).join(' | ')).not.toMatch(/Menge|Rückgängig|Falsches Produkt/);
+	await still(page);
+});
+
+test('Solange die Waage schwankt, schweigt die Ansage', async ({ page }) => {
+	await mitschreiben(page);
+	await oeffnen(page, '/vorrat');
+	// Als Text, damit der Browser das Modul lädt und nicht Playwright.
+	await page.evaluate(`import('/src/lib/statusmeldung.ts').then(({ statusmeldung }) => {
+		const p = document.createElement('p');
+		p.textContent = '310 g';
+		p.setAttribute('data-stumm', '');
+		document.querySelector('main').append(p);
+		statusmeldung(p);
+		window.anzeige = p;
+	})`);
+	const wiegen = (text: string, ruhig: boolean) =>
+		page.evaluate(async ([t, r]) => {
+			const p = (window as unknown as { anzeige: HTMLElement }).anzeige;
+			p.textContent = t as string;
+			p.toggleAttribute('data-stumm', !r);
+			await new Promise((ok) => setTimeout(ok, 200));
+		}, [text, ruhig] as const);
+	for (const g of ['320 g', '480 g', '505 g']) await wiegen(g, false);
+	await wiegen('500 g', true);
+	// Kurz gewackelt und wieder dasselbe: Das wurde schon gesagt.
+	await wiegen('503 g', false);
+	await wiegen('500 g', true);
+	expect(await gesagt(page)).toEqual(['500 g']);
 });

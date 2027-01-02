@@ -150,7 +150,7 @@
 	<Vorschlagsfeld bind:this={namensfeld} bind:wert={name} {bekannte} platzhalter="500 g Mehl" beschriftung="Zutat" onwahl={name_nehmen} onverlassen={() => wahl && name_nehmen()} />
 
 	{#if tara !== null}
-		<div class="waage" use:statusmeldung>
+		<div class="waage" use:statusmeldung data-stumm={gewicht?.stabil ? undefined : ''}>
 			<span class="gramm" class:blass={!gewicht?.stabil}>{(netto ?? 0).toLocaleString('de-DE')}<span class="g">g</span></span>
 		</div>
 		<div class="ed-aktionen wiegen">

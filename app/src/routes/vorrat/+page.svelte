@@ -1462,7 +1462,8 @@
 	{#if w_gezeigt.wert}
 		{@const z = w_gezeigt.wert.zeile}
 		{@const g = blick.sicht?.gewicht}
-		<div class="wiegen" use:statusmeldung>
+		{@const schwankt = !!w_gezeigt.wert.auftrag && !w_ende && blick.sicht?.verbunden !== 0 && !g?.ueberlast && !g?.stabil}
+		<div class="wiegen" use:statusmeldung data-stumm={schwankt ? '' : undefined}>
 			{#if w_ende}
 				<p class="wiegen-text">Die Waage wartet nicht mehr.</p>
 			{:else if w_gezeigt.wert.auftrag && blick.sicht && blick.sicht.verbunden === 0}
