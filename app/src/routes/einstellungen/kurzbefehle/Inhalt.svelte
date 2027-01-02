@@ -84,7 +84,7 @@
 		<span>{s.name}</span>
 		<span class="klein">{s.anfang}… · {s.freigaben ? 'Home Assistant' : bereich_name(s.bereich)} · {zuletzt(s.zuletztBenutztAm)}</span>
 		{#if s.bereich === 'haushalt' && !s.fuer}
-			<button type="button" class="textknopf akzent" onclick={() => (ziel = s)}>
+			<button type="button" class="textknopf treffziel akzent" onclick={() => (ziel = s)}>
 				{s.freigaben ? 'Freigaben ändern' : 'Zugriff einschränken'}
 			</button>
 		{/if}
@@ -137,7 +137,7 @@
 			{#each data.schluessel as s (s.id)}
 				<div class="zeile">
 					{@render schluesseltext(s)}
-					<button type="button" class="textknopf rot" onclick={() => (widerrufen = { id: s.id, name: s.name })}>
+					<button type="button" class="textknopf treffziel rot" onclick={() => (widerrufen = { id: s.id, name: s.name })}>
 						Widerrufen
 					</button>
 				</div>
@@ -175,7 +175,7 @@
 				{#each data.systemSchluessel as s (s.id)}
 					<div class="zeile">
 						{@render schluesseltext(s)}
-						<button type="button" class="textknopf rot" onclick={() => (widerrufen = { id: s.id, name: s.name })}>
+						<button type="button" class="textknopf treffziel rot" onclick={() => (widerrufen = { id: s.id, name: s.name })}>
 							Widerrufen
 						</button>
 					</div>
@@ -410,7 +410,6 @@
 		font: inherit;
 		font-size: var(--unterzeile);
 		cursor: pointer;
-		min-height: var(--treffflaeche-eng);
 		padding: 0 var(--raum-1);
 	}
 

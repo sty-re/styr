@@ -646,7 +646,7 @@
 	<header class="leiste">
 		<!-- Ein gekoppeltes Gerät (styr-intern #74) kommt nicht in die App, also kein Weg dorthin. -->
 		{#if !data.gekoppelt}
-			<a class="zurueck" href={pfad('/vorrat')} aria-label="Zurück zum Vorrat">
+			<a class="zurueck treffziel" href={pfad('/vorrat')} aria-label="Zurück zum Vorrat">
 				<span class="winkel"><Symbol name="winkel-links" groesse="1.3em" /></span>
 				Vorrat
 			</a>
@@ -663,9 +663,9 @@
 			<span class="modus fehlt" role="alert">Ohne Verbindung · {warten.length} {warten.length === 1 ? 'Scan wartet' : 'Scans warten'}</span>
 		{/if}
 		{#if !ton_an}
-			<button type="button" class="leistenknopf" onclick={ton_vorbereiten}>Töne an</button>
+			<button type="button" class="leistenknopf treffziel" onclick={ton_vorbereiten}>Töne an</button>
 		{/if}
-		<button type="button" class="leistenknopf" onclick={() => (von_hand = !von_hand)} aria-expanded={von_hand}>Code von Hand</button>
+		<button type="button" class="leistenknopf treffziel" onclick={() => (von_hand = !von_hand)} aria-expanded={von_hand}>Code von Hand</button>
 	</header>
 
 	{#if von_hand}
@@ -673,7 +673,7 @@
 			<label class="nur-vorlesen" for="hand-code">Code</label>
 			<!-- svelte-ignore a11y_autofocus -->
 			<input id="hand-code" bind:value={hand_code} inputmode="numeric" autocomplete="off" placeholder="EAN oder Befehl (STREIN …)" autofocus />
-			<button type="submit" class="knopf voll">Scannen</button>
+			<button type="submit" class="knopf treffziel voll">Scannen</button>
 		</form>
 	{/if}
 
@@ -692,10 +692,10 @@
 			{#if p.vorschlaege.length > 0 || p.neuerName}
 				<div class="chips" role="radiogroup" aria-label="Lebensmittel">
 					{#each p.vorschlaege as v (v.id)}
-						<button type="button" role="radio" aria-checked={wahl === v.id} class="chip" class:wahl={wahl === v.id} onclick={() => (wahl = v.id)}>{v.name}</button>
+						<button type="button" role="radio" aria-checked={wahl === v.id} class="chip treffziel" class:wahl={wahl === v.id} onclick={() => (wahl = v.id)}>{v.name}</button>
 					{/each}
 					{#if p.neuerName && !p.vorschlaege.some((v) => v.name.toLowerCase() === p.neuerName.toLowerCase())}
-						<button type="button" role="radio" aria-checked={wahl === 'neu'} class="chip" class:wahl={wahl === 'neu'} onclick={() => (wahl = 'neu')}>+ Neu: {p.neuerName}</button>
+						<button type="button" role="radio" aria-checked={wahl === 'neu'} class="chip treffziel" class:wahl={wahl === 'neu'} onclick={() => (wahl = 'neu')}>+ Neu: {p.neuerName}</button>
 					{/if}
 				</div>
 
@@ -709,7 +709,7 @@
 					<span class="wert ziffern">{zahl_zeigen(z_menge)}</span>
 					<div class="chips eng" role="radiogroup" aria-label="Einheit">
 						{#each einheiten_fuer(z_einheit) as e (e)}
-							<button type="button" role="radio" aria-checked={z_einheit === e} class="chip" class:wahl={z_einheit === e} onclick={() => (z_einheit = e)}>{einheit_fuer(z_menge, e)}</button>
+							<button type="button" role="radio" aria-checked={z_einheit === e} class="chip treffziel" class:wahl={z_einheit === e} onclick={() => (z_einheit = e)}>{einheit_fuer(z_menge, e)}</button>
 						{/each}
 					</div>
 				</div>
@@ -720,7 +720,7 @@
 					<span class="beschriftung">Ort, wenn neu</span>
 					<div class="chips eng" role="radiogroup" aria-label="Ort">
 						{#each data.orte as o (o.schluessel)}
-							<button type="button" role="radio" aria-checked={z_ort === o.schluessel} class="chip" class:wahl={z_ort === o.schluessel} onclick={() => (z_ort = o.schluessel)}>{o.name}</button>
+							<button type="button" role="radio" aria-checked={z_ort === o.schluessel} class="chip treffziel" class:wahl={z_ort === o.schluessel} onclick={() => (z_ort = o.schluessel)}>{o.name}</button>
 						{/each}
 					</div>
 				</div>
@@ -730,9 +730,9 @@
 
 			<div class="fuss">
 				{#if p.vorschlaege.length > 0 || p.neuerName}
-					<button type="button" class="knopf voll" disabled={!wahl} onclick={zuordnen}>Zuordnen und buchen</button>
+					<button type="button" class="knopf treffziel voll" disabled={!wahl} onclick={zuordnen}>Zuordnen und buchen</button>
 				{/if}
-				<button type="button" class="knopf" onclick={spaeter}>Später zuordnen</button>
+				<button type="button" class="knopf treffziel" onclick={spaeter}>Später zuordnen</button>
 				<span class="klein">landet im Eingang des Vorrats</span>
 			</div>
 		</section>
@@ -768,9 +768,9 @@
 								<button type="button" aria-label="Einer mehr" disabled={!b.jeScan} onclick={() => anzahl_setzen(b, b.anzahl + 1)}><Symbol name="plus" groesse="1em" /></button>
 							</div>
 							<span class="klein">Menge</span>
-							<button type="button" class="knopf" onclick={() => rueckgaengig(b)}>Rückgängig</button>
+							<button type="button" class="knopf treffziel" onclick={() => rueckgaengig(b)}>Rückgängig</button>
 							{#if b.produktId}
-								<button type="button" class="textknopf" onclick={() => falsches_produkt(b)}>Falsches Produkt?</button>
+								<button type="button" class="textknopf treffziel" onclick={() => falsches_produkt(b)}>Falsches Produkt?</button>
 							{/if}
 						</div>
 					{/if}
@@ -780,7 +780,7 @@
 						<p class="klein">{anzeige.text}</p>
 						{#if anzeige.nochmal}
 							{@const n = anzeige.nochmal}
-							<button type="button" class="knopf" onclick={() => trotzdem_entnehmen(n)}>Trotzdem entnehmen</button>
+							<button type="button" class="knopf treffziel" onclick={() => trotzdem_entnehmen(n)}>Trotzdem entnehmen</button>
 						{/if}
 					</div>
 				{:else}
@@ -792,7 +792,7 @@
 						{:else}
 							<p class="gross">Zum Entnehmen scannen</p>
 							<p class="klein">Einräumen startet von selbst, sobald du etwas scannst, das gerade eingekauft wurde.</p>
-							<button type="button" class="knopf" onclick={runde_starten}><Symbol name="pfeil-runter" groesse="1.1em" /> Einräumen starten</button>
+							<button type="button" class="knopf treffziel" onclick={runde_starten}><Symbol name="pfeil-runter" groesse="1.1em" /> Einräumen starten</button>
 						{/if}
 					</div>
 				{/if}
@@ -808,7 +808,7 @@
 					</ul>
 					<div class="fuss">
 						<span class="klein">Endet nach {rest_runde > 60 ? '2 Min.' : `${rest_runde} s`} Ruhe</span>
-						<button type="button" class="knopf voll" onclick={runde_beenden}>Fertig</button>
+						<button type="button" class="knopf treffziel voll" onclick={runde_beenden}>Fertig</button>
 					</div>
 				{:else}
 					<h2 id="liste-titel">Zuletzt</h2>
@@ -887,7 +887,7 @@
 		display: flex;
 		align-items: center;
 		flex-wrap: wrap;
-		gap: var(--raum-2);
+		gap: var(--raum-4) var(--raum-2);
 		font-size: var(--fussnote);
 		color: var(--text-zweit);
 		padding-bottom: var(--raum-2);
@@ -898,7 +898,6 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 4px;
-		min-height: var(--treffflaeche-eng);
 		color: var(--akzent);
 		text-decoration: none;
 		font-size: var(--unterzeile);
@@ -933,7 +932,6 @@
 		background: none;
 		color: var(--akzent);
 		font-size: var(--fussnote);
-		min-height: var(--treffflaeche-eng);
 		cursor: pointer;
 	}
 
@@ -1008,7 +1006,7 @@
 		display: flex;
 		align-items: center;
 		flex-wrap: wrap;
-		gap: var(--raum-2) var(--raum-3);
+		gap: var(--raum-4) var(--raum-3);
 		padding-top: var(--raum-3);
 	}
 
@@ -1057,10 +1055,10 @@
 	.eingang { margin-top: var(--raum-3); }
 	.eingang a { color: var(--akzent); }
 
-	.chips { display: flex; flex-wrap: wrap; gap: var(--raum-2); margin: var(--raum-2) 0; }
+	.chips { display: flex; flex-wrap: wrap; gap: var(--raum-4) var(--raum-2); margin: var(--raum-2) 0; }
 	.chips.eng { margin: 0; }
 	.chip {
-		min-height: var(--treffflaeche-eng);
+		min-width: 36px;
 		padding: 0 var(--raum-3);
 		border-radius: var(--radius-rund);
 		border: 1px solid var(--linie-stark);
@@ -1075,7 +1073,7 @@
 		background: var(--akzent-leise);
 		font-weight: 600;
 	}
-	.einstellung { display: flex; align-items: center; flex-wrap: wrap; gap: var(--raum-2) var(--raum-3); margin: var(--raum-1) 0; }
+	.einstellung { display: flex; align-items: center; flex-wrap: wrap; gap: var(--raum-2) var(--raum-3); margin: var(--raum-2) 0; }
 	.beschriftung { font-size: var(--fussnote); color: var(--text-zweit); min-width: 8.5rem; }
 	.wert { font-size: var(--koerper); font-weight: 600; min-width: 3rem; }
 
@@ -1103,7 +1101,6 @@
 	.stepper .trenner { width: 1px; height: 20px; background: var(--linie-stark); }
 
 	.knopf {
-		min-height: var(--treffflaeche-eng);
 		border: none;
 		border-radius: var(--radius-rund);
 		padding: 0 var(--raum-4);
@@ -1121,7 +1118,6 @@
 		background: none;
 		color: var(--akzent);
 		font-size: var(--fussnote);
-		min-height: var(--treffflaeche-eng);
 		cursor: pointer;
 	}
 	.fehler { color: var(--signal-leer); font-size: var(--unterzeile); margin: 0; }

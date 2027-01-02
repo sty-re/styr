@@ -149,7 +149,7 @@
 					{:else if zustand === 'verweigert'}
 						<span class="wert gedaempft">Abgelehnt</span>
 					{:else}
-						<button type="button" class="textknopf" disabled={laeuft} onclick={umschalten}>
+						<button type="button" class="textknopf treffziel" disabled={laeuft} onclick={umschalten}>
 							{zustand === 'an' ? 'Ausschalten' : 'Einschalten'}
 						</button>
 					{/if}
@@ -257,7 +257,6 @@
 		font-size: var(--koerper);
 		cursor: pointer;
 		padding: 0;
-		min-height: var(--treffflaeche-eng);
 	}
 
 	.textknopf:disabled {

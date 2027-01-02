@@ -538,9 +538,11 @@ Seitenleiste ab 768 × 500 px bleiben die Namen sichtbar. Abweichung von
 die jeder im Haushalt kennt, trägt das Symbol allein.
 
 
-44 × 44 px als Standard, 28 px als Untergrenze für Nebensächliches
-(`accessibility.md`). Jede Listenzeile ist als Ganzes ein Knopf, nicht
-nur das kleine Kästchen.
+Treffflächen sind mindestens 44 × 44 px groß. Bei kleinen Knöpfen
+ergänzt `.treffziel::after` die fehlende Fläche im freien Raum. Bei
+mehreren Reihen braucht es mindestens 44 px von Mitte zu Mitte. Die
+Ortsüberschrift nutzt den Abstand darüber, damit der erste Eintrag
+darunter bis zum Rand antippbar bleibt.
 
 `viewport-fit=cover` in `app.html` ist die Voraussetzung dafür, dass
 `env(safe-area-inset-*)` überhaupt Werte liefert. Ohne das sitzt die

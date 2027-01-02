@@ -124,10 +124,10 @@
 					<span class="klein">{zustand(w)}</span>
 				</span>
 				<span class="knoepfe">
-					<button type="button" class="textknopf akzent" onclick={() => koppeln(w.id)}>
+					<button type="button" class="textknopf treffziel akzent" onclick={() => koppeln(w.id)}>
 						{w.gekoppelt ? 'Neu koppeln' : 'Koppeln'}
 					</button>
-					<button type="button" class="textknopf rot" onclick={() => (entfernen = { id: w.id, name: w.name })}>
+					<button type="button" class="textknopf treffziel rot" onclick={() => (entfernen = { id: w.id, name: w.name })}>
 						Entfernen
 					</button>
 				</span>
@@ -157,7 +157,7 @@
 				<span class="knoepfe">
 					<button
 						type="button"
-						class="textknopf rot"
+						class="textknopf treffziel rot"
 						onclick={() => (zurueckziehen = { platine: f.platine, name: f.name, fassung: f.fassung })}
 					>
 						Zurückziehen
@@ -298,7 +298,6 @@
 		font: inherit;
 		font-size: var(--unterzeile);
 		cursor: pointer;
-		min-height: var(--treffflaeche-eng);
 		padding: 0 var(--raum-1);
 	}
 	.code {

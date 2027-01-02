@@ -180,7 +180,7 @@
 <section>
 	<div class="kopf">
 		<h2>Orte</h2>
-		<button type="button" class="textknopf akzent" onclick={() => (bearbeiten = !bearbeiten)}>
+		<button type="button" class="textknopf treffziel akzent" onclick={() => (bearbeiten = !bearbeiten)}>
 			{bearbeiten ? 'Fertig' : 'Bearbeiten'}
 		</button>
 	</div>
@@ -194,7 +194,7 @@
 				{#if bearbeiten}
 					<button
 						type="button"
-						class="minus"
+						class="minus treffziel"
 						aria-label="„{o.name}“ entfernen"
 						onclick={(e) => {
 							// Gleich rückt der nächste Ort hierher. Ein zweiter Klick nähme den auch noch weg.
@@ -409,8 +409,11 @@
 		color: var(--signal-leer);
 		cursor: pointer;
 		min-width: var(--treffflaeche-eng);
-		min-height: var(--treffflaeche-eng);
 		align-items: center;
+	}
+	/* Außerhalb der Rundung der ersten und letzten Zeile bleiben. */
+	.minus::after {
+		left: calc(50% + 2px);
 	}
 	.platz {
 		min-width: var(--treffflaeche-eng);
@@ -441,7 +444,6 @@
 		font: inherit;
 		font-size: var(--unterzeile);
 		cursor: pointer;
-		min-height: var(--treffflaeche-eng);
 		padding: 0 var(--raum-1);
 	}
 	.fussnote {

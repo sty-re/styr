@@ -233,7 +233,7 @@
 					<span class="datum">{kurzdatum(tag)}</span>
 
 					{#if offener_tag !== tag}
-						<button type="button" class="hinzu" onclick={() => (offener_tag = tag)}>
+						<button type="button" class="hinzu treffziel" onclick={() => (offener_tag = tag)}>
 							<Symbol name="plus" groesse="1em" />
 							{essen.length === 0 ? 'Essen planen' : 'noch etwas'}
 						</button>
@@ -267,7 +267,7 @@
 
 						<form method="POST" action={aktion('entfernen')} bind:this={herausnehmformulare[e.id]} use:enhance={herausnehmen(e)}>
 							<input type="hidden" name="id" value={e.id} />
-							<button type="submit" class="weg" aria-label="{e.titel ?? e.freitext} aus dem Plan nehmen">
+							<button type="submit" class="weg treffziel" aria-label="{e.titel ?? e.freitext} aus dem Plan nehmen">
 								<Symbol name="kreuz" groesse="0.85em" />
 							</button>
 						</form>
@@ -334,7 +334,7 @@
 						/>
 
 						<div class="planen-fuss">
-							<button type="button" class="textknopf" onclick={() => (offener_tag = null)}>
+							<button type="button" class="textknopf treffziel" onclick={() => (offener_tag = null)}>
 								Abbrechen
 							</button>
 							<button type="submit" class="sichern">Eintragen</button>
@@ -549,6 +549,15 @@
 		padding-top: var(--raum-2);
 	}
 
+	/* Auch ohne Rezeptlink braucht das Kreuz Abstand zum Planen darüber. */
+	.essen:has(.frei) {
+		padding-top: var(--raum-4);
+	}
+
+	.tage > li:has(.frei) {
+		padding-block: var(--raum-2);
+	}
+
 	.essen img {
 		flex: 0 0 auto;
 		width: 44px;
@@ -641,7 +650,6 @@
 		align-items: center;
 		gap: 6px;
 		padding: var(--raum-1) 0;
-		min-height: var(--treffflaeche-eng);
 		border: none;
 		background: none;
 		color: var(--akzent);
@@ -742,7 +750,6 @@
 		font-size: var(--unterzeile);
 		cursor: pointer;
 		padding: var(--raum-1) var(--raum-2);
-		min-height: var(--treffflaeche-eng);
 	}
 
 	.sichern {

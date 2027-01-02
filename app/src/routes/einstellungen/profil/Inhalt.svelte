@@ -73,11 +73,11 @@
 	<div class="bild">
 		<Plakette anzeigename={benutzer?.anzeigename} bildUrl={benutzer?.bildUrl ?? null} farbe={benutzer?.farbe} groesse={72} />
 		<div class="knoepfe">
-			<button type="button" class="textknopf akzent" disabled={bild_laedt} onclick={() => datei?.click()}>
+			<button type="button" class="textknopf treffziel akzent" disabled={bild_laedt} onclick={() => datei?.click()}>
 				{data.eigenes_bild ? 'Anderes Foto …' : 'Foto wählen …'}
 			</button>
 			{#if data.eigenes_bild}
-				<button type="button" class="textknopf rot" disabled={bild_laedt} onclick={() => bild_senden('DELETE')}>
+				<button type="button" class="textknopf treffziel rot" disabled={bild_laedt} onclick={() => bild_senden('DELETE')}>
 					Foto entfernen
 				</button>
 			{/if}
@@ -162,6 +162,7 @@
 	.knoepfe {
 		display: flex;
 		flex-direction: column;
+		gap: var(--raum-4);
 		align-items: flex-start;
 	}
 	.textknopf {
@@ -170,7 +171,6 @@
 		font: inherit;
 		font-size: var(--koerper);
 		cursor: pointer;
-		min-height: var(--treffflaeche-eng);
 		padding: 0;
 	}
 	.textknopf:disabled {

@@ -483,7 +483,7 @@
 				{/each}
 			</div>
 			{#if zuordenbar.length > 0}
-				<button type="button" class="textknopf zuordnen" onclick={zuordnen_oeffnen}>Zuordnen</button>
+				<button type="button" class="textknopf treffziel zuordnen" onclick={zuordnen_oeffnen}>Zuordnen</button>
 			{/if}
 		</div>
 	{/if}
@@ -591,7 +591,7 @@
 			{:else}
 				Dazu {sachen(anderswo.length)} nur bei {anderswo_bei}.
 			{/if}
-			<button type="button" class="textknopf" onclick={() => filter_setzen(null)}>Alle zeigen</button>
+			<button type="button" class="textknopf treffziel" onclick={() => filter_setzen(null)}>Alle zeigen</button>
 		</p>
 	{/if}
 
@@ -611,7 +611,7 @@
 					)}
 				>
 					<input type="hidden" name="gesehen" value={gesehen} />
-					<button type="submit" class="textknopf" onclick={aufraeumen_tippen}>Aufräumen</button>
+					<button type="submit" class="textknopf treffziel" onclick={aufraeumen_tippen}>Aufräumen</button>
 				</form>
 				<form
 					method="POST"
@@ -908,7 +908,7 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: var(--raum-1) var(--raum-3);
+		gap: var(--raum-3);
 		margin: calc(var(--raum-2) * -1) 0 var(--raum-5);
 	}
 
@@ -1040,6 +1040,13 @@
 		padding-right: var(--raum-4);
 	}
 
+	/* Unter der Überschrift beginnt gleich der erste Posten. */
+	.erledigt-kopf .textknopf::after {
+		top: auto;
+		bottom: 0;
+		translate: -50% 0;
+	}
+
 	.textknopf {
 		background: none;
 		border: none;
@@ -1047,7 +1054,6 @@
 		font-size: var(--unterzeile);
 		cursor: pointer;
 		padding: var(--raum-1) var(--raum-2);
-		min-height: var(--treffflaeche-eng);
 	}
 
 	/* --- Leerer Zustand --- */

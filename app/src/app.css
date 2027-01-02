@@ -498,6 +498,23 @@ html.zeiger :focus-visible:not(input, textarea, select) {
 
 /* --- Wiederkehrende Bausteine --------------------------------------------- */
 
+/* Kleine Knöpfe nutzen die Luft ringsum. Nur das fehlende Stück
+   ergänzen, damit sich benachbarte Ziele nicht überdecken. */
+.treffziel {
+	position: relative;
+	min-height: var(--treffflaeche-eng);
+}
+
+.treffziel::after {
+	content: '';
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	translate: -50% -50%;
+	width: max(100%, var(--treffflaeche));
+	height: max(100%, var(--treffflaeche));
+}
+
 /* Trennlinie in einer Karte (iOS 27, 2026-12-28): links auf der Achse des
    Textes, rechts 16 px vor dem Rand. Sie gehört zur unteren von zwei Zeilen und
    kommt von selbst: in `.karte` und `.blatt-karte` an jedes Kind außer dem ersten,

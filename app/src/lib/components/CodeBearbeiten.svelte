@@ -74,8 +74,8 @@
 	</label>
 	{#if fehler}<p class="blatt-fussnote blatt-fehler" role="alert">{fehler}</p>{/if}
 	<div class="code-knoepfe">
-		<button type="submit" class="textknopf stark">Sichern</button>
-		<button type="submit" class="textknopf rot" formaction="?/code_loeschen" formnovalidate>Code löschen</button>
+		<button type="submit" class="textknopf treffziel stark">Sichern</button>
+		<button type="submit" class="textknopf treffziel rot" formaction="?/code_loeschen" formnovalidate>Code löschen</button>
 	</div>
 </form>
 
@@ -95,7 +95,7 @@
 	.code-knoepfe {
 		display: flex;
 		justify-content: space-between;
-		padding: 0 var(--raum-2) var(--raum-2);
+		padding: var(--raum-2);
 	}
 	.textknopf {
 		background: none;
@@ -104,7 +104,6 @@
 		font-size: var(--unterzeile);
 		cursor: pointer;
 		padding: var(--raum-1) var(--raum-2);
-		min-height: var(--treffflaeche-eng);
 	}
 	.textknopf.stark {
 		font-weight: 600;

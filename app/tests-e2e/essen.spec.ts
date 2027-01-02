@@ -187,3 +187,19 @@ test('ein geplantes Rezept führt zur Rezeptseite', async ({ page }) => {
 	await expect(page).toHaveURL(/\/rezepte\/[0-9a-f-]{36}$/);
 	await expect(page.getByRole('heading', { level: 1, name: 'Lasagne' })).toBeVisible();
 });
+
+test('am Rand des Kreuzes trifft man Entfernen und daneben die Portionen', async ({ page }) => {
+	await oeffnen(page, '/essen');
+	const tag = tage(page).first();
+	for (const name of [/Lasagne aus dem Plan nehmen/, /Lasagne: .*Portionen/]) {
+		const knopf = tag.getByRole('button', { name });
+		await knopf.scrollIntoViewIfNeeded();
+		const erreichbar = await knopf.evaluate((ziel) => {
+			const { x, y, width, height } = ziel.getBoundingClientRect();
+			return [-21, 21].every((dx) => [-21, 21].every((dy) =>
+				ziel.contains(document.elementFromPoint(x + width / 2 + dx, y + height / 2 + dy))
+			));
+		});
+		expect(erreichbar).toBe(true);
+	}
+});

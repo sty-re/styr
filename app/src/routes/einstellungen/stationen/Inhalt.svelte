@@ -114,10 +114,10 @@
 					</span>
 				</span>
 				<span class="knoepfe">
-					<button type="button" class="textknopf akzent" onclick={() => koppeln(s.id)}>
+					<button type="button" class="textknopf treffziel akzent" onclick={() => koppeln(s.id)}>
 						{s.gekoppelt ? 'Neu koppeln' : 'Koppeln'}
 					</button>
-					<button type="button" class="textknopf rot" onclick={() => (entfernen = { id: s.id, name: s.name })}>
+					<button type="button" class="textknopf treffziel rot" onclick={() => (entfernen = { id: s.id, name: s.name })}>
 						Entfernen
 					</button>
 				</span>
@@ -250,7 +250,6 @@
 		font: inherit;
 		font-size: var(--unterzeile);
 		cursor: pointer;
-		min-height: var(--treffflaeche-eng);
 		padding: 0 var(--raum-1);
 	}
 	.koppel {

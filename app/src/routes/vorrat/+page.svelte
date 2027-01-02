@@ -773,7 +773,7 @@
 			<h2>
 				<button
 					type="button"
-					class="ortkopf"
+					class="ortkopf treffziel"
 					aria-expanded={!ist_zu}
 					aria-controls="ort-{ort}"
 					onclick={() => !gesucht && umklappen(ort)}
@@ -1346,7 +1346,7 @@
 			{#if p.vorschlaege.length > 0}
 				<div class="chips" role="radiogroup" aria-label="Vorschläge">
 					{#each p.vorschlaege as v (v.id)}
-						<button type="button" role="radio" aria-checked={e_wahl === v.id && !e_name.trim()} class="chip" class:wahl={e_wahl === v.id && !e_name.trim()} onclick={() => { e_wahl = v.id; e_name = ''; }}>{v.name}</button>
+						<button type="button" role="radio" aria-checked={e_wahl === v.id && !e_name.trim()} class="chip treffziel" class:wahl={e_wahl === v.id && !e_name.trim()} onclick={() => { e_wahl = v.id; e_name = ''; }}>{v.name}</button>
 					{/each}
 				</div>
 			{/if}
@@ -1630,11 +1630,11 @@
 	.chips {
 		display: flex;
 		flex-wrap: wrap;
-		gap: var(--raum-2);
+		gap: var(--raum-4) var(--raum-2);
 		margin: 0 0 var(--raum-3);
 	}
 	.chip {
-		min-height: var(--treffflaeche-eng);
+		min-width: 36px;
 		padding: 0 var(--raum-3);
 		border-radius: var(--radius-rund);
 		border: 1px solid var(--linie-stark);
@@ -1850,7 +1850,6 @@
 		align-items: center;
 		gap: var(--raum-2);
 		width: 100%;
-		min-height: var(--treffflaeche-eng);
 		padding: 2px var(--raum-4) var(--raum-2);
 		background: none;
 		border: none;
@@ -1863,6 +1862,13 @@
 		-webkit-touch-callout: none;
 		-webkit-user-select: none;
 		user-select: none;
+	}
+
+	/* Die erste Vorratszeile beginnt direkt darunter. */
+	.ortkopf::after {
+		top: auto;
+		bottom: 0;
+		translate: -50% 0;
 	}
 
 	.ortname {
@@ -1908,7 +1914,7 @@
 
 	/* Zugeklappt rücken die Orte zusammen – eine Übersicht in einem Blick. */
 	section:has(.zeilen[hidden]) {
-		margin-bottom: var(--raum-2);
+		margin-bottom: var(--raum-3);
 	}
 
 	.zeilen {

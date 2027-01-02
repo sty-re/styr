@@ -130,9 +130,9 @@
 			</div>
 			<div class="zeile knoepfe-zeile">
 				{#if kann_teilen}
-					<button type="button" class="textknopf akzent" onclick={() => teilen(neu.adresse)}>Teilen …</button>
+					<button type="button" class="textknopf treffziel akzent" onclick={() => teilen(neu.adresse)}>Teilen …</button>
 				{/if}
-				<button type="button" class="textknopf akzent" onclick={() => kopieren(neu.adresse)} aria-live="polite">
+				<button type="button" class="textknopf treffziel akzent" onclick={() => kopieren(neu.adresse)} aria-live="polite">
 					{kopiert ? 'Kopiert' : 'Kopieren'}
 				</button>
 			</div>
@@ -203,7 +203,7 @@
 							<span class="klein">seit {tag.format(new Date(p.seit))}</span>
 						</span>
 					</span>
-					<button type="button" class="textknopf akzent" onclick={() => person_senden(p.id, 'zurueckholen')}>
+					<button type="button" class="textknopf treffziel akzent" onclick={() => person_senden(p.id, 'zurueckholen')}>
 						Zurückholen
 					</button>
 				</div>
@@ -226,7 +226,7 @@
 						<span>Gilt bis {datum.format(new Date(e.bis))}</span>
 						{#if e.von}<span class="klein">von {e.von}</span>{/if}
 					</span>
-					<button type="button" class="textknopf rot" onclick={() => (zurueckziehen = e)}>Zurückziehen</button>
+					<button type="button" class="textknopf treffziel rot" onclick={() => (zurueckziehen = e)}>Zurückziehen</button>
 				</div>
 			{/each}
 		</div>
@@ -360,7 +360,6 @@
 		font: inherit;
 		font-size: var(--unterzeile);
 		cursor: pointer;
-		min-height: var(--treffflaeche-eng);
 		padding: 0;
 		flex: 0 0 auto;
 	}
