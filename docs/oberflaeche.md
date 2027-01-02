@@ -265,9 +265,9 @@ bei 24 px zu Gekritzel.
 
 Dieselben Ziele erscheinen in zwei Darstellungen:
 
-- **unter 768 px** als schwebende Leiste am unteren Rand, mit
+- **unter 768 px Breite oder 500 px Höhe** als schwebende Leiste am unteren Rand, mit
   `backdrop-filter` auf der Bedienebene;
-- **ab 768 px** als Seitenleiste links.
+- **ab 768 × 500 px** als Seitenleiste links.
 
 Seit dem 2026-12-10 schwebt die Leiste am iPhone als Kapsel. Am iPad und
 Mac steht die Seitenleiste seit dem 2026-12-13 fest an der Kante, ab
@@ -279,7 +279,7 @@ classes`: „Determine layout based on size classes, not device type or
 orientation.“ Ein schmales Fenster auf dem Mac bekommt deshalb dieselbe
 Leiste wie das iPhone.
 
-**Dieselbe Grenze gilt für die Zeilen.** Unter 768 px steht „Ändern“
+**Für die Zeilen zählt die Breite.** Unter 768 px steht „Ändern“
 unter der Zeile, sonst nimmt es dem Titel die Breite; darüber steht es
 wieder darin, sonst bleibt eine halbe Karte leer. Am 2026-11-17 waren
 beide Fassungen nötig – erst zeigte das iPhone das eine Problem, dann
@@ -439,7 +439,7 @@ für einige Stunden und folgt seitdem der Torterei.
 
 ## Die Plakette: Bild oder Initiale
 
-Am iPhone oben rechts, ab 768 px unten in der Seitenleiste (seit
+Am iPhone oben rechts, ab 768 × 500 px unten in der Seitenleiste (seit
 2026-12-13) steht die Plakette des angemeldeten Benutzers, der einzige
 Weg zu Profil und Abmelden. Seit dem 2026-11-16 zeigt sie das Bild vom
 OIDC-Anbieter oder ein selbst hochgeladenes, wenn eines da ist, sonst die Initiale auf dem Akzent
@@ -533,7 +533,7 @@ wie Widgets. Seit dem 2026-12-13 in einer eigenen Datei:
 **Am iPhone nur Symbole** (seit 2026-12-06). Die Leiste ist
 49 px hoch wie die des Systems; die Namen der Bereiche stehen weiter im
 Link, nur unsichtbar (`.name`), VoiceOver liest „Liste, 9“. In der
-Seitenleiste ab 768 px bleiben die Namen sichtbar. Abweichung von
+Seitenleiste ab 768 × 500 px bleiben die Namen sichtbar. Abweichung von
 `tab-bars.md`, das Beschriftungen empfiehlt: Bei fünf festen Bereichen,
 die jeder im Haushalt kennt, trägt das Symbol allein.
 
@@ -705,7 +705,7 @@ Glas und Deckel bleiben auch klein eine klare Silhouette, der Haken ist
 - **Wischgesten** auf Listenzeilen (Löschen, Verschieben). Das Muster
   erwartet man auf dem iPhone.
 - **Sichtprüfung im Dunkeln und auf dem iPad.** Hell auf dem iPhone ist
-  geprüft, die dunkle Fassung und die Seitenleiste ab 768 px noch nicht.
+  geprüft, die dunkle Fassung und die Seitenleiste ab 768 × 500 px noch nicht.
 
 ## Bald wieder dran (2026-12-04)
 
@@ -860,7 +860,7 @@ Am iPhone Text im Akzent, am iPad und Mac flache Kapseln ([oberflaeche-glas.md](
 - **Startbild** (`launching.md`: fast wie die erste Seite, ohne Text,
   ohne Logo, passend zu hell/dunkel): nur Seitengrund und die leere
   Navigation. Seit dem 2026-12-13 ist das die Tab-Kapsel unten
-  (unter 768 pt, gezeichnet wie `.glas`), die schmale Leiste links (768
+  (unter 768 pt Breite oder 500 pt Höhe, gezeichnet wie `.glas`), die schmale Leiste links (768
   bis 1099 pt) oder die Seitenleiste (ab 1100 pt), beide deckend ([oberflaeche-glas.md](oberflaeche-glas.md)).
   Kein Titel, keine Namen, keine Linse, weil der Bereich beim Start
   noch nicht feststeht. 54 Bilder, `werkzeuge/startbilder-erzeugen.py`;
@@ -922,7 +922,7 @@ ein Tipp auf den Eintrag eine Detailansicht, langes Drücken ein Menü.
 
 ## iPad: Spalte, Zahlen, Tastatur (2026-12-05)
 
-- **Geteilte Ansicht für Rezepte** (split-views.md): Ab 1100 px steht
+- **Geteilte Ansicht für Rezepte** (split-views.md): Ab 1100 × 500 px steht
   neben einem offenen Rezept die Liste aller Rezepte, wie Notizen am
   iPad quer. 1100, weil Seitenleiste (240) + Spalte (300) + ein
   lesbares Rezept (≥ 560) erst dann passen; am iPad hochkant (820)
@@ -1030,7 +1030,7 @@ für Name und Portionen.
 
 ## Rezepte geteilt wie die Torterei-Kunden (2026-12-05)
 
-Ab 1100 px steht die Rezeptliste **immer** links, auch auf `/rezepte`
+Ab 1100 × 500 px steht die Rezeptliste **immer** links, auch auf `/rezepte`
 selbst (vorher nur neben einem offenen Rezept, schmal und ohne Suche).
 `split-views.md` › „Persistently highlight the current selection“:
 
@@ -1049,7 +1049,7 @@ selbst (vorher nur neben einem offenen Rezept, schmal und ohne Suche).
   (`min(34vh, 320px)`), damit die Zutaten ohne Scrollen zu sehen sind.
 - ↑ und ↓ blättern am Mac durch die Rezepte, solange kein Feld den Fokus
   hat (`keyboards.md`).
-- Unter 1100 px (iPad hochkant, iPhone) bleibt es ein Stapel.
+- Unter 1100 px Breite oder 500 px Höhe bleibt es ein Stapel.
 
 ## Rezepte: „+“ statt Eingabefeld (2026-12-06)
 
@@ -1063,7 +1063,7 @@ Suchleiste aus. Neue Rezepte kommen jetzt über ein **„+“ in der
 Akzentfarbe**, nur das Zeichen ohne Grund, wie in Notizen und bei den
 Torterei-Kunden (`buttons.md`, 44 pt Trefffläche):
 
-- Ab 1100 px im Kopf der Rezeptspalte, rechts neben „Rezepte 18“; es
+- Ab 1100 × 500 px im Kopf der Rezeptspalte, rechts neben „Rezepte 18“; es
   steht damit auch auf der Seite eines Rezepts. Darunter (iPad hochkant,
   iPhone) im Seitenkopf links neben dem Avatar – `Seitenkopf.svelte`
   nimmt dafür ein Snippet `aktion`.

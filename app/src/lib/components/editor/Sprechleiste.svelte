@@ -63,7 +63,7 @@
 		font-size: 1.12rem;
 	}
 
-	@media (min-width: 768px) {
+	@media (min-width: 768px) and (min-height: 500px) {
 		footer {
 			padding: var(--raum-3) var(--raum-5) var(--raum-5);
 		}
@@ -73,7 +73,7 @@
 		}
 	}
 
-	@media (min-width: 1100px) {
+	@media (min-width: 1100px) and (min-height: 500px) {
 		footer {
 			padding-inline: var(--raum-6);
 		}
@@ -85,7 +85,7 @@
 		padding: 0;
 	}
 
-	@media (min-width: 768px) {
+	@media (min-width: 768px) and (min-height: 500px) {
 		.buendig .schreibt {
 			flex: none;
 		}

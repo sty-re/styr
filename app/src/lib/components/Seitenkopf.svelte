@@ -14,7 +14,7 @@
 	 * angemeldeten Benutzers.
 	 *
 	 * Die Plakette ist am iPhone der einzige Weg zu Profil und Abmelden (ab
-	 * 768 px steht das Profil in der Seitenleiste, 2026-12-13) – eine
+	 * 768 × 500 px steht das Profil in der Seitenleiste, 2026-12-13) – eine
 	 * Tab-Leiste navigiert, sie handelt nicht (tab-bars.md), und ein
 	 * fuenfter Tab nur fuer Einstellungen waere Verschwendung.
 	 */
@@ -25,7 +25,7 @@
 		aktion
 	}: {
 		titel: string;
-		/** Anderer Titel ab 1100 px, ohne Unterzeile: Dort steht `titel`
+		/** Anderer Titel ab 1100 × 500 px, ohne Unterzeile: Dort steht `titel`
 		    samt Zahl schon in der Rezeptspalte daneben (2026-12-13). */
 		titel_breit?: string;
 		unterzeile?: string;
@@ -268,7 +268,7 @@
 		display: none;
 	}
 
-	@media (min-width: 1100px) {
+	@media (min-width: 1100px) and (min-height: 500px) {
 		.nur-schmal {
 			display: none;
 		}
@@ -306,7 +306,7 @@
 
 	/* iPad und Mac: Das Profil steht unten in der Seitenleiste
 	   (routes/+layout.svelte) und führt auf die Seite /einstellungen. */
-	@media (min-width: 768px) {
+	@media (min-width: 768px) and (min-height: 500px) {
 		.plakette {
 			display: none;
 		}

@@ -11,7 +11,7 @@
 	 * gefüllt, darunter steht wie bei den Kunden eine zweite Zeile: „alles
 	 * da“ oder was fehlt.
 	 *
-	 * Die Spalte erscheint ab 1100 px – Seitenleiste (240) plus Spalte
+	 * Die Spalte erscheint ab 1100 × 500 px – Seitenleiste (240) plus Spalte
 	 * (320) plus ein Rezept, das noch lesbar bleibt. Am iPad hochkant und
 	 * am iPhone bleibt es ein Stapel: Liste, Tipp, Rezept.
 	 *
@@ -54,7 +54,7 @@
 
 	function taste(e: KeyboardEvent) {
 		if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
-		if (im_editor || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || !window.matchMedia('(min-width: 1100px)').matches) return;
+		if (im_editor || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || !window.matchMedia('(min-width: 1100px) and (min-height: 500px)').matches) return;
 		const ziel = e.target as HTMLElement | null;
 		if (ziel?.closest('input, textarea, select, [contenteditable], dialog')) return;
 		if (document.querySelector('dialog[open]')) return;
@@ -160,7 +160,7 @@
 		flex-direction: column;
 	}
 
-	@media (min-width: 1100px) {
+	@media (min-width: 1100px) and (min-height: 500px) {
 		.geteilt {
 			display: grid;
 			grid-template-columns: 320px 1fr;

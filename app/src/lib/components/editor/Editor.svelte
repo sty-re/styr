@@ -1310,14 +1310,14 @@
 		cursor: text;
 	}
 
-	@media (max-width: 767px) {
+	@media (width < 768px), (height < 500px) {
 		/* Beim Tippen zählt der Satz: Der Streifen macht der Tastatur Platz. */
 		.tastatur .spalte {
 			display: none;
 		}
 	}
 
-	@media (min-width: 768px) {
+	@media (min-width: 768px) and (min-height: 500px) {
 		.editor {
 			left: var(--seitenleiste-platz, 0px);
 			z-index: 5;
@@ -1359,7 +1359,7 @@
 		}
 	}
 
-	@media (min-width: 1100px) {
+	@media (min-width: 1100px) and (min-height: 500px) {
 		header {
 			padding-inline: var(--raum-5) var(--raum-6);
 		}

@@ -240,7 +240,7 @@
 		display: none;
 	}
 
-	@media (min-width: 768px) {
+	@media (min-width: 768px) and (min-height: 500px) {
 		.leiste {
 			--senkrecht: 1;
 			flex-direction: column;
@@ -330,7 +330,7 @@
 		}
 	}
 
-	@media (min-width: 1100px) {
+	@media (min-width: 1100px) and (min-height: 500px) {
 		.leiste {
 			width: 288px;
 		}

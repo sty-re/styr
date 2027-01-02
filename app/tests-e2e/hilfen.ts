@@ -16,7 +16,7 @@ export const BEREICHE = [
 	{ pfad: '/essen', name: 'Essen', titel: 'Essen' },
 	{ pfad: '/liste', name: 'Liste', titel: 'Einkaufsliste' },
 	{ pfad: '/vorrat', name: 'Vorrat', titel: 'Vorrat' },
-	// Ab 768 px heißt die Übersicht nach dem, was sie zeigt (Seitenkopf `titel_breit`).
+	// Ab 1100 × 500 px heißt die Übersicht nach dem, was sie zeigt (Seitenkopf `titel_breit`).
 	{ pfad: '/rezepte', name: 'Rezepte', titel: 'Rezepte', titel_breit: 'Das geht mit dem Vorrat' }
 ] as const;
 
@@ -163,8 +163,8 @@ export const tab = (page: Page, name: string) =>
 /** Eindeutiger Name für etwas, das ein Test anlegt und wieder löscht. */
 export const testname = (art: string) => `${art} e2e ${Math.random().toString(36).slice(2, 7)}`;
 
-/** Breit genug, dass die Seitenleiste offen steht und sich einklappen lässt (ab 1100 px)? */
-export const ist_breit = (page: Page) => page.viewportSize()!.width >= 1100;
+/** Breit genug, dass die Seitenleiste offen steht und sich einklappen lässt (ab 1100 × 500 px)? */
+export const ist_breit = (page: Page) => page.viewportSize()!.width >= 1100 && page.viewportSize()!.height >= 500;
 
 /**
  * Name einer Zeile der Einkaufsliste: sichtbarer Text („Zwiebeln 3“, mit

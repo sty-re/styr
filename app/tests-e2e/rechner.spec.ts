@@ -160,6 +160,10 @@ test('Bei offenem Menü rollt nichts, und Kopf und Navigation bleiben, wo sie si
 	await page.mouse.move(700, 300);
 	await page.mouse.wheel(0, 260);
 	await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(100);
+	// Im niedrigen Fenster schrumpft die Leiste beim ersten Rollen.
+	await page.locator('.navigation.klein').evaluate(async (leiste) => {
+		await Promise.all(leiste.getAnimations().map((bewegung) => bewegung.finished));
+	});
 	const lage = () => page.evaluate(() => [scrollY, document.querySelector('.navigation')!.getBoundingClientRect().top]);
 	const vorher = await lage();
 	await page.getByRole('main').getByRole('listitem').filter({ visible: true }).nth(4).click({ button: 'right' });

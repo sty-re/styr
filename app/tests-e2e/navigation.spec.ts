@@ -56,7 +56,7 @@ test('iPhone: das Profil öffnet die Einstellungen als Blatt', async ({ page }, 
 });
 
 test('iPad und Mac: das Profil in der Seitenleiste führt zu den Einstellungen', async ({ page }, info) => {
-	test.skip(ist_iphone(info), 'nur ab 768 px');
+	test.skip(ist_iphone(info), 'nur ab 768 × 500 px');
 	await oeffnen(page, '/liste');
 	const profil = page.getByRole('navigation', { name: 'Bereiche' }).getByRole('link', { name: 'Angemeldet als Ben. Einstellungen' });
 	await profil.click();
@@ -75,7 +75,7 @@ test('Rezept: zurück zur Übersicht', async ({ page }) => {
 		await page.getByRole('link', { name: 'Zurück zu Rezepte' }).click();
 		await expect(page).toHaveURL(/\/rezepte$/);
 	} else {
-		// Ab 1100 px stehen alle Rezepte als Spalte daneben; ein anderes ist einen Tipp entfernt.
+		// Ab 1100 × 500 px stehen alle Rezepte als Spalte daneben; ein anderes ist einen Tipp entfernt.
 		const spalte = page.getByRole('navigation', { name: 'Alle Rezepte' });
 		await expect(spalte).toBeVisible();
 		await spalte.getByRole('link', { name: /^Pfannkuchen/ }).click();
@@ -119,7 +119,7 @@ test.describe('Lage der Navigation', () => {
 	});
 
 	test('iPad und Mac: feste Seitenleiste links, Inhalt daneben', async ({ page }, info) => {
-		test.skip(ist_iphone(info), 'nur ab 768 px');
+		test.skip(ist_iphone(info), 'nur ab 768 × 500 px');
 		await oeffnen(page, '/liste');
 		const kasten = (await page.getByRole('navigation', { name: 'Bereiche' }).boundingBox())!;
 		expect(kasten.x).toBeLessThan(10);
@@ -129,7 +129,7 @@ test.describe('Lage der Navigation', () => {
 	});
 
 	test('Mac: Seitenleiste einklappen bleibt nach dem Neuladen gemerkt', async ({ page }) => {
-		test.skip(!ist_breit(page), 'erst ab 1100 px lässt sie sich einklappen');
+		test.skip(!ist_breit(page), 'erst ab 1100 × 500 px lässt sie sich einklappen');
 		await oeffnen(page, '/liste');
 		const breite_offen = (await page.getByRole('navigation', { name: 'Bereiche' }).boundingBox())!.width;
 		await page.getByRole('button', { name: 'Seitenleiste ausblenden' }).click();
@@ -146,4 +146,17 @@ test.describe('Lage der Navigation', () => {
 		await einblenden.click();
 		await expect(page.getByRole('button', { name: 'Seitenleiste ausblenden' })).toHaveAttribute('aria-expanded', 'true');
 	});
+});
+
+test('in niedrigen Fenstern bleiben Profil und Rezeptliste auch quer erreichbar', async ({ page }) => {
+	await oeffnen(page, '/rezepte');
+	const nav = page.getByRole('navigation', { name: 'Bereiche' });
+	const profil = nav.getByRole('link', { name: /Angemeldet/ });
+	const spalte = page.getByRole('navigation', { name: 'Alle Rezepte' });
+	for (const [width, height] of [[852, 393], [1100, 499], [768, 500], [1100, 500]]) {
+		await page.setViewportSize({ width, height });
+		await expect(profil).toBeVisible({ visible: height >= 500 });
+		await expect(spalte).toBeVisible({ visible: width >= 1100 && height >= 500 });
+		await expect(page.getByRole('link', { name: /^Lasagne/ }).first()).toBeVisible();
+	}
 });

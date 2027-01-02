@@ -65,7 +65,7 @@
 
 	/**
 	 * Liegt der Finger in einem eigenen Scrollbereich, der nicht oben
-	 * steht (Rezeptspalte ab 1100 px)? Dann scrollt das Ziehen ihn
+	 * steht (Rezeptspalte ab 1100 × 500 px)? Dann scrollt das Ziehen ihn
 	 * zurück, statt die Seite neu zu laden (styr-intern #39).
 	 */
 	function innen_gescrollt(ziel: EventTarget | null): boolean {
@@ -234,14 +234,14 @@
 		bottom: calc(var(--raum-5) + env(safe-area-inset-bottom));
 	}
 
-	@media (max-width: 767px) {
+	@media (width < 768px), (height < 500px) {
 		.unten {
 			bottom: calc(var(--kapsel-unten) + var(--kapsel-hoehe) + var(--raum-3));
 		}
 	}
 
 	/* Mittig über dem Inhalt, nicht über der Seitenleiste. */
-	@media (min-width: 768px) {
+	@media (min-width: 768px) and (min-height: 500px) {
 		.aktualisieren {
 			left: calc(50% + var(--seitenleiste-platz, 0px) / 2);
 		}

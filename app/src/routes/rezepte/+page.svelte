@@ -171,7 +171,7 @@
 		{/each}
 	{/if}
 
-	<!-- Ab 1100 px steht die Liste links in der Spalte (+layout.svelte). -->
+	<!-- Ab 1100 × 500 px steht die Liste links in der Spalte (+layout.svelte). -->
 	<div class="nur-schmal">
 	{#if data.rezepte.length >= 6}
 		<label class="suche">
@@ -556,7 +556,7 @@
 		max-width: 26rem;
 	}
 	/* --- Breit: Liste in der Spalte, hier die Übersicht (2026-12-05) --- */
-	@media (min-width: 1100px) {
+	@media (min-width: 1100px) and (min-height: 500px) {
 		.nur-schmal,
 		.neu {
 			display: none;

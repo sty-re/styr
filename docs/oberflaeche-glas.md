@@ -1,6 +1,6 @@
 # Oberfläche – Formen von iOS 26 (ab 2026-12-10)
 
-**Seit 2026-12-13 gilt das Glas nur noch am iPhone (unter 768 px).** iPad
+**Seit 2026-12-13 gilt das Glas nur noch am iPhone (unter 768 px Breite oder 500 px Höhe).** iPad
 und Mac haben eine feste Seitenleiste und deckende Flächen, siehe
 „iPad und Mac: ohne Glas“. Die Grenze ist die Breite, nicht das Gerät:
 Ein iPad mini hochkant (744 pt) bekommt die Tab-Kapsel.
@@ -26,7 +26,7 @@ ein Glas aus Unschärfe, leichter Wölbung und Lichtkante.
   schlägt es den deckenden Ersatz.
 - **Dickeres Glas für Menüs und Blätter** (`--glas-dick`,
   28 px Unschärfe). `materials.md`: Regular für Menüs und Blätter.
-- **Deckend ab 768 px** und bei „Kontrast erhöhen“ und „Transparenz
+- **Deckend ab 768 × 500 px** und bei „Kontrast erhöhen“ und „Transparenz
   reduzieren“, in `app.css` derselbe Block:
   `.glas` bekommt `--glas-deckend` (sonst `--flaeche-hoch`), keinen
   Filter, keine Lichtkante, dafür einen Ring in `--linie` (breit 0,5 px,
@@ -34,7 +34,7 @@ ein Glas aus Unschärfe, leichter Wölbung und Lichtkante.
   nur `prefers-contrast` (siehe [oberflaeche.md](oberflaeche.md),
   „Transparenz in Safari“).
 
-## Tab-Kapsel (iPhone, unter 768 px)
+## Tab-Kapsel (iPhone, unter 768 px Breite oder 500 px Höhe)
 
 - Schwebt 16 px über dem Home-Indikator (`--kapsel-unten`), 58 px hoch,
   an beiden Seiten 16 px Rand. `tab-bars.md`: „A tab bar floats above
@@ -97,7 +97,7 @@ auffälliger als der Inhalt.
   offen die ganze Zeile, schmal nur eine Kapsel hinter dem Symbol. Die
   übrigen Symbole bleiben grau
   ([oberflaeche.md](oberflaeche.md) › Wo der Akzent steht).
-- **Ab 1100 px** 240 px breit mit „Styr“, Namen und grauen Zahlen.
+- **Ab 1100 × 500 px** 240 px breit mit „Styr“, Namen und grauen Zahlen.
   Einklappen mit dem Knopf oder **ctrl ⌘ S**; der Zustand steht im
   Cookie `styr_seitenleiste` (`auf`/`zu`, ein Jahr), gelesen in
   `+layout.server.ts`. `sidebars.md`: „Consider letting people hide the
@@ -182,7 +182,7 @@ stimmt, nichts läuft quer über. iPhone im Vergleich unverändert.
 - **`hinein()` und `hinaus()` in `lib/dialog.ts`** öffnen und schließen
   `Blatt`, `Aktionsblatt` und `Eingabedialog`. Vorher schloss
   `dialog.close()` sofort. Jetzt bekommt der Dialog die Klasse
-  `schliesst`, fährt am iPhone in 0,26 s hinaus und blendet ab 768 px in
+  `schliesst`, fährt am iPhone in 0,26 s hinaus und blendet ab 768 × 500 px in
   0,18 s aus, erst dann schließt er. Unterwegs ist er `inert`, ein
   zweiter Tipp auf „Sichern“ geht ins Leere. Weggezogen fährt ein Blatt
   von dort weiter, wo man loslässt. „Bewegung reduzieren“: sofort zu.
@@ -245,7 +245,7 @@ Bewusst nicht geändert:
   Kapsel richtig über dem Home-Indikator sitzt, ob ctrl ⌘ S an der
   iPad-Tastatur ankommt. Punkte dafür in
   [pruefliste-iphone.md](pruefliste-iphone.md), Abschnitt 9.
-- **Startbilder** zeigen dieselben Formen: unter 768 pt die Kapsel,
+- **Startbilder** zeigen dieselben Formen: unter 768 pt Breite oder 500 pt Höhe die Kapsel,
   bis 1099 pt die schmale Leiste, darüber die Seitenleiste (siehe
   [oberflaeche.md](oberflaeche.md), „Startbild und Schieben“). Ist die
   Seitenleiste eingeklappt, zeigt das Startbild quer trotzdem die

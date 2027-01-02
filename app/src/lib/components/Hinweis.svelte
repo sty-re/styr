@@ -119,7 +119,7 @@
 		padding: 0 var(--raum-4);
 	}
 
-	@media (max-width: 767px) {
+	@media (width < 768px), (height < 500px) {
 		.platz {
 			/* Über der Tab-Kapsel (2026-12-10, app.css). */
 			bottom: calc(var(--kapsel-unten) + var(--kapsel-hoehe) + var(--raum-3));
@@ -128,7 +128,7 @@
 
 	/* Am iPad und Mac unten mittig, rechts neben der Seitenleiste
 	   (routes/+layout.svelte). */
-	@media (min-width: 768px) {
+	@media (min-width: 768px) and (min-height: 500px) {
 		.platz {
 			left: var(--seitenleiste-platz, 0px);
 		}

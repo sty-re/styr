@@ -237,7 +237,7 @@
 /* --- Glas (2026-12-10) --------------------------------------------------- */
 /* Die schwebende Bedienebene in der Form von iOS 26: Tab-Kapsel,
    Knöpfe über dem Inhalt, kleine Blätter, Menüs – nur am iPhone, ab
-   768 px ist alles deckend (2026-12-13, weiter unten). Ohne
+   768 × 500 px ist alles deckend (2026-12-13, weiter unten). Ohne
    Brechung – die kann Safari nicht (docs/oberflaeche.md, „Glas“).
    materials.md: Glas nur auf der Bedienebene, nie im Inhalt. */
 :root {
@@ -248,7 +248,7 @@
 	/* Die Linse hinter dem gewählten Tab: neutral, nicht im Akzent.
 	   color.md › Liquid Glass color: Farbe sparsam, das Symbol trägt sie. */
 	--linse: rgb(118 118 128 / 0.15);
-	/* Grund der Seitenleiste ab 768 px, eine Stufe neben der Seite. */
+	/* Grund der Seitenleiste ab 768 × 500 px, eine Stufe neben der Seite. */
 	--seitengrund: #e9e9ef;
 	/* Grau hinter der gewählten Zeile einer Liste, die zum Inhalt daneben
 	   führt (Rezeptspalte am iPad). focus-and-selection.md: ohne Fokus
@@ -291,7 +291,7 @@
 
 /* Ohne Glas (iPad und Mac, ohne Transparenz): Der Rand oben endet an
    einer Linie. */
-@media (min-width: 768px), (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+@media (min-width: 768px) and (min-height: 500px), (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
 	:root {
 		--rand-auslauf: 0px;
 	}
@@ -373,14 +373,14 @@ html {
 }
 
 /* Deckend, in zwei Fällen:
-   - iPad und Mac (ab 768 px, 2026-12-13): Glas lebt davon, dass Inhalt
+   - iPad und Mac (ab 768 × 500 px, 2026-12-13): Glas lebt davon, dass Inhalt
      darunter durchläuft. Auf breiten Schirmen lag es über leerem Grund
      und war nur Rahmen. Was schwebt (Menüs, Dialoge, Karten), ist dort
      eine Fläche mit weichem Schatten.
    - „Transparenz reduzieren“. Safari kennt dieses Merkmal nicht
      (WebKit-Bug 175497, Stand Safari 27); auf iPhone und iPad greift
      deshalb zusätzlich „Kontrast erhöhen“ (prefers-contrast: more). */
-@media (min-width: 768px), (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+@media (min-width: 768px) and (min-height: 500px), (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
 	.leisten-grund {
 		background: var(--flaeche-tief);
 		-webkit-backdrop-filter: none;

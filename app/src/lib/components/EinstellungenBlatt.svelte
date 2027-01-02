@@ -585,7 +585,7 @@
 	/* Schmal endet das Blatt über der Tab-Kapsel statt mitten durch sie
 	   (2026-12-10). Was nicht passt, läuft unten weich aus – wie der
 	   Randeffekt der Leisten – und lässt sich scrollen. */
-	@media (max-width: 767.98px) {
+	@media (width < 768px), (height < 500px) {
 		.blatt {
 			max-height: calc(100dvh - var(--kapsel-unten) - var(--kapsel-hoehe) - var(--raum-2));
 		}
@@ -597,7 +597,7 @@
 		mask-image: linear-gradient(to bottom, #000 calc(100% - var(--raum-4)), transparent);
 	}
 
-	/* Geöffnet wird das Blatt nur am iPhone; ab 768 px führt das Profil in
+	/* Geöffnet wird das Blatt nur am iPhone; ab 768 × 500 px führt das Profil in
 	   der Seitenleiste auf die Seite /einstellungen (2026-12-13). Dreht man
 	   das iPhone bei offenem Blatt quer, bleibt es stehen, nur schmaler. */
 	@media (min-width: 768px) {

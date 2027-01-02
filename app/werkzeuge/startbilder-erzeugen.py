@@ -10,7 +10,7 @@ Gezeichnet wird nur, was beim Start sicher schon dasteht: der
 Seitengrund und die Fläche der Navigation, ohne Namen und ohne Linse
 (welcher Bereich gewählt ist, steht beim Start noch nicht fest):
 
-- unter 768 pt die Tab-Kapsel unten (iPhone, iPad mini hochkant),
+- unter 768 pt Breite oder 500 pt Höhe die Tab-Kapsel unten (iPhone, iPad mini hochkant),
 - 768 bis 1099 pt die schmale Leiste links (iPad hochkant, schmal quer),
 - ab 1100 pt die Seitenleiste links (iPad quer; offen ist der
   Normalfall, eingeklappt merkt sich erst das Cookie).
@@ -189,7 +189,7 @@ def glas_zeichnen(w, h, dichte, form, farben):
 
 def bild(w_pt, h_pt, dichte, unten_pt, farben):
     w, h = w_pt * dichte, h_pt * dichte
-    if w_pt >= 768:
+    if w_pt >= 768 and h_pt >= 500:
         # Feste Leiste links, innen an der Kante 0,5 pt Haarlinie.
         breite = (SCHMAL_BREITE if w_pt < 1100 else SEITENLEISTE_BREITE) * dichte
         strich = max(1, dichte // 2)

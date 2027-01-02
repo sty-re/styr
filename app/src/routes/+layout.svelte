@@ -51,7 +51,7 @@
 
 	/*
 	 * Seitenleiste am iPad und Mac (2026-12-13, docs/oberflaeche-glas.md,
-	 * „iPad und Mac: ohne Glas“): ab 768 px eine feste Spalte. Ab 1100 px
+	 * „iPad und Mac: ohne Glas“): ab 768 × 500 px eine feste Spalte. Ab 1100 × 500 px
 	 * steht sie offen mit Namen und lässt sich zur schmalen Leiste
 	 * einklappen; das merkt sich das Gerät im Cookie, damit die Seite
 	 * gleich richtig erscheint. Darunter (iPad hochkant) ist sie immer
@@ -61,7 +61,7 @@
 	let seitenleiste = $state<'auf' | 'zu'>(untrack(() => page.data.seitenleiste) === 'zu' ? 'zu' : 'auf');
 
 	/** Nur ab dieser Breite gibt es etwas einzuklappen. */
-	const breit = () => matchMedia('(min-width: 1100px)').matches;
+	const breit = () => matchMedia('(min-width: 1100px) and (min-height: 500px)').matches;
 
 	function seitenleiste_umschalten() {
 		const neu = seitenleiste === 'auf' ? 'zu' : 'auf';
@@ -278,7 +278,7 @@
 		};
 	});
 
-	/** Der Rezepteditor füllt am Telefon den Bildschirm, ab 768 px bleibt die Seitenleiste daneben. */
+	/** Der Rezepteditor füllt am Telefon den Bildschirm, ab 768 × 500 px bleibt die Seitenleiste daneben. */
 	const editor = $derived(/^\/rezepte\/[^/]+\/bearbeiten/.test(pfad_ohne));
 
 	const zaehler = $derived(
@@ -352,7 +352,7 @@
 		Dieselben fünf Ziele, drei Darstellungen. Die Umschaltung hängt am
 		verfügbaren Platz, nicht am Gerät – layout.md > Size classes:
 		"Determine layout based on size classes, not device type or
-		orientation." Unter 768 px die schwebende Tab-Kapsel unten (iPhone),
+		orientation." Unter 768 px Breite oder 500 px Höhe die schwebende Tab-Kapsel unten (iPhone),
 		bis 1099 px eine schmale Leiste links (iPad hochkant), darüber die
 		Seitenleiste, die sich zur schmalen Leiste einklappen lässt.
 	-->
@@ -408,7 +408,7 @@
 					{/each}
 				</ul>
 			</div>
-			<!-- Ab 768 px das Profil, am iPhone steht es im Seitenkopf. Unten,
+			<!-- Ab 768 × 500 px das Profil, am iPhone steht es im Seitenkopf. Unten,
 			     abgesetzt von den Bereichen; die Einstellungen stehen wie
 			     diese im Inhaltsbereich (2026-12-13). -->
 			<a
@@ -556,7 +556,7 @@
 	}
 
 	/* ---------- Kompakt: Tab-Kapsel unten (iPhone) ---------- */
-	@media (max-width: 767px) {
+	@media (width < 768px), (height < 500px) {
 		.editor .navigation,
 		.editor .rand-unten {
 			display: none;
@@ -677,11 +677,11 @@
 	}
 
 	/* ---------- Weit: feste Seitenleiste (iPad, Mac) ---------- */
-	/* Seit 2026-12-13: Ab 768 px eine ruhige, deckende Spalte an der Kante, ohne Glas:
-	   Hinter ihr läuft nichts durch, was durchscheinen könnte. Ab 1100 px
+	/* Seit 2026-12-13: Ab 768 × 500 px eine ruhige, deckende Spalte an der Kante, ohne Glas:
+	   Hinter ihr läuft nichts durch, was durchscheinen könnte. Ab 1100 × 500 px
 	   mit Namen, darunter oder eingeklappt als schmale Leiste mit Symbol,
 	   kleinem Namen und Zahl. */
-	@media (min-width: 768px) {
+	@media (min-width: 768px) and (min-height: 500px) {
 		.geruest:not(.ohne-navigation) {
 			--seitenleiste-platz: calc(84px + env(safe-area-inset-left));
 			grid-template-columns: var(--seitenleiste-platz) 1fr;
@@ -806,14 +806,7 @@
 		}
 	}
 
-	/* iPhone quer: alles samt Profil ohne Scrollen. */
-	@media (min-width: 768px) and (max-height: 430px) {
-		.navigation ul {
-			gap: 2px;
-		}
-	}
-
-	@media (min-width: 1100px) {
+	@media (min-width: 1100px) and (min-height: 500px) {
 		.kopf {
 			display: flex;
 			align-items: center;

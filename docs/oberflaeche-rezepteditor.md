@@ -95,7 +95,7 @@ Fassungen, Varianten, Quelle und Löschen stehen deshalb hinter „…“.
   Seite, das erste Symbol im Streifen. Nur ein leeres Rezept zeigt den
   Namen über der ersten Frage.
 - **Am Telefon** füllt der Editor den Bildschirm, ohne Tab-Kapsel. Ab
-  768 px steht links die Schrittspalte statt der Rezeptspalte, ab 620 px
+  768 × 500 px steht links die Schrittspalte statt der Rezeptspalte, ab 620 px
   Platz das Foto neben den Worten (Container-Abfrage, nicht Fensterbreite).
 - **Tastatur am iPhone:** Der Editor ist so hoch wie `visualViewport`. Der
   Streifen macht Platz, Satz und Knöpfe bleiben über der Tastatur.

@@ -2,6 +2,8 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2027-01-02: **Leiste im Querformat.** Unter 500 px Höhe stehen die fünf Bereiche unten. Ab 768 × 500 px steht die Leiste links, ab 1100 × 500 px lässt sie sich einklappen.
+
 - 2027-01-02: **0.3.8 · Falsch gespeicherte Namen aus Home Assistant reparieren.** Wenn ein bestehender Name genau dem bekannten Latin-1-Schaden entspricht und Home Assistant den passenden UTF-8-Namen liefert, korrigiert Styr ihn beim nächsten Aufruf. Andere Benutzernamen bleiben unverändert.
 
 - 2027-01-01: **0.3.7 · Freigaben für Home Assistant.** Neue Zugänge starten mit Zahlen aus „Heute“. Wähle unter **Einstellungen › Kurzbefehle**, welche Inhalte Home Assistant lesen und ändern darf. Vorhandene Zugänge behalten ihre Rechte. Assist beantwortet auch Fragen zur Einkaufsliste, zu Vorräten, zum Essen von morgen und zu Kochtimern. Ereignisdetails sind anfangs aus.
