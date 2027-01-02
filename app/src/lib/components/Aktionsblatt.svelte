@@ -208,7 +208,7 @@
 	/* iPad: mittig und schmal statt über die ganze Breite. */
 	@media (min-width: 768px) {
 		.stapel {
-			/* Dieselbe Mitte wie das Blatt darunter (Blatt.svelte). */
+			/* Dieselbe Mitte wie das Blatt darunter (Formblatt.svelte). */
 			left: calc(50% + var(--seitenleiste-platz, 0px) / 2);
 			right: auto;
 			bottom: auto;

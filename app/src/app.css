@@ -800,7 +800,7 @@ label.spuerbar.fleck {
 }
 
 /* Solange ein Blatt offen ist, scrollt die Seite darunter nicht mit
-   (Blatt.svelte, aus der Torterei 2026-12-04). */
+   (Formblatt.svelte, aus der Torterei 2026-12-04). */
 html.blatt-offen,
 html.blatt-offen body,
 html.einstellungen-offen,

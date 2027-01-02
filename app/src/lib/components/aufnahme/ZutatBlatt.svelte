@@ -4,8 +4,9 @@
 	import { hineingekommen, menge_im_satz, ohne_namen, type Handlung } from '#lib/aufnahme';
 	import { menge_zerlegen, treffer_finden, type Bekanntes } from '#lib/eingabe';
 	import type { Zutatzeile } from '#lib/rezept_dokument';
-	import Blatt from '../Blatt.svelte';
+	import Formblatt from '../Formblatt.svelte';
 
+	let blatt: Formblatt;
 	let {
 		zutat,
 		suchen,
@@ -67,8 +68,8 @@
 	}
 </script>
 
-<Blatt offen={zutat !== null} titel={zutat?.name || 'Zutat'} klein {onschliessen}>
-	{#snippet links()}<button type="button" class="auf-kopfknopf" onclick={onschliessen}>Abbrechen</button>{/snippet}
+<Formblatt bind:this={blatt} tippen={!!zutat && ohne_namen(zutat.name)} fragt offen={zutat !== null} titel={zutat?.name || 'Zutat'} klein {onschliessen}>
+	{#snippet links(weg)}<button type="button" class="auf-kopfknopf" onclick={weg}>Abbrechen</button>{/snippet}
 	{#snippet rechts()}<button type="button" class="auf-kopfknopf" onclick={() => fertig()}>Fertig</button>{/snippet}
 	<form
 		onsubmit={(e) => {
@@ -76,7 +77,7 @@
 			fertig();
 		}}
 	>
-		<input class="auf-gross" bind:value={name} placeholder="Was ist das?" aria-label="Name" autocomplete="off" enterkeyhint="done" />
+		<input class="auf-gross" bind:value={name} placeholder="Was ist das?" aria-label="Name" autocomplete="off" enterkeyhint="next" />
 		{#if namen.length > 0}
 			<div class="auf-worte namen">
 				{#each namen as n (n)}<button type="button" class="auf-text" onclick={() => fertig(n)}>{n}</button>{/each}
@@ -86,14 +87,14 @@
 		<button
 			type="button"
 			class="auf-text rot"
-			onclick={() => {
+			onclick={() => blatt.weg(() => {
 				if (z) ontun({ art: 'zutat_weg', zutat: z.id });
 				onschliessen();
-			}}>Löschen</button
+			})}>Löschen</button
 		>
 		<button type="submit" hidden aria-label="Fertig"></button>
 	</form>
-</Blatt>
+</Formblatt>
 
 <style>
 	form {

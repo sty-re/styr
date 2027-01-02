@@ -1,12 +1,12 @@
 <script lang="ts">
 	/** Woher das Rezept kommt und was es ist: beides selten, deshalb hinter „…“. */
 	import type { RezeptEditor } from '#lib/rezept_editor.svelte';
-	import Blatt from '../Blatt.svelte';
+	import Formblatt from '../Formblatt.svelte';
 
 	let { editor, offen, onschliessen }: { editor: RezeptEditor; offen: boolean; onschliessen: () => void } = $props();
 </script>
 
-<Blatt {offen} titel="Quelle und Beschreibung" klein {onschliessen}>
+<Formblatt {offen} titel="Quelle und Beschreibung" klein {onschliessen}>
 	{#snippet rechts()}
 		<button type="button" class="kopfknopf fett" onclick={onschliessen}>Fertig</button>
 	{/snippet}
@@ -31,7 +31,7 @@
 			oninput={(e) => editor.aendern((d) => ({ ...d, beschreibung: e.currentTarget.value || null }), 'beschreibung')}
 		></textarea>
 	</label>
-</Blatt>
+</Formblatt>
 
 <style>
 	.feld {

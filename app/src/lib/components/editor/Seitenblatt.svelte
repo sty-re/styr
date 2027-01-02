@@ -8,7 +8,7 @@
 	import { onDestroy } from 'svelte';
 	import { bild_verkleinern } from '#lib/bild';
 	import { hinweis_zeigen } from '#lib/hinweis.svelte';
-	import Blatt from '../Blatt.svelte';
+	import Formblatt from '../Formblatt.svelte';
 	import Symbol from '../Symbol.svelte';
 
 	let {
@@ -71,7 +71,7 @@
 	<button type="button" class={voll && !mit_finger ? 'ed-voll' : 'ed-aktion'} onclick={() => mediathek?.click()}>{mit_finger ? 'Aus der Mediathek' : seiten.length > 0 ? 'Weitere Dateien' : 'Dateien wählen'}</button>
 {/snippet}
 
-<Blatt {offen} klein titel="Rezept abfotografieren" {onschliessen}>
+<Formblatt {offen} klein titel="Rezept abfotografieren" {onschliessen}>
 	{#snippet links()}<button type="button" class="kopfknopf" onclick={onschliessen}>Abbrechen</button>{/snippet}
 	{#if seiten.length > 0}
 		<ul aria-label="Seiten">
@@ -90,7 +90,7 @@
 		{#if platz > 0}<div class="mehr">{@render waehlen(false)}</div>{/if}
 		<div class="knoepfe"><button type="button" class="ed-voll" disabled={rechnet > 0} onclick={() => onlesen(seiten.map((s) => s.daten))}>Lesen</button></div>
 	{/if}
-</Blatt>
+</Formblatt>
 <input bind:this={kamera} class="versteckt" type="file" accept="image/*" capture="environment" onchange={dazu} aria-label="Seite aufnehmen" />
 <input bind:this={mediathek} class="versteckt" data-seiten type="file" accept="image/*" multiple onchange={dazu} aria-label="Seiten wählen" />
 

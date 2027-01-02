@@ -24,7 +24,7 @@
 	import { kurz_text } from '#lib/verben';
 	import { waage_hoeren, type Waagenblick } from '#lib/waage.svelte';
 	import { zuletzt } from '#lib/zuletzt.svelte';
-	import Blatt from '../Blatt.svelte';
+	import Formblatt from '../Formblatt.svelte';
 	import Schalter from '../Schalter.svelte';
 	import Symbol from '../Symbol.svelte';
 	import Vorschlagsfeld from '../Vorschlagsfeld.svelte';
@@ -138,7 +138,7 @@
 	const schritte = $derived(editor.dok.schritte.filter((s) => !s.unterrezept));
 </script>
 
-<Blatt offen={wahl !== null} titel="Zutat" klein onschliessen={schliessen} onweg={gezeigt.leeren}>
+<Formblatt tippen={!!wahl && !wahl.id && !wahl.wiegen} offen={wahl !== null} titel="Zutat" klein onschliessen={schliessen} onweg={gezeigt.leeren}>
 	{#snippet links()}
 		{#if z?.name}<button type="button" class="kopfknopf" onclick={(e) => weitere(e.currentTarget)}><Symbol name="plus" groesse="1em" />&nbsp;Weitere</button>{/if}
 	{/snippet}
@@ -223,7 +223,7 @@
 			<span>Entfernen</span>
 		</button>
 	{/if}
-</Blatt>
+</Formblatt>
 
 <style>
 	.einheit {

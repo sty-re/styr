@@ -2,7 +2,7 @@
 	/** „Anderes Rezept“: welches hier eingesetzt wird. */
 	import { falten } from '#lib/eingabe';
 	import { pfad } from '#lib/pfad';
-	import Blatt from '../Blatt.svelte';
+	import Formblatt from '../Formblatt.svelte';
 	import Symbol from '../Symbol.svelte';
 
 	export type Rezeptkurz = { id: string; titel: string; portionen: number; entwurf: boolean; hatBild: boolean };
@@ -18,7 +18,7 @@
 	const treffer = $derived(rezepte.filter((r) => falten(r.titel).includes(falten(suche.trim()))));
 </script>
 
-<Blatt {offen} titel="Anderes Rezept" {onschliessen} onweg={() => (suche = '')}>
+<Formblatt tippen {offen} titel="Anderes Rezept" {onschliessen} onweg={() => (suche = '')}>
 	{#snippet links()}
 		<button type="button" class="kopfknopf" onclick={onschliessen}>Abbrechen</button>
 	{/snippet}
@@ -45,7 +45,7 @@
 			</li>
 		{/each}
 	</ul>
-</Blatt>
+</Formblatt>
 
 <style>
 	.suchfeld {

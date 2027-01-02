@@ -12,7 +12,7 @@
 	import type { Scheitern } from '#lib/rezept_editor.svelte';
 	import type { Lesewege } from '#lib/rezept_leitung';
 	import { worte_vergleichen } from '#lib/rezept_unterschied';
-	import Blatt from '../Blatt.svelte';
+	import Formblatt from '../Formblatt.svelte';
 
 	let {
 		dokument,
@@ -97,7 +97,7 @@
 	}
 </script>
 
-<Blatt {offen} titel="Sätze glätten" {onschliessen}>
+<Formblatt {offen} titel="Sätze glätten" {onschliessen}>
 	{#snippet links()}<button type="button" class="kopfknopf" onclick={onschliessen}>Schließen</button>{/snippet}
 	{#snippet rechts()}
 		{#if gezeigt.length > 1}<button type="button" class="kopfknopf fett" aria-label="Alle übernehmen" onclick={() => nehmen(gezeigt)}>Alle</button>{/if}
@@ -131,7 +131,7 @@
 			{/each}
 		</ol>
 	{/if}
-</Blatt>
+</Formblatt>
 
 <style>
 	.lage {

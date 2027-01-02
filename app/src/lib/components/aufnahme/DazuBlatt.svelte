@@ -6,7 +6,7 @@
 	import type { Aufnahmewege } from '#lib/aufnahme_schlange';
 	import { eingabe_zerlegen, einheit_lesen, treffer_finden, type Bekanntes } from '#lib/eingabe';
 	import type { Handlung } from '#lib/aufnahme';
-	import Blatt from '../Blatt.svelte';
+	import Formblatt from '../Formblatt.svelte';
 	import Symbol from '../Symbol.svelte';
 
 	let {
@@ -92,8 +92,8 @@
 	const eigenes_verb = $derived(/^\p{L}{3,}(?:en|ern|eln)(?: lassen)?$/u.test(wert.trim()) && !nur_menge ? wert.trim() : null);
 </script>
 
-<Blatt {offen} titel="Und jetzt?" klein {onschliessen}>
-	{#snippet links()}<button type="button" class="auf-kopfknopf" onclick={onschliessen}>Abbrechen</button>{/snippet}
+<Formblatt tippen fragt {offen} titel="Und jetzt?" klein {onschliessen}>
+	{#snippet links(weg)}<button type="button" class="auf-kopfknopf" onclick={weg}>Abbrechen</button>{/snippet}
 	<form
 		class="dazu"
 		onsubmit={(e) => {
@@ -128,7 +128,7 @@
 			{#if !alle && verben.length > VERBEN_ZUERST}<button type="button" class="auf-text mehr" onclick={() => (alle = true)}>Mehr</button>{/if}
 		{/if}
 	</form>
-</Blatt>
+</Formblatt>
 
 <style>
 	.dazu {

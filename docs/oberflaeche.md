@@ -702,7 +702,7 @@ Glas und Deckel bleiben auch klein eine klare Silhouette, der Haken ist
 
 - **Von oben, nicht von unten:** Das Blatt kommt dort her, wo man
   getippt hat – der Avatar sitzt oben rechts. Ein Blatt von unten (wie
-  `Blatt.svelte`) hätte den Bezug verloren.
+  `Formblatt.svelte`) hätte den Bezug verloren.
 - **Der Avatar bleibt stehen** und liegt über Blatt und Grund; Titel
   und Rand des Blatts richten sich an ihm aus, so dass er zum Kopf des
   Blatts gehört. Derselbe Knopf öffnet und schließt
@@ -851,6 +851,8 @@ Am iPhone Text im Akzent, am iPad und Mac flache Kapseln ([oberflaeche-glas.md](
 - **Zurück mit offenem Blatt** schließt zuerst das oberste Blatt, auch
   über den Einstellungen. Vor dem Wechsel über eine Mitteilung dürfen
   die Blätter nachfragen. Ein Timer darf den Kochmodus offen lassen.
+  Zurück verlässt den bildschirmfüllenden Kochmodus mit dem Rezept und
+  gibt die Wachhaltesperre frei.
 
 ## Ändern im Blatt, mehr im Kontextmenü (2026-12-05)
 

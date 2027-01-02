@@ -10,7 +10,7 @@
 	import type { RezeptEditor, Scheitern } from '#lib/rezept_editor.svelte';
 	import type { Editorleitung, Fassungszeile } from '#lib/rezept_leitung';
 	import { kopf_vergleichen, schritte_vergleichen, zutaten_vergleichen, worte_vergleichen, type Angabe, type Wortteil } from '#lib/rezept_unterschied';
-	import Blatt from '../Blatt.svelte';
+	import Formblatt from '../Formblatt.svelte';
 	import Symbol from '../Symbol.svelte';
 
 	let {
@@ -105,7 +105,7 @@
 	{/each}
 {/snippet}
 
-<Blatt {offen} titel={gewaehlt ? (gewaehlt.name ?? wann(gewaehlt)) : 'Fassungen'} {onschliessen}>
+<Formblatt {offen} titel={gewaehlt ? (gewaehlt.name ?? wann(gewaehlt)) : 'Fassungen'} {onschliessen}>
 	{#snippet links()}
 		{#if gewaehlt}
 			<button type="button" class="kopfknopf" onclick={() => (gewaehlt = null)}><Symbol name="winkel-links" groesse="1em" />&nbsp;Alle</button>
@@ -151,7 +151,7 @@
 			{/each}
 		</ul>
 	{/if}
-</Blatt>
+</Formblatt>
 
 <style>
 	.ed-zeilen li:first-child .ed-zeile,

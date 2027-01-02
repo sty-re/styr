@@ -192,7 +192,7 @@ Dev-Server die Verbindung nicht hält.
 (`netz_sicher`, `absenden`) für jedes Formular, das im Laden scheitern
 kann, `lib/rueckgaengig.ts` + `lib/server/rueckgaengig.ts` für Löschen
 mit Rückgängig, `Kontextmenue.svelte` und `Eingabedialog.svelte` für
-Menüs und Eingaben, `Blatt.svelte` und `Aktionsblatt.svelte` für Blätter
+Menüs und Eingaben, `Formblatt.svelte` und `Aktionsblatt.svelte` für Blätter
 und Rückfragen, `Schalter.svelte` für An/Aus, `ZurueckLeiste.svelte` für
 Unterseiten, `Symbol.svelte` für jedes Symbol (kein eigenes `<svg>` in
 einer Seite, neue über `werkzeuge/symbole.ts`), `lib/server/abgleich.ts`

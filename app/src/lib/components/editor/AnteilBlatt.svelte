@@ -11,7 +11,7 @@
 	import type { RezeptEditor } from '#lib/rezept_editor.svelte';
 	import { anteil_weiter } from '#lib/schrittweite';
 	import { zuletzt } from '#lib/zuletzt.svelte';
-	import Blatt from '../Blatt.svelte';
+	import Formblatt from '../Formblatt.svelte';
 	import Zahlfeld from './Zahlfeld.svelte';
 
 	let {
@@ -27,7 +27,7 @@
 	const gibt = $derived(Math.round(faktor * portionen * 10) / 10);
 </script>
 
-<Blatt offen={schritt !== null} titel="Anteil" klein {onschliessen} onweg={gezeigt.leeren}>
+<Formblatt tippen offen={schritt !== null} titel="Anteil" klein {onschliessen} onweg={gezeigt.leeren}>
 	{#snippet rechts()}
 		<button type="button" class="kopfknopf fett" onclick={onschliessen}>Fertig</button>
 	{/snippet}
@@ -52,7 +52,7 @@
 			<span>Entfernen</span>
 		</button>
 	{/if}
-</Blatt>
+</Formblatt>
 
 <style>
 	.gibt {

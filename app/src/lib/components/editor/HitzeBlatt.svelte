@@ -5,7 +5,7 @@
 	import type { RezeptEditor } from '#lib/rezept_editor.svelte';
 	import { grad_weiter } from '#lib/schrittweite';
 	import { zuletzt } from '#lib/zuletzt.svelte';
-	import Blatt from '../Blatt.svelte';
+	import Formblatt from '../Formblatt.svelte';
 	import Symbol from '../Symbol.svelte';
 	import Zahlfeld from './Zahlfeld.svelte';
 
@@ -38,7 +38,7 @@
 	</button>
 {/snippet}
 
-<Blatt offen={schritt !== null} titel="Hitze" klein {onschliessen} onweg={gezeigt.leeren}>
+<Formblatt offen={schritt !== null} titel="Hitze" klein {onschliessen} onweg={gezeigt.leeren}>
 	{#snippet rechts()}
 		<button type="button" class="kopfknopf fett" onclick={onschliessen}>Fertig</button>
 	{/snippet}
@@ -78,7 +78,7 @@
 			</button>
 		{/if}
 	{/if}
-</Blatt>
+</Formblatt>
 
 <style>
 	.wo {

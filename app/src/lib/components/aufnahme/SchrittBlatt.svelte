@@ -3,8 +3,9 @@
 	import type { Handlung } from '#lib/aufnahme';
 	import { dauer_text } from '#lib/schritt_details';
 	import type { Rezeptschritt } from '#lib/rezept_dokument';
-	import Blatt from '../Blatt.svelte';
+	import Formblatt from '../Formblatt.svelte';
 
+	let blatt: Formblatt;
 	let {
 		schritt,
 		laeuft,
@@ -39,8 +40,10 @@
 	});
 
 	function tun(h: Handlung) {
-		ontun(h);
-		onschliessen();
+		blatt.weg(() => {
+			ontun(h);
+			onschliessen();
+		});
 	}
 	function fertig() {
 		if (!s) return;
@@ -53,8 +56,8 @@
 	}
 </script>
 
-<Blatt offen={schritt !== null} titel="Schritt" klein {onschliessen}>
-	{#snippet links()}<button type="button" class="auf-kopfknopf" onclick={onschliessen}>Abbrechen</button>{/snippet}
+<Formblatt bind:this={blatt} fragt offen={schritt !== null} titel="Schritt" klein {onschliessen}>
+	{#snippet links(weg)}<button type="button" class="auf-kopfknopf" onclick={weg}>Abbrechen</button>{/snippet}
 	{#snippet rechts()}<button type="button" class="auf-kopfknopf" onclick={fertig}>Fertig</button>{/snippet}
 	<form
 		onsubmit={(e) => {
@@ -64,9 +67,12 @@
 	>
 		{#if wechseln}
 			<div class="auf-worte verben">
+				<button type="button" class="auf-text" onclick={() => (wechseln = false)}>Zurück</button>
 				{#each verben as v (v)}<button type="button" class="auf-text" onclick={() => s && tun({ art: 'verb', verb: v, schritt: s.id })}>{v}</button>{/each}
 			</div>
-		{:else}
+		{/if}
+		<!-- Beim Verbwechsel bleiben die Eingaben für „Weiter bearbeiten“ im Blatt. -->
+		<div hidden={wechseln}>
 			<textarea bind:value={text} rows="3" aria-label="Was getan wird" placeholder="Was wird getan?"></textarea>
 			<label class="auf-zeile">
 				<span>{laeuft ? 'Zeit, läuft noch' : 'Minuten'}</span>
@@ -77,10 +83,10 @@
 				{#if schritt?.bildId}<button type="button" class="auf-text" onclick={() => s && tun({ art: 'foto', bild: null, schritt: s.id })}>Foto entfernen</button>{/if}
 				<button type="button" class="auf-text rot" onclick={() => s && tun({ art: 'schritt_weg', schritt: s.id })}>Löschen</button>
 			</div>
-		{/if}
+		</div>
 		<button type="submit" hidden aria-label="Fertig"></button>
 	</form>
-</Blatt>
+</Formblatt>
 
 <style>
 	form {

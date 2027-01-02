@@ -185,7 +185,7 @@
 		return () => {
 			document.documentElement.classList.remove('einstellungen-offen');
 			// Der Fokus kehrt zum Avatar zurück, wie bei den Blättern aus
-			// Blatt.svelte – nicht auf `body` (styr-intern #42).
+			// Formblatt.svelte – nicht auf `body` (styr-intern #42).
 			document.querySelector<HTMLElement>('[data-avatar]')?.focus({ preventScroll: true });
 		};
 	});

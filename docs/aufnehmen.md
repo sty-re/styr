@@ -168,6 +168,10 @@ diese Vorlage.
   Waage und Telefon zeigen es sofort. Eine dort eingetragene Menge oder
   Zeit rundet das Beenden nicht. Fertig wird der Entwurf nur in der
   Aufnahme.
+- **Ungesicherte Eingaben am Herd.** „Abbrechen“, Escape und Wegziehen
+  fragen bei geänderten Zutaten, Sätzen und Minuten nach. Auch vor dem
+  Löschen oder dem Wechsel des Verbs kannst du weiter bearbeiten. Im Blatt
+  „Und jetzt?“ steht der Cursor gleich im Feld für die Zutat.
 - **Fertig, Übernehmen, Verwerfen und das Wegräumen leerer Aufnahmen**
   prüfen und ändern in einer Transaktion mit Sperre auf dem Entwurf. Was
   bis dahin gesichert war, ist dabei. „Abbrechen“ in einer leeren Aufnahme

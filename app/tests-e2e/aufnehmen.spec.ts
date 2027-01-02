@@ -399,3 +399,23 @@ test.describe('Unter schlechten Umständen', () => {
 		await loeschen(page, id);
 	});
 });
+
+test('Die Aufnahme behält die noch nicht hinzugefügte Zutat beim Abbrechen', async ({ page }) => {
+	await oeffnen(page, '/rezepte');
+	await page.getByRole('link', { name: 'Beim Kochen aufnehmen' }).filter({ visible: true }).click();
+	await page.waitForURL(/\/rezepte\/[0-9a-f-]+\/aufnehmen$/);
+	await bereit(page);
+	const id = page.url().split('/').at(-2)!;
+	await page.getByRole('button', { name: 'Zutat oder Schritt dazu' }).click();
+	const blatt = page.getByRole('dialog', { name: 'Und jetzt?' });
+	const eingabe = blatt.getByLabel('Zutat mit Menge');
+	await eingabe.fill('2 TL Zimt');
+	await blatt.getByRole('button', { name: 'Abbrechen' }).click();
+	await page.getByRole('button', { name: 'Weiter bearbeiten' }).click();
+	await expect(eingabe).toHaveValue('2 TL Zimt');
+	await expect(page.locator('dialog[open]')).toHaveCount(1);
+	await page.keyboard.press('Escape');
+	await page.getByRole('button', { name: 'Änderungen verwerfen' }).click();
+	await expect(blatt).toBeHidden();
+	await loeschen(page, id);
+});

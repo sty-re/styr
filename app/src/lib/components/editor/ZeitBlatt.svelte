@@ -8,7 +8,7 @@
 	import type { RezeptEditor } from '#lib/rezept_editor.svelte';
 	import { ZEIT_FAKTOR, zeit_weiter, zeit_zerlegen } from '#lib/schrittweite';
 	import { zuletzt } from '#lib/zuletzt.svelte';
-	import Blatt from '../Blatt.svelte';
+	import Formblatt from '../Formblatt.svelte';
 	import Schalter from '../Schalter.svelte';
 	import Zahlfeld from './Zahlfeld.svelte';
 
@@ -48,7 +48,7 @@
 	const plaetze = $derived(s?.platz && !PLAETZE.some(([k]) => k === s.platz) && s.platz !== 'haende' ? [...PLAETZE, [s.platz, s.platz]] : PLAETZE);
 </script>
 
-<Blatt offen={schritt !== null} titel="Zeit" klein {onschliessen} onweg={gezeigt.leeren}>
+<Formblatt tippen offen={schritt !== null} titel="Zeit" klein {onschliessen} onweg={gezeigt.leeren}>
 	{#snippet links()}
 		{#if onoeffnen && s}<button type="button" class="kopfknopf" onclick={() => onoeffnen(s.id)}>Schritt {stelle + 1}</button>{/if}
 	{/snippet}
@@ -111,7 +111,7 @@
 			</button>
 		{/if}
 	{/if}
-</Blatt>
+</Formblatt>
 
 <style>
 	.einheit {

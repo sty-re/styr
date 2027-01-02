@@ -5,7 +5,7 @@
  * ihr Anlass schon weg ist. Ohne das fiele das Blatt „Vorrat ändern“
  * unterwegs leer in sich zusammen.
  *
- * `leeren` gehört an `onweg` von `Blatt.svelte`: Danach ist der Inhalt
+ * `leeren` gehört an `onweg` von `Formblatt.svelte`: Danach ist der Inhalt
  * wieder abgebaut, und beim nächsten Öffnen steht nichts Getipptes von
  * vorher darin.
  */
