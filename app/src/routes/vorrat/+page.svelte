@@ -29,7 +29,7 @@
 	import Symbol from '#lib/components/Symbol.svelte';
 	import Wischzeile from '#lib/components/Wischzeile.svelte';
 	import { geloescht_melden, zuruecknehmen } from '#lib/rueckgaengig';
-	import { NEU, aktion_rufen, blatt_sichern, keine_verbindung, netz_sicher, neu_laden, uebernehmen as daten_uebernehmen, zur_anmeldung } from '#lib/netz';
+	import { NEU, aktion_rufen, blatt_sichern, keine_verbindung, netz_sicher, neu_laden, unten_zeigen, zur_anmeldung } from '#lib/netz';
 	import { zuletzt } from '#lib/zuletzt.svelte';
 	import { hinweis_zeigen } from '#lib/hinweis.svelte';
 	import { langer_druck } from '#lib/druck';
@@ -228,11 +228,15 @@
 
 	let kamera: ReturnType<typeof KameraScan> | undefined = $state();
 
-	/** Antwort der Station nach dem Zuordnen aus der Kamera: Das Ergebnis zeigt wieder das Kamera-Blatt. */
+	/** Antwort der Station nach dem Zuordnen aus der Kamera: Das Ergebnis zeigt wieder das Kamera-Blatt. Ist es schon zu, steht die Buchung unten. */
 	function kamera_gebucht(e: ScanErgebnis | null) {
-		e_blatt = null;
-		void neu_laden();
-		kamera?.ergebnis_zeigen(e);
+		if (kamera_offen && kamera) return kamera.ergebnis_zeigen(e);
+		if (e?.art !== 'gebucht') return;
+		const { id, name, richtung } = e.buchung;
+		hinweis_zeigen({
+			text: `„${name}“ ${richtung === 'ein' ? 'eingeräumt' : 'entnommen'}`,
+			rueckgaengig: zuruecknehmen('rueckgaengig', { buchung: id }, `„${name}“`, '/vorrat/station')
+		});
 	}
 
 	/** „Später zuordnen“ aus der Kamera: Der Scan wartet im Eingang. */
@@ -949,16 +953,12 @@
 			action="?/bearbeiten"
 			use:enhance={blatt_sichern(
 				() => `„${b.name}“`,
-				async (eingang) => {
-					const { result } = eingang;
-					// Ein Fehler gehört ins Blatt, nicht unter das Feld oben (styr-intern #21).
-					if (result.type === 'failure') {
-						b_fehler = String((result.data as { fehler?: string } | undefined)?.fehler ?? 'Das hat nicht geklappt.');
-						return;
+				{
+					im_blatt: ({ result }) => {
+						// Ein Fehler gehört ins Blatt, nicht unter das Feld oben (styr-intern #21).
+						b_fehler = result.type === 'failure' ? String((result.data as { fehler?: string } | undefined)?.fehler ?? 'Das hat nicht geklappt.') : null;
+						if (result.type === 'success') blatt = null;
 					}
-					b_fehler = null;
-					if (result.type === 'success') blatt = null;
-					await daten_uebernehmen(eingang, { reset: false });
 				},
 				undefined,
 				{ vorher: geaendertes_nennen }
@@ -1151,18 +1151,16 @@
 			action="?/charge_sichern"
 			use:enhance={blatt_sichern(
 				() => `„${z.name}“`,
-				async (eingang) => {
-					const { result } = eingang;
-					if (result.type === 'failure') {
+				{
+					im_blatt: ({ result }) => {
+						p_fehler = null;
+						if (result.type === 'success') packung = null;
+						if (result.type !== 'failure') return;
 						const f = result.data as { fehler?: string; menge?: number } | undefined;
 						p_fehler = f?.fehler ?? 'Das hat nicht geklappt.';
 						// Jetzt weiß er es. Noch einmal „Sichern“ gilt.
 						if (typeof f?.menge === 'number') p_menge_da = f.menge;
-						return;
 					}
-					p_fehler = null;
-					if (result.type === 'success') packung = null;
-					await daten_uebernehmen(eingang, { reset: false });
 				},
 				undefined,
 				{ vorher: menge_nur_geaendert }
@@ -1255,31 +1253,32 @@
 		action="?/hinzufuegen"
 		use:enhance={blatt_sichern(
 			() => `„${eingabe.trim()}“`,
-			async (eingang) => {
-				const { result } = eingang;
-				// Der Fehler („Wie viel?“) gehört ins Blatt; das Feld bleibt
-				// stehen, damit nur die Zahl dazu muss.
-				if (result.type === 'failure') {
-					oc_fehler = String((result.data as { fehler?: string } | undefined)?.fehler ?? 'Das hat nicht geklappt.');
-					eingabefeld?.focus();
-					return;
-				}
-				oc_fehler = null;
-				if (result.type === 'success') {
-					const ort = ort_neu;
-					const antwort = result.data as { hauscode?: string | null; abschnitt?: string } | undefined;
-					const haus = antwort?.hauscode;
-					const abschnitt = antwort?.abschnitt ?? ort;
-					hinweis_zeigen({ text: `„${eingabe.trim()}“ eingetragen · ${ort_name(ort)}${haus ? ` · Hauscode ${haus}` : ''}` });
+			{
+				im_blatt: ({ result }) => {
+					// Der Fehler („Wie viel?“) gehört ins Blatt; das Feld bleibt
+					// stehen, damit nur die Zahl dazu muss.
+					if (result.type === 'failure') {
+						oc_fehler = String((result.data as { fehler?: string } | undefined)?.fehler ?? 'Das hat nicht geklappt.');
+						eingabefeld?.focus();
+						return;
+					}
+					oc_fehler = null;
+					if (result.type !== 'success') return;
 					oc_hauscode = false;
-					// Landet etwas in einem zugeklappten Abschnitt, geht er auf – sonst
-					// sähe es aus, als wäre nichts passiert.
-					if (zu.includes(abschnitt)) umklappen(abschnitt);
 					oc_offen = false;
 					eingabe = '';
 					suche = '';
+				},
+				melden: ({ result, formData }) => {
+					const ort = String(formData.get('ort'));
+					const antwort = (result.type === 'success' ? result.data : undefined) as { hauscode?: string | null; abschnitt?: string } | undefined;
+					const haus = antwort?.hauscode;
+					const abschnitt = antwort?.abschnitt ?? ort;
+					hinweis_zeigen({ text: `„${String(formData.get('eingabe')).trim()}“ eingetragen · ${ort_name(ort)}${haus ? ` · Hauscode ${haus}` : ''}` });
+					// Landet etwas in einem zugeklappten Abschnitt, geht er auf – sonst
+					// sähe es aus, als wäre nichts passiert.
+					if (zu.includes(abschnitt)) umklappen(abschnitt);
 				}
-				await daten_uebernehmen(eingang, { reset: false });
 			},
 			NEU
 		)}
@@ -1345,18 +1344,16 @@
 			id="eingangsformular"
 			method="POST"
 			action={e_kamera ? pfad('/vorrat/station?/zuordnen') : '?/eingang_zuordnen'}
-			use:enhance={blatt_sichern('Der Eingang', async (eingang) => {
-				const { result } = eingang;
-				if (result.type === 'failure') {
-					e_fehler = String((result.data as { fehler?: string } | undefined)?.fehler ?? 'Das hat nicht geklappt.');
-					return;
+			use:enhance={blatt_sichern('Der Eingang', {
+				im_blatt: ({ result, formData }) => {
+					// Die Kamera dahinter ist schnell: Vielleicht steht schon der nächste Code da.
+					if (e_blatt?.id !== formData.get('produkt')) return void unten_zeigen(result);
+					if (result.type === 'failure') e_fehler = String((result.data as { fehler?: string } | undefined)?.fehler ?? 'Das hat nicht geklappt.');
+					else if (result.type === 'success') e_blatt = null;
+				},
+				melden: ({ result, formData }) => {
+					if (result.type === 'success' && formData.get('geraet') === 'kamera') kamera_gebucht((result.data?.ergebnis as ScanErgebnis | null) ?? null);
 				}
-				if (e_kamera && result.type === 'success') {
-					kamera_gebucht((result.data?.ergebnis as ScanErgebnis | null) ?? null);
-					return;
-				}
-				if (result.type === 'success') e_blatt = null;
-				await daten_uebernehmen(eingang, { reset: false });
 			})}
 		>
 			{#if e_kamera}

@@ -3,12 +3,39 @@
  * Mengen ändern geht über buchen() (lib/server/vorrat.ts) – hier zählt,
  * dass die Knöpfe das Richtige zeigen und es nach dem Neuladen stimmt.
  */
-import { absetzen, expect, ist_grau, listenzeile, neu_laden, oeffnen, still, tab, test } from './hilfen';
+import { absetzen, expect, ist_grau, listenzeile, neu_laden, oeffnen, still, tab, test, testname } from './hilfen';
 import type { Page } from '@playwright/test';
 
 /** Die Zeile eines Lebensmittels in der Ortsliste (nicht unter „Braucht Nachschub“). */
 const zeile = (page: Page, name: string) =>
 	page.getByRole('main').getByRole('listitem').filter({ has: page.getByRole('button', { name: `Mehr ${name}`, exact: true }) });
+
+/** Scheitert es, läuft der Test weiter und zeigt auch den Rest. */
+const weich = expect.configure({ soft: true });
+
+/** Hält die Antwort auf eine Aktion zurück, bis `weiter()` sie freigibt. */
+async function zurueckhalten(page: Page, aktion: RegExp) {
+	let weiter!: () => void;
+	const warten = new Promise<void>((ok) => (weiter = ok));
+	await page.route(aktion, async (r) => {
+		await warten;
+		await r.continue();
+	});
+	return { weiter, unterwegs: page.waitForRequest(aktion), antwort: page.waitForResponse(aktion) };
+}
+
+/** Eine Kamera haben die Testbrowser nicht. Ein Foto geht trotzdem, und darauf steht immer dieser Code. */
+async function kamera_nachbauen(page: Page, code: string) {
+	await page.addInitScript((rawValue) => {
+		Object.assign(window, {
+			BarcodeDetector: class {
+				static getSupportedFormats = async () => ['ean_13', 'code_128', 'qr_code', 'data_matrix'];
+				detect = async () => [{ rawValue, format: 'ean_13' }];
+			}
+		});
+	}, code);
+}
+const FOTO = { name: 'code.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') };
 
 /** Schreibt mit, was die Vorlesestimme bekommt. */
 const mitschreiben = (page: Page) =>
@@ -153,6 +180,99 @@ test.describe('Mit langsamer Antwort', () => {
 		await still(page);
 		await expect(feld).toHaveValue('11');
 		await expect(eier).toBeVisible();
+	});
+
+	for (const scanner_zu of [false, true]) test(`Wer nach der Kamera beim Zuordnen abbricht, bleibt im Vorrat und sieht die Buchung${scanner_zu ? ', auch ohne den Scanner' : ''}`, async ({ page }) => {
+		await kamera_nachbauen(page, '9520123456801');
+		await mitschreiben(page);
+		await oeffnen(page, '/vorrat');
+		const menge = await zeile(page, 'Spaghetti').innerText();
+		await page.getByRole('button', { name: 'Scannen', exact: true }).click();
+		const scanner = page.getByRole('dialog', { name: 'Scannen' });
+		await scanner.getByRole('radio', { name: 'Einräumen' }).click();
+		await scanner.locator('input[type=file]').setInputFiles(FOTO);
+		await expect(scanner.getByRole('button', { name: 'Rückgängig' })).toBeVisible();
+		await expect.poll(async () => (await gesagt(page)).join(' | ')).toMatch(/Spaghetti \+500 g jetzt \d+ g/);
+		expect.soft((await gesagt(page)).join(' | ')).not.toMatch(/Ändern|Rückgängig/);
+
+		await scanner.getByRole('button', { name: 'Ändern' }).click();
+		await page.getByRole('button', { name: 'Code gehört zu etwas anderem' }).click();
+		const zuordnen = page.getByRole('dialog', { name: 'Zuordnen' });
+		// Der Vorschlag ist schon die Eingabe und muss nur bestätigt werden.
+		await expect(zuordnen.getByRole('radio', { name: 'Spaghetti' })).toBeChecked();
+		await weich.poll(() => ist_grau(zuordnen.getByRole('button', { name: 'Sichern' }))).toBe(false);
+
+		const halt = await zurueckhalten(page, /station\?\/zuordnen/);
+		await zuordnen.getByRole('button', { name: 'Sichern' }).click();
+		await halt.unterwegs;
+		await zuordnen.getByRole('button', { name: 'Abbrechen' }).click();
+		await expect(zuordnen).toBeHidden();
+		if (scanner_zu) {
+			await scanner.getByRole('button', { name: 'Fertig' }).click();
+			await expect(scanner).toBeHidden();
+		}
+		halt.weiter();
+		await halt.antwort;
+		await still(page);
+		await expect(page).toHaveURL(/\/vorrat$/);
+		if (scanner_zu) await expect(page.getByText('„Spaghetti“ eingeräumt')).toBeVisible();
+		await page.getByRole('button', { name: 'Rückgängig' }).click();
+		if (!scanner_zu) {
+			await expect(scanner).toContainText('Zurückgenommen.');
+			await scanner.getByRole('button', { name: 'Fertig' }).click();
+			await expect(scanner).toBeHidden();
+		}
+		await still(page);
+		await expect.poll(() => zeile(page, 'Spaghetti').innerText()).toBe(menge);
+	});
+
+	test('„Code löschen“ meldet sich mit „Rückgängig“, auch wenn das Blatt schon zu ist', async ({ page }) => {
+		await oeffnen(page, '/vorrat/codes');
+		const code = page.getByRole('button', { name: /Tomaten gehackt/ });
+		await code.click();
+		const blatt = page.getByRole('dialog', { name: /Tomaten/ });
+		const halt = await zurueckhalten(page, /\?\/code_loeschen/);
+		await blatt.getByRole('button', { name: 'Code löschen' }).click();
+		await halt.unterwegs;
+		await page.keyboard.press('Escape');
+		await expect(blatt).toBeHidden();
+		halt.weiter();
+		await halt.antwort;
+		await expect(page.getByText(/^Code .*gelöscht$/)).toBeVisible();
+		await expect(code).toHaveCount(0);
+		await page.getByRole('button', { name: 'Rückgängig' }).click();
+		await expect(code).toBeVisible();
+	});
+
+	test('Ohne Code: Aus der Suche ist „Sichern“ bereit, und der Eintrag meldet sich auch nach dem Abbrechen', async ({ page }) => {
+		const name = testname('Birnen');
+		await oeffnen(page, '/vorrat');
+		const suche = page.getByRole('searchbox', { name: 'Vorrat durchsuchen' });
+		await suche.fill(`3 ${name}`);
+		await page.getByRole('button', { name: /ohne Code eintragen$/ }).click();
+		const blatt = page.getByRole('dialog', { name: 'Ohne Code' });
+		const sichern = blatt.getByRole('button', { name: 'Sichern' });
+		await weich.poll(() => ist_grau(sichern)).toBe(false);
+		const halt = await zurueckhalten(page, /\?\/hinzufuegen/);
+		await sichern.click();
+		await halt.unterwegs;
+		await blatt.getByRole('button', { name: 'Abbrechen' }).click();
+		await expect(blatt).toBeHidden();
+		// Was inzwischen im Feld steht, gehört nicht zur Antwort und bleibt.
+		await suche.fill('2 Kiwis');
+		await page.getByRole('button', { name: /ohne Code eintragen$/ }).click();
+		halt.weiter();
+		await halt.antwort;
+		await expect(page.getByText(`„3 ${name}“ eingetragen`)).toBeVisible();
+		await expect(blatt.getByRole('combobox', { name: 'Was' })).toHaveValue('2 Kiwis');
+		await blatt.getByRole('button', { name: 'Abbrechen' }).click();
+		await expect(blatt).toBeHidden();
+		await suche.fill('');
+		const weg = page.getByRole('button', { name: `${name} aus dem Vorrat entfernen` });
+		await weg.focus();
+		await page.keyboard.press('Space');
+		await expect(weg).toHaveCount(0);
+		await still(page);
 	});
 
 	test('wer gleich weitergeht, bleibt dort, und gezählt ist es trotzdem', async ({ page }) => {

@@ -10,7 +10,7 @@
 	 * Klassen (`blatt-zeile`, `blatt-feld`).
 	 */
 	import { enhance } from '$app/forms';
-	import { blatt_sichern, neu_laden, uebernehmen } from '#lib/netz';
+	import { blatt_sichern, neu_laden } from '#lib/netz';
 	import { zuruecknehmen } from '#lib/rueckgaengig';
 	import { hinweis_zeigen } from '#lib/hinweis.svelte';
 	import { menge_genau } from '#lib/menge';
@@ -37,6 +37,9 @@
 	let je_scan = $state(menge_genau(c.menge, c.einheit));
 	let name = $state('');
 	let fehler = $state<string | null>(null);
+	/** Beim Melden ist `c` vielleicht schon weg. */
+	// svelte-ignore state_referenced_locally
+	const { code } = c;
 </script>
 
 <form
@@ -44,20 +47,18 @@
 	class="code-form"
 	method="POST"
 	action="?/code_aendern"
-	use:enhance={blatt_sichern(`Der Code ${c.code}`, async (eingang) => {
-		const { result } = eingang;
-		if (result.type === 'failure') {
-			fehler = String((result.data as { fehler?: string } | undefined)?.fehler ?? 'Das hat nicht geklappt.');
-			return;
-		}
-		onfertig();
-		await uebernehmen(eingang, { reset: false });
-		// „Code löschen“ (formaction) gibt die Zeile zurück: mit Rückgängig.
-		const weg = result.type === 'success' ? result.data?.geloescht : undefined;
-		if (Array.isArray(weg) && weg.length > 0) {
+	use:enhance={blatt_sichern(`Der Code ${code}`, {
+		im_blatt: ({ result }) => {
+			if (result.type === 'failure') fehler = String((result.data as { fehler?: string } | undefined)?.fehler ?? 'Das hat nicht geklappt.');
+			else onfertig();
+		},
+		melden: ({ result, action }) => {
+			// „Code löschen“ (formaction) gibt die Zeile zurück: mit Rückgängig.
+			const weg = result.type === 'success' ? result.data?.geloescht : undefined;
+			if (!Array.isArray(weg) || weg.length === 0) return;
 			hinweis_zeigen({
-				text: `Code ${c.code} gelöscht`,
-				rueckgaengig: zuruecknehmen('code_wiederherstellen', { zeilen: JSON.stringify(weg) }, `Der Code ${c.code}`, eingang.action.pathname)
+				text: `Code ${code} gelöscht`,
+				rueckgaengig: zuruecknehmen('code_wiederherstellen', { zeilen: JSON.stringify(weg) }, `Der Code ${code}`, action.pathname)
 			});
 		}
 	})}

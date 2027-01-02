@@ -250,20 +250,37 @@ export function netz_sicher(
 	};
 }
 
+type Blattantwort = {
+	/** Das Blatt schließen oder den Fehler hineinschreiben. Nur, solange es noch offen ist. */
+	im_blatt: (eingang: Eingang) => void;
+	/** Sagen, was geschehen ist. Auch wer vorher abbricht, erfährt es. Was im Blatt stand, steht in `formData`: Die Felder sind dann vielleicht schon weg oder gehören zum nächsten. */
+	melden?: (eingang: Eingang) => void;
+};
+
 /**
- * Die Antwort gehört zu diesem offenen Blatt. Kam inzwischen ein anderes, dürfen wir
- * weder seine Eingaben entfernen noch den alten Fehler hineinschreiben. Der Vorrat
- * selbst bekommt die Änderung beim Nachladen trotzdem mit.
+ * Für Formulare in einem Blatt. Bricht jemand ab, solange die Antwort fehlt, gehört sie nicht mehr
+ * ins Blatt: Vielleicht steht dort schon das nächste. Geschehen ist es trotzdem, also wird es
+ * gemeldet und nachgeladen. Die Seite bleibt dieselbe, auch wenn die Aktion einer anderen gehört.
  */
-export function blatt_sichern(was: string | (() => string), nachher: Nachher, zustand?: string, dazu?: Dazu): SubmitFunction {
+export function blatt_sichern(was: string | (() => string), { im_blatt, melden }: Blattantwort, zustand?: string, dazu?: Dazu): SubmitFunction {
 	return async (hinaus) => {
 		const { formElement: form, submitter } = hinaus;
 		if (form.inert) return hinaus.cancel();
 		const dialog = form.closest('dialog');
 		let vorbei = false;
+		const offen = () => !vorbei && form.isConnected && !!dialog?.open;
 		const danach = await netz_sicher(was, async (eingang) => {
-			if (!vorbei && form.isConnected && dialog?.open) return nachher(eingang);
-			if (!unten_zeigen(eingang.result)) await uebernehmen(eingang, { reset: false });
+			const { result, action } = eingang;
+			// Auf dem Weg hinaus ist das Blatt `inert` (lib/dialog.ts). Einen Fehler läse dort niemand mehr.
+			if (offen() && !(result.type === 'failure' && form.closest('[inert]'))) im_blatt(eingang);
+			else unten_zeigen(result);
+			if (result.type === 'failure') return;
+			if (result.type === 'success') {
+				melden?.(eingang);
+				// `update()` führte zu der Seite, der die Aktion gehört.
+				if (action.pathname !== location.pathname) return void (await neu_laden());
+			}
+			await uebernehmen(eingang, { reset: false });
 		}, zustand, dazu)(hinaus);
 		if (!danach) return;
 		// Nach dem Absenden kann kein weiterer Buchstabe mehr mit. Abbrechen bleibt erreichbar.
