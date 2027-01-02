@@ -2,6 +2,8 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2027-01-02: **Codes.** Vor dem Löschen fragt Styr, ob ungesicherte Änderungen am Code verworfen werden dürfen.
+
 - 2027-01-02: **Einstellungen mit VoiceOver.** Wenn ein Untermenü länger lädt, liest Styr „Einen Moment …“ vor.
 
 - 2027-01-02: **Langsame Antwort im Vorrat.** Wenn du nach dem Sichern schon das nächste Lebensmittel bearbeitest, bleibt sein Blatt offen.

@@ -279,6 +279,7 @@
 	const e_zu = () => (e_blatt = null);
 
 	/* --- Codes eines Lebensmittels (styr-intern #68) ----------------------- */
+	let codeblatt: Formblatt;
 	let code_offen = $state<string | null>(null);
 	const code = $derived(data.codes.find((c) => c.id === code_offen));
 	const code_gezeigt = zuletzt(() => code);
@@ -1063,27 +1064,27 @@
 		{@const codes = codes_von(b.lebensmittelId)}
 		<p class="blatt-ueberschrift">Codes zum Scannen</p>
 		<div class="blatt-karte">
-				{#each codes as c (c.id)}
-					<button type="button" class="blatt-zeile code-zeile" aria-haspopup="dialog" onclick={() => (code_offen = c.id)}>
-						<ProduktFoto produktId={c.id} foto={c.foto} groesse={36} />
-						<span class="code-text">
-							<span>{c.bezeichnung ?? 'Ohne Namen'}</span>
-							<span class="code-nr">{c.haus ? `Hauscode ${c.code}` : c.code}</span>
-						</span>
-						<span class="code-menge">{menge_zeigen(c.menge, c.einheit)} je Scan</span>
-					</button>
-				{/each}
-				<!-- Mehrere Hauscodes je Lebensmittel sind gewollt: Eier gibt es
-				     zu 6 und zu 12 (2026-12-07). -->
-				<button type="button" class="blatt-zeile blatt-knopfzeile hauscode-zeile" onclick={() => hauscode_fragen(b)}>
-					<span>{codes.some((c) => c.haus) ? 'Weiteren Hauscode anlegen' : 'Hauscode anlegen'}</span>
-					<Symbol name="plus" groesse="1em" />
+			{#each codes as c (c.id)}
+				<button type="button" class="blatt-zeile code-zeile" aria-haspopup="dialog" onclick={() => (code_offen = c.id)}>
+					<ProduktFoto produktId={c.id} foto={c.foto} groesse={36} />
+					<span class="code-text">
+						<span>{c.bezeichnung ?? 'Ohne Namen'}</span>
+						<span class="code-nr">{c.haus ? `Hauscode ${c.code}` : c.code}</span>
+					</span>
+					<span class="code-menge">{menge_zeigen(c.menge, c.einheit)} je Scan</span>
 				</button>
-			</div>
-			<p class="blatt-fussnote">
-				{#if codes.length > 0}Eine falsche Zuordnung hier ändern. Gelöscht gilt der Code an der Station wieder als unbekannt; alte Buchungen bleiben.{/if}
-				Ohne Strichcode auf der Packung hilft ein <a href={pfad('/vorrat/codes/hauscodes')} onclick={(e) => hauscode_link(e, vorratsblatt)}>Hauscode</a> zum Ausdrucken.
-			</p>
+			{/each}
+			<!-- Mehrere Hauscodes je Lebensmittel sind gewollt: Eier gibt es
+			     zu 6 und zu 12 (2026-12-07). -->
+			<button type="button" class="blatt-zeile blatt-knopfzeile hauscode-zeile" onclick={() => hauscode_fragen(b)}>
+				<span>{codes.some((c) => c.haus) ? 'Weiteren Hauscode anlegen' : 'Hauscode anlegen'}</span>
+				<Symbol name="plus" groesse="1em" />
+			</button>
+		</div>
+		<p class="blatt-fussnote">
+			{#if codes.length > 0}Eine falsche Zuordnung hier ändern. Gelöscht gilt der Code an der Station wieder als unbekannt; alte Buchungen bleiben.{/if}
+			Ohne Strichcode auf der Packung hilft ein <a href={pfad('/vorrat/codes/hauscodes')} onclick={(e) => hauscode_link(e, vorratsblatt)}>Hauscode</a> zum Ausdrucken.
+		</p>
 
 		<div class="blatt-karte" style="margin-top: var(--raum-5)">
 			<button
@@ -1112,7 +1113,7 @@
 </Formblatt>
 
 <!-- Code und Vorrat werden getrennt gesichert. Änderungen am Vorrat bleiben im unteren Blatt stehen. -->
-<Formblatt offen={!!code} titel={code_gezeigt.wert?.bezeichnung || 'Code'} klein fragt ruht="unveraendert" onschliessen={() => (code_offen = null)} onweg={code_gezeigt.leeren}>
+<Formblatt bind:this={codeblatt} offen={!!code} titel={code_gezeigt.wert?.bezeichnung || 'Code'} klein fragt ruht="unveraendert" onschliessen={() => (code_offen = null)} onweg={code_gezeigt.leeren}>
 	{#snippet links(weg)}
 		<button type="button" class="kopfknopf" onclick={weg}>Abbrechen</button>
 	{/snippet}
@@ -1121,7 +1122,7 @@
 	{/snippet}
 	{#if code_gezeigt.wert}
 		<div class="blatt-karte">
-			<CodeBearbeiten c={code_gezeigt.wert} platzhalter={b_gezeigt.wert?.name ?? ''} liste="vorrat-bekannte" onfertig={() => (code_offen = null)} />
+			<CodeBearbeiten vor_loeschen={(loeschen) => codeblatt.weg(loeschen)} c={code_gezeigt.wert} platzhalter={b_gezeigt.wert?.name ?? ''} liste="vorrat-bekannte" onfertig={() => (code_offen = null)} />
 		</div>
 	{/if}
 </Formblatt>

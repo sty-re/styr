@@ -23,6 +23,7 @@
 
 	type Code = PageData['codes'][number];
 	let suche = $state('');
+	let codeblatt: Formblatt;
 	let offen = $state<string | null>(null);
 	const code_offen = $derived(data.codes.find((c) => c.id === offen) ?? null);
 	/** Fürs Blatt: bleibt stehen, bis es hinausgefahren ist. */
@@ -93,7 +94,7 @@
 	</section>
 </Seite>
 
-<Formblatt fragt ruht="unveraendert" offen={code_offen !== null} titel={gezeigt.wert?.name ?? ''} klein onschliessen={() => (offen = null)} onweg={gezeigt.leeren}>
+<Formblatt bind:this={codeblatt} fragt ruht="unveraendert" offen={code_offen !== null} titel={gezeigt.wert?.name ?? ''} klein onschliessen={() => (offen = null)} onweg={gezeigt.leeren}>
 	{#snippet links(weg)}
 		<button type="button" class="kopfknopf" onclick={weg}>Abbrechen</button>
 	{/snippet}
@@ -119,7 +120,7 @@
 		<p class="blatt-fussnote">Umbenennen gilt überall. Gehört der Code zu etwas anderem, unten bei „Gehört zu“ eintragen.</p>
 		<div class="blatt-karte">
 			{#key c.id}
-				<CodeBearbeiten {c} platzhalter={c.name} liste="codes-bekannte" onfertig={() => (offen = null)} />
+				<CodeBearbeiten vor_loeschen={(loeschen) => codeblatt.weg(loeschen)} {c} platzhalter={c.name} liste="codes-bekannte" onfertig={() => (offen = null)} />
 			{/key}
 		</div>
 	{/if}

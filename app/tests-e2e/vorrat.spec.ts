@@ -292,6 +292,20 @@ test('bei größter Schrift bleibt die ganze Wischaktion lesbar', async ({ page 
 	})).toBe(true);
 });
 
+test('Code löschen fragt vor dem Verlust einer geänderten Menge', async ({ page }) => {
+	await oeffnen(page, '/vorrat');
+	await page.getByRole('button', { name: /^Spaghetti .*ändern$/ }).last().click();
+	await page.getByRole('dialog', { name: 'Spaghetti', exact: true }).getByRole('button', { name: /Spaghetti n.5/ }).click();
+	const code = page.getByRole('dialog', { name: 'Spaghetti n.5' });
+	const menge = code.getByRole('textbox', { name: 'Ein Scan zählt' });
+	await menge.fill('800 g');
+	await code.getByRole('button', { name: 'Code löschen' }).click();
+	const weiter = page.getByRole('button', { name: 'Weiter bearbeiten' });
+	await expect(weiter).toBeVisible();
+	await weiter.click();
+	await expect(menge).toHaveValue('800 g');
+});
+
 test('Der Hauscode markiert die Vorgabe und behält die Eingabe nach einem Fehler', async ({ page, erwartete_fehler }) => {
 	erwartete_fehler.push(/status of 400/);
 	await oeffnen(page, '/vorrat');

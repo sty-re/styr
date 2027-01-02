@@ -2,8 +2,8 @@
 	/**
 	 * Einen bekannten Code bearbeiten: Foto, „Ein Scan zählt“, „Gehört zu“
 	 * und „Code löschen“ mit Rückgängig (styr-intern #68, als Komponente seit
-	 * 2026-12-06). Steht im Blatt „Vorrat ändern“ und im Blatt der Seite
-	 * /vorrat/codes; beide Seiten haben die Aktionen aus
+	 * 2026-12-06). Steht in einem eigenen Blatt über dem Vorrat und
+	 * auf /vorrat/codes; beide Seiten haben die Aktionen aus
 	 * lib/server/codes.ts, deshalb geht das Formular an `?/code_aendern`.
 	 *
 	 * Der Knopf „Sichern“ steht im Kopf des Formblatts. Die Zeilen tragen dessen
@@ -21,6 +21,7 @@
 		c,
 		platzhalter,
 		liste,
+		vor_loeschen,
 		onfertig
 	}: {
 		c: { id: string; code: string; foto: Foto | null; menge: number; einheit: string };
@@ -28,6 +29,7 @@
 		platzhalter: string;
 		/** `id` einer `<datalist>` mit bekannten Namen. */
 		liste: string;
+		vor_loeschen: (loeschen: () => void) => void;
 		onfertig: () => void;
 	} = $props();
 
@@ -75,7 +77,11 @@
 	</label>
 	{#if fehler}<p class="blatt-fussnote blatt-fehler" role="alert">{fehler}</p>{/if}
 	<div class="code-knoepfe">
-		<button type="submit" class="textknopf treffziel rot" formaction="?/code_loeschen" formnovalidate>Code löschen</button>
+		<button type="submit" class="textknopf treffziel rot" formaction="?/code_loeschen" formnovalidate onclick={(e) => {
+			e.preventDefault();
+			const knopf = e.currentTarget;
+			vor_loeschen(() => knopf.form?.requestSubmit(knopf));
+		}}>Code löschen</button>
 	</div>
 </form>
 
