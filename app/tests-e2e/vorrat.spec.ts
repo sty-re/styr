@@ -115,6 +115,37 @@ test('„Rückgängig“ geht auch, solange das Blatt offen ist', async ({ page 
 test.describe('Mit langsamer Antwort', () => {
 	test.use({ serviceWorkers: 'block' });
 
+	test('Eine späte Antwort schließt nicht das nächste Vorratsblatt', async ({ page }) => {
+		await oeffnen(page, '/vorrat');
+		let weiter!: () => void;
+		const warten = new Promise<void>((ok) => (weiter = ok));
+		const weg = /\/vorrat\?\/bearbeiten/;
+		await page.route(weg, async (r) => {
+			await warten;
+			await r.continue();
+		});
+		const frage = page.waitForRequest(weg);
+		const antwort = page.waitForResponse(weg);
+		await page.getByRole('button', { name: /^Mehl .*ändern$/ }).click();
+		const mehl = page.getByRole('dialog', { name: 'Mehl' });
+		const eier = page.getByRole('dialog', { name: 'Eier' });
+		const feld = eier.getByRole('textbox', { name: 'Mindestmenge' });
+		try {
+			await mehl.getByRole('button', { name: 'Sichern' }).click();
+			await frage;
+			await page.keyboard.press('Escape');
+			await expect(mehl).toBeHidden();
+			await page.getByRole('button', { name: /^Eier .*ändern$/ }).click();
+			await feld.fill('11');
+		} finally {
+			weiter();
+		}
+		await antwort;
+		await still(page);
+		await expect(feld).toHaveValue('11');
+		await expect(eier).toBeVisible();
+	});
+
 	test('wer gleich weitergeht, bleibt dort, und gezählt ist es trotzdem', async ({ page }) => {
 		await oeffnen(page, '/vorrat');
 		await page.route(/\/vorrat\?\/aendern/, async (r) => {

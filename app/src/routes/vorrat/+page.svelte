@@ -29,7 +29,7 @@
 	import Symbol from '#lib/components/Symbol.svelte';
 	import Wischzeile from '#lib/components/Wischzeile.svelte';
 	import { geloescht_melden, zuruecknehmen } from '#lib/rueckgaengig';
-	import { NEU, aktion_rufen, keine_verbindung, netz_sicher, neu_laden, uebernehmen as daten_uebernehmen, zur_anmeldung } from '#lib/netz';
+	import { NEU, aktion_rufen, blatt_sichern, keine_verbindung, netz_sicher, neu_laden, uebernehmen as daten_uebernehmen, zur_anmeldung } from '#lib/netz';
 	import { zuletzt } from '#lib/zuletzt.svelte';
 	import { hinweis_zeigen } from '#lib/hinweis.svelte';
 	import { langer_druck } from '#lib/druck';
@@ -946,7 +946,7 @@
 			id="vorratsformular"
 			method="POST"
 			action="?/bearbeiten"
-			use:enhance={netz_sicher(
+			use:enhance={blatt_sichern(
 				() => `„${b.name}“`,
 				async (eingang) => {
 					const { result } = eingang;
@@ -1148,7 +1148,7 @@
 			id="packungsformular"
 			method="POST"
 			action="?/charge_sichern"
-			use:enhance={netz_sicher(
+			use:enhance={blatt_sichern(
 				() => `„${z.name}“`,
 				async (eingang) => {
 					const { result } = eingang;
@@ -1251,7 +1251,7 @@
 		id="ohnecodeformular"
 		method="POST"
 		action="?/hinzufuegen"
-		use:enhance={netz_sicher(
+		use:enhance={blatt_sichern(
 			() => `„${eingabe.trim()}“`,
 			async (eingang) => {
 				const { result } = eingang;
@@ -1343,7 +1343,7 @@
 			id="eingangsformular"
 			method="POST"
 			action={e_kamera ? pfad('/vorrat/station?/zuordnen') : '?/eingang_zuordnen'}
-			use:enhance={netz_sicher('Der Eingang', async (eingang) => {
+			use:enhance={blatt_sichern('Der Eingang', async (eingang) => {
 				const { result } = eingang;
 				if (result.type === 'failure') {
 					e_fehler = String((result.data as { fehler?: string } | undefined)?.fehler ?? 'Das hat nicht geklappt.');

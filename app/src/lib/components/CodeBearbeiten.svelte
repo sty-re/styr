@@ -10,7 +10,7 @@
 	 * Klassen (`blatt-zeile`, `blatt-feld`).
 	 */
 	import { enhance } from '$app/forms';
-	import { netz_sicher, neu_laden, uebernehmen } from '#lib/netz';
+	import { blatt_sichern, neu_laden, uebernehmen } from '#lib/netz';
 	import { zuruecknehmen } from '#lib/rueckgaengig';
 	import { hinweis_zeigen } from '#lib/hinweis.svelte';
 	import { menge_genau } from '#lib/menge';
@@ -42,7 +42,7 @@
 	class="code-form"
 	method="POST"
 	action="?/code_aendern"
-	use:enhance={netz_sicher(`Der Code ${c.code}`, async (eingang) => {
+	use:enhance={blatt_sichern(`Der Code ${c.code}`, async (eingang) => {
 		const { result } = eingang;
 		if (result.type === 'failure') {
 			fehler = String((result.data as { fehler?: string } | undefined)?.fehler ?? 'Das hat nicht geklappt.');

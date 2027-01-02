@@ -250,6 +250,42 @@ export function netz_sicher(
 	};
 }
 
+/**
+ * Die Antwort gehört zu diesem offenen Blatt. Kam inzwischen ein anderes, dürfen wir
+ * weder seine Eingaben entfernen noch den alten Fehler hineinschreiben. Der Vorrat
+ * selbst bekommt die Änderung beim Nachladen trotzdem mit.
+ */
+export function blatt_sichern(was: string | (() => string), nachher: Nachher, zustand?: string, dazu?: Dazu): SubmitFunction {
+	return async (hinaus) => {
+		const { formElement: form, submitter } = hinaus;
+		if (form.inert) return hinaus.cancel();
+		const dialog = form.closest('dialog');
+		let vorbei = false;
+		const danach = await netz_sicher(was, async (eingang) => {
+			if (!vorbei && form.isConnected && dialog?.open) return nachher(eingang);
+			if (!unten_zeigen(eingang.result)) await uebernehmen(eingang, { reset: false });
+		}, zustand, dazu)(hinaus);
+		if (!danach) return;
+		// Nach dem Absenden kann kein weiterer Buchstabe mehr mit. Abbrechen bleibt erreichbar.
+		form.inert = true;
+		submitter?.setAttribute('aria-disabled', 'true');
+		function freigeben() {
+			dialog?.removeEventListener('close', geschlossen);
+			form.inert = false;
+			submitter?.removeAttribute('aria-disabled');
+		}
+		function geschlossen() {
+			vorbei = true;
+			freigeben();
+		}
+		dialog?.addEventListener('close', geschlossen);
+		return (eingang) => {
+			if (!vorbei) freigeben();
+			return danach(eingang);
+		};
+	};
+}
+
 /** Sagt der Seite, solange ein Formular unterwegs ist, damit sie es zeigen kann. */
 export const mit_anzeige =
 	(zeigen: (unterwegs: boolean) => void, absenden: SubmitFunction): SubmitFunction =>

@@ -188,6 +188,9 @@ stimmt, nichts läuft quer über. iPhone im Vergleich unverändert.
   Zurückwischen und der Tipp daneben fragen vor dem Verlust einer Eingabe
   „Änderungen verwerfen“ oder „Weiter bearbeiten“. Was sofort gilt,
   etwa ein neues Produktfoto, löst die Frage nicht aus.
+- **Beim Sichern im Vorrat** warten die Felder und der Knopf auf die
+  Antwort. Abbrechen bleibt erreichbar. Eine späte Antwort lädt die
+  Daten nach, ohne das nächste Blatt zu schließen.
 - **Packungen und Codes** haben jeweils ein eigenes Formular über dem
   Vorrat. Wer dort eine Menge sichert oder verwirft, behält die Eingaben
   im Blatt darunter. Auch nach einer Wägung bleiben Änderungen offen.
