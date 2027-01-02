@@ -4,8 +4,7 @@
 	import Seite from '#lib/components/Seite.svelte';
 	import Seitenkopf from '#lib/components/Seitenkopf.svelte';
 	import ZurueckLeiste from '#lib/components/ZurueckLeiste.svelte';
-	import Blatt from '#lib/components/Blatt.svelte';
-	import Aktionsblatt from '#lib/components/Aktionsblatt.svelte';
+	import Formblatt from '#lib/components/Formblatt.svelte';
 	import Schalter from '#lib/components/Schalter.svelte';
 	import { hinweis_zeigen } from '#lib/hinweis.svelte';
 	import { NEU, mit_anzeige, netz_sicher, uebernehmen } from '#lib/netz';
@@ -119,8 +118,6 @@
 	let plan_liste = $state(true);
 	let plan_fehler: string | null = $state(null);
 	let plan_sendet = $state(false);
-	/** „Änderungen verwerfen?“ am offenen Planblatt. */
-	let frage = $state(false);
 
 	const wochen = $derived([
 		{ name: 'Diese Woche', tage: Array.from({ length: 7 }, (_, i) => tag_verschieben(data.montag, i)) },
@@ -137,11 +134,6 @@
 		plan_offen = true;
 	}
 
-	function plan_schliessen() {
-		if (plan_tag !== null) frage = true;
-		else plan_offen = false;
-	}
-
 	/* „Was ist verbraucht?“ nach dem Kochen (2026-12-14). Wer über die
 	   Kachel unter Heute kam, ist danach wieder dort. */
 	let verbrauch: VerbrauchBlatt | undefined = $state();
@@ -155,7 +147,7 @@
 		// Kommt nur eine neue Zahl Portionen, bleibt er offen: Vielleicht ging er eben erst auf.
 		// Bei einem anderen Rezept geht alles zu: „Ansehen“ unten führt auch über ein offenes
 		// Blatt hinweg dorthin, und „Auf den Plan“ plante sonst das falsche.
-		if (from?.params?.id !== to?.params?.id) kochen = plan_offen = frage = nach_zutat = false;
+		if (from?.params?.id !== to?.params?.id) kochen = plan_offen = nach_zutat = false;
 		// „Mitkochen“ unter Heute führt gleich in den Kochmodus. Die Adresse
 		// danach ohne Zusatz, sonst öffnete ihn auch jedes Neuladen.
 		if (page.url.searchParams.has('kochen')) {
@@ -173,11 +165,6 @@
 			void verbrauch?.oeffnen();
 		}
 	});
-
-	function verwerfen() {
-		plan_offen = false;
-		frage = false;
-	}
 
 	/* --- Einkaufen -------------------------------------------------- */
 	let einkaufsformular: HTMLFormElement | undefined = $state();
@@ -489,9 +476,9 @@
 />
 
 <!-- --- Blatt: Auf den Plan --- -->
-<Blatt offen={plan_offen} titel="Auf den Plan" klein onschliessen={plan_schliessen}>
-	{#snippet links()}
-		<button type="button" class="kopfknopf" onclick={plan_schliessen}>Abbrechen</button>
+<Formblatt fragt offen={plan_offen} titel="Auf den Plan" klein ruht={plan_tag === null || plan_sendet} onschliessen={() => (plan_offen = false)}>
+	{#snippet links(weg)}
+		<button type="button" class="kopfknopf" onclick={weg}>Abbrechen</button>
 	{/snippet}
 	{#snippet rechts()}
 		<button type="submit" form="planformular" class="kopfknopf fett" disabled={plan_tag === null || plan_sendet}>
@@ -582,14 +569,7 @@
 		</p>
 		{#if plan_fehler}<p class="fussnote fehler" role="alert">{plan_fehler}</p>{/if}
 	</form>
-</Blatt>
-
-<Aktionsblatt
-	offen={frage}
-	aktionen={[{ text: 'Änderungen verwerfen', zerstoerend: true, tun: verwerfen }]}
-	abbrechen_text="Weiter bearbeiten"
-	onabbrechen={() => (frage = false)}
-/>
+</Formblatt>
 
 <style>
 	/* --- Kochbuch-Ansicht (2026-12-05) --- */

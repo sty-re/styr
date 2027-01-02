@@ -8,7 +8,7 @@
 	 * Was Styr nicht umrechnen kann („2 Zehen“ gegen „1 Knolle“), steht
 	 * darunter nur zur Frage, ob es leer ist.
 	 *
-	 * „Abbrechen“ fragt nicht nach: Es geht nichts verloren, die Kachel
+	 * Bei geänderten Mengen fragt „Abbrechen“ nach. Die Kachel
 	 * unter Heute bleibt stehen. Regeln und Buchung: lib/server/verbrauch.ts.
 	 */
 	import { menge_lesen } from '#lib/eingabe';
@@ -19,7 +19,7 @@
 	import { pfad } from '#lib/pfad';
 	import { danach_text, type Verbrauch } from '#lib/verbrauch';
 	import type { Abgebucht, Geoeffnet } from '#lib/server/verbrauch';
-	import Blatt from './Blatt.svelte';
+	import Formblatt from './Formblatt.svelte';
 	import Symbol from './Symbol.svelte';
 
 	let {
@@ -134,9 +134,9 @@
 	}
 </script>
 
-<Blatt {offen} titel="Verbraucht" klein onschliessen={schliessen}>
-	{#snippet links()}
-		<button type="button" class="kopfknopf" onclick={schliessen}>Abbrechen</button>
+<Formblatt fragt {offen} titel="Verbraucht" klein onschliessen={schliessen}>
+	{#snippet links(weg)}
+		<button type="button" class="kopfknopf" onclick={weg}>Abbrechen</button>
 	{/snippet}
 	{#snippet rechts()}
 		<button type="button" class="kopfknopf fett" disabled={!etwas || sendet} onclick={() => abbuchen()}>Abbuchen</button>
@@ -187,7 +187,7 @@
 	{/if}
 
 	<button type="button" class="nichts" disabled={sendet} onclick={() => abbuchen(true)}>Nichts abbuchen</button>
-</Blatt>
+</Formblatt>
 
 <style>
 	ul {

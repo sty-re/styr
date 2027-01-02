@@ -124,3 +124,14 @@ test('Portionen: Mengen rechnen mit, der Kochmodus auch, das Rezept bleibt', asy
 	await rezept_oeffnen(page, 'Pfannkuchen');
 	await expect(mehl).toContainText('250 g');
 });
+
+test('Die geänderte Menge bleibt beim Weiterbearbeiten im Blatt', async ({ page }) => {
+	await rezept_oeffnen(page, 'Pfannkuchen');
+	await page.getByRole('button', { name: 'Nach einer Zutat rechnen' }).click();
+	const mehl = page.getByRole('textbox', { name: 'Mehl in g', exact: true });
+	await expect(mehl).toBeVisible();
+	await mehl.fill('500');
+	await page.getByRole('button', { name: 'Abbrechen' }).click();
+	await page.getByRole('button', { name: 'Weiter bearbeiten' }).click();
+	await expect(mehl).toHaveValue('500');
+});

@@ -18,7 +18,7 @@
 	import { hinweis_zeigen } from '#lib/hinweis.svelte';
 	import Aktionsblatt from '#lib/components/Aktionsblatt.svelte';
 	import Kontextmenue, { type Auswahl, type Eintrag } from '#lib/components/Kontextmenue.svelte';
-	import Blatt from '#lib/components/Blatt.svelte';
+	import Formblatt from '#lib/components/Formblatt.svelte';
 	import Eingabedialog from '#lib/components/Eingabedialog.svelte';
 	import { eingabe_zerlegen } from '#lib/eingabe';
 	import Seite from '#lib/components/Seite.svelte';
@@ -694,9 +694,9 @@
 	onschliessen={menue_zu}
 />
 
-<Blatt offen={zuordnen_offen} titel="Läden" klein onschliessen={() => (zuordnen_offen = false)}>
-	{#snippet links()}
-		<button type="button" class="kopfknopf" onclick={() => (zuordnen_offen = false)}>Abbrechen</button>
+<Formblatt fragt offen={zuordnen_offen} titel="Läden" klein onschliessen={() => (zuordnen_offen = false)}>
+	{#snippet links(weg)}
+		<button type="button" class="kopfknopf" onclick={weg}>Abbrechen</button>
 	{/snippet}
 	{#snippet rechts()}
 		<button type="button" class="kopfknopf fett" disabled={zuordnen_sendet} onclick={zuordnen_sichern}>Fertig</button>
@@ -726,7 +726,7 @@
 			</li>
 		{/each}
 	</ul>
-</Blatt>
+</Formblatt>
 
 <Kontextmenue
 	offen={dran_menue !== null}

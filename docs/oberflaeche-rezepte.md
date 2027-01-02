@@ -286,8 +286,8 @@ Kachel unter Heute ([VerbrauchBlatt.svelte](../app/src/lib/components/VerbrauchB
   Rezeptmenge zurück, null nimmt die Zeile heraus.
 - **„Sonst etwas leer?“** steht nur da, wenn es etwas gibt, dessen Einheit
   nicht passt. Nichts ist dort vorausgewählt.
-- **„Abbrechen“ fragt nicht nach:** Es geht nichts verloren, die Kachel
-  unter Heute bleibt.
+- **„Abbrechen“ fragt bei geänderten Mengen oder Häkchen nach.** Die Kachel
+  unter Heute bleibt, bis der Haushalt die Buchung abschließt.
 - **Der Knopf auf dem Foto** ist in beiden Erscheinungen hell mit dunkler
   Schrift. Er fehlt, wenn nichts vom Rezept im Vorrat steht. Ohne
   Rezeptfoto gibt es kein Schlussbild, dann bleibt die Kachel.

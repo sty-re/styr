@@ -2,6 +2,8 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2027-01-02: **Plan, Liste und Mengen.** Beim Abbrechen fragt Styr auch nach geänderten Mengen, Ladenzuordnungen und Freigaben. VoiceOver liest die Zutat samt Einheit vor.
+
 - 2027-01-02: **Testvorrat.** Die Beispieldaten enthalten gleich beim ersten Start Packungen mit Menge und Datum.
 
 - 2027-01-02: **Vorrat und Eingaben.** Ungesicherte Änderungen bleiben beim Schließen erhalten, bis du sie verwirfst. Packungen und Codes haben eigene Blätter. Ein Feld für Menge oder Name ist beim Öffnen gleich bereit.

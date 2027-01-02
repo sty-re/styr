@@ -393,9 +393,10 @@ springen: Der Tag liegt fast immer in dieser oder nächster Woche, also
 stehen diese vierzehn Tage als Chips da. Ein Punkt unter dem Tag heißt
 „da ist schon etwas geplant“; vergangene Tage sind gesperrt, „Danach“
 nimmt alles Spätere. Der Schalter „Fehlendes gleich auf die Liste“ steht
-an, wenn etwas fehlt, und darunter steht, was. Wer einen Tag gewählt
-hat und abbricht, wird gefragt (action-sheets.md: „Änderungen
-verwerfen“ / „Weiter bearbeiten“).
+an, wenn etwas fehlt, und darunter steht, was. Wer Tag oder Schalter ändert und
+dann abbricht, kann „Änderungen verwerfen“ oder „Weiter bearbeiten“
+wählen. Das gilt auch beim Umrechnen von Mengen, beim Zuordnen der
+Läden und für ungesicherte Freigaben.
 
 **„Bearbeiten“** ist ebenfalls ein Blatt: Name, Portionen mit − und +,
 darunter rot „Rezept löschen“ mit Rückfrage. Die aufklappbare Zeile

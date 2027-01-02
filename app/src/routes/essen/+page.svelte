@@ -19,7 +19,7 @@
 	import { stelle_halten } from '#lib/stelle';
 	import { pfad } from '#lib/pfad';
 	import { zuletzt } from '#lib/zuletzt.svelte';
-	import Blatt from '#lib/components/Blatt.svelte';
+	import Formblatt from '#lib/components/Formblatt.svelte';
 	import Zahlfeld from '#lib/components/editor/Zahlfeld.svelte';
 	import Kontextmenue, { type Eintrag } from '#lib/components/Kontextmenue.svelte';
 	import type { PageData, ActionData } from './$types';
@@ -409,7 +409,7 @@
 	{/if}
 </Seite>
 
-<Blatt offen={fuer !== null} titel={fuer_gezeigt.wert?.name ?? ''} klein onschliessen={portionen_sichern} onweg={fuer_gezeigt.leeren}>
+<Formblatt tippen offen={fuer !== null} titel={fuer_gezeigt.wert?.name ?? ''} klein onschliessen={portionen_sichern} onweg={fuer_gezeigt.leeren}>
 	{#snippet rechts()}
 		<button type="button" class="kopfknopf fett" onclick={portionen_sichern}>Fertig</button>
 	{/snippet}
@@ -425,7 +425,7 @@
 			<span class="wort">{zahl === 1 ? 'Portion' : 'Portionen'}</span>
 		</Zahlfeld>
 	{/if}
-</Blatt>
+</Formblatt>
 
 <Kontextmenue
 	offen={menue !== null}

@@ -7,7 +7,7 @@
 	import Aktionsblatt from '#lib/components/Aktionsblatt.svelte';
 	import { STANDARD, FELDER, stand } from '#lib/ha_freigaben';
 	import HaFreigaben from '#lib/components/HaFreigaben.svelte';
-	import Blatt from '#lib/components/Blatt.svelte';
+	import Formblatt from '#lib/components/Formblatt.svelte';
 	import { BEREICHE, bereich_name, type ApiBereich } from '#lib/schluesselbereiche';
 	import type { ActionData, PageData } from './$types';
 
@@ -257,9 +257,9 @@
 	<input type="hidden" name="id" value={widerruf_id} />
 </form>
 
-<Blatt offen={blatt_offen} titel="Neuer Schlüssel" klein onschliessen={() => (blatt_offen = false)}>
-	{#snippet links()}
-		<button type="button" class="kopfknopf" onclick={() => (blatt_offen = false)}>Abbrechen</button>
+<Formblatt fragt offen={blatt_offen} titel="Neuer Schlüssel" klein tippen onschliessen={() => (blatt_offen = false)}>
+	{#snippet links(weg)}
+		<button type="button" class="kopfknopf" onclick={weg}>Abbrechen</button>
 	{/snippet}
 	{#snippet rechts()}
 		<button type="submit" form="neuer-schluessel-form" class="kopfknopf fett">Anlegen</button>
@@ -301,11 +301,11 @@
 			</p>
 		{/if}
 	</form>
-</Blatt>
+</Formblatt>
 
-<Blatt offen={ziel !== null} titel="Home Assistant" onschliessen={() => (ziel = null)}>
-	{#snippet links()}
-		<button type="button" class="kopfknopf" onclick={() => (ziel = null)}>Abbrechen</button>
+<Formblatt fragt offen={ziel !== null} titel="Home Assistant" ruht="unveraendert" onschliessen={() => (ziel = null)}>
+	{#snippet links(weg)}
+		<button type="button" class="kopfknopf" onclick={weg}>Abbrechen</button>
 	{/snippet}
 	{#snippet rechts()}
 		<button type="submit" form="ha-freigaben" class="kopfknopf fett">Sichern</button>
@@ -323,7 +323,7 @@
 			</form>
 		{/key}
 	{/if}
-</Blatt>
+</Formblatt>
 
 <Aktionsblatt
 	offen={widerrufen !== null}

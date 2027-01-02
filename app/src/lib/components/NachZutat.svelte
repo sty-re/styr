@@ -9,7 +9,7 @@
 	import { einheit_fuer, zahl_zeigen } from '#lib/menge';
 	import { ganz_markieren } from '#lib/nach_dem_tipp';
 	import { faktor_nach_zutat, menge_umrechnen } from '#lib/portionen';
-	import Blatt from './Blatt.svelte';
+	import Formblatt from './Formblatt.svelte';
 
 	type Zutat = { id: string; bezeichnung: string; menge: number | null; einheit: string | null; skaliert: boolean };
 	let {
@@ -41,9 +41,9 @@
 	}
 </script>
 
-<Blatt {offen} titel="{zahl_zeigen(Math.round(neu * 10) / 10)} {neu === 1 ? 'Portion' : 'Portionen'}" klein {onschliessen}>
-	{#snippet links()}
-		<button type="button" class="kopfknopf" onclick={onschliessen}>Abbrechen</button>
+<Formblatt fragt {offen} titel="{zahl_zeigen(Math.round(neu * 10) / 10)} {neu === 1 ? 'Portion' : 'Portionen'}" klein {onschliessen}>
+	{#snippet links(weg)}
+		<button type="button" class="kopfknopf" onclick={weg}>Abbrechen</button>
 	{/snippet}
 	{#snippet rechts()}
 		<button type="button" class="kopfknopf fett" disabled={!geht} onclick={() => onwahl(neu)}>Rechnen</button>
@@ -71,7 +71,7 @@
 			</li>
 		{/each}
 	</ul>
-</Blatt>
+</Formblatt>
 
 <style>
 	ul {
