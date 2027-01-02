@@ -54,16 +54,19 @@
 	/* Nie allein tragend. color.md > Inclusive color: "Avoid relying
 	   solely on color to differentiate between objects, indicate
 	   interactivity, or communicate essential information." */
-	--signal-gut: #17541f; /* 8.1:1 – genug da */
-	--signal-knapp: #8a4200; /* 6.1:1 – geht zur Neige */
-	--signal-leer: #9b1c1c; /* 7.5:1 – alle / abgelaufen */
-	--signal-gut-flaeche: #2f9e44;
-	--signal-knapp-flaeche: #e57000;
-	--signal-leer-flaeche: #d13438;
+	--schwere-behoben: #17541f; /* 8.1:1 – genug da */
+	--schwere-warnung: #a14d00; /* 5,3:1 – geht zur Neige */
+	--schwere-kritisch: #c4161c; /* 5,4:1 – alle / abgelaufen */
+	--schwere-kritisch-leise: #fde8e8;
+	--schwere-warnung-leise: #fdf0e1;
+	--erledigt: #237e37; /* Weiß darauf 5,1:1, auch im Dunkeln. */
+	--schwere-behoben-flaeche: #2f9e44;
+	--schwere-warnung-flaeche: #e57000;
+	--schwere-kritisch-flaeche: #d13438;
 	/* Schrift auf den Flächen, für Meldekarten (Scanner, 2026-12-06).
 	   Grau darauf war kaum lesbar. Knapp 5.4:1, leer 4.9:1. */
-	--text-auf-knapp: #1c1c1e;
-	--text-auf-leer: #ffffff;
+	--text-auf-warnung: #1c1c1e;
+	--text-auf-kritisch: #ffffff;
 	/* Grund zerstörender Aktionen (Wischen → Löschen), Schrift weiß:
 	   4.9:1. Gilt auch im Dunkeln – das helle Rot der Füllstände trüge
 	   Weiß dort nur mit 2.8:1 (Issue #44). */
@@ -181,16 +184,17 @@
 		--ruhend: #2c2c2e;
 		--ruhend-inhalt: #8e8e93;
 
-		--signal-gut: #6fd97e;
-		--signal-knapp: #ffab4d;
-		--signal-leer: #ff6b6b;
+		--schwere-behoben: #6fd97e;
+		--schwere-warnung: #ffb340;
+		--schwere-kritisch: #ff6961;
 		/* Die Flaechen (Fuellstandsbalken) brauchen im Dunkeln mehr
 		   Helligkeit als auf Weiss, sonst verschwinden sie im Grund. */
-		--signal-gut-flaeche: #51cf66;
-		--signal-knapp-flaeche: #ff922b;
-		--signal-leer-flaeche: #ff6b6b;
-		--text-auf-knapp: #1c1c1e; /* 7.6:1 */
-		--text-auf-leer: #1c1c1e; /* 6.1:1 */
+		--schwere-kritisch-leise: #3a1517;
+		--schwere-warnung-leise: #3a2810;
+		--schwere-behoben-flaeche: #51cf66;
+		--schwere-warnung-flaeche: #ff922b;
+		--schwere-kritisch-flaeche: #ff6b6b;
+		--text-auf-kritisch: #1c1c1e; /* 6.1:1 */
 
 		--schatten-schwebend: 0 1px 3px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.5);
 	}
@@ -497,6 +501,11 @@ html.zeiger :focus-visible:not(input, textarea, select) {
 }
 
 /* --- Wiederkehrende Bausteine --------------------------------------------- */
+
+/* Die roten Zeilen und Fehlermeldungen im Blatt. */
+.blatt :is(.blatt-rot, .blatt-fehler) {
+	--signal-leer: var(--schwere-kritisch);
+}
 
 /* Kleine Knöpfe nutzen die Luft ringsum. Nur das fehlende Stück
    ergänzen, damit sich benachbarte Ziele nicht überdecken. */

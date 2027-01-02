@@ -51,8 +51,8 @@ describe('Akzentfarben', () => {
 		expect(kontrast(a.dunkel.akzent, '#2c2c2e')).toBeGreaterThanOrEqual(6.5);
 		expect(kontrast(a.dunkel.akzent, a.dunkel.leise)).toBeGreaterThanOrEqual(6.5);
 		// Getönte Flächen (Essen heute): die Signale bleiben darauf lesbar.
-		for (const signal of ['#8a4200', '#17541f']) expect(kontrast(signal, a.hell.leise)).toBeGreaterThanOrEqual(4.5);
-		for (const signal of ['#ffab4d', '#6fd97e']) expect(kontrast(signal, a.dunkel.leise)).toBeGreaterThanOrEqual(4.5);
+		for (const signal of ['#a14d00', '#17541f']) expect(kontrast(signal, a.hell.leise)).toBeGreaterThanOrEqual(4.5);
+		for (const signal of ['#ffb340', '#6fd97e']) expect(kontrast(signal, a.dunkel.leise)).toBeGreaterThanOrEqual(4.5);
 		// Erhöhter Kontrast.
 		expect(kontrast(a.kontrast_hell, '#ffffff')).toBeGreaterThanOrEqual(10);
 		expect(kontrast(a.kontrast_dunkel, '#1c1c1e')).toBeGreaterThanOrEqual(10);

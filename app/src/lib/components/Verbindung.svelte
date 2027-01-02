@@ -42,8 +42,8 @@
 		padding: 3px 10px;
 		/* Bricht der Text um, bleibt es ein Schild und wird kein Ei. */
 		border-radius: var(--radius-innen);
-		background: color-mix(in srgb, var(--signal-knapp) 12%, transparent);
-		color: var(--signal-knapp);
+		background: var(--schwere-warnung-leise);
+		color: var(--schwere-warnung);
 		font-size: var(--fussnote);
 		font-weight: 500;
 	}

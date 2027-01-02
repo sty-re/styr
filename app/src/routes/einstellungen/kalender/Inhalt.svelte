@@ -184,7 +184,7 @@
 	}
 
 	.rot {
-		color: var(--signal-leer);
+		color: var(--schwere-kritisch);
 	}
 
 	.wert {

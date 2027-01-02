@@ -124,7 +124,7 @@ label.auf-zeile {
 }
 
 .auf-text.rot {
-	color: var(--signal-leer);
+	color: var(--schwere-kritisch);
 }
 
 .auf-text:disabled {

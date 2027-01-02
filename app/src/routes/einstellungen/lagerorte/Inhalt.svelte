@@ -406,7 +406,7 @@
 		background: none;
 		border: none;
 		padding: 0;
-		color: var(--signal-leer);
+		color: var(--schwere-kritisch);
 		cursor: pointer;
 		min-width: var(--treffflaeche-eng);
 		align-items: center;
@@ -452,6 +452,6 @@
 		padding: var(--raum-2) var(--raum-4) 0;
 	}
 	.fehler {
-		color: var(--signal-leer);
+		color: var(--schwere-kritisch);
 	}
 </style>

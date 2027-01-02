@@ -535,7 +535,7 @@
 
 	/* „verbraucht Lauch · heute“ (styr-intern #86) in der Farbe von „bald“ auf der Vorratsseite. */
 	.hinweis .bald {
-		color: var(--signal-knapp);
+		color: var(--schwere-warnung);
 	}
 
 	.leer {

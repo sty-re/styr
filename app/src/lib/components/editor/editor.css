@@ -46,7 +46,7 @@
 
 .ed-fraglich .ed-wert,
 .ed-fraglich .ed-zeile > :first-child {
-	color: var(--signal-knapp);
+	color: var(--schwere-warnung);
 }
 
 button.ed-zeile {
@@ -115,7 +115,7 @@ button.ed-zeile:active {
 }
 
 .ed-rot {
-	color: var(--signal-leer);
+	color: var(--schwere-kritisch);
 }
 
 /* Was man dazutun kann, in einer Reihe unter den Zeilen. */
@@ -196,7 +196,7 @@ button.ed-zeile:active {
 }
 
 .ed-fehler {
-	color: var(--signal-leer);
+	color: var(--schwere-kritisch);
 }
 
 @media (prefers-contrast: more) {

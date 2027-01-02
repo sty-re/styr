@@ -494,7 +494,7 @@
 	.rot,
 	.wert.rot,
 	.fehler {
-		color: var(--signal-leer);
+		color: var(--schwere-kritisch);
 	}
 
 	.fussnote {
@@ -504,7 +504,7 @@
 	}
 
 	.fussnote.fehler {
-		color: var(--signal-leer);
+		color: var(--schwere-kritisch);
 	}
 
 	.anleitung {

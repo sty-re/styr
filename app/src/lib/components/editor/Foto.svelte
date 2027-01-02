@@ -86,6 +86,6 @@
 		border-radius: var(--radius-rund);
 		font: inherit;
 		font-weight: 600;
-		color: var(--signal-leer);
+		color: var(--schwere-kritisch);
 	}
 </style>

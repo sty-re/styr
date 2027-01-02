@@ -2,6 +2,8 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2027-01-02: **Zustandsfarben.** Vorrat, Scanstation und Rezepteditor zeigen Warnungen und Fehler in denselben Farben. Die Zahl der fehlenden Zutaten ist auf Orange besser lesbar.
+
 - 2027-01-02: **Große Schrift.** Im Vorrat bleibt der Name neben oder über der Menge antippbar. Auch in der Einkaufsliste und in der Rezeptübersicht brechen lange Namen um.
 
 - 2027-01-02: **Kleine Knöpfe treffen.** Auch das Kreuz im Essensplan, das Minus bei den Lagerorten und die kleinen Aktionen in Listen und an der Scanstation lassen sich auf 44 × 44 px antippen.

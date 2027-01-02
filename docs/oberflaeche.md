@@ -104,11 +104,13 @@ indicate interactivity, or communicate essential information.“ Ein
 Vorrat, der zur Neige geht, bekommt deshalb Farbe **und** Füllstand
 **und** Text.
 
-**Weiße Schrift steht nie auf den Signalflächen.** Das helle Rot der
-Füllstände im Dunkeln (`#FF6B6B`) trägt Weiß nur mit 2,8:1. „Löschen“
-beim Wischen hat deshalb eine eigene Fläche, `--zerstoerend`, die in
-beiden Fassungen gleich bleibt (styr-intern #44). `tests/akzente.test.ts`
-liest die Werte aus `app.css` und rechnet die Paare nach.
+Rot für „alle“ und Fehler heißt `--schwere-kritisch`, Orange für
+„knapp“ `--schwere-warnung`, Grün für „genug da“ `--schwere-behoben`.
+Die kräftigen Flächen der Kamera und der Füllstände haben den Zusatz
+`-flaeche`. Auf Orange steht dunkle Schrift (5,39:1 hell, 7,62:1
+dunkel), auf Rot weiße bzw. dunkle Schrift (4,93:1 und 6,13:1).
+Weiß auf Grün nutzt `--erledigt` (5,11:1), Löschen beim Wischen
+`--zerstoerend`.
 
 **Fokus.** Der Ring (3 px Akzent, 2 px Abstand) liegt in Karten und
 Wischzeilen **innen**, weil deren `overflow: hidden` ihn außen
@@ -131,7 +133,7 @@ und Graphit. **Kein Rot, kein Grün:** Das sind die Personenfarben an
 der Plakette (`#d13438`, `#2f9e44`) und zugleich die Signale
 für *leer* und *genug da*. Ein gleichfarbiger Akzent würde beides
 entwerten. Terrakotta und Bernstein liegen nah an *knapp*
-(`--signal-knapp`); das ist hinnehmbar, weil Signale nie allein über
+(`--schwere-warnung`); das ist hinnehmbar, weil Signale nie allein über
 die Farbe sprechen (siehe „Farben“).
 
 **Vier Fassungen je Farbe**, wie bei jeder anderen Farbe der App:

@@ -290,7 +290,7 @@
 		color: var(--akzent);
 	}
 	.rot {
-		color: var(--signal-leer);
+		color: var(--schwere-kritisch);
 	}
 	.textknopf {
 		background: none;
@@ -333,6 +333,6 @@
 		padding: var(--raum-2) var(--raum-4) 0;
 	}
 	.fehler {
-		color: var(--signal-leer);
+		color: var(--schwere-kritisch);
 	}
 </style>

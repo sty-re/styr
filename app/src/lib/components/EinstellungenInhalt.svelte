@@ -400,7 +400,7 @@
 	}
 
 	.fehler {
-		color: var(--signal-leer);
+		color: var(--schwere-kritisch);
 	}
 
 	/*
@@ -482,7 +482,7 @@
 		border-radius: var(--radius);
 		/* Abmelden ist keine Zerstoerung, aber auch nichts, worauf man
 		   aus Versehen tippen soll – deshalb rot statt im Akzent. */
-		color: var(--signal-leer);
+		color: var(--schwere-kritisch);
 		font-size: var(--koerper);
 		font-weight: 500;
 		cursor: pointer;

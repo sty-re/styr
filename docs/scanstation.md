@@ -312,8 +312,8 @@ auf der Vorratsseite öffnet ein Blatt mit dem Kamerabild.
 - **„Stattdessen einräumen“:** Meldet der Scanner bei einem bekannten
   Code „keins mehr da“, bucht ein Tipp auf diesen Knopf denselben Code
   als Einräumen.
-- **Meldekarten** haben Schrift in `--text-auf-knapp` bzw.
-  `--text-auf-leer` (`app.css`), nicht mehr Grau auf Orange. Beim
+- **Meldekarten** haben Schrift in `--text-auf-warnung` bzw.
+  `--text-auf-kritisch` (`app.css`), nicht mehr Grau auf Orange. Beim
   Öffnen des Scanners ist die Meldung vom letzten Mal weg.
 - **Erkennung:** Hat der Browser `BarcodeDetector` mit EAN, Code 128,
   QR und Data Matrix, nimmt Styr den (Chrome am Mac). Sonst die

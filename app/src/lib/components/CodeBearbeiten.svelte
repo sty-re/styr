@@ -109,6 +109,6 @@
 		font-weight: 600;
 	}
 	.textknopf.rot {
-		color: var(--signal-leer);
+		color: var(--schwere-kritisch);
 	}
 </style>

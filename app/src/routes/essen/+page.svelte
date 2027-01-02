@@ -474,7 +474,7 @@
 	}
 
 	.fehler {
-		color: var(--signal-leer);
+		color: var(--schwere-kritisch);
 	}
 
 	/* Steht unter der Überschrift „Noch besorgen“, beim Knopf. */
@@ -595,7 +595,7 @@
 
 	.ablauf {
 		font-size: var(--fussnote);
-		color: var(--signal-knapp);
+		color: var(--schwere-warnung);
 	}
 
 	.essen .titel.frei {
@@ -850,8 +850,8 @@
 	}
 
 	.marke.knapp {
-		color: var(--signal-knapp);
-		background: color-mix(in srgb, var(--signal-knapp) 12%, transparent);
+		color: var(--schwere-warnung);
+		background: var(--schwere-warnung-leise);
 	}
 
 	.marke.unklar {

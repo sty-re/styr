@@ -115,7 +115,7 @@
 		cursor: pointer;
 	}
 	.fehler {
-		color: var(--signal-leer);
+		color: var(--schwere-kritisch);
 		font-size: var(--unterzeile);
 	}
 </style>

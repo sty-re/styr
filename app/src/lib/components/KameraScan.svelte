@@ -525,12 +525,12 @@
 	/* Schrift in der Farbe, die auf der Fläche trägt; Grau las sich auf
 	   Orange kaum (2026-12-06). Kontraste in app.css. */
 	.karte.knapp {
-		background: var(--signal-knapp-flaeche);
-		color: var(--text-auf-knapp);
+		background: var(--schwere-warnung-flaeche);
+		color: var(--text-auf-warnung);
 	}
 	.karte.leer {
-		background: var(--signal-leer-flaeche);
-		color: var(--text-auf-leer);
+		background: var(--schwere-kritisch-flaeche);
+		color: var(--text-auf-kritisch);
 	}
 	.karte.knapp .klein,
 	.karte.leer .klein,
@@ -552,17 +552,17 @@
 	}
 	.haltbar-warnung,
 	.haltbar-aelter {
-		color: var(--signal-knapp);
+		color: var(--schwere-warnung);
 		font-weight: 600;
 	}
 	.haltbar-warnung.abgelaufen {
-		color: var(--signal-leer);
+		color: var(--schwere-kritisch);
 	}
 	.haltbar-datum {
 		color: var(--text-zweit);
 	}
 	.karte:has(.haltbar-warnung.abgelaufen) {
-		box-shadow: inset 0 0 0 2px var(--signal-leer-flaeche);
+		box-shadow: inset 0 0 0 2px var(--schwere-kritisch-flaeche);
 	}
 	.karte.zurueck strong,
 	.karte.zurueck .menge {
@@ -580,7 +580,7 @@
 		font-variant-numeric: tabular-nums;
 	}
 	.menge.ein {
-		color: var(--signal-gut);
+		color: var(--schwere-behoben);
 	}
 	.klein {
 		font-size: var(--unterzeile);

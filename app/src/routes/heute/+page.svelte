@@ -429,11 +429,11 @@
 	}
 
 	.text.gut {
-		color: var(--signal-gut);
+		color: var(--schwere-behoben);
 	}
 
 	.text.knapp {
-		color: var(--signal-knapp);
+		color: var(--schwere-warnung);
 	}
 
 	.leise {

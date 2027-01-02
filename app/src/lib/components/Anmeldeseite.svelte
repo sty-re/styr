@@ -110,7 +110,7 @@
 
 	.inhalt :global(.meldung) {
 		font-size: var(--unterzeile);
-		color: var(--signal-leer);
+		color: var(--schwere-kritisch);
 	}
 
 	.inhalt :global(.klein) {

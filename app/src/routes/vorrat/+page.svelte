@@ -1601,7 +1601,7 @@
 		font-size: var(--kopfzeile);
 		font-weight: 600;
 		line-height: 1.3;
-		color: var(--signal-knapp);
+		color: var(--schwere-warnung);
 	}
 	.eingang-zeile {
 		display: flex;
@@ -1674,10 +1674,10 @@
 		text-align: right;
 	}
 	.packung-frist.bald {
-		color: var(--signal-knapp);
+		color: var(--schwere-warnung);
 	}
 	.packung-frist.ueber {
-		color: var(--signal-leer);
+		color: var(--schwere-kritisch);
 		font-weight: 600;
 	}
 	.packung-nachtragen {
@@ -1886,7 +1886,7 @@
 	}
 
 	.zusammenfassung .warnung {
-		color: var(--signal-knapp);
+		color: var(--schwere-warnung);
 	}
 
 	.pfeil {
@@ -1983,11 +1983,11 @@
 		display: block;
 		margin-top: 2px;
 		font-size: var(--fussnote);
-		color: var(--signal-knapp);
+		color: var(--schwere-warnung);
 	}
 
 	.grund.dringend {
-		color: var(--signal-leer);
+		color: var(--schwere-kritisch);
 	}
 
 	.steht-drauf {
@@ -2071,13 +2071,13 @@
 	}
 
 	.marke.knapp {
-		color: var(--signal-knapp);
-		background: color-mix(in srgb, var(--signal-knapp) 12%, transparent);
+		color: var(--schwere-warnung);
+		background: var(--schwere-warnung-leise);
 	}
 
 	.marke.leer {
-		color: var(--signal-leer);
-		background: color-mix(in srgb, var(--signal-leer) 12%, transparent);
+		color: var(--schwere-kritisch);
+		background: var(--schwere-kritisch-leise);
 	}
 
 	.marke.liste {
@@ -2106,15 +2106,15 @@
 	}
 
 	.fuellung.gut {
-		background: var(--signal-gut-flaeche, var(--signal-gut));
+		background: var(--schwere-behoben-flaeche);
 	}
 
 	.fuellung.knapp {
-		background: var(--signal-knapp-flaeche, var(--signal-knapp));
+		background: var(--schwere-warnung-flaeche);
 	}
 
 	.fuellung.leer {
-		background: var(--signal-leer-flaeche, var(--signal-leer));
+		background: var(--schwere-kritisch-flaeche);
 	}
 
 	.haltbar {
@@ -2130,11 +2130,11 @@
 	}
 
 	.haltbar .bald {
-		color: var(--signal-knapp);
+		color: var(--schwere-warnung);
 	}
 
 	.haltbar .ueber {
-		color: var(--signal-leer);
+		color: var(--schwere-kritisch);
 		font-weight: 500;
 	}
 

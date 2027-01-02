@@ -867,10 +867,10 @@
 		opacity: 0;
 		background: transparent;
 	}
-	.blitz-gut::after { background: var(--signal-gut-flaeche); animation: blitz 0.9s ease-out; }
+	.blitz-gut::after { background: var(--schwere-behoben-flaeche); animation: blitz 0.9s ease-out; }
 	.blitz-akzent::after { background: var(--akzent); animation: blitz 0.9s ease-out; }
-	.blitz-knapp::after { background: var(--signal-knapp-flaeche); animation: blitz 0.9s ease-out; }
-	.blitz-leer::after { background: var(--signal-leer-flaeche); animation: blitz 0.9s ease-out; }
+	.blitz-knapp::after { background: var(--schwere-warnung-flaeche); animation: blitz 0.9s ease-out; }
+	.blitz-leer::after { background: var(--schwere-kritisch-flaeche); animation: blitz 0.9s ease-out; }
 	@keyframes blitz {
 		from { opacity: 0.35; }
 		to { opacity: 0; }
@@ -916,16 +916,16 @@
 		color: var(--text);
 	}
 	.modus.ein {
-		background: color-mix(in srgb, var(--signal-gut) 14%, transparent);
-		color: var(--signal-gut);
+		background: color-mix(in srgb, var(--schwere-behoben) 14%, transparent);
+		color: var(--schwere-behoben);
 	}
 	.modus.faktor {
 		background: var(--akzent-leise);
 		color: var(--akzent);
 	}
 	.modus.fehlt {
-		background: color-mix(in srgb, var(--signal-leer) 14%, transparent);
-		color: var(--signal-leer);
+		background: var(--schwere-kritisch-leise);
+		color: var(--schwere-kritisch);
 	}
 	.leistenknopf {
 		border: none;
@@ -980,12 +980,12 @@
 	.jetzt { font-size: var(--unterzeile); color: var(--text-zweit); }
 	.meldung { font-size: var(--unterzeile); margin: var(--raum-1) 0 var(--raum-2); }
 	/* Haltbarkeit nach dem Scan (styr-intern #84) */
-	.haltbar-warnung { font-size: var(--unterzeile); font-weight: 600; color: var(--signal-knapp); margin: var(--raum-1) 0 0; }
-	.haltbar-warnung.abgelaufen { font-size: 1.6em; color: var(--signal-leer); }
+	.haltbar-warnung { font-size: var(--unterzeile); font-weight: 600; color: var(--schwere-warnung); margin: var(--raum-1) 0 0; }
+	.haltbar-warnung.abgelaufen { font-size: 1.6em; color: var(--schwere-kritisch); }
 	.haltbar-datum { font-size: var(--unterzeile); color: var(--text-zweit); margin: var(--raum-1) 0 var(--raum-2); }
-	.karte:has(.haltbar-warnung.abgelaufen) { box-shadow: inset 0 0 0 3px var(--signal-leer-flaeche); }
-	.meldung.knapp { color: var(--signal-knapp); }
-	.meldung.leer { color: var(--signal-leer); }
+	.karte:has(.haltbar-warnung.abgelaufen) { box-shadow: inset 0 0 0 3px var(--schwere-kritisch-flaeche); }
+	.meldung.knapp { color: var(--schwere-warnung); }
+	.meldung.leer { color: var(--schwere-kritisch); }
 
 	.balken {
 		display: block;
@@ -997,9 +997,9 @@
 		max-width: 16rem;
 	}
 	.fuellung { display: block; height: 100%; border-radius: var(--radius-rund); }
-	.fuellung.gut { background: var(--signal-gut-flaeche); }
-	.fuellung.knapp { background: var(--signal-knapp-flaeche); }
-	.fuellung.leer { background: var(--signal-leer-flaeche); }
+	.fuellung.gut { background: var(--schwere-behoben-flaeche); }
+	.fuellung.knapp { background: var(--schwere-warnung-flaeche); }
+	.fuellung.leer { background: var(--schwere-kritisch-flaeche); }
 
 	.fuss {
 		margin-top: auto;
@@ -1021,8 +1021,8 @@
 		color: var(--text-dritt);
 	}
 	.ruhe .gross { font-size: var(--titel-2, 1.4rem); font-weight: 600; color: var(--text); margin: var(--raum-2) 0 0; }
-	.ruhe .gross.knapp { color: var(--signal-knapp); }
-	.ruhe .gross.leer { color: var(--signal-leer); }
+	.ruhe .gross.knapp { color: var(--schwere-warnung); }
+	.ruhe .gross.leer { color: var(--schwere-kritisch); }
 	.ruhe .gross.akzent { color: var(--akzent); }
 	.ruhe .klein { max-width: 22rem; margin-bottom: var(--raum-2); }
 
@@ -1120,7 +1120,7 @@
 		font-size: var(--fussnote);
 		cursor: pointer;
 	}
-	.fehler { color: var(--signal-leer); font-size: var(--unterzeile); margin: 0; }
+	.fehler { color: var(--schwere-kritisch); font-size: var(--unterzeile); margin: 0; }
 	.ziffern { font-variant-numeric: tabular-nums; }
 
 	.unten {

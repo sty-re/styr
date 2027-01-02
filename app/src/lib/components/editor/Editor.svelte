@@ -1177,7 +1177,7 @@
 		width: 11px;
 		height: 11px;
 		border-radius: 50%;
-		background: var(--signal-leer-flaeche);
+		background: var(--schwere-kritisch-flaeche);
 	}
 
 	.kopfknopf:active:not(:disabled) {
@@ -1253,7 +1253,7 @@
 	.meldung:not(:empty) {
 		padding-bottom: var(--raum-3);
 		font-size: var(--hinweis);
-		color: var(--signal-knapp);
+		color: var(--schwere-warnung);
 	}
 
 	.name {

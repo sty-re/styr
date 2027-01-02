@@ -151,7 +151,7 @@
 		white-space: nowrap;
 	}
 	.fehler {
-		color: var(--signal-leer);
+		color: var(--schwere-kritisch);
 		white-space: normal;
 		text-align: center;
 	}

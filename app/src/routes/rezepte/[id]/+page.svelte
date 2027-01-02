@@ -663,8 +663,8 @@
 		height: 18px;
 		padding: 0 5px;
 		border-radius: 9px;
-		background: var(--signal-knapp-flaeche);
-		color: #fff;
+		background: var(--schwere-warnung-flaeche);
+		color: var(--text-auf-warnung);
 		font-size: 11px;
 		font-weight: 700;
 		line-height: 18px;
@@ -678,7 +678,7 @@
 	}
 
 	.status.fehlt {
-		color: var(--signal-knapp);
+		color: var(--schwere-warnung);
 	}
 
 	.status.liste {
@@ -1074,7 +1074,7 @@
 	}
 
 	.fehler {
-		color: var(--signal-leer);
+		color: var(--schwere-kritisch);
 		font-size: var(--unterzeile);
 		padding: var(--raum-2) var(--raum-4) 0;
 	}

@@ -30,7 +30,7 @@
 		justify-content: space-between;
 		gap: var(--raum-4);
 		margin-top: var(--raum-2);
-		color: var(--signal-knapp);
+		color: var(--schwere-warnung);
 		font-size: 1.06rem;
 	}
 

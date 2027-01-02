@@ -226,12 +226,12 @@
 		width: 12px;
 		height: 12px;
 		border-radius: 50%;
-		background: var(--signal-leer-flaeche);
+		background: var(--schwere-kritisch-flaeche);
 		box-shadow: 0 0 0 2px var(--grund);
 	}
 
 	.nachsehen {
-		background: var(--signal-knapp-flaeche);
+		background: var(--schwere-warnung-flaeche);
 	}
 
 	/* Am Telefon steht der Text auf der Seite darunter. */

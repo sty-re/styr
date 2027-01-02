@@ -392,7 +392,7 @@
 	}
 
 	.rot {
-		color: var(--signal-leer);
+		color: var(--schwere-kritisch);
 	}
 
 	.wert {
@@ -436,11 +436,11 @@
 	}
 
 	.warnung {
-		color: var(--signal-knapp);
+		color: var(--schwere-warnung);
 	}
 
 	.fehler {
-		color: var(--signal-leer);
+		color: var(--schwere-kritisch);
 	}
 
 	.beispiel {

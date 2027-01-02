@@ -780,7 +780,7 @@
 	}
 
 	.fehler {
-		color: var(--signal-leer);
+		color: var(--schwere-kritisch);
 		font-size: var(--unterzeile);
 		margin: calc(var(--raum-4) * -1) 0 var(--raum-4);
 	}

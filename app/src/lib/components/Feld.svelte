@@ -76,7 +76,7 @@
 	}
 
 	input[aria-invalid='true'] {
-		border-color: var(--signal-leer);
+		border-color: var(--schwere-kritisch);
 	}
 
 	.text {
@@ -86,6 +86,6 @@
 	}
 
 	.fehler {
-		color: var(--signal-leer);
+		color: var(--schwere-kritisch);
 	}
 </style>

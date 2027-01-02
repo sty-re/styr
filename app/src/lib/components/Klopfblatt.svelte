@@ -200,7 +200,7 @@
 		border-radius: 50%;
 		display: grid;
 		place-items: center;
-		background: var(--signal-gut-flaeche);
+		background: var(--erledigt);
 		color: #fff;
 		box-shadow: 0 0 0 3px var(--flaeche-tief);
 		transform: scale(0);
@@ -209,7 +209,6 @@
 
 	@media (prefers-color-scheme: dark) {
 		.haken {
-			color: #1c1c1e;
 			box-shadow: 0 0 0 3px var(--flaeche);
 		}
 	}
