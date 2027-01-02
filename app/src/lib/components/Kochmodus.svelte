@@ -655,7 +655,9 @@
 	});
 </script>
 
+<!-- Eine Timer-Mitteilung darf den laufenden Kochmodus mit Wachhaltesperre nicht schließen. -->
 <dialog
+	data-bleibt
 	bind:this={dialog}
 	class="kochmodus"
 	aria-label="Kochmodus: {titel}"

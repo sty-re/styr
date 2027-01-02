@@ -13,6 +13,7 @@ import type { SubmitFunction } from '$app/forms';
 import { deserialize } from '$app/forms';
 import { page } from '$app/state';
 import { hinweis_zeigen } from './hinweis.svelte';
+import { befristen as frist_setzen } from './frist';
 import { laden } from './nachlesen';
 import { neu_oeffnen } from './neu_oeffnen';
 import { ohne_basis, pfad as mit_basis } from './pfad';
@@ -139,47 +140,12 @@ const FRIST_MS = 15_000;
 /** An einem Fehler steht, ob er von Styr kommt (hooks.server.ts). */
 const von_styr = (a: Response) => a.headers.has('x-styr');
 
-/** Formulare, die nicht ewig warten sollen, an dem Signal zu erkennen, das `use:enhance` ihrem Abruf mitgibt. */
-const fristen = new WeakMap<AbortSignal, { ms: number; controller: AbortController }>();
-let fetch_achtet_darauf = false;
-
-/**
- * Hängt die Leitung, wartet `use:enhance` sonst eine Minute lang ohne ein
- * Wort. Nicht beim Hochladen, das darf dauern.
- *
- * Abbrechen allein genügt nicht: Einen Abbruch verschweigt SvelteKit, und der
- * Rückruf käme nie. Mit einem eigenen Grund ginge es, nur reicht Safari den
- * nicht weiter. Deshalb scheitert der Abruf hier selbst, wie ohne Netz.
- */
+/** Hochladen darf länger dauern. Eine Fehlerseite des Proxys ist keine Antwort von Styr. */
 export function befristen({ controller, formData }: Pick<Parameters<SubmitFunction>[0], 'controller' | 'formData'>, ms = FRIST_MS): void {
 	if ([...formData.values()].some((w) => typeof w !== 'string')) return;
-	fristen.set(controller.signal, { ms, controller });
-	if (fetch_achtet_darauf) return;
-	fetch_achtet_darauf = true;
-	const holen = window.fetch.bind(window);
-	window.fetch = async (was, wie) => {
-		const frist = wie?.signal && fristen.get(wie.signal);
-		if (!frist) return holen(was, wie);
-		let uhr: ReturnType<typeof setTimeout> | undefined;
-		// Samt dem Inhalt: Auch der kann ausbleiben, wenn der Kopf schon da ist.
-		const ganz = holen(was, wie).then(async (a) => {
-			if (a.redirected) return a;
-			const text = await a.text();
-			// Kein JSON und kein Kennzeichen: Das sagt nicht Styr, sondern der Proxy davor, auch mit 404. SvelteKit hielte es für eine Absage.
-			if (!a.ok && !von_styr(a) && !/^\s*\{/.test(text)) throw new TypeError('Keine Antwort von Styr');
-			return new Response(text, a);
-		});
-		const zu_lang = new Promise<never>((_, nein) => (uhr = setTimeout(() => nein(new TypeError('Keine Antwort')), frist.ms)));
-		try {
-			return await Promise.race([ganz, zu_lang]);
-		} catch (f) {
-			ganz.catch(() => undefined);
-			frist.controller.abort();
-			throw f;
-		} finally {
-			clearTimeout(uhr);
-		}
-	};
+	frist_setzen({ controller }, ms, (a, text) => {
+		if (!a.ok && !von_styr(a) && !/^\s*\{/.test(text)) throw new TypeError('Keine Antwort von Styr');
+	});
 }
 
 /** Was gerade unterwegs ist, je Formular. */

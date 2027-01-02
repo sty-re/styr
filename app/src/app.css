@@ -761,6 +761,42 @@ li:has(.kern:active) + li.trennt::before {
 	display: none;
 }
 
+/* Das leere Label über einem Knopf, das den Finger spüren lässt, dass es geschaltet hat (lib/haptik.ts). */
+label.spuerbar {
+	position: absolute;
+	inset: var(--spuerbar-rand, 0px);
+	z-index: 1;
+	border-radius: inherit;
+	cursor: inherit;
+	-webkit-tap-highlight-color: transparent;
+}
+
+label.spuerbar.fleck {
+	inset: auto;
+	width: 60px;
+	height: 60px;
+	margin: -30px;
+	border-radius: 50%;
+}
+
+:disabled > label.spuerbar {
+	pointer-events: none;
+}
+
+/* Die angetippte Zeile, bis die neue Seite da ist, und beim Zurückkommen (lib/zeile.ts). */
+.angetippt.angetippt {
+	background-color: var(--flaeche-gedrueckt);
+}
+.war-angetippt {
+	animation: loslassen 0.5s ease-out;
+}
+@keyframes loslassen {
+	0%,
+	25% {
+		background-color: var(--flaeche-gedrueckt);
+	}
+}
+
 .nur-vorlesen {
 	position: absolute;
 	width: 1px;
@@ -804,7 +840,7 @@ html.einstellungen-offen body {
 	html[data-richtung]::view-transition-old(root),
 	html[data-richtung]::view-transition-new(root) {
 		animation-duration: 0.38s;
-		animation-timing-function: cubic-bezier(0.2, 0.9, 0.25, 1);
+		animation-timing-function: cubic-bezier(0.22, 0.15, 0.16, 1);
 		animation-fill-mode: both;
 		mix-blend-mode: normal;
 	}

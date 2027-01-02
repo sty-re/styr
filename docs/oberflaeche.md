@@ -840,12 +840,15 @@ Am iPhone Text im Akzent, am iPad und Mac flache Kapseln ([oberflaeche-glas.md](
   noch nicht feststeht. 54 Bilder, `werkzeuge/startbilder-erzeugen.py`;
   ändern sich Maße der Navigation oder eine Grundfarbe, dort nachziehen
   und neu erzeugen.
-- **Schieben** wie in einer Navigation: neue Ebene von rechts, die alte
-  rückt 30 % nach links und dunkelt leicht ab, 0,38 s. Nur innerhalb
-  eines Bereichs und nur beim Wechsel der Tiefe; Tabs wechseln ohne
-  Bewegung wie im System. Die Wischgeste vom Rand zeigt Safari selbst –
-  sie soll nicht doppelt schieben, deshalb bewegt sich ein Zurück aus der
-  Geschichte nur nach dem Knopf „‹ …“ (`zurueck_per_knopf()`).
+- **Schieben** (lib/uebergang.ts, lib/ebenen.ts): Die neue Seite
+  kommt von rechts, die alte weicht 30 % aus. Die Kurve ist
+  cubic-bezier(0.22, 0.15, 0.16, 1), die Dauer 380 ms. Bei reduzierter
+  Bewegung, zwischen Bereichen und in der geteilten Rezeptansicht ab
+  1100 × 500 px schiebt nichts. Zurückwischen zeigt Safari selbst.
+  Eine angetippte Zeile bleibt grau, bis die neue Seite da ist.
+- **Zurück mit offenem Blatt** schließt zuerst das oberste Blatt, auch
+  über den Einstellungen. Vor dem Wechsel über eine Mitteilung dürfen
+  die Blätter nachfragen. Ein Timer darf den Kochmodus offen lassen.
 
 ## Ändern im Blatt, mehr im Kontextmenü (2026-12-05)
 

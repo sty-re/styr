@@ -5,7 +5,9 @@
 	import { nach_tipp_sehen } from '#lib/angetippt';
 	import { aufgesetzt, doppelklick, gehalten } from '#lib/doppelklick';
 	import { nicht_oeffnen } from '#lib/fallen';
-	import { uebergang } from '#lib/uebergang';
+	import { blatt_zuerst, ueber_den_einstellungen, blaetter_zu } from '#lib/zurueck';
+	import { zeile_halten, zeile_loslassen } from '#lib/zeile';
+	import { bereich_getippt, tipp_weiterreichen, uebergang } from '#lib/uebergang';
 	import { umschalter_taste } from '#lib/umschalter';
 	import { steht_von_vorhin, verbindung, verbindung_beobachten, liste_merken_lassen } from '#lib/verbindung.svelte';
 	import { navigating, page } from '$app/state';
@@ -78,7 +80,15 @@
 	}
 
 	/* Nach dem Einspielen lädt der nächste Wechsel die neue Fassung (lib/neue_fassung.ts). */
-	beforeNavigate((weg) => neue_fassung(weg, antwortet));
+	beforeNavigate((weg) => {
+		if (blatt_zuerst(weg)) return;
+		zeile_halten(weg);
+		neue_fassung(weg, antwortet);
+	});
+	onMount(() => {
+		window.addEventListener('popstate', ueber_den_einstellungen, true);
+		return () => window.removeEventListener('popstate', ueber_den_einstellungen, true);
+	});
 
 	/*
 	 * Ohne Netz, oder wenn Styr gerade neu startet, steht nach dem Tipp da,
@@ -114,7 +124,9 @@
 	/* Schieben wie in iOS beim Wechsel einer Ebene (lib/uebergang.ts). */
 	onNavigate(uebergang);
 
-	afterNavigate(({ from, to }) => {
+	afterNavigate((nav) => {
+		zeile_loslassen(nav);
+		const { from, to } = nav;
 		if (to) merken(from?.url ?? null);
 		seite_gewechselt();
 		if (to) seite_da(to.url);
@@ -138,7 +150,7 @@
 		worker_anmelden().catch(() => undefined);
 		// Aus einer Mitteilung, wenn der Service Worker dieses Fenster nicht selbst weiterschicken darf.
 		const hin = (e: MessageEvent<{ art?: string; pfad?: string }>) => {
-			if (e.data?.art === 'oeffnen' && e.data.pfad) void goto(e.data.pfad);
+			if (e.data?.art === 'oeffnen' && e.data.pfad) void aus_mitteilung(e.data.pfad);
 		};
 		navigator.serviceWorker.addEventListener('message', hin);
 		return () => navigator.serviceWorker.removeEventListener('message', hin);
@@ -149,9 +161,12 @@
 	 * an. Nur ob jemand angemeldet ist, nicht wer: Lädt die Seite nach, soll
 	 * das Nachsehen nicht von vorn beginnen. Unter Ingress gibt es keine.
 	 */
+	async function aus_mitteilung(ziel: string) {
+		if (await blaetter_zu()) await goto(ziel);
+	}
 	const mit_mitteilungen = $derived(Boolean(page.data.benutzer) && !page.data.basis);
 	$effect(() => {
-		if (mit_mitteilungen) return nach_tipp_sehen((ziel) => goto(pfad(ziel)));
+		if (mit_mitteilungen) return nach_tipp_sehen((ziel) => aus_mitteilung(pfad(ziel)));
 	});
 
 	onMount(() => {
@@ -194,6 +209,7 @@
 	 */
 	function tab_tippen(e: MouseEvent, ziel: string) {
 		if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+		if (pfad_ohne !== ziel) bereich_getippt(ziel, aktiv === ziel);
 		if (aktiv !== ziel) return;
 		e.preventDefault();
 		if (pfad_ohne !== ziel) {
@@ -238,7 +254,9 @@
 		const nr = Number(e.key);
 		if (nr >= 1 && nr <= bereiche.length) {
 			e.preventDefault();
-			void goto(pfad(bereiche[nr - 1].pfad));
+			const ziel = bereiche[nr - 1].pfad;
+			if (pfad_ohne !== ziel) bereich_getippt(ziel, aktiv === ziel);
+			void goto(pfad(ziel));
 			return;
 		}
 		const felder =
@@ -331,7 +349,10 @@
 
 <svelte:window
 	onkeydown={kuerzel}
-	onclickcapture={doppelklick}
+	onclickcapture={(e) => {
+		doppelklick(e);
+		if (!e.defaultPrevented) tipp_weiterreichen(e);
+	}}
 	ondragover={nicht_oeffnen}
 	ondrop={nicht_oeffnen}
 	onpointerdowncapture={(e) => {

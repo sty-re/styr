@@ -2,6 +2,8 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2027-01-02: **Seitenwechsel.** Beim Zurückwischen schließt zuerst das offene Blatt. Ein Tipp auf eine Zeile bleibt sichtbar, bis die neue Seite da ist. In niedrigen Fenstern schiebt sich das Rezept auch bei großer Breite herein.
+
 - 2027-01-02: **Suche und Knöpfe.** Tab und ⌘F zeigen den Fokus um das ganze Suchfeld. Hauptknöpfe tragen auch im Dunkeln weiße Schrift auf der kräftigen Farbe. Beim Warten sind sie grau.
 
 - 2027-01-02: **Zustandsfarben.** Vorrat, Scanstation und Rezepteditor zeigen Warnungen und Fehler in denselben Farben. Die Zahl der fehlenden Zutaten ist auf Orange besser lesbar.

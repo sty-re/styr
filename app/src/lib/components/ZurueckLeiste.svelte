@@ -67,9 +67,9 @@
 	function tippen(e: MouseEvent) {
 		if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
 		e.preventDefault();
+		zurueck_per_knopf(zurueck.href);
 		const vorige = verlauf.vorige?.split('?')[0];
 		if (vorige === zurueck.href) {
-			zurueck_per_knopf();
 			history.back();
 		}
 		else void goto(pfad(zurueck.href));
