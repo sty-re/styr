@@ -580,8 +580,10 @@ ab oder bucht darauf. Deshalb:
   lib/ansage.ts. Das vorderste Blatt spricht, sonst die Seite. Ohne
   ariaNotify übernimmt ein einziger Statusbereich an dieser Stelle.
   lib/statusmeldung.ts liest sichtbare Änderungen wie Mengen, Schritte
-  und Scan-Ergebnisse. Meldungen, die bis dahin schon verschwunden sind,
-  bleiben still. Fehler mit role="alert" meldet der Browser direkt.
+  und Scan-Ergebnisse. Die Namen der Knöpfe daneben liest es nicht mit
+  (`data-stumm`), und eine Waage sagt erst das ruhige Gewicht.
+  Meldungen, die bis dahin schon verschwunden sind, bleiben still.
+  Fehler mit role="alert" meldet der Browser direkt.
 - **Eine Datei, die ins Fenster fällt**, öffnet der Browser nicht mehr anstelle
   von Styr (`lib/fallen.ts`). Der Editor nimmt Bilder weiter selbst an.
 - **Kein Knopf schiebt sich unter einen anderen.** „Wiederholen“ steht im

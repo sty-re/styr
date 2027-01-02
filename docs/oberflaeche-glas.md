@@ -184,13 +184,19 @@ stimmt, nichts läuft quer über. iPhone im Vergleich unverändert.
   Überschwingen. Der Weg bestimmt, wie lange sie tatsächlich läuft.
   Der Hintergrund wird mit dem Zug heller. Ein zweiter Griff kann das
   Blatt zurückholen. Bei „Bewegung reduzieren“ blendet es nur ein und aus.
-- **Sichern** ist bei unveränderten Werten grau. Abbrechen, Escape, das
-  Zurückwischen und der Tipp daneben fragen vor dem Verlust einer Eingabe
-  „Änderungen verwerfen“ oder „Weiter bearbeiten“. Was sofort gilt,
-  etwa ein neues Produktfoto, löst die Frage nicht aus.
+- **Sichern** ist bei unveränderten Werten grau. Geht ein Blatt mit einem
+  Vorschlag auf, der sich gleich sichern lässt (Ohne Code aus der Suche,
+  Zuordnen, Zugriff einschränken), ist der Knopf sofort farbig.
+  Abbrechen, Escape, das Zurückwischen und der Tipp daneben fragen vor
+  dem Verlust einer Eingabe „Änderungen verwerfen“ oder „Weiter
+  bearbeiten“. Was sofort gilt, etwa ein neues Produktfoto, löst die
+  Frage nicht aus.
 - **Beim Sichern im Vorrat** warten die Felder und der Knopf auf die
   Antwort. Abbrechen bleibt erreichbar. Eine späte Antwort lädt die
-  Daten nach, ohne das nächste Blatt zu schließen.
+  Daten nach und meldet, was geschehen ist, samt „Rückgängig“. Sie
+  schließt nicht das nächste Blatt und wechselt nie die Seite
+  (`blatt_sichern()` in `lib/netz.ts`, `im_blatt` und `melden`). Nach
+  einem Fehler steht der Fokus wieder im Feld.
 - **Packungen und Codes** haben jeweils ein eigenes Formular über dem
   Vorrat. Wer dort eine Menge sichert oder verwirft, behält die Eingaben
   im Blatt darunter. Auch nach einer Wägung bleiben Änderungen offen.

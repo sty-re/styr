@@ -52,13 +52,13 @@ bricht der Lauf gleich am Anfang ab.
 | `hilfen.ts` | Gemeinsames: Fehlerwache (jeder Konsolenfehler lässt den Test scheitern), `oeffnen()`/`bereit()`, Tab-Suche |
 | `navigation.spec.ts` | fünf Bereiche, Reihenfolge, Markierung, Zahlen, Profil als Blatt (iPhone) oder Seite, Zurück, 404, Lage von Kapsel und Seitenleiste, Einklappen am Mac |
 | `liste.spec.ts` | Eintragen, Vorschläge mit Pfeiltasten, Abhaken mit Halten, Doppeltipp, Löschen mit Rückgängig, „Bald wieder dran“, Ladenwahl |
-| `vorrat.spec.ts` | „Braucht Nachschub“, Orte zuklappen, Suche, Mehr/Weniger mit Neuladen, Untergrenze 0, Ändern-Blatt, auf die Liste |
+| `vorrat.spec.ts` | „Braucht Nachschub“, Orte zuklappen, Suche, Mehr/Weniger mit Neuladen, Untergrenze 0, Ändern-Blatt, auf die Liste, Abbrechen während des Sicherns (auch nach der Kamera), Ansagen an der Scanstation |
 | `essen.spec.ts` | sieben Tage ab heute, Wochenwechsel, Planen mit Gedächtnis, Eintragen und Herausnehmen, „Noch besorgen“ |
 | `rezepte.spec.ts` | „Alles da“/„Fast alles da“, Rezeptspalte am Mac, Zutatenstatus, Marken im Schritt, Kochmodus, Timer |
 | `kochen.spec.ts` | Kochmodus: Doppeltipp auf „Weiter“, Timer nach „Fertig“, andere Portionen, Zurück-Geste, Pfeiltasten im Feld, Wechsel in ein anderes Rezept, ein zweites Gerät |
 | `editor.spec.ts` | Rezepteditor: neues Rezept mit drei Schritten, Foto, Zeit und Umsortieren bis „Fertig“ und Neuladen, leerer Entwurf, Zeitplan, Fassung zurückholen |
 | `verbund.spec.ts` | Pleje mit simuliertem Gegenüber verbinden, Rückweg und Schlüssel reparieren, trennen, Haushaltsschlüssel für Home Assistant anlegen und widerrufen, Kopieren ohne Zwischenablage, Ingress-Link vor dem Absenden abweisen |
-| `einstellungen.spec.ts` | Akzentfarbe über Seiten und Neuladen, Schalter, Unterseiten |
+| `einstellungen.spec.ts` | Akzentfarbe über Seiten und Neuladen, Schalter, Unterseiten, Zugriff eines Schlüssels einschränken |
 | `hig.spec.ts` | axe (WCAG 2.2 AA und Best Practices) hell und dunkel, Tippflächen ≥ 28 pt, keine Überbreite, Grundschrift 17 px und Dynamic Type, große Schrift (28 px), Titel und Überschriften, Viewport, Tastaturfokus am Mac |
 | `aufraeumen.ts` | Kein Test: beendet unter Windows den Testserver nach dem Lauf |
 

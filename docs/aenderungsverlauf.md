@@ -2,6 +2,16 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2027-01-02: **Abbrechen während des Sicherns.** Wer ein Blatt schließt, bevor die Antwort da ist, bleibt auf der Seite und sieht trotzdem, was eingetragen, gebucht oder gelöscht wurde, mit „Rückgängig“. Nach einem Fehler geht das Tippen im Feld gleich weiter.
+
+- 2027-01-02: **Zugriff einschränken.** „Sichern“ bei den Freigaben eines Schlüssels für Home Assistant kommt an. Bisher schloss sich das Blatt, und der Schlüssel behielt seinen alten Zugriff.
+
+- 2027-01-02: **Sichern bei Vorschlägen.** Der Knopf ist sofort farbig, wenn das Blatt schon ausgefüllt aufgeht.
+
+- 2027-01-02: **Ansagen.** Nach einem Scan liest VoiceOver die Buchung ohne die Knöpfe daneben vor, beim Wiegen erst das ruhige Gewicht.
+
+- 2027-01-02: **Scanstation am iPhone.** Der erste Tipp auf „Code von Hand“ geht nicht mehr verloren.
+
 - 2027-01-02: **Bildschirmfotos.** README und Webseite zeigen die neuen Warnfarben, Suchfelder, Abstände im Essensplan und Hauptknöpfe.
 
 - 2027-01-02: **Hauscode und Lagerort.** Die kurzen Titel passen auf dem iPhone zwischen die Knöpfe. „Anlegen“ und „Hinzufügen“ stehen jeweils auf dem Knopf rechts.
