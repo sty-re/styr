@@ -236,6 +236,12 @@ abgeschaltet (#UX-4). Die Weiche gehört deshalb in einen eigenen Block
 Die Leisten oben, der Kopf eines Blatts und die Kapsel unten wachsen
 kaum mit, höchstens bis 20 px. Leichte Schnitte kommen nicht vor.
 
+Bei großer Schrift darf die Menge unter den Namen rücken. Im Vorrat
+bleibt der Name ein eigener Knopf, auch unter „Braucht Nachschub“.
+In der Einkaufsliste wandern auch Laden und „Aufräumen“ bei Bedarf in
+die nächste Zeile. Die Ladenwahl wächst bis 24 px, die kleine Fassung
+beim Zuordnen bis 20 px. Lange Rezeptnamen brechen bei Bedarf um.
+
 ## Navigation
 
 Fünf Bereiche: **Heute, Essen, Liste, Vorrat, Rezepte** (in dieser

@@ -827,6 +827,8 @@
 
 	.abhaken button {
 		display: flex;
+		flex-wrap: wrap;
+		overflow-wrap: anywhere;
 		align-items: center;
 		gap: var(--raum-3);
 		width: 100%;
@@ -883,7 +885,8 @@
 	}
 
 	.bezeichnung {
-		flex: 1;
+		flex: 1 1 4em;
+		hyphens: auto;
 		min-width: 0;
 		font-size: var(--koerper);
 	}
@@ -894,7 +897,8 @@
 	}
 
 	.menge {
-		flex: 0 0 auto;
+		margin-left: auto;
+		max-width: 100%;
 		font-size: var(--unterzeile);
 		color: var(--text-zweit);
 	}
@@ -931,7 +935,8 @@
 		flex-wrap: wrap;
 		gap: 0 0.35em;
 		padding: 2px 6px;
-		font-size: var(--unterzeile);
+		font-size: min(var(--unterzeile), 24px);
+		overflow-wrap: anywhere;
 		line-height: 1.2;
 	}
 
@@ -997,7 +1002,8 @@
 
 	.mini button {
 		padding: 0 var(--raum-2);
-		font-size: var(--fussnote);
+		font-size: min(var(--fussnote), 20px);
+		overflow-wrap: anywhere;
 	}
 
 	/* „Überall“ ist der Normalfall und bleibt ruhig; nur echte
@@ -1011,7 +1017,7 @@
 	}
 
 	.ladenmarke {
-		flex: 0 0 auto;
+		max-width: 100%;
 		font-size: var(--fussnote);
 		font-weight: 600;
 		letter-spacing: 0.02em;
@@ -1035,9 +1041,14 @@
 	/* --- Erledigtes --- */
 	.erledigt-kopf {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: baseline;
 		justify-content: space-between;
 		padding-right: var(--raum-4);
+	}
+
+	.erledigt-kopf form {
+		margin-left: auto;
 	}
 
 	/* Unter der Überschrift beginnt gleich der erste Posten. */

@@ -2,6 +2,8 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2027-01-02: **Große Schrift.** Im Vorrat bleibt der Name neben oder über der Menge antippbar. Auch in der Einkaufsliste und in der Rezeptübersicht brechen lange Namen um.
+
 - 2027-01-02: **Kleine Knöpfe treffen.** Auch das Kreuz im Essensplan, das Minus bei den Lagerorten und die kleinen Aktionen in Listen und an der Scanstation lassen sich auf 44 × 44 px antippen.
 
 - 2027-01-02: **Leiste im Querformat.** Unter 500 px Höhe stehen die fünf Bereiche unten. Ab 768 × 500 px steht die Leiste links, ab 1100 × 500 px lässt sie sich einklappen.

@@ -369,6 +369,11 @@
 		background: var(--ruhend);
 	}
 
+	.ohne-bild,
+	.kachelbild {
+		font-size: min(1em, 26px);
+	}
+
 	.ohne-bild {
 		display: grid;
 		place-items: center;
@@ -377,6 +382,8 @@
 
 	.text {
 		flex: 1;
+		hyphens: auto;
+		overflow-wrap: anywhere;
 		min-width: 0;
 		display: flex;
 		flex-direction: column;

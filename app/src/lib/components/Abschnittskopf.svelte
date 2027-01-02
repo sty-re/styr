@@ -51,7 +51,7 @@
 		font: inherit;
 		font-size: var(--unterzeile);
 		font-weight: 600;
-		white-space: nowrap;
+		overflow-wrap: anywhere;
 		cursor: pointer;
 	}
 </style>

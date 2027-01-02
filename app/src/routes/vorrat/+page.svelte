@@ -458,7 +458,6 @@
 		const mehrfach = aufbereitet.some((a) => a.id !== e.id && a.lebensmittelId === e.lebensmittelId);
 		return [e.wort, e.zustand === 'leer' ? null : e.haltbarText, mehrfach ? ort_name(e.ort) : null]
 			.filter((t) => t !== null && t !== '')
-			.map((t) => t!.replaceAll(' ', '\u00a0')) // umbrechen nur zwischen den Angaben
 			.join(' · ');
 	}
 
@@ -1872,7 +1871,7 @@
 	}
 
 	.ortname {
-		flex: 0 0 auto;
+		overflow-wrap: anywhere;
 	}
 
 	.zusammenfassung {
@@ -1944,7 +1943,7 @@
 
 	.nachschub {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) auto;
+		grid-template-columns: minmax(0, 1fr) fit-content(40%);
 		column-gap: var(--raum-3);
 	}
 
@@ -1959,8 +1958,10 @@
 
 	.was {
 		display: flex;
+		flex-wrap: wrap;
+		min-width: 0;
 		align-items: center;
-		gap: var(--raum-3);
+		gap: 0 var(--raum-3);
 	}
 
 	.nachschub .text {
@@ -1968,8 +1969,10 @@
 	}
 
 	.nachschub .menge {
+		padding-block: var(--raum-2);
+		margin-left: auto;
 		text-align: right;
-		white-space: nowrap;
+		overflow-wrap: anywhere;
 	}
 
 	.nachschub form {
@@ -1991,11 +1994,12 @@
 		justify-self: end;
 		font-size: var(--fussnote);
 		color: var(--text-zweit);
-		white-space: nowrap;
+		overflow-wrap: anywhere;
 	}
 
 	/* Der Knopf ragt in den Rand, das Zeichen steht bündig. */
 	.dazu {
+		font-size: min(1em, 24px);
 		display: grid;
 		place-items: center end;
 		width: var(--treffflaeche);
@@ -2015,15 +2019,17 @@
 
 	.zeile {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
-		gap: var(--raum-3);
+		gap: 0 var(--raum-3);
 		min-height: var(--zeile);
 		padding: 0 var(--raum-4);
 	}
 
 	/* Der Name ist ein Knopf (öffnet das Blatt), sieht aber aus wie Text. */
 	.text {
-		flex: 1;
+		flex: 1 1 4em;
+		overflow-wrap: anywhere;
 		min-width: 0;
 		align-self: stretch;
 		display: flex;
@@ -2056,10 +2062,8 @@
 	}
 
 	.marke {
-		/* Nie umbrechen oder quetschen: Sonst wird die Kapsel bei
-		   schmaler Titelspalte zum Ei (iPad hochkant mit Seitenleiste). */
-		flex: 0 0 auto;
-		white-space: nowrap;
+		/* Die Marke rückt als Ganzes unter den Namen. */
+		max-width: 100%;
 		font-size: var(--bildunterschrift);
 		font-weight: 600;
 		padding: 2px var(--raum-2);
@@ -2119,9 +2123,10 @@
 		margin-top: 5px;
 	}
 
-	/* Umbrechen nur hinter dem Ort, nicht mitten in „noch bis morgen“. */
+	/* Die Frist rückt möglichst als Ganzes unter den Ort. */
 	.frist {
-		white-space: nowrap;
+		display: inline-block;
+		max-width: 100%;
 	}
 
 	.haltbar .bald {
@@ -2135,24 +2140,26 @@
 
 	/* --- Menge und Stepper --- */
 	.steuerung {
-		flex: 0 0 auto;
+		min-width: 0;
+		margin-left: auto;
+		min-height: var(--zeile);
 		display: flex;
 		align-items: center;
 		gap: var(--raum-3);
 	}
 
-	/* Rechtsbündig und gleich breit in jeder Zeile: Tabellenziffern
-	   aus .menge (app.css) stehen so exakt untereinander. */
+	/* Der gleich breite Stepper richtet die Mengen rechts aus. */
 	.steuerung .menge {
-		min-width: 4.5rem;
+		min-width: 0;
+		overflow-wrap: anywhere;
 		text-align: right;
 		font-size: var(--koerper);
 		color: var(--text);
-		white-space: nowrap;
 	}
 
 	/* Ein Stück wie UIStepper: graue Kapsel, zwei Hälften, Trennstrich. */
 	.stepper {
+		flex: none;
 		display: flex;
 		align-items: center;
 		height: 32px;

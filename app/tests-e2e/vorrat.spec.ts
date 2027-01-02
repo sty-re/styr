@@ -176,3 +176,11 @@ test('aus „Braucht Nachschub“ auf die Einkaufsliste', async ({ page }) => {
 	await oeffnen(page, '/vorrat');
 	await expect(nachschub.getByRole('button', { name: 'Kartoffeln auf die Einkaufsliste setzen' })).toBeVisible();
 });
+
+test('bei größter Schrift öffnet der Name neben der Menge das richtige Lebensmittel', async ({ page }) => {
+	await page.setViewportSize({ width: 393, height: 852 });
+	await oeffnen(page, '/vorrat');
+	await page.addStyleTag({ content: ':root { font-size: 53px !important; }' });
+	await zeile(page, 'Mehl').getByRole('button', { name: /^Mehl .*ändern$/ }).click({ timeout: 3000 });
+	await expect(page.getByRole('dialog', { name: 'Mehl' })).toBeVisible();
+});
