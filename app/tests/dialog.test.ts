@@ -56,14 +56,12 @@ describe('Der zweite Tipp eines Doppeltipps auf das, was das Blatt öffnet', () 
 			const tippen = () => !d.dispatchEvent(Object.assign(new Event('click', { cancelable: true }), { detail: 1, clientX: 10, clientY: 20 }));
 			return { tippen, herein: () => a.herein() };
 		};
-		// Erst das erste Blatt hört am Fenster zu.
-		neu();
 		auftritt = neu;
 	});
 	afterEach(() => vi.useRealTimers());
 	const aufsetzen = () => fenster.dispatchEvent(Object.assign(new Event('pointerdown'), { clientX: 10, clientY: 20 }));
 
-	it('kommt nicht an', () => {
+	it('kommt nicht an, auch nicht im allerersten Blatt einer Seite', () => {
 		aufsetzen();
 		const b = auftritt();
 		b.herein();

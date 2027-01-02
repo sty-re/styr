@@ -48,8 +48,8 @@
 		 * sie braucht.
 		 */
 		klein?: boolean;
-		/** Steht etwas Ungesichertes da, fragt das Blatt nach, bevor es schließt. */
-		fragt?: boolean;
+		/** Steht etwas Ungesichertes da, fragt das Blatt nach, bevor es schließt. `immer`: Es ging schon mit etwas Ungesichertem auf, das merkt es nicht selbst. */
+		fragt?: boolean | 'immer';
 		/** Der Inhalt fragt gerade selbst nach, `onschliessen` ließe das Blatt also offen. Gezogen gibt es dann nur zäh nach, statt erst hinaus- und wieder hereinzufahren. */
 		fragt_selbst?: boolean;
 		/**
@@ -95,6 +95,8 @@
 		// Neu geöffnet, oder schon auf dem Weg hinaus: Der Inhalt beginnt oben.
 		const neu = !dialog!.open || auftritt().geht;
 		blatt!.style.height = '';
+		// Es war noch nicht zu, also kommt auch kein `close`. Wer auf das vorige wartet, erfährt es so (lib/netz.ts).
+		if (dialog!.open) dialog!.dispatchEvent(new Event('neubelegt'));
 		auftritt().herein(tippen ? erstes_feld : undefined);
 		if (!neu) return;
 		beruehrt = frage = geaendert = false;
@@ -152,9 +154,14 @@
 
 	/* Steht im selben Blatt ein anderes Formular oder keins mehr, etwa nach „Sichern“ in der Anleitung, zählt es von vorn. */
 	$effect(() => {
-		if (fragt) untrack(() => (beruehrt = geaendert = false));
+		if (!fragt) return;
+		untrack(() => {
+			beruehrt = geaendert = false;
+			vor_der_eingabe();
+		});
 	});
 
+	const muss_fragen = () => fragt === 'immer' || (fragt && ungesichert());
 	let frage = $state(false);
 	let danach: () => void = () => {};
 	/**
@@ -165,7 +172,7 @@
 	export function weg(statt?: unknown) {
 		if (!offen) return;
 		danach = typeof statt === 'function' ? (statt as () => void) : onschliessen;
-		if (fragt && ungesichert()) frage = true;
+		if (muss_fragen()) frage = true;
 		else danach();
 	}
 
@@ -313,7 +320,7 @@
 			platz: () => Math.min(90, Math.max(24, blatt!.getBoundingClientRect().top - auftritt().lauf.lage)),
 			weit: () => auftritt().aus(),
 			// Ein Schnipp im Inhalt wirft zu leicht weg, was jemand gerade getippt hat. Am Kopf ist es Absicht.
-			zaeh: (am_kopf) => (fragt_selbst || (fragt && ungesichert()) ? 'gefragt' : !am_kopf && ungesichert()),
+			zaeh: (am_kopf) => (fragt_selbst || muss_fragen() ? 'gefragt' : !am_kopf && ungesichert()),
 			offen: () => offen,
 			hinausziehen: (tempo) => void hinausziehen(tempo),
 			zurueck,

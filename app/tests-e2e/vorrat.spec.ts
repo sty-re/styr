@@ -24,13 +24,13 @@ async function zurueckhalten(page: Page, aktion: RegExp) {
 	return { weiter, unterwegs: page.waitForRequest(aktion), antwort: page.waitForResponse(aktion) };
 }
 
-/** Eine Kamera haben die Testbrowser nicht. Ein Foto geht trotzdem, und darauf steht immer dieser Code. */
+/** Eine Kamera haben die Testbrowser nicht. Ein Foto geht trotzdem, und darauf steht immer dieser Code, bis `window.Code` einen anderen nennt. */
 async function kamera_nachbauen(page: Page, code: string) {
 	await page.addInitScript((rawValue) => {
 		Object.assign(window, {
 			BarcodeDetector: class {
 				static getSupportedFormats = async () => ['ean_13', 'code_128', 'qr_code', 'data_matrix'];
-				detect = async () => [{ rawValue, format: 'ean_13' }];
+				detect = async () => [{ rawValue: (window as unknown as { Code?: string }).Code ?? rawValue, format: 'ean_13' }];
 			}
 		});
 	}, code);
@@ -222,6 +222,53 @@ test.describe('Mit langsamer Antwort', () => {
 			await scanner.getByRole('button', { name: 'Fertig' }).click();
 			await expect(scanner).toBeHidden();
 		}
+		await still(page);
+		await expect.poll(() => zeile(page, 'Spaghetti').innerText()).toBe(menge);
+	});
+
+	test('Kommt der nächste Code, während das abgebrochene Blatt noch hinausfährt, sind seine Felder gleich frei', async ({ page }) => {
+		await kamera_nachbauen(page, '9520123456801');
+		await oeffnen(page, '/vorrat');
+		const menge = await zeile(page, 'Spaghetti').innerText();
+		await page.getByRole('button', { name: 'Scannen', exact: true }).click();
+		const scanner = page.getByRole('dialog', { name: 'Scannen' });
+		await scanner.getByRole('radio', { name: 'Einräumen' }).click();
+		await scanner.locator('input[type=file]').setInputFiles(FOTO);
+		await scanner.getByRole('button', { name: 'Ändern' }).click();
+		await page.getByRole('button', { name: 'Code gehört zu etwas anderem' }).click();
+		const zuordnen = page.getByRole('dialog', { name: 'Zuordnen' });
+		await expect(zuordnen.getByRole('radio', { name: 'Spaghetti' })).toBeChecked();
+
+		const halt = await zurueckhalten(page, /station\?\/zuordnen/);
+		await zuordnen.getByRole('button', { name: 'Sichern' }).click();
+		await halt.unterwegs;
+		// Der nächste Scan ist schon fertig gelesen und öffnet das Blatt, sobald es hinausfährt.
+		await page.evaluate(() => (window as unknown as { Code: string }).Code = '9520123456009');
+		const naechster = await zurueckhalten(page, /station\?\/scan/);
+		await scanner.locator('input[type=file]').setInputFiles(FOTO);
+		await naechster.unterwegs;
+		await zuordnen.evaluate((d) => d.addEventListener('close', () => (d.dataset.war_zu = 'ja')));
+		await zuordnen.getByRole('button', { name: 'Abbrechen' }).click();
+		naechster.weiter();
+		await naechster.antwort;
+		await expect(zuordnen).toContainText('9520123456009');
+		expect(await zuordnen.getAttribute('data-war_zu'), 'Das Blatt war zwischendurch zu, der Test prüft dann nichts').toBeNull();
+
+		const feld = zuordnen.getByRole('combobox', { name: /Lebensmittel|Oder/ });
+		await feld.fill('Rosinen', { timeout: 3_000 });
+		await expect(zuordnen.getByRole('button', { name: 'Sichern' })).not.toHaveAttribute('aria-disabled', 'true');
+		halt.weiter();
+		await halt.antwort;
+		await still(page);
+		await expect(feld).toHaveValue('Rosinen');
+		await expect(zuordnen).toBeVisible();
+		await absetzen(page);
+		await zuordnen.getByRole('button', { name: 'Abbrechen' }).click();
+		await page.getByRole('button', { name: 'Änderungen verwerfen' }).click();
+		await expect(zuordnen).toBeHidden();
+		await scanner.getByRole('button', { name: 'Rückgängig' }).click();
+		await expect(scanner).toContainText('Zurückgenommen.');
+		await scanner.getByRole('button', { name: 'Fertig' }).click();
 		await still(page);
 		await expect.poll(() => zeile(page, 'Spaghetti').innerText()).toBe(menge);
 	});
@@ -504,8 +551,18 @@ test('Gibt es den Namen schon, bleibt „Sichern“ nach der Rückfrage bereit',
 	await page.getByRole('dialog', { name: /Eier.* gibt es schon/ }).getByRole('button', { name: 'Abbrechen' }).click();
 	await expect(feld).toHaveValue('Eier');
 	await expect.poll(() => ist_grau(sichern)).toBe(false);
+	// Was wieder im Feld steht, ginge mit dem Blatt verloren.
+	await absetzen(page);
+	await blatt.getByRole('button', { name: 'Abbrechen' }).click();
+	await absetzen(page);
+	await page.getByRole('button', { name: 'Weiter bearbeiten' }).click();
+	await absetzen(page);
+	await expect(feld).toHaveValue('Eier');
 	await feld.fill('Mehl');
 	await expect.poll(() => ist_grau(sichern)).toBe(true);
+	await absetzen(page);
+	await blatt.getByRole('button', { name: 'Abbrechen' }).click();
+	await expect(blatt).toBeHidden();
 });
 
 test('Die Scanstation sagt die Buchung an, nicht die Knöpfe darunter', async ({ page }) => {

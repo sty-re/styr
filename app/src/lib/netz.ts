@@ -289,6 +289,7 @@ export function blatt_sichern(was: string | (() => string), { im_blatt, melden }
 		submitter?.setAttribute('aria-disabled', 'true');
 		function freigeben() {
 			dialog?.removeEventListener('close', geschlossen);
+			dialog?.removeEventListener('neubelegt', geschlossen);
 			form.inert = false;
 			submitter?.removeAttribute('aria-disabled');
 		}
@@ -297,6 +298,8 @@ export function blatt_sichern(was: string | (() => string), { im_blatt, melden }
 			freigeben();
 		}
 		dialog?.addEventListener('close', geschlossen);
+		// Fing das nächste Blatt dieses noch auf dem Weg hinaus ab, war es nie zu.
+		dialog?.addEventListener('neubelegt', geschlossen);
 		return (eingang) => {
 			if (!vorbei) freigeben();
 			// `inert` hat dem Feld den Fokus genommen. Nach einem Fehler tippt man dort weiter.

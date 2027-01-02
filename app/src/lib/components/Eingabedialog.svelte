@@ -35,8 +35,10 @@
 	} = $props();
 
 	const id = $props.id();
-	const gezeigt = zuletzt(() => (offen ? { titel, text, fehler, aktion, bisher: bisher ?? wert } : null));
 	let eingabe = $state('');
+	/** Nach einer Rückfrage geht es mit dem wieder auf, was schon getippt war. */
+	const ungesichert = $derived(offen && bisher !== undefined && eingabe.trim() !== bisher);
+	const gezeigt = zuletzt(() => (offen ? { titel, text, fehler, aktion, bisher: bisher ?? wert } : null));
 
 	// Nur beim Öffnen vorbelegen. Nach einem Fehler bleibt die Eingabe stehen.
 	$effect.pre(() => {
@@ -50,7 +52,7 @@
 	}
 </script>
 
-<Formblatt {offen} titel={gezeigt.wert?.titel ?? titel} klein tippen fragt ruht={aktion === 'Sichern' && eingabe.trim() === (gezeigt.wert?.bisher ?? '')} {onschliessen} onweg={gezeigt.leeren}>
+<Formblatt {offen} titel={gezeigt.wert?.titel ?? titel} klein tippen fragt={ungesichert ? 'immer' : true} ruht={aktion === 'Sichern' && eingabe.trim() === (gezeigt.wert?.bisher ?? '')} {onschliessen} onweg={gezeigt.leeren}>
 	{#snippet links(weg)}
 		<button type="button" class="kopfknopf" onclick={weg}>Abbrechen</button>
 	{/snippet}

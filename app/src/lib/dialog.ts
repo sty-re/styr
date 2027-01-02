@@ -92,7 +92,12 @@ export const HINAUS: Feder = { antwort: 500, daempfung: 1 };
 /** Wo der letzte Finger aufsetzte, also auch der, der das Blatt geöffnet hat. */
 const NIRGENDS = { x: -Infinity, y: -Infinity };
 let letzter = NIRGENDS;
-let hoert_zu = false;
+// Gleich beim Laden: Der Tipp, der das erste Blatt einer Seite öffnet, kommt, bevor es dieses gibt.
+if (typeof window !== 'undefined') {
+	window.addEventListener('pointerdown', (e) => (letzter = { x: e.clientX, y: e.clientY }), { capture: true, passive: true });
+	// Öffnet Escape eine Rückfrage, gehört der letzte Tipp zum Blatt darunter.
+	window.addEventListener('keydown', () => (letzter = NIRGENDS), true);
+}
 /** So lange nach dem Aufgehen gilt ein Tipp an derselben Stelle als zweite Hälfte eines Doppeltipps. */
 const DOPPELT_MS = 350;
 
@@ -122,12 +127,6 @@ export class Auftritt {
 			{ knoten: blatt, bild: (l) => ({ translate: `0 ${l}px` }) },
 			{ knoten: grund, bild: (l) => ({ opacity: String(Math.min(1, Math.max(0, 1 - l / this.#weit))) }) }
 		]);
-		if (!hoert_zu) {
-			window.addEventListener('pointerdown', (e) => (letzter = { x: e.clientX, y: e.clientY }), { capture: true, passive: true });
-			// Öffnet Escape eine Rückfrage, gehört der letzte Tipp zum Blatt darunter.
-			window.addEventListener('keydown', () => (letzter = NIRGENDS), true);
-			hoert_zu = true;
-		}
 		dialog.addEventListener('click', this.#doppelt, true);
 	}
 

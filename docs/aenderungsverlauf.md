@@ -2,6 +2,12 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2027-01-02: **Schnell weiterscannen.** Brichst du beim Zuordnen ab, während Styr noch sichert, sind die Felder für den nächsten Code gleich frei.
+
+- 2027-01-02: **Umbenennen.** Gibt es den Namen schon und du brichst danach ab, fragt Styr nach, bevor deine Eingabe verloren geht.
+
+- 2027-01-02: **Doppelt getippt.** Wer beim Öffnen eines Blatts doppelt tippt, trifft auch im ersten Blatt nach dem Laden keinen Knopf darin.
+
 - 2027-01-02: **0.3.9 · Zugriff einschränken und Blätter, die nichts verlieren.** Eingeschränkte Freigaben für Home Assistant werden gespeichert. **Hast du einen Zugang seit 0.3.7 eingeschränkt, stell es unter „Einstellungen › Siri und Kurzbefehle“ noch einmal ein.** Blätter folgen dem Finger und fragen nach, bevor Eingaben verloren gehen. Knöpfe, Suche und Warnfarben sind hell und dunkel besser lesbar, auch bei großer Schrift.
 
 - 2027-01-02: **Abbrechen während des Sicherns.** Wer ein Blatt schließt, bevor die Antwort da ist, bleibt auf der Seite und sieht trotzdem, was eingetragen, gebucht oder gelöscht wurde, mit „Rückgängig“. Nach einem Fehler geht das Tippen im Feld gleich weiter.
