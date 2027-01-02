@@ -591,13 +591,14 @@
 			void nachsenden();
 		};
 		const online = () => void nachsenden();
+		// Erst beim Loslassen: Mit dem ersten Ton geht „Töne an“, und der Knopf daneben rückte unter dem Finger weg.
 		const beruehrt = () => {
 			ton_vorbereiten();
 			letzte_handlung = Date.now();
 		};
 		document.addEventListener('visibilitychange', sichtbar);
 		window.addEventListener('online', online);
-		window.addEventListener('pointerdown', beruehrt);
+		window.addEventListener('click', beruehrt);
 		const live_ab = live_verbinden('vorrat');
 		return () => {
 			clearInterval(uhr);
@@ -605,7 +606,7 @@
 			clearInterval(puls);
 			document.removeEventListener('visibilitychange', sichtbar);
 			window.removeEventListener('online', online);
-			window.removeEventListener('pointerdown', beruehrt);
+			window.removeEventListener('click', beruehrt);
 			live_ab();
 			void wach?.release();
 		};
