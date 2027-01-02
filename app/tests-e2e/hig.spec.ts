@@ -123,6 +123,8 @@ test('iPhone: jede Tippfläche mindestens 28 × 28 pt (HIG-Minimum)', async ({ p
 				if (el.closest('[inert], [aria-hidden="true"], [hidden]')) continue;
 				const stil = getComputedStyle(el);
 				if (stil.visibility === 'hidden' || stil.display === 'none') continue;
+				// Nur für VoiceOver, ohne sichtbare Tippfläche. Den Knopf selbst prüft der nächste Test.
+				if (el.matches('.nur-vorlesen[tabindex="-1"]') && stil.clipPath === 'inset(50%)') continue;
 				// Ein Feld in einem <label> wird über das ganze Label getroffen (Schalter).
 				const flaeche = (el.matches('input') && el.closest('label')) || el;
 				const r = flaeche.getBoundingClientRect();
@@ -147,6 +149,15 @@ test('iPhone: jede Tippfläche mindestens 28 × 28 pt (HIG-Minimum)', async ({ p
 	// Zwischen 28 und 44 pt ist erlaubt, aber nicht der Standard: als Hinweis im Bericht.
 	if (unter_44.length) info.annotations.push({ type: 'unter 44 pt', description: [...new Set(unter_44)].join('\n') });
 	expect(zu_klein).toEqual([]);
+});
+
+test('VoiceOver kann die Liste ohne Ziehen aktualisieren und hört das Ergebnis', async ({ page }) => {
+	await page.addInitScript(() => Object.defineProperty(HTMLElement.prototype, 'ariaNotify', { value: undefined }));
+	await oeffnen(page, '/liste');
+	const aktualisieren = page.getByRole('button', { name: 'Aktualisieren', exact: true });
+	await aktualisieren.press('Enter');
+	await expect(page.getByRole('status')).toHaveText('Wird aktualisiert.');
+	await expect(page.getByRole('status')).toHaveText('Aktualisiert.');
 });
 
 test('nichts ragt seitlich über den Bildschirm hinaus', async ({ page }) => {

@@ -601,10 +601,13 @@ um, im Druck sind solche Listen gewöhnliche Blöcke.
 
 ## Bewegung
 
-Nur Zustandswechsel, nichts Erzählerisches. `prefers-reduced-motion:
-reduce` schaltet alles ab. `motion.md` verlangt, dass Bewegung nie der
-einzige Träger von Bedeutung ist – das Abhaken ändert deshalb Kästchen,
-Durchstreichung und Position, nicht nur eine Animation.
+Bei „Bewegung reduzieren“ wechseln Seiten ohne Fahrt. Formblätter,
+Rückfragen und Einstellungen blenden ein und aus. Die [Feder für die
+Blätter](oberflaeche-glas.md#blätter-öffnen-und-schließen) und die
+Federn für Wischzeilen und Aktualisieren verwenden denselben Lauf.
+Wer unterwegs wieder zugreift, beginnt an der sichtbaren Stelle.
+Auch ohne Bewegung zeigen Kästchen, Durchstreichung und Position,
+was abgehakt ist.
 
 ## Nachgebessert nach dem ersten Blick am Gerät (2026-11-16)
 
@@ -805,13 +808,11 @@ Am iPhone Text im Akzent, am iPad und Mac flache Kapseln ([oberflaeche-glas.md](
   Zurückholen aus dem Wagen. Bei „Bewegung reduzieren“ springt nichts, die
   Wartezeit bleibt.
 - **Der Haken springt kurz auf** (Skalierung 0,6 → 1), wie in Erinnerungen.
-- **Haptik** (`lib/haptik.ts`): Safari kann nicht vibrieren, aber der
-  Systemschalter `<input type="checkbox" switch>` gibt am iPhone von
-  selbst ein Signal (`playing-haptics.md`). Ein unsichtbarer Schalter
-  leiht uns den Tick, nur an drei Stellen: Abhaken, Durchwischen,
-  Kontextmenü öffnen („Avoid overusing haptics“). Er folgt der
-  Systemeinstellung „Systemhaptik“, ein eigener Schalter ist deshalb
-  nicht nötig. `Schalter.svelte` trägt dasselbe Attribut.
+- **Haptik** (`lib/haptik.ts`). Ein versteckter Systemschalter gibt beim
+  Antippen am iPhone einen kurzen Tick, etwa bei der Wischaktion.
+  Seit iOS 26.5 braucht das einen echten Tipp. Beim Durchwischen und
+  beim Ziehen zum Aktualisieren funktioniert der Tick nur auf älteren
+  Geräten. Es gilt die Systemeinstellung „Systemhaptik“.
 
 ## Schmale Titelleiste beim Scrollen (2026-12-05)
 
@@ -1058,8 +1059,8 @@ Torterei-Kunden (`buttons.md`, 44 pt Trefffläche):
   steht damit auch auf der Seite eines Rezepts. Darunter (iPad hochkant,
   iPhone) im Seitenkopf links neben dem Avatar – `Seitenkopf.svelte`
   nimmt dafür ein Snippet `aktion`.
-- Beide öffnen denselben Dialog „Neues Rezept“ (`Eingabedialog.svelte`,
-  `alerts.md`: ein Alert darf ein Textfeld tragen) mit Name oder Link.
+- Beide öffnen das kleine Formblatt „Neues Rezept“
+  (`Eingabedialog.svelte`). Das Feld für Name oder Link hat sofort den Fokus.
   „Anlegen“ ist grau, solange das Feld leer ist (`pflicht`). Beim Link
   steht „Rezept wird von … geholt“, Fehler rot im Dialog, die Eingabe
   bleibt stehen.

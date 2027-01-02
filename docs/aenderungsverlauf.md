@@ -2,6 +2,8 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2027-01-02: **Einstellungen mit VoiceOver.** Wenn ein Untermenü länger lädt, liest Styr „Einen Moment …“ vor.
+
 - 2027-01-02: **Langsame Antwort im Vorrat.** Wenn du nach dem Sichern schon das nächste Lebensmittel bearbeitest, bleibt sein Blatt offen.
 
 - 2027-01-02: **Navigation im Test.** Die Prüfungen unterscheiden ein offenes Blatt vom Kochmodus und prüfen den Doppelklick auch beim Seitenwechsel.
