@@ -26,6 +26,8 @@ export const statusmeldung: Action<HTMLElement, 'aenderung' | undefined> = (knot
 		if (!text) return;
 		// Ist inzwischen ein anderer Schritt dran oder liegt ein Blatt darüber, gehört die Stimme ihm.
 		ansagen(() => {
+			// Zwischen Vormerken und Sprechen kann die Anzeige stumm geworden sein, etwa wenn das Gewicht wieder schwankt.
+			if (knoten.matches('[data-stumm]')) return;
 			if (!knoten.isConnected || !knoten.getClientRects().length || knoten.closest('[inert]')) return;
 			const oben = document.activeElement?.closest('dialog:modal') ?? document.querySelector('dialog:modal');
 			if (oben && !oben.contains(knoten)) return;

@@ -311,6 +311,7 @@
 	function ohne_code(name = '') {
 		eingabe = name;
 		oc_fehler = null;
+		oc_hauscode = false;
 		oc_offen = true;
 	}
 	const oc_zu = () => (oc_offen = false);
@@ -1273,6 +1274,8 @@
 					const ort = String(formData.get('ort'));
 					const antwort = (result.type === 'success' ? result.data : undefined) as { hauscode?: string | null; abschnitt?: string } | undefined;
 					const haus = antwort?.hauscode;
+					// Auch nach „Abbrechen“: Stünde die Suche noch da, trüge man es leicht ein zweites Mal ein.
+					if (suche.trim() === String(formData.get('eingabe')).trim()) suche = '';
 					const abschnitt = antwort?.abschnitt ?? ort;
 					hinweis_zeigen({ text: `„${String(formData.get('eingabe')).trim()}“ eingetragen · ${ort_name(ort)}${haus ? ` · Hauscode ${haus}` : ''}` });
 					// Landet etwas in einem zugeklappten Abschnitt, geht er auf – sonst

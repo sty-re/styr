@@ -275,6 +275,28 @@ test.describe('Mit langsamer Antwort', () => {
 		await still(page);
 	});
 
+	test('Ohne Code: Nach dem Abbrechen räumt der fertige Eintrag die Suche auf, niemand trägt ihn zweimal ein', async ({ page }) => {
+		const name = testname('Feigen');
+		await oeffnen(page, '/vorrat');
+		const suche = page.getByRole('searchbox', { name: 'Vorrat durchsuchen' });
+		await suche.fill(`3 ${name}`);
+		await page.getByRole('button', { name: /ohne Code eintragen$/ }).click();
+		const blatt = page.getByRole('dialog', { name: 'Ohne Code' });
+		const halt = await zurueckhalten(page, /\?\/hinzufuegen/);
+		await blatt.getByRole('button', { name: 'Sichern' }).click();
+		await halt.unterwegs;
+		await blatt.getByRole('button', { name: 'Abbrechen' }).click();
+		await expect(blatt).toBeHidden();
+		halt.weiter();
+		await halt.antwort;
+		await expect(suche).toHaveValue('');
+		const weg = page.getByRole('button', { name: `${name} aus dem Vorrat entfernen` });
+		await weg.focus();
+		await page.keyboard.press('Space');
+		await expect(weg).toHaveCount(0);
+		await still(page);
+	});
+
 	test('wer gleich weitergeht, bleibt dort, und gezählt ist es trotzdem', async ({ page }) => {
 		await oeffnen(page, '/vorrat');
 		await page.route(/\/vorrat\?\/aendern/, async (r) => {
