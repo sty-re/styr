@@ -3,7 +3,7 @@
  * Mengen ändern geht über buchen() (lib/server/vorrat.ts) – hier zählt,
  * dass die Knöpfe das Richtige zeigen und es nach dem Neuladen stimmt.
  */
-import { expect, listenzeile, neu_laden, oeffnen, still, tab, test } from './hilfen';
+import { absetzen, expect, ist_grau, listenzeile, neu_laden, oeffnen, still, tab, test } from './hilfen';
 import type { Page } from '@playwright/test';
 
 /** Die Zeile eines Lebensmittels in der Ortsliste (nicht unter „Braucht Nachschub“). */
@@ -322,4 +322,22 @@ test('Der Hauscode markiert die Vorgabe und behält die Eingabe nach einem Fehle
 	await expect(feld).toHaveValue('keine Zahl');
 	await page.keyboard.press('Escape');
 	await expect(page.getByRole('button', { name: 'Weiter bearbeiten' })).toBeVisible();
+});
+
+test('Gibt es den Namen schon, bleibt „Sichern“ nach der Rückfrage bereit', async ({ page }) => {
+	await oeffnen(page, '/vorrat');
+	await page.getByRole('button', { name: /^Mehl .*ändern$/ }).click();
+	await page.getByRole('dialog', { name: 'Mehl' }).getByRole('button', { name: /^Name/ }).click();
+	const blatt = page.getByRole('dialog', { name: 'Umbenennen' });
+	const feld = blatt.getByRole('textbox');
+	const sichern = blatt.getByRole('button', { name: 'Sichern' });
+	await expect.poll(() => ist_grau(sichern)).toBe(true);
+	await feld.fill('Eier');
+	await sichern.click();
+	await absetzen(page);
+	await page.getByRole('dialog', { name: /Eier.* gibt es schon/ }).getByRole('button', { name: 'Abbrechen' }).click();
+	await expect(feld).toHaveValue('Eier');
+	await expect.poll(() => ist_grau(sichern)).toBe(false);
+	await feld.fill('Mehl');
+	await expect.poll(() => ist_grau(sichern)).toBe(true);
 });

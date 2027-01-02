@@ -9,6 +9,7 @@
 		titel,
 		text,
 		wert = '',
+		bisher,
 		platzhalter = '',
 		aktion = 'Sichern',
 		beschaeftigt = false,
@@ -21,6 +22,8 @@
 		titel: string;
 		text?: string;
 		wert?: string;
+		/** Was jetzt gilt, wenn das Feld schon mit etwas anderem aufgeht. Steht es wieder da, gibt es nichts zu sichern. */
+		bisher?: string;
 		platzhalter?: string;
 		aktion?: string;
 		beschaeftigt?: boolean;
@@ -32,7 +35,7 @@
 	} = $props();
 
 	const id = $props.id();
-	const gezeigt = zuletzt(() => (offen ? { titel, text, fehler, aktion } : null));
+	const gezeigt = zuletzt(() => (offen ? { titel, text, fehler, aktion, bisher: bisher ?? wert } : null));
 	let eingabe = $state('');
 
 	// Nur beim Öffnen vorbelegen. Nach einem Fehler bleibt die Eingabe stehen.
@@ -47,7 +50,7 @@
 	}
 </script>
 
-<Formblatt {offen} titel={gezeigt.wert?.titel ?? titel} klein tippen fragt ruht={aktion === 'Sichern' && 'unveraendert'} {onschliessen} onweg={gezeigt.leeren}>
+<Formblatt {offen} titel={gezeigt.wert?.titel ?? titel} klein tippen fragt ruht={aktion === 'Sichern' && eingabe.trim() === (gezeigt.wert?.bisher ?? '')} {onschliessen} onweg={gezeigt.leeren}>
 	{#snippet links(weg)}
 		<button type="button" class="kopfknopf" onclick={weg}>Abbrechen</button>
 	{/snippet}

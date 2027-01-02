@@ -94,6 +94,7 @@
 	titel="Umbenennen"
 	text="Gilt überall: Vorrat, Liste, Rezepte."
 	wert={getippt ?? lebensmittel?.name ?? ''}
+	bisher={lebensmittel?.name ?? ''}
 	{beschaeftigt}
 	{fehler}
 	pflicht

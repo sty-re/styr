@@ -159,6 +159,7 @@ test('„Zugriff einschränken“: Schon die Vorgabe lässt sich sichern', async
 	await main.getByRole('button', { name: 'Zugriff einschränken' }).click();
 	const blatt = page.getByRole('dialog', { name: 'Home Assistant' });
 	const sichern = blatt.getByRole('button', { name: 'Sichern' });
+	await expect.poll(() => ist_grau(sichern)).toBe(false);
 	await sichern.click();
 	// Danach gibt es Freigaben, und ohne Änderung ist nichts mehr zu sichern.
 	await main.getByRole('button', { name: 'Freigaben ändern' }).click();

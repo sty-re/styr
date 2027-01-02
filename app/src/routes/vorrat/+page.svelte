@@ -1240,7 +1240,8 @@
 </Formblatt>
 
 <!-- --- Blatt: Ohne Code eintragen (2026-12-07) --- -->
-<Formblatt bind:this={ohnecodeblatt} fragt ruht="unveraendert" offen={oc_offen} titel="Ohne Code" klein tippen onschliessen={oc_zu}>
+<!-- `ruht` fehlt hier und beim Zuordnen: Was vorbelegt ist, lässt sich gleich sichern. -->
+<Formblatt bind:this={ohnecodeblatt} fragt offen={oc_offen} titel="Ohne Code" klein tippen onschliessen={oc_zu}>
 	{#snippet links(weg)}
 		<button type="button" class="kopfknopf" onclick={weg}>Abbrechen</button>
 	{/snippet}
@@ -1322,7 +1323,7 @@
 </Formblatt>
 
 <!-- --- Blatt: Code aus dem Eingang zuordnen (2026-12-06) --- -->
-<Formblatt bind:this={eingangsblatt} fragt ruht="unveraendert" offen={e_blatt !== null} titel="Zuordnen" klein tippen={!e_wahl && !e_name} onschliessen={e_zu} onweg={e_gezeigt.leeren}>
+<Formblatt bind:this={eingangsblatt} fragt offen={e_blatt !== null} titel="Zuordnen" klein tippen={!e_wahl && !e_name} onschliessen={e_zu} onweg={e_gezeigt.leeren}>
 	{#snippet links(weg)}
 		<button type="button" class="kopfknopf" onclick={weg}>Abbrechen</button>
 	{/snippet}

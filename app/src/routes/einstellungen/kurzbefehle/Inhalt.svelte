@@ -313,7 +313,8 @@
 	</form>
 </Formblatt>
 
-<Formblatt fragt offen={ziel !== null} titel="Home Assistant" ruht="unveraendert" onschliessen={() => (ziel = null)}>
+<!-- Ohne Freigaben schränkt schon das Sichern der Vorgabe den Schlüssel ein. -->
+<Formblatt fragt offen={ziel !== null} titel="Home Assistant" ruht={ziel && !ziel.freigaben ? false : 'unveraendert'} onschliessen={() => (ziel = null)}>
 	{#snippet links(weg)}
 		<button type="button" class="kopfknopf" onclick={weg}>Abbrechen</button>
 	{/snippet}
