@@ -2,7 +2,7 @@
  * Einstellungen: Akzentfarbe je Person und der Schalter für die
  * Rezepte. Jeder Test stellt am Ende den Ausgangszustand wieder her.
  */
-import { absetzen, bereit, expect, neu_laden, oeffnen, test } from './hilfen';
+import { absetzen, bereit, expect, ist_grau, neu_laden, oeffnen, test } from './hilfen';
 import type { Page } from '@playwright/test';
 
 const akzent = (page: Page) =>
@@ -147,4 +147,26 @@ test('Lagerorte: hinzufügen, umbenennen, Vorauswahl, verschieben, entfernen', a
 	await expect(main.getByRole('button', { name: /„Sonstiges“ entfernen/ })).toHaveCount(0);
 	await main.getByRole('button', { name: '„Kellerregal“ entfernen' }).click();
 	await expect.poll(namen).toEqual(vorher.filter((n) => n !== 'Kellerregal'));
+});
+
+test('„Zugriff einschränken“: Schon die Vorgabe lässt sich sichern', async ({ page }) => {
+	await oeffnen(page, '/einstellungen/kurzbefehle');
+	const main = page.getByRole('main');
+	await main.getByRole('button', { name: 'Neuer Schlüssel …' }).click();
+	const neu = page.getByRole('dialog', { name: 'Neuer Schlüssel' });
+	await neu.getByLabel('Bereich').selectOption('haushalt');
+	await neu.getByRole('button', { name: 'Anlegen', exact: true }).click();
+	await main.getByRole('button', { name: 'Zugriff einschränken' }).click();
+	const blatt = page.getByRole('dialog', { name: 'Home Assistant' });
+	const sichern = blatt.getByRole('button', { name: 'Sichern' });
+	await sichern.click();
+	// Danach gibt es Freigaben, und ohne Änderung ist nichts mehr zu sichern.
+	await main.getByRole('button', { name: 'Freigaben ändern' }).click();
+	await expect.poll(() => ist_grau(sichern)).toBe(true);
+	await blatt.getByRole('button', { name: 'Abbrechen' }).click();
+	await expect(blatt).toBeHidden();
+	await main.getByRole('button', { name: 'Widerrufen', exact: true }).click();
+	await absetzen(page);
+	await page.getByRole('button', { name: 'Schlüssel widerrufen' }).click();
+	await expect(main.getByRole('button', { name: 'Widerrufen', exact: true })).toHaveCount(0);
 });

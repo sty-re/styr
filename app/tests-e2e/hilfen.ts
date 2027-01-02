@@ -6,7 +6,7 @@
  * alles andere stimmt. Eine Seite, die gut aussieht, aber im Hintergrund
  * wirft, ist nicht in Ordnung.
  */
-import { test as basis, expect, type Page, type Request, type TestInfo } from '@playwright/test';
+import { test as basis, expect, type Locator, type Page, type Request, type TestInfo } from '@playwright/test';
 
 export { expect };
 
@@ -202,3 +202,14 @@ export async function mikrofon_nachbauen(page: Page) {
 		Object.defineProperty(Navigator.prototype, 'mediaDevices', { configurable: true, get: () => ({ getUserMedia: async () => ({ getTracks: () => [] }) }) });
 	});
 }
+
+/** Steht „Sichern“ grau da, weil es nichts zu sichern gibt? */
+export const ist_grau = (knopf: Locator) =>
+	knopf.evaluate((k) => {
+		const probe = document.createElement('i');
+		probe.style.background = 'var(--ruhend)';
+		k.append(probe);
+		const grau = getComputedStyle(probe).backgroundColor;
+		probe.remove();
+		return getComputedStyle(k).backgroundColor === grau;
+	});

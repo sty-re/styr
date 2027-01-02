@@ -2,6 +2,7 @@
 	import { ansagen } from '#lib/ansage';
 	import { statusmeldung } from '#lib/statusmeldung';
 	import { tick } from 'svelte';
+	import type { SubmitFunction } from '$app/forms';
 	import { enhance } from '$app/forms';
 	import { einstellungs_aktion } from '#lib/einstellungen';
 	import { braucht_adresse } from '#lib/ha_app';
@@ -71,6 +72,12 @@
 		await tick();
 		form_anlegen?.requestSubmit();
 	}
+
+	/** Erst hier steht fest, was hinausgeht. Ginge das Blatt schon in `onsubmit` zu, nähme es das Formular mit, und nichts würde gesichert. */
+	const freigaben_sichern: SubmitFunction = (hinaus) => {
+		ziel = null;
+		return aktion(hinaus);
+	};
 
 	function widerruf_bestaetigt() {
 		if (!widerrufen) return;
@@ -315,7 +322,7 @@
 	{/snippet}
 	{#if ziel}
 		{#key ziel.id}
-			<form id="ha-freigaben" method="POST" action={pfad('/einstellungen/kurzbefehle?/freigaben')} use:enhance={aktion} onsubmit={() => { void tick().then(() => (ziel = null)); }}>
+			<form id="ha-freigaben" method="POST" action={pfad('/einstellungen/kurzbefehle?/freigaben')} use:enhance={freigaben_sichern}>
 				<input type="hidden" name="id" value={ziel.id} />
 				<input type="hidden" name="vorher" value={stand(ziel.freigaben)} />
 				<p class="blatt-fussnote">Zugang „{ziel.name}“</p>
