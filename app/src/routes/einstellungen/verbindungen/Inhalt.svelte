@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { statusmeldung } from '#lib/statusmeldung';
 	import { onMount, tick } from 'svelte';
 	import { enhance } from '$app/forms';
 	import Aktionsblatt from '#lib/components/Aktionsblatt.svelte';
@@ -202,7 +203,7 @@
 		{#if panel_hinweis || form?.fehler}
 			<p class="fussnote fehler" role="alert">{panel_hinweis ? HA_PANEL_HINWEIS : form?.fehler}</p>
 		{:else if form?.grund}
-			<p class="fussnote" role="status">{form.grund}</p>
+			<p class="fussnote" use:statusmeldung>{form.grund}</p>
 		{/if}
 		<p class="fussnote">
 			Pleje weiß, was an Haus und Geräten wann zu pflegen ist. Verbunden zeigt Styr auf „Heute“, was dran ist, und Pleje

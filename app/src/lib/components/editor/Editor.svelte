@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { ansagen } from '#lib/ansage';
+	import { statusmeldung } from '#lib/statusmeldung';
 	/**
 	 * Der Rezepteditor (2026-12-23): eine Seite je Schritt wie im
 	 * Kochmodus, darüber der Streifen aller Schritte, ab dem Tablet links
@@ -144,8 +146,6 @@
 	let titelseite: Titelseite | undefined = $state();
 	let namensfeld: Satzfeld | undefined = $state();
 	let rolle: HTMLElement | undefined = $state();
-	let ansage = $state('');
-	const ansagen = (text: string) => (ansage = text);
 
 	/** Zu einer Seite. Ein Schritt, in dem nichts steht, verschwindet dabei. */
 	async function gehen(ziel: Seite, o: { cursor?: number; fokus?: boolean } = {}) {
@@ -878,7 +878,7 @@
 
 	<div class="rolle" bind:this={rolle}>
 		{#if !plan}<h1 class="nur-vorlesen">{dok.titel || 'Neues Rezept'} bearbeiten</h1>{/if}
-		<p class="meldung" role="status">
+		<p class="meldung" use:statusmeldung>
 			{meldung}
 			{#if editor.zustand === 'abgemeldet'}
 				<a href={pfad(`/anmelden?weiter=${encodeURIComponent(`/rezepte/${id}/bearbeiten`)}`)} data-sveltekit-reload target={editor.ablage_geht ? undefined : '_blank'}>Anmelden</a>
@@ -889,7 +889,7 @@
 		{/if}
 		{#if vorleser.laeuft}
 			<div class="liest">
-				<p role="status">Das Rezept wird gelesen …</p>
+				<p use:statusmeldung>Das Rezept wird gelesen …</p>
 				<button type="button" class="ed-aktion" onclick={() => vorleser.abbrechen()}>Abbrechen</button>
 			</div>
 		{/if}
@@ -996,7 +996,6 @@
 			<button type="button" class="ed-voll" onclick={() => zu_schritt(stelle + 1)}>Nächster Schritt</button>
 		</footer>
 	{/if}
-	<p class="nur-vorlesen" role="status">{ansage}</p>
 </div>
 
 <ZutatBlatt bind:this={zutatblatt} {editor} wahl={zutat} {bekannte} {blick} onschliessen={() => (zutat = null)} />

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ansagen } from '#lib/ansage';
 	import { tick } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { einstellungs_aktion } from '#lib/einstellungen';
@@ -70,6 +71,7 @@
 		try {
 			await navigator.clipboard.writeText(text);
 			kopiert = true;
+			ansagen('Kopiert');
 			setTimeout(() => (kopiert = false), 2000);
 		} catch {
 			// Ohne Zwischenablage bleibt die Adresse zum Markieren stehen.
@@ -89,7 +91,7 @@
 				{@const adresse = koppel.adresse}
 				<button type="button" class="zeile knopfzeile" onclick={() => kopieren(adresse)}>
 					<span class="mono">{adresse}</span>
-					<span class="wert akzent" aria-live="polite">{kopiert ? 'Kopiert' : 'Kopieren'}</span>
+					<span class="wert akzent">{kopiert ? 'Kopiert' : 'Kopieren'}</span>
 				</button>
 			{/if}
 		</div>

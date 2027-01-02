@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { statusmeldung } from '#lib/statusmeldung';
 	import { schliessbar } from '#lib/dialog';
 	import { pfad } from '#lib/pfad';
 	/**
@@ -692,7 +693,7 @@
 			<div class="mitte">
 				<p class="titel">{titel}</p>
 				{#if geraete > 1}
-					<p class="gemeinsam" role="status">{verbunden ? `auf ${geraete} Geräten` : 'gerade nur hier'}</p>
+					<p class="gemeinsam" use:statusmeldung>{verbunden ? `auf ${geraete} Geräten` : 'gerade nur hier'}</p>
 				{/if}
 			</div>
 			<button type="button" class="kopfknopf fett" onclick={() => fertig()}>Fertig</button>
@@ -733,7 +734,7 @@
 		{/if}
 
 		{#snippet waage_zahl(g: { g: number; stabil: boolean; ueberlast: boolean })}
-			<p class="waage" class:unruhig={!g.stabil} role="status">{g.ueberlast ? 'Zu schwer' : gramm_zeigen(g.g)}</p>
+			<p class="waage" class:unruhig={!g.stabil} use:statusmeldung>{g.ueberlast ? 'Zu schwer' : gramm_zeigen(g.g)}</p>
 		{/snippet}
 
 		{#snippet schrittfoto(s: EntfalteterSchritt)}
@@ -828,7 +829,7 @@
 							{#if foto && !foto_daneben}
 								{@render schrittfoto(schritt)}
 							{/if}
-							<p class="schritt" aria-live="polite">
+							<p class="schritt" use:statusmeldung>
 								{#each details?.teile ?? [] as t, j (j)}{#if t.zutat}<strong>{t.text}</strong>{:else}{t.text}{/if}{/each}
 							</p>
 

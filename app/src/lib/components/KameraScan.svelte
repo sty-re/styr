@@ -11,6 +11,7 @@
 </script>
 
 <script lang="ts">
+	import { statusmeldung } from '#lib/statusmeldung';
 	/**
 	 * Codes mit der iPhone-Kamera scannen (2026-12-06, styr-intern #76), im Blatt
 	 * auf der Vorratsseite. Für Küche und Tiefkühler, wo keine Station steht.
@@ -375,7 +376,7 @@
 		<button type="button" role="radio" aria-checked={richtung === 'ein'} class:wahl={richtung === 'ein'} onclick={() => (richtung = 'ein')}>Einräumen</button>
 	</div>
 
-	<div class="ergebnis" aria-live="polite">
+	<div class="ergebnis" use:statusmeldung={'aenderung'}>
 		{#if anzeige?.art === 'gebucht'}
 			{@const b = anzeige.buchung}
 			{@const hm = anzeige.zurueck ? null : haltbar_meldung(b, (n) => menge_zeigen(n, b.einheit))}

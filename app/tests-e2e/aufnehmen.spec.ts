@@ -346,7 +346,7 @@ test.describe('Unter schlechten Umständen', () => {
 		const warten = new Promise<void>((r) => (los = r));
 		await page.route('**/aufnehmen/stand', async (r) => (r.request().method() === 'POST' && (await warten), r.continue()));
 		await knopf(page, 'Beenden').click();
-		await expect(page.getByText('Wird verglichen …')).toBeVisible();
+		await expect(page.getByRole('main').getByText('Wird verglichen …')).toBeVisible();
 		await expect(knopf(page, 'Fertig')).toBeDisabled();
 		los();
 		await expect(page.getByRole('button', { name: /Zimt.*2 TL/ })).toBeVisible();
@@ -364,11 +364,11 @@ test.describe('Unter schlechten Umständen', () => {
 		await knopf(page, 'Schneiden').click();
 		await page.route('**/aufnehmen/foto?*', (r) => r.fulfill({ status: 413, body: '' }));
 		await page.locator('input[type=file]').setInputFiles(FOTO);
-		await expect(page.getByText('Ein Foto ließ sich nicht hochladen. Das ist zu groß.')).toBeVisible();
+		await expect(page.getByRole('main').getByText('Ein Foto ließ sich nicht hochladen. Das ist zu groß.')).toBeVisible();
 		await page.unroute('**/aufnehmen/foto?*');
 		await still(page);
 		await knopf(page, 'Noch einmal').click();
-		await expect(page.getByText('Ein Foto ließ sich nicht hochladen.')).toBeHidden();
+		await expect(page.getByRole('main').getByText('Ein Foto ließ sich nicht hochladen.')).toBeHidden();
 		await expect.poll(async () => (await lesen(page, id)).dokument.schritte[0].bildId).toEqual(expect.any(String));
 		// Die offene Aufnahme fragte sonst nach dem Rezept, das es nicht mehr gibt.
 		await oeffnen(page, '/rezepte');
@@ -384,13 +384,13 @@ test.describe('Unter schlechten Umständen', () => {
 		await page.route('**/aufnehmen/stand', (r) => r.abort());
 		await knopf(page, 'Schritt fertig').click();
 		await knopf(page, 'Kneten').click();
-		await expect(page.getByRole('status', { name: 'Ohne Verbindung' })).toBeVisible();
+		await expect(page.getByRole('img', { name: 'Ohne Verbindung' })).toBeVisible();
 		const andere = await context.newPage();
 		await oeffnen(andere, '/rezepte');
 		await andere.evaluate((weg) => fetch(weg, { method: 'DELETE' }), `/rezepte/${id}/dokument`);
 		await andere.close();
 		await page.unroute('**/aufnehmen/stand');
-		await expect(page.getByText('Das Rezept wurde gelöscht. Deine Aufnahme als neues Rezept behalten?')).toBeVisible({ timeout: 15_000 });
+		await expect(page.getByRole('main').getByText('Das Rezept wurde gelöscht. Deine Aufnahme als neues Rezept behalten?')).toBeVisible({ timeout: 15_000 });
 		await still(page);
 		await knopf(page, 'Behalten').click();
 		await expect(page.locator('.text')).toContainText('Alles kneten.', { timeout: 15_000 });

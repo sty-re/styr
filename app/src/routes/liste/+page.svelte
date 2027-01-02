@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { statusmeldung } from '#lib/statusmeldung';
 	import { onMount } from 'svelte';
 	import { flip } from 'svelte/animate';
 	import { fade } from 'svelte/transition';
@@ -440,11 +441,11 @@
 	{#if form?.fehler}
 		<p class="fehler" role="alert">{form.fehler}</p>
 	{:else if form?.laden_gemerkt}
-		<p class="schon-drauf" role="status">
+		<p class="schon-drauf" use:statusmeldung>
 			{form.laden_gemerkt.name} gibt es ab jetzt nur bei {laden_von(form.laden_gemerkt.laden)?.name}.
 		</p>
 	{:else if schon_drauf}
-		<p class="schon-drauf" role="status">{schon_drauf.bezeichnung} steht schon auf der Liste.</p>
+		<p class="schon-drauf" use:statusmeldung>{schon_drauf.bezeichnung} steht schon auf der Liste.</p>
 	{/if}
 
 	{#if dran.length > 0 && !ist_leer}

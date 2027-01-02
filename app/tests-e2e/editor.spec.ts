@@ -297,7 +297,7 @@ test.describe('Mit abgefangenen Anfragen', () => {
 		await oeffnen(zweiter, `/rezepte/${id}/bearbeiten`);
 		await page.route('**/dokument', (r) => r.abort());
 		await satz(page, 1).fill('Aus dem ersten Tab.');
-		await expect(page.getByText('Ohne Verbindung. Dein Stand bleibt auf diesem Gerät.')).toBeVisible();
+		await expect(page.getByRole('main').getByText('Ohne Verbindung. Dein Stand bleibt auf diesem Gerät.')).toBeVisible();
 
 		await schritte(zweiter).nth(1).click();
 		await satz(zweiter, 2).fill('Aus dem zweiten Tab.');
@@ -320,7 +320,7 @@ test.describe('Mit abgefangenen Anfragen', () => {
 		const id = await rezept(page, testname('Sitzung'), [{ text: 'Eins.' }]);
 		await page.route('**/dokument', (r) => r.fulfill({ status: 401, headers: { 'x-styr': '1' }, json: { fehler: 'Bitte anmelden.' } }));
 		await satz(page, 1).fill('Noch nicht oben.');
-		await expect(page.getByText('Du bist nicht mehr angemeldet. Dein Stand bleibt auf diesem Gerät.')).toBeVisible();
+		await expect(page.getByRole('main').getByText('Du bist nicht mehr angemeldet. Dein Stand bleibt auf diesem Gerät.')).toBeVisible();
 		await expect(page.getByRole('link', { name: 'Anmelden' })).toHaveAttribute('href', `/anmelden?weiter=${encodeURIComponent(`/rezepte/${id}/bearbeiten`)}`);
 		await page.unroute('**/dokument');
 		// Wieder angemeldet führt die Anmeldung hierher zurück.
@@ -364,7 +364,7 @@ test.describe('Mit abgefangenen Anfragen', () => {
 		await satz(page, 1).fill('Liegt nur hier.');
 		await page.locator('input[data-mediathek]').first().setInputFiles(FOTO);
 		await expect(page.getByRole('img', { name: 'Foto zu Schritt 1' })).toBeVisible();
-		await expect(page.getByText('Ohne Verbindung. Dein Stand bleibt auf diesem Gerät.')).toBeVisible();
+		await expect(page.getByRole('main').getByText('Ohne Verbindung. Dein Stand bleibt auf diesem Gerät.')).toBeVisible();
 		await expect.poll(() => im_geraet(page)).toEqual([id]);
 		await schliessen(page);
 		await context.setOffline(false);
@@ -393,7 +393,7 @@ test.describe('Mit abgefangenen Anfragen', () => {
 		const id = await rezept(page, testname('Gesperrt'), [{ text: 'Eins.' }]);
 		await page.route('**/dokument', (r) => r.abort());
 		await satz(page, 1).fill('Nur auf dieser Seite.');
-		await expect(page.getByText('Ohne Verbindung. Dein Stand steht nur auf dieser Seite, lass sie offen.')).toBeVisible();
+		await expect(page.getByRole('main').getByText('Ohne Verbindung. Dein Stand steht nur auf dieser Seite, lass sie offen.')).toBeVisible();
 		await page.getByRole('button', { name: /^Zurück:/ }).click();
 		await expect(page.getByText(/Verlässt du die Seite, sind sie weg/)).toBeVisible();
 		await page.getByRole('button', { name: 'Hier bleiben' }).click();
@@ -437,7 +437,7 @@ test.describe('Unter schlechten Umständen', () => {
 		expect((await lesen(page, id)).dokument.schritte).toMatchObject([{ zutaten: [{ name: 'Mehl', menge: 200 }] }, { bildId: expect.any(String) }]);
 		await page.getByRole('button', { name: 'Kochen', exact: true }).click();
 		await page.getByRole('button', { name: 'Los geht’s' }).click();
-		await expect(page.getByText('Schritt 1 von 2')).toBeVisible();
+		await expect(page.getByRole('main').getByText('Schritt 1 von 2')).toBeVisible();
 		await loeschen(page, id);
 	});
 
@@ -492,7 +492,7 @@ test.describe('Unter schlechten Umständen', () => {
 		const titel = testname('Gerettet');
 		await page.getByRole('textbox', { name: 'Name des Rezepts' }).fill(titel);
 		await satz(page, 1).fill('Ohne Netz geschrieben.');
-		await expect(page.getByText('Ohne Verbindung. Dein Stand bleibt auf diesem Gerät.')).toBeVisible();
+		await expect(page.getByRole('main').getByText('Ohne Verbindung. Dein Stand bleibt auf diesem Gerät.')).toBeVisible();
 		await zweiter.getByRole('button', { name: 'Zurück: Rezepte' }).click();
 		await expect.poll(async () => (await zweiter.request.get(`/rezepte/${id}/dokument`)).status()).toBe(410);
 		// Gelöscht ist es, bevor die App zur Übersicht wechselt. Auf einem langsamen Rechner fiele das sonst mitten in den nächsten Aufruf.
@@ -511,7 +511,7 @@ test.describe('Unter schlechten Umständen', () => {
 		const id = await rezept(page, titel, [{ text: 'Eins.' }]);
 		await page.route('**/dokument', (r) => r.abort());
 		await satz(page, 1).fill('Zu schade zum Wegwerfen.');
-		await expect(page.getByText('Ohne Verbindung. Dein Stand bleibt auf diesem Gerät.')).toBeVisible();
+		await expect(page.getByRole('main').getByText('Ohne Verbindung. Dein Stand bleibt auf diesem Gerät.')).toBeVisible();
 		await schliessen(page);
 		await context.setOffline(false);
 		const spaeter = await context.newPage();
@@ -519,7 +519,7 @@ test.describe('Unter schlechten Umständen', () => {
 		await spaeter.goto('/gesundheit');
 		expect(await spaeter.evaluate(async (weg) => (await fetch(weg, { method: 'DELETE' })).status, `/rezepte/${id}/dokument`)).toBe(200);
 		await oeffnen(spaeter, '/rezepte');
-		await expect(spaeter.getByText(`„${titel}“ wurde gelöscht. Deine Änderungen als neues Rezept behalten?`)).toBeVisible();
+		await expect(spaeter.getByRole('main').getByText(`„${titel}“ wurde gelöscht. Deine Änderungen als neues Rezept behalten?`)).toBeVisible();
 		await spaeter.getByRole('button', { name: 'Behalten' }).click();
 		await expect(satz(spaeter, 1)).toHaveValue('Zu schade zum Wegwerfen.');
 		await expect.poll(async () => (await lesen(spaeter, id)).dokument).toMatchObject({ titel });
@@ -580,7 +580,7 @@ test('Gelöschter Schritt: Rückgängig oben und dann im Hinweis holt ihn einmal
 	await schritte(page).nth(1).dispatchEvent('contextmenu');
 	await page.getByRole('menuitem', { name: 'Löschen' }).click();
 	await expect(schritte(page)).toHaveCount(2);
-	const im_hinweis = page.getByRole('status').getByRole('button', { name: 'Rückgängig' });
+	const im_hinweis = page.getByRole('group', { name: 'Hinweis' }).getByRole('button', { name: 'Rückgängig' });
 	await page.locator('.editor > header').getByRole('button', { name: 'Rückgängig' }).click();
 	await expect(schritte(page)).toHaveCount(3);
 	await im_hinweis.click();

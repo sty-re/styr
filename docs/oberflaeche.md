@@ -576,6 +576,12 @@ ab oder bucht darauf. Deshalb:
 - **Der Hinweis unten** zieht in ein offenes Blatt um, damit sich „Rückgängig“
   dort drücken lässt, und beim Schließen wieder hinaus. Geht das Blatt erst
   nach ihm auf, wartet er darunter, und seine Zeit steht so lange.
+- **VoiceOver** bekommt Hinweise und die passende Aktion zusammen über
+  lib/ansage.ts. Das vorderste Blatt spricht, sonst die Seite. Ohne
+  ariaNotify übernimmt ein einziger Statusbereich an dieser Stelle.
+  lib/statusmeldung.ts liest sichtbare Änderungen wie Mengen, Schritte
+  und Scan-Ergebnisse. Meldungen, die bis dahin schon verschwunden sind,
+  bleiben still. Fehler mit role="alert" meldet der Browser direkt.
 - **Eine Datei, die ins Fenster fällt**, öffnet der Browser nicht mehr anstelle
   von Styr (`lib/fallen.ts`). Der Editor nimmt Bilder weiter selbst an.
 - **Kein Knopf schiebt sich unter einen anderen.** „Wiederholen“ steht im

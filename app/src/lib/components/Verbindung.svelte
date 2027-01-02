@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { statusmeldung } from '#lib/statusmeldung';
 	/**
 	 * „Ohne Verbindung · Stand 14:32“ unter dem großen Titel
 	 * (2026-12-05, Offline-Mittelweg).
@@ -27,7 +28,7 @@
 </script>
 
 {#if text}
-	<p class="verbindung" role="status">
+	<p class="verbindung" use:statusmeldung>
 		<Symbol name="ohne-netz" groesse="1.35em" />
 		{text}
 	</p>

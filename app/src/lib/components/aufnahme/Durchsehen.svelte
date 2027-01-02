@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { statusmeldung } from '#lib/statusmeldung';
 	/**
 	 * Nach dem Kochen: was gemessen wurde und was Styr daraus gemacht hat.
 	 * Ein Tipp auf eine Zeile wechselt zwischen beidem. Danach Name und
@@ -123,7 +124,7 @@
 				{#if zu_sehen}
 					<p class="nichts">Genau wie im Rezept.</p>
 				{:else}
-					<p class="nichts wartet" role="status">{leitung.verbindung === 'ohne_netz' ? 'Was anders war, steht hier, sobald die Verbindung wieder da ist.' : 'Wird verglichen …'}</p>
+					<p class="nichts wartet" use:statusmeldung>{leitung.verbindung === 'ohne_netz' ? 'Was anders war, steht hier, sobald die Verbindung wieder da ist.' : 'Wird verglichen …'}</p>
 				{/if}
 			{/each}
 		</div>

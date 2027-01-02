@@ -127,7 +127,7 @@ test('ein Doppeltipp auf „×“ nimmt ein Essen heraus, und „Rückgängig“
 	await still(page);
 	await expect(weg(zwei)).toBeVisible();
 
-	await expect(page.getByRole('status').filter({ hasText: `„${eins}“ herausgenommen` })).toBeVisible();
+	await expect(page.getByRole('group', { name: 'Hinweis' }).filter({ hasText: `„${eins}“ herausgenommen` })).toBeVisible();
 	await page.getByRole('button', { name: 'Rückgängig' }).click();
 	await expect(weg(eins)).toBeVisible();
 	await still(page);

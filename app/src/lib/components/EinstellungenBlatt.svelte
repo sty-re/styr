@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { statusmeldung } from '#lib/statusmeldung';
 	import { setContext, tick, untrack } from 'svelte';
 	import { blattzug } from '#lib/blattzug';
 	import { BLATT, HINAUS } from '#lib/dialog';
@@ -378,7 +379,7 @@
 						{#if unter}
 							<h2 class="untertitel">{UNTERMENUES[unter]}</h2>
 							{#if !unter_daten[unter]}
-								<p class="laedt" aria-live="polite">Einen Moment …</p>
+								<p class="laedt" use:statusmeldung={'aenderung'}>Einen Moment …</p>
 							{:else if unter === '/einstellungen/mitteilungen'}
 								<Mitteilungen data={unter_daten[unter]} />
 							{:else if unter === '/einstellungen/kalender'}

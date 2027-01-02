@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { statusmeldung } from '#lib/statusmeldung';
 	import { onMount } from 'svelte';
 	import { enhance } from '$app/forms';
 	import Schalter from '#lib/components/Schalter.svelte';
@@ -168,7 +169,7 @@
 				<p class="fussnote">Abgelehnt lässt sich nur in den Einstellungen des Geräts zurücknehmen, nicht von hier aus.</p>
 			{/if}
 			{#if fehler}<p class="fussnote fehler" role="alert">{fehler}</p>{/if}
-			{#if meldung}<p class="fussnote" role="status">{meldung}</p>{/if}
+			{#if meldung}<p class="fussnote" use:statusmeldung>{meldung}</p>{/if}
 		{/if}
 	</section>
 

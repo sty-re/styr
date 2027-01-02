@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { statusmeldung } from '#lib/statusmeldung';
 	import { onMount, untrack } from 'svelte';
 	import { enhance } from '$app/forms';
 	import type { SubmitFunction } from '$app/forms';
@@ -359,7 +360,7 @@
 			</Abschnittskopf>
 
 			{#if form?.eingetragen !== undefined}
-				<p class="meldung" role="status">
+				<p class="meldung" use:statusmeldung>
 					{form.eingetragen === 0
 						? 'Es fehlte nichts – die Liste bleibt, wie sie ist.'
 						: `${sachen(form.eingetragen)} auf die Einkaufsliste geschrieben.`}

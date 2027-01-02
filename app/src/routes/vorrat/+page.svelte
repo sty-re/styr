@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { statusmeldung } from '#lib/statusmeldung';
 	import { goto } from '$app/navigation';
 	import { enhance } from '$app/forms';
 	import { einheit_fuer, menge_genau, menge_zeigen, zahl_genau } from '#lib/menge';
@@ -1459,7 +1460,7 @@
 	{#if w_gezeigt.wert}
 		{@const z = w_gezeigt.wert.zeile}
 		{@const g = blick.sicht?.gewicht}
-		<div class="wiegen" role="status" aria-live="polite">
+		<div class="wiegen" use:statusmeldung>
 			{#if w_ende}
 				<p class="wiegen-text">Die Waage wartet nicht mehr.</p>
 			{:else if w_gezeigt.wert.auftrag && blick.sicht && blick.sicht.verbunden === 0}

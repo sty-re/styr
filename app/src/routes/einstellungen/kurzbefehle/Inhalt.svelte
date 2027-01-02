@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { ansagen } from '#lib/ansage';
+	import { statusmeldung } from '#lib/statusmeldung';
 	import { tick } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { einstellungs_aktion } from '#lib/einstellungen';
@@ -45,6 +47,7 @@
 		try {
 			await navigator.clipboard.writeText(text);
 			kopiert = was;
+			ansagen('Kopiert');
 			setTimeout(() => { if (kopiert === was) kopiert = null; }, 2000);
 		} catch {
 			// Bei HTTP im Heimnetz fehlt navigator.clipboard. Den Wert dann außerhalb des Knopfs anbieten.
@@ -92,7 +95,7 @@
 {/snippet}
 
 {#snippet manuell(wert: string)}
-	<p class="fussnote" role="status">Die Zwischenablage ist gesperrt. Tippe ins Feld und wähle „Kopieren“.</p>
+	<p class="fussnote" use:statusmeldung>Die Zwischenablage ist gesperrt. Tippe ins Feld und wähle „Kopieren“.</p>
 	<input class="zeile mono manuell" aria-label="Zum Kopieren" readonly value={wert} onclick={(e) => e.currentTarget.select()} />
 {/snippet}
 
@@ -103,13 +106,13 @@
 				<p class="zeile schluessel">{form.neu.klartext}</p>
 				<button type="button" class="zeile akzent knopfzeile" onclick={() => kopieren(form!.neu!.klartext, 'schluessel')}>
 					<span>Schlüssel kopieren</span>
-					<span class="wert" aria-live="polite">{kopiert === 'schluessel' ? 'Kopiert' : ''}</span>
+					<span class="wert">{kopiert === 'schluessel' ? 'Kopiert' : ''}</span>
 				</button>
 				{#if form.neu.bereich === 'haushalt' && data.direkt}
 					{@const direkt = data.direkt}
 					<button type="button" class="zeile knopfzeile" onclick={() => kopieren(direkt, 'direkt')}>
 						<span class="mono">{direkt}</span>
-						<span class="wert akzent" aria-live="polite">{kopiert === 'direkt' ? 'Kopiert' : 'Adresse kopieren'}</span>
+						<span class="wert akzent">{kopiert === 'direkt' ? 'Kopiert' : 'Adresse kopieren'}</span>
 					</button>
 				{/if}
 			</div>
@@ -211,7 +214,7 @@
 			<div class="karte">
 				<button type="button" class="zeile knopfzeile" onclick={() => kopieren(adresse, 'adresse')}>
 					<span class="mono">{data.adresse}</span>
-					<span class="wert akzent" aria-live="polite">{kopiert === 'adresse' ? 'Kopiert' : 'Kopieren'}</span>
+					<span class="wert akzent">{kopiert === 'adresse' ? 'Kopiert' : 'Kopieren'}</span>
 				</button>
 			</div>
 			{#if von_hand === 'adresse'}

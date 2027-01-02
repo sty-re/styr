@@ -154,7 +154,7 @@ test('löschen zeigt Rückgängig, und Rückgängig holt den Posten zurück', as
 	await eintragen(page, name);
 	await loeschen(page, name);
 
-	const hinweis = page.getByRole('status').filter({ has: page.getByRole('button', { name: 'Rückgängig' }) });
+	const hinweis = page.getByRole('group', { name: 'Hinweis' }).filter({ has: page.getByRole('button', { name: 'Rückgängig' }) });
 	await expect(hinweis).toBeVisible();
 	await hinweis.getByRole('button', { name: 'Rückgängig' }).click();
 	await expect(zeile(page, name)).toBeVisible();

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { statusmeldung } from '#lib/statusmeldung';
 	/**
 	 * Die Scanstation im HWR (2026-12-06, styr-intern #57–#73, Konzept vom
 	 * 2026-12-05). Ein Präsentationsscanner tippt den Code wie eine
@@ -651,12 +652,12 @@
 				Vorrat
 			</a>
 		{/if}
-		<span class="modus" class:ein={im_runde} role="status">
+		<span class="modus" class:ein={im_runde} use:statusmeldung={'aenderung'}>
 			<Symbol name={im_runde ? 'pfeil-runter' : 'pfeil-hoch'} groesse="1.1em" />
 			{im_runde ? 'Einräumen' : 'Entnehmen'}
 		</span>
 		{#if faktor_aktiv}
-			<span class="modus faktor" role="status">× {faktor_aktiv} für den nächsten Scan</span>
+			<span class="modus faktor" use:statusmeldung>× {faktor_aktiv} für den nächsten Scan</span>
 		{/if}
 		<span class="rest">Station {data.station.name}</span>
 		{#if warten.length > 0}
@@ -738,7 +739,7 @@
 		</section>
 	{:else}
 		<div class="rumpf">
-			<section class="karte schild" aria-live="polite">
+			<section class="karte schild" use:statusmeldung={'aenderung'}>
 				{#if anzeige?.art === 'gebucht'}
 					{@const b = anzeige.buchung}
 					{@const z = zustand_bestimmen(b.jetzt, b.mindestmenge)}

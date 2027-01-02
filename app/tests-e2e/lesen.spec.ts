@@ -90,7 +90,7 @@ test('Rezept abfotografieren: lesen, nachsehen, bestätigen, zurücknehmen, fert
 test('Weiterschreiben, während gelesen wird: Das Eigene bleibt', async ({ page }) => {
 	const id = await neues_rezept(page);
 	await einfuegen(page, 'satz', `${REZEPT}\nLANGSAM`);
-	const liest = page.getByText('Das Rezept wird gelesen …');
+	const liest = page.getByRole('main').getByText('Das Rezept wird gelesen …');
 	await wenn_gefragt(page, 'Lesen lassen', () => liest.waitFor());
 	await expect(liest).toBeVisible();
 	await name(page).fill('Mein eigener Name');
@@ -146,7 +146,7 @@ test('Zwei Diktate: Das zweite wartet, bis das erste gelesen ist, und steht dana
 	await sprechen.click();
 	await wenn_gefragt(page, 'Sprechen', () => leiste.getByRole('timer').waitFor());
 	await leiste.getByRole('button', { name: 'Fertig' }).click();
-	await expect(page.getByText('Das Rezept wird gelesen …')).toBeVisible({ timeout: 15_000 });
+	await expect(page.getByRole('main').getByText('Das Rezept wird gelesen …')).toBeVisible({ timeout: 15_000 });
 	await sagt('Zum Schluss servieren.');
 	await sprechen.click();
 	await leiste.getByRole('button', { name: 'Fertig' }).click();

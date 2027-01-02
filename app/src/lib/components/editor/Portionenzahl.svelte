@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { statusmeldung } from '#lib/statusmeldung';
 	/**
 	 * Portionen mit Minus und Plus, für Editor, Rezeptseite und Essensplan.
 	 * Krumme Zahlen („5,8“ nach einer Zutat gerechnet) gehen mit dem
@@ -15,7 +16,7 @@
 
 <span class="portionen" role="group" aria-label="Portionen">
 	<button type="button" onclick={() => onwert(Math.max(1, Math.ceil(wert) - 1))} disabled={wert <= 1} aria-label="Weniger Portionen"><Symbol name="minus" groesse="1.2em" /></button>
-	<span class="zahl" aria-live="polite">{gezeigt}{#if mit_wort}{' '}<span class="wort">{wort}</span>{:else}<span class="nur-vorlesen">{' '}{wort}</span>{/if}</span>
+	<span class="zahl" use:statusmeldung={'aenderung'}>{gezeigt}{#if mit_wort}{' '}<span class="wort">{wort}</span>{:else}<span class="nur-vorlesen">{' '}{wort}</span>{/if}</span>
 	<button type="button" onclick={() => onwert(Math.min(99, Math.floor(wert) + 1))} disabled={wert >= 99} aria-label="Mehr Portionen"><Symbol name="plus" groesse="1.2em" /></button>
 </span>
 

@@ -4,6 +4,7 @@
 </script>
 
 <script lang="ts">
+	import { statusmeldung } from '#lib/statusmeldung';
 	/**
 	 * Eine Zutat: Name, große Menge, Einheit. Alles gilt sofort, zurück
 	 * geht es mit Rückgängig. Nur der Name wartet, bis das Feld verlassen
@@ -149,7 +150,7 @@
 	<Vorschlagsfeld bind:this={namensfeld} bind:wert={name} {bekannte} platzhalter="500 g Mehl" beschriftung="Zutat" onwahl={name_nehmen} onverlassen={() => wahl && name_nehmen()} />
 
 	{#if tara !== null}
-		<div class="waage" role="status">
+		<div class="waage" use:statusmeldung>
 			<span class="gramm" class:blass={!gewicht?.stabil}>{(netto ?? 0).toLocaleString('de-DE')}<span class="g">g</span></span>
 		</div>
 		<div class="ed-aktionen wiegen">

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { statusmeldung } from '#lib/statusmeldung';
 	import { tick } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { einstellungs_aktion } from '#lib/einstellungen';
@@ -170,7 +171,7 @@
 	{#if form && 'firmware_fehler' in form && form.firmware_fehler}
 		<p class="fussnote fehler" role="alert">{form.firmware_fehler}</p>
 	{:else if form && 'firmware' in form && form.firmware}
-		<p class="fussnote" role="status">{form.firmware.platine} {form.firmware.fassung} liegt bereit.</p>
+		<p class="fussnote" use:statusmeldung>{form.firmware.platine} {form.firmware.fassung} liegt bereit.</p>
 	{:else}
 		<p class="fussnote">
 			Je Platine eine Fassung; welche, steht im Abbild. Die Waagen holen sie sich selbst, wenn niemand kocht, die

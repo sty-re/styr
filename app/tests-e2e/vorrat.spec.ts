@@ -81,6 +81,8 @@ test('nach „Mehr“ bleibt der Fokus auf dem Knopf', async ({ page }) => {
 });
 
 test('„Rückgängig“ geht auch, solange das Blatt offen ist', async ({ page }) => {
+	// Ohne ariaNotify muss der Status im oberen Blatt stehen. Beim zweiten Durchgang spricht der Browser selbst.
+	await page.addInitScript(() => Object.defineProperty(HTMLElement.prototype, 'ariaNotify', { configurable: true, value: undefined }));
 	await oeffnen(page, '/vorrat');
 	await page.getByRole('button', { name: /^Eier .*ändern$/ }).click();
 	const blatt = page.getByRole('dialog', { name: 'Eier' });
@@ -88,12 +90,22 @@ test('„Rückgängig“ geht auch, solange das Blatt offen ist', async ({ page 
 	const vorher = await packungen.count();
 	expect(vorher).toBeGreaterThan(0);
 	for (let i = 0; i < 2; i++) {
+		if (i === 1) {
+			await page.evaluate(() => Object.defineProperty(HTMLElement.prototype, 'ariaNotify', {
+				value(this: HTMLElement, text: string) {
+					this.dataset.gesagt = (this.dataset.gesagt ?? '') + text;
+				}
+			}));
+		}
 		await packungen.first().click();
 		await page.getByRole('button', { name: 'Packung löschen' }).click();
 		await expect(packungen).toHaveCount(vorher - 1);
+		if (i === 0) await expect(blatt.getByRole('status')).toHaveText(/gelöscht.*Rückgängig/);
+		else await expect(blatt).toHaveAttribute('data-gesagt', /gelöscht\. Rückgängig$/);
 		// Das Blatt liegt als oberste Ebene davor. Früher sah man den Knopf, und der Tipp ging ins Leere.
 		await page.getByRole('button', { name: 'Rückgängig' }).click();
 		await expect(packungen).toHaveCount(vorher);
+		if (i === 1) expect((await blatt.getAttribute('data-gesagt'))?.match(/gelöscht/g)).toHaveLength(1);
 	}
 	await page.keyboard.press('Escape');
 	await expect(blatt).toBeHidden();

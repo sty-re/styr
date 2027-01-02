@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ansagen } from '#lib/ansage';
 	/** Der Hinweis aus lib/hinweis.svelte.ts, am iPhone über der Tab-Leiste. */
 	import { fly } from 'svelte/transition';
 	import { hinweis, hinweis_halten, hinweis_weg, type Hinweis } from '#lib/hinweis.svelte';
@@ -83,13 +84,21 @@
 		if (!hinweis.aktuell) return;
 		return () => stelle_halten(knopf_hier, platz);
 	});
+
+	/* Nicht über `aria-live`: Da bliebe derselbe Hinweis beim zweiten Mal stumm, etwa „Keine Verbindung“. */
+	$effect(() => {
+		const h = hinweis.aktuell;
+		// Ohne Punkt läse sich „Rückgängig“ in einem Zug mit.
+		if (h) ansagen(tun ? `${h.text.replace(/[^.!?…]$/, '$&.')} ${knopf}` : h.text);
+	});
 </script>
 
-<div class="platz" aria-live="polite" popover="manual" bind:this={platz}>
+<div class="platz" popover="manual" bind:this={platz}>
 	{#if hinweis.aktuell}
 		<div
 			class="hinweis"
-			role="status"
+			role="group"
+			aria-label="Hinweis"
 			transition:fly={{ y: ruhig ? 0 : 24, duration: ruhig ? 0 : 200 }}
 		>
 			<span>{hinweis.aktuell.text}</span>

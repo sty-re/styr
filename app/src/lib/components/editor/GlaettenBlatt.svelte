@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { statusmeldung } from '#lib/statusmeldung';
 	/**
 	 * „Sätze glätten“: Vorher und Nachher je Schritt, wie im Vergleich der
 	 * Fassungen. Angenommen wird einzeln oder alles auf einmal. Dass sich
@@ -103,9 +104,9 @@
 		{#if gezeigt.length > 1}<button type="button" class="kopfknopf fett" aria-label="Alle übernehmen" onclick={() => nehmen(gezeigt)}>Alle</button>{/if}
 	{/snippet}
 	{#if laeuft}
-		<p class="lage" role="status">Sätze werden gelesen …</p>
+		<p class="lage" use:statusmeldung>Sätze werden gelesen …</p>
 	{:else if fehler}
-		<p class="lage" role="status">{fehler}</p>
+		<p class="lage" use:statusmeldung>{fehler}</p>
 		<button type="button" class="ed-aktion" onclick={() => (vorschlaege ? (fehler = null) : fragen())}>Noch einmal</button>
 	{:else if vorschlaege === null && hinweis}
 		<p class="lage">{hinweis}</p>
@@ -118,7 +119,7 @@
 			}}>Vorschläge holen</button
 		>
 	{:else if vorschlaege && gezeigt.length === 0}
-		<p class="lage" role="status">Die Sätze sind schon gut so.</p>
+		<p class="lage" use:statusmeldung>Die Sätze sind schon gut so.</p>
 	{:else}
 		<ol>
 			{#each gezeigt as v (v.id)}

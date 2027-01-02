@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { statusmeldung } from '#lib/statusmeldung';
 	/**
 	 * Beim Kochen aufnehmen (2026-12-23, docs/aufnehmen.md). Eine Seite,
 	 * die den ganzen Bildschirm füllt: oben wächst der Text, darunter steht
@@ -151,7 +152,7 @@
 			<Symbol name="winkel-links" groesse="1.4em" /><span>{durchsehen && benennen ? 'Zurück' : 'Abbrechen'}</span>
 		</button>
 		<span class="rechts">
-			{#if leitung.verbindung === 'ohne_netz' && leitung.ablage_geht}<span class="ohne" role="status" aria-label="Ohne Verbindung"><Symbol name="ohne-netz" groesse="1.35em" /></span>{/if}
+			{#if leitung.verbindung === 'ohne_netz' && leitung.ablage_geht}<span class="ohne" role="img" aria-label="Ohne Verbindung" use:statusmeldung><Symbol name="ohne-netz" groesse="1.35em" /></span>{/if}
 			{#if !(durchsehen && benennen)}
 				<button type="button" class="kopf" aria-label="Rückgängig" title="Rückgängig" disabled={!leitung.zurueck} onclick={() => leitung.nimm_zurueck()}>
 					<Symbol name="zurueck" groesse="1.5em" />
@@ -165,21 +166,21 @@
 		</span>
 	</header>
 	{#if leitung.verbindung === 'geloescht'}
-		<p class="meldung" role="status">Das Rezept wurde gelöscht. Deine Aufnahme als neues Rezept behalten?</p>
+		<p class="meldung" use:statusmeldung>Das Rezept wurde gelöscht. Deine Aufnahme als neues Rezept behalten?</p>
 		<div class="wahl">
 			<button type="button" class="auf-text" disabled={behaelt} onclick={behalten}>Behalten</button>
 			<button type="button" class="auf-text rot" disabled={behaelt} onclick={() => (frage = true)}>Verwerfen</button>
 		</div>
 	{/if}
 	{#each leitung.abgelehnt as f (f.id)}
-		<p class="meldung" role="status">Ein Foto ließ sich nicht hochladen. {f.grund}</p>
+		<p class="meldung" use:statusmeldung>Ein Foto ließ sich nicht hochladen. {f.grund}</p>
 		<div class="wahl">
 			<button type="button" class="auf-text" onclick={() => leitung.foto_nochmal(f.id)}>Noch einmal</button>
 			<button type="button" class="auf-text rot" onclick={() => leitung.foto_wegnehmen(f.id)}>Foto entfernen</button>
 		</div>
 	{/each}
 	{#if leitung.verbindung === 'abgemeldet' || (leitung.verbindung === 'ohne_netz' && !leitung.ablage_geht)}
-		<p class="meldung" role="status">
+		<p class="meldung" use:statusmeldung>
 			{verbindung_meldung(leitung.verbindung === 'abgemeldet' ? 'abgemeldet' : 'ohne_netz', leitung.ablage_geht)}
 			{#if leitung.verbindung === 'abgemeldet'}
 				<a href={pfad(`/anmelden?weiter=${encodeURIComponent(`/rezepte/${leitung.rezeptId}/aufnehmen`)}`)} data-sveltekit-reload target={leitung.ablage_geht ? undefined : '_blank'}>Anmelden</a>

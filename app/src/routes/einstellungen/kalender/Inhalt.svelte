@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ansagen } from '#lib/ansage';
 	import { enhance } from '$app/forms';
 	import Aktionsblatt from '#lib/components/Aktionsblatt.svelte';
 	import { einstellungs_aktion } from '#lib/einstellungen';
@@ -30,6 +31,7 @@
 		try {
 			await navigator.clipboard.writeText(data.abo.https);
 			kopiert = true;
+			ansagen('Kopiert');
 			setTimeout(() => (kopiert = false), 2000);
 		} catch {
 			// Ohne Zugriff auf die Zwischenablage bleibt die Adresse unten zum Markieren.
@@ -62,7 +64,7 @@
 				<a class="zeile akzent" href={data.abo.webcal}>Im Kalender abonnieren</a>
 				<button type="button" class="zeile akzent knopfzeile" onclick={kopieren}>
 					<span>Adresse kopieren</span>
-					<span class="wert" aria-live="polite">{kopiert ? 'Kopiert' : ''}</span>
+					<span class="wert">{kopiert ? 'Kopiert' : ''}</span>
 				</button>
 			</div>
 			<p class="fussnote">

@@ -224,7 +224,7 @@ test.describe('iOS verschluckt den Tipp auf „Zeit ist um“', () => {
 		await expect(plan).toBeVisible();
 
 		await weg_und_zurueck();
-		const hinweis = page.getByText('Zuletzt gemeldet: „Zeit ist um: Lasagne“');
+		const hinweis = page.getByRole('group', { name: 'Hinweis' }).getByText('Zuletzt gemeldet: „Zeit ist um: Lasagne“');
 		await expect(hinweis).toBeVisible();
 		await page.getByRole('button', { name: 'Ansehen', exact: true }).click();
 		await expect(modus(page, 'Lasagne')).toBeVisible();

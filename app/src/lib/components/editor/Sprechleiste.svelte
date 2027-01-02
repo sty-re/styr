@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { statusmeldung } from '#lib/statusmeldung';
 	/** Ersetzt die Knöpfe unten, solange jemand spricht oder das Gesprochene aufgeschrieben wird. */
 	import './editor.css';
 	import type { Mikrofon } from '#lib/mikrofon.svelte';
@@ -15,7 +16,7 @@
 		<span class="zeit" role="timer" aria-label={mikrofon.zustand === 'voll' ? 'Aufnahme voll' : 'Aufnahme läuft'}>{zeit}</span>
 		<button type="button" class="ed-voll" onclick={onfertig}>Fertig</button>
 	{:else}
-		<span class="schreibt" role="status">{mikrofon.zustand === 'fragt' ? '' : 'Wird aufgeschrieben …'}</span>
+		<span class="schreibt" use:statusmeldung>{mikrofon.zustand === 'fragt' ? '' : 'Wird aufgeschrieben …'}</span>
 	{/if}
 </footer>
 

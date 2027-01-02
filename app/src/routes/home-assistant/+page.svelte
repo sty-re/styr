@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { statusmeldung } from '#lib/statusmeldung';
 	import { enhance } from '$app/forms';
 	import HaFreigaben from '#lib/components/HaFreigaben.svelte';
 	import Anmeldeseite from '#lib/components/Anmeldeseite.svelte';
@@ -52,7 +53,7 @@
 			<p>Gib in Home Assistant die Adresse von Styr ein und lass den API-Schlüssel leer.</p>
 			<strong class="adresse">{data.adresse}</strong>
 			<button class="neben" type="button" onclick={kopieren}>Adresse kopieren</button>
-			{#if kopiert}<p class="klein" role="status">{kopiert}</p>{/if}
+			{#if kopiert}<p class="klein" use:statusmeldung>{kopiert}</p>{/if}
 		{:else}
 			<p>Gib in Home Assistant die IP-Adresse deines Servers samt Port ein. Die Adresse dieses Geräts funktioniert nur hier. Lass den API-Schlüssel leer.</p>
 		{/if}

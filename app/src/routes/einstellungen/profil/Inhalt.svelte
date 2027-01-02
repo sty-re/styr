@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { statusmeldung } from '#lib/statusmeldung';
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { enhance } from '$app/forms';
@@ -124,7 +125,7 @@
 			<button type="submit" class="haupt">Passwort ändern</button>
 		</form>
 		{#if pw_fertig}
-			<p class="fussnote" role="status">
+			<p class="fussnote" use:statusmeldung>
 				Passwort geändert.{pw_fertig.beendet === 1
 					? ' Ein anderes Gerät wurde abgemeldet.'
 					: pw_fertig.beendet > 1
