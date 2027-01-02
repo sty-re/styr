@@ -1,51 +1,37 @@
 <script lang="ts">
 	/**
-	 * Aktualisieren (2026-12-04, aus der Torterei). Die App vom
-	 * Home-Bildschirm hat keinen Neu-laden-Knopf: Hakte jemand im Laden ab,
-	 * sah man es zu Hause erst nach einem Neustart der App.
+	 * Ziehen zum Aktualisieren: Die App vom Home-Bildschirm hat keinen
+	 * Neu-laden-Knopf. Oben herunterziehen, Kringel, loslassen – wie in
+	 * Mail. Nur mit dem Finger; am Mac gibt es Cmd-R. Wo es gilt und was
+	 * dann geladen wird, steht in lib/aktualisieren.ts.
 	 *
-	 * 1. Ziehen zum Aktualisieren auf den fünf Bereichen, wie in Mail:
-	 *    oben herunterziehen, Kringel, loslassen. Nur mit dem Finger
-	 *    (iPhone, iPad); am Mac gibt es Cmd-R.
-	 * 2. Kommt die App nach mehr als einer Minute aus dem Hintergrund
-	 *    zurück, lädt sie still nach, sobald Styr antwortet.
-	 * 3. Kommt eine Seite nach dem Tipp nicht gleich, dreht sich derselbe
-	 *    Kringel, bis sie da ist (2026-12-27).
+	 * Nie, solange ein Dialog offen ist oder ein Feld den Fokus hat.
 	 *
-	 * Beides nie, solange ein Dialog offen ist oder ein Feld den Fokus
-	 * hat: Dort steht vielleicht eine angefangene Eingabe.
+	 * Mit VoiceOver lässt sich nicht ziehen: Dafür steht am Ende der Seite ein
+	 * Knopf, den nur VoiceOver findet.
 	 */
-	import { onMount } from 'svelte';
+	import { onMount, tick as gezeichnet, untrack } from 'svelte';
 	import { navigating, page } from '$app/state';
-	import { aufgewacht } from '#lib/nachlesen';
-	import { keine_verbindung, neu_laden as daten_laden } from '#lib/netz';
-	import { bereiche } from '#lib/navigation';
-	import { ohne_basis } from '#lib/pfad';
+	import { erlaubt, laden } from '#lib/aktualisieren';
+	import { ansagen } from '#lib/ansage';
+	import { gummiband, gummiband_tempo, gummiband_weg, type Feder } from '#lib/feder';
+	import { tick } from '#lib/haptik';
+	import { Lauf } from '#lib/lauf';
+	import { gehoert_anderem, zug } from '#lib/zug';
 
-	/** Ab dieser Zugstrecke (px, schon gedämpft) löst Loslassen aus. */
-	const SCHWELLE = 70;
-	/** Wie weit der Kringel höchstens mitwandert. */
-	const MAX = 110;
-	/** So lange im Hintergrund, dann beim Zurückkommen nachladen. */
-	const PAUSE_MS = 60_000;
-	/** Länger dreht sich der Kringel nicht. Hängt der Abruf, ließe sich sonst auch nicht noch einmal ziehen. */
-	const HOECHSTENS_MS = 12_000;
-	/** So lange darf eine Seite brauchen, bevor sich etwas dreht. */
-	const WARTET_AB_MS = 800;
+	/** Ab dieser Lage (px, schon zäh gezogen) löst Loslassen aus. Hier wartet die Seite auch, bis geladen ist. */
+	const AB = 70;
+	const FEDER: Feder = { antwort: 350, daempfung: 1 };
 
-	// Nicht an der Scanstation (2026-12-06): Dort hängt ein Gerät an der
-	// Wand, ein versehentliches Ziehen soll nichts neu laden.
-	const erlaubt = $derived.by(() => {
-		const p = ohne_basis(page.url.pathname);
-		// Auch nicht im Rezepteditor: Er rollt in sich und holt selbst nach.
-		return bereiche.some((b) => p.startsWith(b.pfad)) && !p.startsWith('/vorrat/station') && !/^\/rezepte\/[^/]+\/bearbeiten/.test(p);
-	});
-
-	let zug = $state(0);
+	let kringel: HTMLDivElement | undefined = $state();
+	/** Der Kringel ist zu sehen: vom Griff, bis die Seite wieder oben ist. */
+	let da = $state(false);
 	let laedt = $state(false);
-	/** Solange der Finger zieht, folgt der Inhalt ohne Übergang. */
-	let zug_aktiv = $state(false);
+	/** Wie viele der zwölf Striche schon da sind, solange gezogen wird. */
+	let striche = $state(0);
 
+	/* Kommt eine Seite nicht gleich, dreht sich derselbe Kringel, bis sie da ist: Die Leiste unten zeigt schon das Ziel, der Inhalt noch nicht. */
+	const WARTET_AB_MS = 800;
 	let wartet = $state(false);
 	$effect(() => {
 		if (!navigating.to) return;
@@ -56,137 +42,117 @@
 		};
 	});
 
-	/* Das Einstellungsblatt ist kein `<dialog>`, sondern ein
-	   `div role="dialog"` – es zählt genauso (styr-intern #39). */
 	const beschaeftigt = () =>
 		document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]') !== null ||
 		document.activeElement instanceof HTMLInputElement ||
 		document.activeElement instanceof HTMLTextAreaElement;
 
-	/**
-	 * Liegt der Finger in einem eigenen Scrollbereich, der nicht oben
-	 * steht (Rezeptspalte ab 1100 × 500 px)? Dann scrollt das Ziehen ihn
-	 * zurück, statt die Seite neu zu laden (styr-intern #39).
-	 */
-	function innen_gescrollt(ziel: EventTarget | null): boolean {
-		for (let el = ziel instanceof Element ? ziel : null; el && el !== document.body; el = el.parentElement) {
-			if (el.scrollTop > 0 && /(auto|scroll)/.test(getComputedStyle(el).overflowY)) return true;
-		}
-		return false;
+	/* Der Inhalt rutscht mit nach unten, der Kringel steht in der Lücke.
+	   `main` ist nur verschoben, solange etwas zu sehen ist: Feste Elemente
+	   darin richteten sich sonst danach. */
+	const lauf = new Lauf(() => [
+		{ knoten: document.querySelector('main'), bild: (l) => ({ translate: `0 ${l}px` }) },
+		{ knoten: kringel, bild: (l) => ({ translate: `-50% ${l / 2 - 18}px`, opacity: String(Math.min(1, l / 24)) }) }
+	]);
+
+	async function zurueck(tempo = 0) {
+		if (await lauf.fahren(0, { feder: FEDER, tempo })) da = false;
 	}
 
-	async function neu_laden() {
-		if (laedt) return;
+	/** Länger dreht sich der Kringel nicht. Hängt der Abruf, ließe sich sonst auch nicht noch einmal ziehen. */
+	const HOECHSTENS_MS = 12_000;
+	const warten = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+	/** Zählt mit: Kommt ein alter Abruf doch noch zurück, beendet er nicht den neuen. */
+	let nr = 0;
+
+	async function neu_laden(tempo: number) {
+		const n = ++nr;
 		laedt = true;
-		const warten = (ms: number) => new Promise<false>((r) => setTimeout(() => r(false), ms));
+		striche = 12;
+		ansagen('Wird aktualisiert.');
+		void lauf.fahren(AB, { feder: FEDER, tempo });
 		// Mindestens kurz sichtbar, sonst wirkt es, als passierte nichts.
-		const [da] = await Promise.all([Promise.race([daten_laden(), warten(HOECHSTENS_MS)]), warten(450)]);
+		const [frisch] = await Promise.all([Promise.race([laden().catch(() => undefined), warten(HOECHSTENS_MS)]), warten(450)]);
+		if (n !== nr) return;
 		laedt = false;
-		zug = 0;
-		// Wer zieht, will es wissen. Von selbst sagt Styr dazu nichts.
-		if (!da) keine_verbindung();
+		// Ohne Verbindung sagt es schon der Hinweis unten.
+		if (frisch === true) ansagen('Aktualisiert.');
+		void zurueck();
 	}
+
+	async function ohne_geste() {
+		if (laedt) return;
+		da = true;
+		await gezeichnet();
+		void neu_laden(0);
+	}
+
+	/* Ein anderer Bereich lädt selbst, und er steht gleich an seinem Platz. Beim Nachladen ist die Adresse ein neues Objekt, der Weg darin bleibt derselbe. */
+	const ort = $derived(page.url.pathname);
+	$effect(() => {
+		void ort;
+		untrack(() => {
+			if (!laedt) return;
+			nr++;
+			laedt = da = false;
+			lauf.setzen(0);
+		});
+	});
 
 	onMount(() => {
-		let start_y: number | null = null;
-		let start_x = 0;
+		const seite = document.documentElement;
+		/** Gummiband wie am Rand jeder Liste: je weiter, desto zäher, bezogen auf die Höhe des Schirms. */
+		const hoehe = () => window.innerHeight;
+		const oben = () => window.scrollY <= 0;
+		let von = 0;
+		let ziel: EventTarget | null = null;
 
-		const beginn = (e: TouchEvent) => {
-			if (
-				!erlaubt ||
-				laedt ||
-				beschaeftigt() ||
-				window.scrollY > 0 ||
-				e.touches.length !== 1 ||
-				innen_gescrollt(e.target)
-			)
-				return;
-			start_y = e.touches[0].clientY;
-			start_x = e.touches[0].clientX;
-			zug_aktiv = true;
-		};
-		const bewegung = (e: TouchEvent) => {
-			if (start_y === null) return;
-			const roh = e.touches[0].clientY - start_y;
-			const quer = Math.abs(e.touches[0].clientX - start_x);
-			// Waagerecht ist Wischen auf einer Zeile, nicht Ziehen.
-			if (roh <= 0 || window.scrollY > 0 || quer > roh || innen_gescrollt(e.target)) {
-				zug = 0;
-				return;
-			}
-			// Gedämpft wie bei iOS: je weiter, desto zäher.
-			zug = Math.min(MAX, roh * 0.5);
-			if (e.cancelable) e.preventDefault();
-		};
-		const ende = () => {
-			if (start_y === null) return;
-			start_y = null;
-			zug_aktiv = false;
-			if (zug >= SCHWELLE) void neu_laden();
-			else zug = 0;
-		};
-		/** Das System hat den Finger übernommen, etwa für die Mitteilungen: Das war kein Loslassen. */
-		const abbruch = () => {
-			start_y = null;
-			zug_aktiv = false;
-			zug = 0;
-		};
-
-		let weg_seit: number | null = null;
-		const sichtbarkeit = () => {
-			if (document.visibilityState === 'hidden') weg_seit = Date.now();
-			else if (weg_seit !== null) {
-				const lange = Date.now() - weg_seit > PAUSE_MS;
-				weg_seit = null;
-				// Still: ohne Netz kein Hinweis beim blossen Zurückkommen.
-				if (lange && !beschaeftigt()) void aufgewacht();
-			}
-		};
-
-		window.addEventListener('touchstart', beginn, { passive: true });
-		window.addEventListener('touchmove', bewegung, { passive: false });
-		window.addEventListener('touchend', ende);
-		window.addEventListener('touchcancel', abbruch);
-		document.addEventListener('visibilitychange', sichtbarkeit);
-		return () => {
-			window.removeEventListener('touchstart', beginn);
-			window.removeEventListener('touchmove', bewegung);
-			window.removeEventListener('touchend', ende);
-			window.removeEventListener('touchcancel', abbruch);
-			document.removeEventListener('visibilitychange', sichtbarkeit);
-		};
+		return zug(
+			seite,
+			{
+				achse: 'y',
+				aufgesetzt: (e) => {
+					if (e.pointerType === 'mouse' || laedt || !oben() || !erlaubt(page.url.pathname) || beschaeftigt() || gehoert_anderem(e.target, null)) return null;
+					ziel = e.target;
+					if (lauf.faehrt) lauf.halt();
+					return {};
+				},
+				unserer: (richtung) => (richtung > 0 || lauf.lage > 0) && oben() && !gehoert_anderem(ziel, null),
+				greift: () => {
+					von = gummiband_weg(lauf.lage, hoehe());
+					da = true;
+				},
+				bewegt: (weg) => {
+					const l = gummiband(Math.max(0, von + weg), hoehe());
+					lauf.setzen(l);
+					const n = Math.min(12, Math.round((l / AB) * 12));
+					if (n === striche) return;
+					if (n === 12) tick();
+					striche = n;
+				},
+				los: (weg, tempo) => {
+					const w = Math.max(0, von + weg);
+					const v = w ? gummiband_tempo(w, tempo, hoehe()) : 0;
+					if (lauf.lage >= AB) void neu_laden(v);
+					else void zurueck(v);
+				},
+				nichts: () => {
+					if (lauf.lage) void zurueck();
+					else da = false;
+				}
+			},
+			{ knoten: seite, rollt: window, kante: oben, vorab: true }
+		);
 	});
-
-	/* Der Inhalt rutscht mit nach unten, der Kringel steht in der Lücke.
-	   main bekommt die Verschiebung nur während des Ziehens: eine
-	   Transformation würde sonst feste Elemente darin mitnehmen. */
-	$effect(() => {
-		const px = laedt ? SCHWELLE : zug;
-		const html = document.documentElement;
-		if (px > 0) html.style.setProperty('--aktualisieren-zug', `${px}px`);
-		else html.style.removeProperty('--aktualisieren-zug');
-		html.classList.toggle('aktualisieren-gezogen', px > 0);
-		html.classList.toggle('aktualisieren-federt', !zug_aktiv);
-	});
-
-	const sichtbar = $derived(laedt || wartet || zug > 4);
-	const versatz = $derived(laedt ? SCHWELLE : zug);
-	/** Wartet nur eine Seite, rückt der Inhalt nicht nach unten, und oben läge der Kringel auf dem Titel. Dann dreht er sich unten, wo der Finger war und gleich auch der Hinweis stünde. */
-	const unten = $derived(wartet && !laedt && zug === 0);
-	/** Wie viele der zwölf Striche schon da sind, solange gezogen wird. */
-	const striche = $derived(laedt || wartet ? 12 : Math.min(12, Math.round((zug / SCHWELLE) * 12)));
 </script>
 
-{#if sichtbar}
-	<div
-		class="aktualisieren"
-		class:laedt={laedt || wartet}
-		class:unten
-		style:transform="translate(-50%, {unten ? 0 : versatz / 2 - 18}px)"
-		role="status"
-		aria-live="polite"
-	>
-		<svg viewBox="0 0 28 28" aria-hidden="true">
+{#if erlaubt(ort)}
+	<button type="button" class="nur-vorlesen" tabindex="-1" onclick={() => void ohne_geste()}>Aktualisieren</button>
+{/if}
+
+{#if da || wartet}
+	<div class="aktualisieren" class:laedt={laedt || wartet} class:wartet={wartet && !da} bind:this={kringel} aria-hidden="true">
+		<svg viewBox="0 0 28 28">
 			{#each { length: 12 } as _, i (i)}
 				<rect
 					x="12.75"
@@ -195,27 +161,25 @@
 					height="7"
 					rx="1.25"
 					transform="rotate({i * 30} 14 14)"
-					opacity={i < striche ? 0.25 + (i / 12) * 0.75 : 0}
+					opacity={wartet || i < striche ? 0.25 + (i / 12) * 0.75 : 0}
 				/>
 			{/each}
 		</svg>
-		<span class="nur-vorlesen">{laedt ? 'Wird aktualisiert' : wartet ? 'Lädt' : ''}</span>
 	</div>
 {/if}
 
 <style>
-	:global(html.aktualisieren-gezogen main) {
-		transform: translateY(var(--aktualisieren-zug, 0px));
-	}
-
-	:global(html.aktualisieren-federt main) {
-		transition: transform 0.25s ease;
+	/* Ein Punkt am unteren Ende, der die Seite nicht länger macht. */
+	button {
+		margin: -1px 0 0;
+		padding: 0;
+		border: 0;
 	}
 
 	.aktualisieren {
 		position: fixed;
 		top: calc(env(safe-area-inset-top) + 8px);
-		left: 50%;
+		left: calc(50% + var(--seitenleiste-platz, 0px) / 2);
 		z-index: 20;
 		width: 36px;
 		height: 36px;
@@ -226,24 +190,18 @@
 		box-shadow: 0 1px 6px rgb(0 0 0 / 0.15);
 		color: var(--text-zweit);
 		pointer-events: none;
+		/* Bei 0 ist er noch nicht da. */
+		opacity: 0;
 	}
 
-	/* Dieselbe Stelle wie der Hinweis (Hinweis.svelte). */
-	.unten {
-		top: auto;
-		bottom: calc(var(--raum-5) + env(safe-area-inset-bottom));
+	.wartet {
+		translate: -50%;
+		opacity: 1;
+		animation: einblenden 0.2s ease-out;
 	}
-
-	@media (width < 768px), (height < 500px) {
-		.unten {
-			bottom: calc(var(--kapsel-unten) + var(--kapsel-hoehe) + var(--raum-3));
-		}
-	}
-
-	/* Mittig über dem Inhalt, nicht über der Seitenleiste. */
-	@media (min-width: 768px) and (min-height: 500px) {
-		.aktualisieren {
-			left: calc(50% + var(--seitenleiste-platz, 0px) / 2);
+	@keyframes einblenden {
+		from {
+			opacity: 0;
 		}
 	}
 

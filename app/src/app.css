@@ -492,7 +492,8 @@ html.zeiger :focus-visible:not(input, textarea, select) {
 /* motion.md: Bewegung ist nie der einzige Traeger von Bedeutung und
    laesst sich abschalten. */
 @media (prefers-reduced-motion: reduce) {
-	*,
+	/* Beim Laden bleibt der langsame Kringel sichtbar. */
+	*:not(.aktualisieren > svg),
 	*::before,
 	*::after {
 		animation-duration: 0.01ms !important;

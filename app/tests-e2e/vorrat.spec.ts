@@ -202,3 +202,22 @@ test('die Suche zeigt den Fokus nach einem Klick erst wieder mit der Tastatur', 
 	await expect(suche).toBeFocused();
 	expect(await ring()).toBe(true);
 });
+
+test('bei größter Schrift bleibt die ganze Wischaktion lesbar', async ({ page }) => {
+	await page.setViewportSize({ width: 393, height: 852 });
+	await oeffnen(page, '/vorrat');
+	await page.addStyleTag({ content: ':root { font-size: 53px !important; }' });
+	const loeschen = page.getByRole('button', { name: 'Mehl aus dem Vorrat entfernen' });
+	await zeile(page, 'Mehl').evaluate((el) => el.scrollIntoView({ block: 'center' }));
+	await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))));
+	await loeschen.focus();
+	await expect(loeschen).toBeInViewport();
+	// Die Farbe reicht beim Durchwischen weit über den Knopf hinaus. Nur das Wort muss hineinpassen.
+	expect(await loeschen.evaluate((k) => {
+		const wort = document.createRange();
+		wort.selectNodeContents(k.querySelector('span') ?? k);
+		const text = wort.getBoundingClientRect();
+		const knopf = k.getBoundingClientRect();
+		return text.left >= knopf.left && text.right <= knopf.right && text.height <= knopf.height;
+	})).toBe(true);
+});

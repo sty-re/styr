@@ -304,8 +304,9 @@ sagt, was man gerade anfasst:
   Problem spiegelverkehrt. Dass dabei die Mengenknöpfe am rechten Rand
   kurz abgeschnitten werden, ist der kleinere Verlust.
 
-Durchgewischt löst sofort aus, ein kurzer Weg deckt nur auf und wartet
-auf den Tipp – das Muster aus Mail. Ein Tipp daneben oder Scrollen
+Ab der halben Zeilenbreite löst Loslassen die Aktion aus. Ein kürzerer
+Zug deckt den Knopf auf. Bis er steht, lässt sich die Zeile wieder greifen.
+Die Schrift auf den 112 px breiten Knöpfen wächst bis 20 px. Ein Tipp daneben oder Scrollen
 schließt wieder, und es steht immer nur eine Zeile offen.
 
 Die Geste ist eine **Zugabe, kein Weg für sich**.
@@ -455,8 +456,8 @@ gelten hier genauso.
 
 **Ziehen zum Aktualisieren** auf allen fünf Seiten
 ([Aktualisieren.svelte](../app/src/lib/components/Aktualisieren.svelte)).
-Die Schwelle liegt bei 70 px, gezogen wird höchstens 110 px, gedämpft
-auf die Hälfte. Es greift nicht, wenn ein Dialog offen ist, ein Feld den
+Die Schwelle liegt bei 70 px. Je weiter der Zug, desto größer der
+Widerstand. Für VoiceOver gibt es am Seitenende „Aktualisieren“. Es greift nicht, wenn ein Dialog offen ist, ein Feld den
 Fokus hat oder man quer wischt (dann ist die Wischgeste der Zeile
 gemeint). Wer Styr nach mehr als einer Minute im Hintergrund wieder
 öffnet, bekommt die Daten still neu geladen, denn jemand anders hat in

@@ -2,6 +2,7 @@
 	import '../app.css';
 	import { flushSync, onMount, untrack } from 'svelte';
 	import { afterNavigate, beforeNavigate, goto, onNavigate } from '$app/navigation';
+	import { beim_aufwachen } from '#lib/aktualisieren';
 	import { nach_tipp_sehen } from '#lib/angetippt';
 	import { aufgesetzt, doppelklick, gehalten } from '#lib/doppelklick';
 	import { nicht_oeffnen } from '#lib/fallen';
@@ -78,6 +79,10 @@
 		// Umschalten sichtbar schmaler oder breiter.
 		doc.startViewTransition(() => flushSync(() => (seitenleiste = neu)));
 	}
+
+	$effect(() => {
+		if (page.data.benutzer && !station) return beim_aufwachen();
+	});
 
 	/* Nach dem Einspielen lädt der nächste Wechsel die neue Fassung (lib/neue_fassung.ts). */
 	beforeNavigate((weg) => {
