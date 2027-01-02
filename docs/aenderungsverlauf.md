@@ -2,6 +2,8 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2027-01-02: **Bildschirmfotos.** README und Webseite zeigen die neuen Warnfarben, Suchfelder, Abstände im Essensplan und Hauptknöpfe.
+
 - 2027-01-02: **Hauscode und Lagerort.** Die kurzen Titel passen auf dem iPhone zwischen die Knöpfe. „Anlegen“ und „Hinzufügen“ stehen jeweils auf dem Knopf rechts.
 
 - 2027-01-02: **Tastatur und Finger.** Nach Escape gilt der erste Tipp auf „Änderungen verwerfen“ auch dann, wenn darunter gerade ein Knopf an derselben Stelle stand. Das automatische Rollen zu „Löschen“ lässt die Aktion offen.
