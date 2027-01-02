@@ -130,6 +130,10 @@ for (const [name, menge, einheit, mindest, haltbar, ort] of VORRAT) {
 		values (${lm[name]}, ${menge}, ${einheit}, ${mindest}, ${haltbar === null ? null : faellig(haltbar)}, ${ort}, ${ben.id})`;
 }
 
+// Wie beim Einrichten des Vorrats (0019): Auch vor der ersten Buchung lässt sich jede Packung bearbeiten.
+await sql`insert into vorrat_charge (vorrat_id, menge, haltbar_bis, eingeraeumt_am)
+	select id, menge, haltbar_bis, geaendert_am from vorrat where menge > 0`;
+
 // Codes für die Scanstation (2026-12-06): GTINs aus dem Beispielbereich
 // von GS1 (952), dieselben wie auf dem Prüfbogen (/vorrat/station/karte).
 // 9520123459990 bleibt absichtlich unbekannt.
