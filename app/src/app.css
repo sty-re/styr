@@ -505,11 +505,6 @@ html.zeiger :focus-visible:not(input, textarea, select) {
 
 /* --- Wiederkehrende Bausteine --------------------------------------------- */
 
-/* Die roten Zeilen und Fehlermeldungen im Blatt. */
-.blatt :is(.blatt-rot, .blatt-fehler) {
-	--signal-leer: var(--schwere-kritisch);
-}
-
 .suchfeld {
 	display: flex;
 	flex: none;
@@ -576,12 +571,6 @@ html.zeiger :focus-visible:not(input, textarea, select) {
 	cursor: default;
 }
 
-/* Im Blatt trägt die Hauptaktion dieselbe Füllung wie auf der Seite. */
-dialog .blatt .kopfknopf.fett:enabled {
-	background: var(--akzent-voll);
-	color: var(--text-auf-voll);
-}
-
 /* Kleine Knöpfe nutzen die Luft ringsum. Nur das fehlende Stück
    ergänzen, damit sich benachbarte Ziele nicht überdecken. */
 .treffziel {
@@ -601,20 +590,20 @@ dialog .blatt .kopfknopf.fett:enabled {
 
 /* Trennlinie in einer Karte (iOS 27, 2026-12-28): links auf der Achse des
    Textes, rechts 16 px vor dem Rand. Sie gehört zur unteren von zwei Zeilen und
-   kommt von selbst: in `.karte` und `.blatt-karte` an jedes Kind außer dem ersten,
+   kommt von selbst: in `.karte` an jedes Kind außer dem ersten,
    in einer Liste und in einer Wischzeile an das Element mit der Klasse `trennt`.
    Beginnt der Text weiter innen, weil ein Bild davorsteht, sagt es
    `--trenner-links`. Eine Karte, die keine Zeilen hat, sondern eine Meldung, heißt
    dazu `schild`. */
-:is(.karte:not(.schild, .farbwahl), .blatt-karte) > :not([type='hidden']) + :not(.huelle),
-:is(.karte, .blatt-karte) > * + .huelle .trennt,
+.karte:not(.schild, .farbwahl) > :not([type='hidden']) + :not(.huelle),
+.karte > * + .huelle .trennt,
 li + li.trennt,
 li + li .trennt {
 	position: relative;
 }
 
-:is(.karte:not(.schild, .farbwahl), .blatt-karte) > :not([type='hidden']) + :not(.huelle)::before,
-:is(.karte, .blatt-karte) > * + .huelle .trennt::before,
+.karte:not(.schild, .farbwahl) > :not([type='hidden']) + :not(.huelle)::before,
+.karte > * + .huelle .trennt::before,
 li + li.trennt::before,
 li + li .trennt::before {
 	content: '';

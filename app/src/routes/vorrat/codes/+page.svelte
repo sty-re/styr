@@ -8,7 +8,7 @@
 	import Seite from '#lib/components/Seite.svelte';
 	import Seitenkopf from '#lib/components/Seitenkopf.svelte';
 	import ZurueckLeiste from '#lib/components/ZurueckLeiste.svelte';
-	import Blatt from '#lib/components/Blatt.svelte';
+	import Formblatt from '#lib/components/Formblatt.svelte';
 	import CodeBearbeiten from '#lib/components/CodeBearbeiten.svelte';
 	import ProduktFoto from '#lib/components/ProduktFoto.svelte';
 	import Symbol from '#lib/components/Symbol.svelte';
@@ -93,9 +93,12 @@
 	</section>
 </Seite>
 
-<Blatt offen={code_offen !== null} titel={gezeigt.wert?.name ?? ''} klein onschliessen={() => (offen = null)} onweg={gezeigt.leeren}>
+<Formblatt fragt ruht="unveraendert" offen={code_offen !== null} titel={gezeigt.wert?.name ?? ''} klein onschliessen={() => (offen = null)} onweg={gezeigt.leeren}>
+	{#snippet links(weg)}
+		<button type="button" class="kopfknopf" onclick={weg}>Abbrechen</button>
+	{/snippet}
 	{#snippet rechts()}
-		<button type="button" class="kopfknopf fett" onclick={() => (offen = null)}>Fertig</button>
+		<button type="submit" form="codeformular" class="kopfknopf fett">Sichern</button>
 	{/snippet}
 	{#if gezeigt.wert}
 		{@const c = gezeigt.wert}
@@ -120,7 +123,7 @@
 			{/key}
 		</div>
 	{/if}
-</Blatt>
+</Formblatt>
 
 <Umbenennen lebensmittel={umbenennen} onfertig={() => (umbenennen = null)} onschliessen={() => (umbenennen = null)} />
 

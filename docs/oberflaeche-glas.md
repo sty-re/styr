@@ -159,11 +159,11 @@ stimmt, nichts läuft quer über. iPhone im Vergleich unverändert.
 - **Mittig über dem Inhalt** (2026-12-13): Ab 768 px stehen
   Blätter, Rückfragen und Eingaben über der Mitte des **Inhalts**, nicht
   des Fensters; vorher ragten breite Blätter in die feste Seitenleiste.
-  `Blatt`, `Aktionsblatt` und `Eingabedialog` rechnen dafür mit
+  `Formblatt`, `Aktionsblatt` und `Eingabedialog` rechnen dafür mit
   `--seitenleiste-platz`. Der Kochmodus füllt den ganzen Bildschirm und
   bleibt davon unberührt; wer darin ein Blatt öffnet, setzt die Variable
   dort auf 0.
-- **Kleines Blatt** (`Blatt.svelte` mit `klein`) schwebt als dickes
+- **Kleines Blatt** (`Formblatt.svelte` mit `klein`) schwebt als dickes
   Glas 8 px vom Rand, Ecke 38 px, wie die Blätter in iOS 26. Große
   Blätter bleiben deckend.
 - Kopfknöpfe als Kapseln: „Abbrechen“ neutral (`--linse`), die
@@ -172,20 +172,25 @@ stimmt, nichts läuft quer über. iPhone im Vergleich unverändert.
   (bis 2026-12-28 22 px).
 - **Rückfragen** (`Aktionsblatt.svelte`) deckend, Ecke 26 px, wie in der
   Torterei. Vom 10. bis 14.12. lag die Wahl am iPhone auf Glas.
-- **Dialog mit Eingabefeld** (`Eingabedialog.svelte`) ebenso, Ecke
-  38 px (bis 2026-12-28 30 px), Kapselknöpfe (siehe „Zweiter Durchgang“).
+- **Ein einziges Eingabefeld** wie „Menge ändern“ öffnet ein kleines
+  Formblatt. Das Feld hat den Fokus und der bisherige Wert ist markiert.
 - **Große Blätter** haben seit dem 2026-12-28 dieselbe Ecke wie die kleinen,
   38 px. Alle Maße stehen in [oberflaeche-masse.md](oberflaeche-masse.md).
 
-### Blätter schließen weich (2026-12-14, aus der Torterei)
+### Blätter öffnen und schließen
 
-- **`hinein()` und `hinaus()` in `lib/dialog.ts`** öffnen und schließen
-  `Blatt`, `Aktionsblatt` und `Eingabedialog`. Vorher schloss
-  `dialog.close()` sofort. Jetzt bekommt der Dialog die Klasse
-  `schliesst`, fährt am iPhone in 0,26 s hinaus und blendet ab 768 × 500 px in
-  0,18 s aus, erst dann schließt er. Unterwegs ist er `inert`, ein
-  zweiter Tipp auf „Sichern“ geht ins Leere. Weggezogen fährt ein Blatt
-  von dort weiter, wo man loslässt. „Bewegung reduzieren“: sofort zu.
+- **Auftritt** in lib/dialog.ts führt Formblätter und Rückfragen. Die
+  Feder hat 350 ms Antwortzeit herein und 500 ms hinaus, ohne
+  Überschwingen. Der Weg bestimmt, wie lange sie tatsächlich läuft.
+  Der Hintergrund wird mit dem Zug heller. Ein zweiter Griff kann das
+  Blatt zurückholen. Bei „Bewegung reduzieren“ blendet es nur ein und aus.
+- **Sichern** ist bei unveränderten Werten grau. Abbrechen, Escape, das
+  Zurückwischen und der Tipp daneben fragen vor dem Verlust einer Eingabe
+  „Änderungen verwerfen“ oder „Weiter bearbeiten“. Was sofort gilt,
+  etwa ein neues Produktfoto, löst die Frage nicht aus.
+- **Packungen und Codes** haben jeweils ein eigenes Formular über dem
+  Vorrat. Wer dort eine Menge sichert oder verwirft, behält die Eingaben
+  im Blatt darunter. Auch nach einer Wägung bleiben Änderungen offen.
 - **Inhalt bleibt stehen, bis das Blatt weg ist** (`lib/zuletzt.svelte.ts`).
   Hängt der Inhalt eines Blatts am offenen Eintrag (`{#if blatt}`), fiele
   es sonst unterwegs leer zusammen. Dazu gehört `onweg={….leeren}`, damit
@@ -212,14 +217,6 @@ Behoben (was am iPad seit dem 2026-12-13 anders ist, steht oben):
 - **Einstellungen am iPhone:** Das Blatt endete 12 px in der Kapsel.
   Jetzt endet es 8 px über ihr; was nicht passt, läuft unten 16 px weich
   aus (Maske) und scrollt.
-- **Dialog „Neues Rezept“, „Menge ändern“ und Umbenennen**
-  (`Eingabedialog.svelte`) hatten noch die Form bis iOS 18. Jetzt
-  dickes Glas, Ecke 30 px, Titel und Text linksbündig und kräftiger,
-  zwei Kapseln nebeneinander: „Abbrechen“ neutral, die Aktion im
-  Akzent, gesperrt grau. Quelle: WWDC25 „Meet Liquid Glass“ (Schrift
-  „bolder and left-aligned … in key moments like alerts“, große Knöpfe
-  als Kapseln). Der Dialog braucht `position: fixed`, weil `.glas`
-  `relative` setzt.
 - **Kochmodus** (`Kochmodus.svelte`): „Zutaten“ und „Fertig“ waren
   reiner Text im Akzent, dann Glaskapseln. Seit 2026-12-14 am iPhone
   wieder Text im Akzent (keine Glasknöpfe), 52 px hoch; gefüllt

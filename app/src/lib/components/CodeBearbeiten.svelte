@@ -6,7 +6,7 @@
 	 * /vorrat/codes; beide Seiten haben die Aktionen aus
 	 * lib/server/codes.ts, deshalb geht das Formular an `?/code_aendern`.
 	 *
-	 * Nur innerhalb eines `Blatt` benutzen: Die Zeilen tragen dessen
+	 * Der Knopf „Sichern“ steht im Kopf des Formblatts. Die Zeilen tragen dessen
 	 * Klassen (`blatt-zeile`, `blatt-feld`).
 	 */
 	import { enhance } from '$app/forms';
@@ -38,6 +38,7 @@
 </script>
 
 <form
+	id="codeformular"
 	class="code-form"
 	method="POST"
 	action="?/code_aendern"
@@ -60,7 +61,7 @@
 	})}
 >
 	<input type="hidden" name="id" value={c.id} />
-	<div class="blatt-zeile code-foto">
+	<div class="blatt-zeile code-foto" data-sofort>
 		<ProduktFoto produktId={c.id} foto={c.foto} groesse={72} aenderbar quelle_zeigen ongeaendert={neu_laden} />
 		<span class="code-foto-text">{c.foto ? 'Foto antippen, um es zu ersetzen.' : 'Foto antippen, um eins aufzunehmen.'}</span>
 	</div>
@@ -74,7 +75,6 @@
 	</label>
 	{#if fehler}<p class="blatt-fussnote blatt-fehler" role="alert">{fehler}</p>{/if}
 	<div class="code-knoepfe">
-		<button type="submit" class="textknopf treffziel stark">Sichern</button>
 		<button type="submit" class="textknopf treffziel rot" formaction="?/code_loeschen" formnovalidate>Code löschen</button>
 	</div>
 </form>
@@ -104,9 +104,6 @@
 		font-size: var(--unterzeile);
 		cursor: pointer;
 		padding: var(--raum-1) var(--raum-2);
-	}
-	.textknopf.stark {
-		font-weight: 600;
 	}
 	.textknopf.rot {
 		color: var(--schwere-kritisch);

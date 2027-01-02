@@ -199,11 +199,11 @@
 		if (offen && !dialog.open) {
 			laden();
 			dialog.showModal();
-			document.documentElement.classList.add('blatt-offen');
+
 		} else if (!offen && dialog.open) {
 			geladen = false;
 			dialog.close();
-			document.documentElement.classList.remove('blatt-offen');
+
 		}
 	});
 
@@ -663,7 +663,7 @@
 	aria-label="Kochmodus: {titel}"
 	use:schliessbar={onschliessen}
 	onclose={() => {
-		document.documentElement.classList.remove('blatt-offen');
+
 		if (offen && !dialog?.open) onschliessen();
 	}}
 	onkeydown={taste}

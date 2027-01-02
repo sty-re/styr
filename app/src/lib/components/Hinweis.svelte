@@ -48,7 +48,7 @@
 	/** Sein Platz sonst, zwischen Inhalt und Leiste. Am Ende der Seite fände Tab ihn erst nach allen Bereichen. */
 	let heim: Comment | undefined;
 	/** Unterwegs hinaus (lib/dialog.ts). */
-	const geht = (d: HTMLDialogElement) => !d.open || d.classList.contains('schliesst');
+	const geht = (d: HTMLDialogElement) => !d.open || !!d.querySelector(':scope > [inert]');
 	function oberstes(): HTMLDialogElement | null {
 		const offen = [...document.querySelectorAll<HTMLDialogElement>('dialog:modal')].filter((d) => !geht(d));
 		const oben = document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.closest('dialog');

@@ -4,9 +4,10 @@
 	 * Blatt für die, die klopft (Anklopfen.svelte), und für die, bei der es klopft (Klopft.svelte), in Pleje, Styr und Vink. Sind sie
 	 * verbunden, rücken die Symbole zusammen und bekommen einen Haken.
 	 */
-	import type { Snippet } from 'svelte';
+	import { untrack, type Snippet } from 'svelte';
 	import Symbol from './Symbol.svelte';
-	import { hinaus, hinein, schliessbar } from '#lib/dialog';
+	import { ansagen } from '#lib/ansage';
+	import { Auftritt, schliessbar } from '#lib/dialog';
 	import type { App } from '#lib/nachbar';
 	import { pfad } from '#lib/pfad';
 
@@ -19,6 +20,7 @@
 		satz,
 		klopft = false,
 		fertig = false,
+		bleibt = false,
 		children,
 		onschliessen,
 		onweg
@@ -33,6 +35,8 @@
 		/** Es ist noch offen: Das linke Symbol stupst, und die Punkte laufen. */
 		klopft?: boolean;
 		fertig?: boolean;
+		/** Auch wenn man über eine Mitteilung woandershin geht (lib/zurueck.ts). */
+		bleibt?: boolean;
 		children: Snippet;
 		onschliessen: () => void;
 		/** Ist hinausgefahren und zu. */
@@ -41,60 +45,62 @@
 	const kennung = $props.id();
 
 	let dialog: HTMLDialogElement | undefined = $state();
+	let grund: HTMLDivElement | undefined = $state();
 	let blatt: HTMLDivElement | undefined = $state();
 	let kopf: HTMLHeadingElement | undefined = $state();
 
-	$effect(() => {
-		if (!dialog || !blatt) return;
-		if (offen) {
-			const war_zu = !dialog.open || dialog.classList.contains('schliesst');
-			hinein(dialog, blatt);
-			document.documentElement.classList.add('blatt-offen');
-			// Sonst finge VoiceOver bei „Abbrechen“ an.
-			if (war_zu) kopf?.focus({ preventScroll: true });
-		} else if (dialog.open) void hinaus(dialog, blatt);
-	});
+	let a: Auftritt | undefined;
+	const auftritt = () => (a ??= new Auftritt(dialog!, blatt!, grund!));
 
-	/** Schon auf dem Weg hinaus: Escape schließt nicht noch einmal. */
-	const weg = () => {
-		if (offen) onschliessen();
-	};
-	function zu() {
-		if (dialog?.open) return;
-		if (offen) onschliessen();
-		// Erst jetzt: Machte es schon davor Platz, nähme dieses Ereignis das nächste Blatt mit weg.
-		onweg?.();
+	$effect(() => {
+		if (!dialog || !blatt || !grund) return;
+		if (offen) untrack(herein);
+		else if (dialog.open) untrack(() => void auftritt().hinaus());
+	});
+	function herein() {
+		const neu = !dialog!.open || auftritt().geht;
+		auftritt().herein();
+		// Sonst finge VoiceOver bei „Abbrechen“ an.
+		if (neu) kopf?.focus({ preventScroll: true });
 	}
 
 	/* Wechselt, worum es geht, bleibt das Blatt stehen. Wer nicht hinsieht, hört es. */
-	let ansage = $state('');
 	let gesagt = '';
 	$effect(() => {
 		const jetzt = `${titel}. ${satz}`;
-		if (offen && gesagt && gesagt !== jetzt) ansage = jetzt;
+		if (offen && gesagt && gesagt !== jetzt) ansagen(jetzt);
 		gesagt = offen ? jetzt : '';
-	});
-	/* Gesagt ist gesagt: Beim Wischen durch das Blatt käme der Satz sonst ein zweites Mal. */
-	$effect(() => {
-		if (!ansage) return;
-		const uhr = setTimeout(() => (ansage = ''), 3000);
-		return () => clearTimeout(uhr);
 	});
 </script>
 
-<dialog bind:this={dialog} use:schliessbar={weg} aria-labelledby={kennung} data-klopfen onclose={zu}>
+<dialog
+	bind:this={dialog}
+	use:schliessbar={onschliessen}
+	aria-labelledby={kennung}
+	data-klopfen
+	data-bleibt={bleibt || undefined}
+	onclose={() => {
+		if (dialog?.open) return;
+		auftritt().aufraeumen();
+		if (offen) onschliessen();
+		// Erst jetzt: Machte es schon davor Platz, nähme dieses Ereignis das nächste Blatt mit weg.
+		onweg?.();
+	}}
+>
+	<div class="grund" bind:this={grund} aria-hidden="true"></div>
 	<div class="blatt" bind:this={blatt}>
-		<div class="paar" class:klopft={klopft && !fertig} class:fertig aria-hidden="true">
-			<img class="links" src={pfad(`/apps/${von}.svg`)} alt="" width="68" height="68" />
-			<span class="punkte"><i></i><i></i><i></i></span>
-			<img class="rechts" src={pfad(`/apps/${bei}.svg`)} alt="" width="68" height="68" />
-			<span class="haken"><Symbol name="haken" groesse="16px" /></span>
+		<div class="karte">
+			<div class="paar" class:klopft={klopft && !fertig} class:fertig aria-hidden="true">
+				<img class="links" src={pfad(`/apps/${von}.svg`)} alt="" width="68" height="68" />
+				<span class="punkte"><i></i><i></i><i></i></span>
+				<img class="rechts" src={pfad(`/apps/${bei}.svg`)} alt="" width="68" height="68" />
+				<span class="haken"><Symbol name="haken" groesse="16px" /></span>
+			</div>
+			<h2 id={kennung} bind:this={kopf} tabindex="-1">{titel}</h2>
+			{#if zahl}<p class="zahl"><span class="nur-vorlesen">Zahl </span>{zahl}</p>{/if}
+			<p class="satz">{satz}</p>
+			{@render children()}
 		</div>
-		<h2 id={kennung} bind:this={kopf} tabindex="-1">{titel}</h2>
-		{#if zahl}<p class="zahl"><span class="nur-vorlesen">Zahl </span>{zahl}</p>{/if}
-		<p class="satz">{satz}</p>
-		{@render children()}
-		<p class="nur-vorlesen" role="status">{ansage}</p>
 	</div>
 </dialog>
 
@@ -112,20 +118,38 @@
 		background: transparent;
 		color: var(--text);
 		overflow: hidden;
+		overflow: clip;
+		touch-action: pinch-zoom;
 	}
 
 	dialog::backdrop {
-		background: rgb(0 0 0 / 0.4);
+		background: transparent;
 	}
 
-	/* Schwebt am iPhone wie die kleinen Blätter (Blatt.svelte), aber deckend. */
+	.grund {
+		position: absolute;
+		inset: 0;
+		background: rgb(0 0 0 / 0.35);
+		pointer-events: none;
+	}
+
 	.blatt {
 		position: absolute;
-		right: max(var(--raum-2), env(safe-area-inset-right));
-		bottom: max(var(--raum-2), env(safe-area-inset-bottom));
-		left: max(var(--raum-2), env(safe-area-inset-left));
-		max-height: calc(100% - max(10px, env(safe-area-inset-top)) - max(var(--raum-2), env(safe-area-inset-bottom)));
+		inset: auto 0 0;
+		width: min(100vw, 440px);
+		max-height: 100%;
+		margin: 0 auto;
 		overflow-y: auto;
+		touch-action: pan-y pinch-zoom;
+		padding: var(--raum-2) var(--raum-2) max(var(--raum-2), env(safe-area-inset-bottom));
+	}
+
+	.blatt:global(.kommt) {
+		overflow-y: hidden;
+	}
+
+	/* Innen wie ein Blatt: Karten darin heben sich ab. */
+	.karte {
 		padding: var(--raum-6) var(--raum-4) var(--raum-4);
 		border-radius: var(--radius-gross);
 		background: var(--flaeche-tief);
@@ -133,7 +157,7 @@
 	}
 
 	@media (prefers-color-scheme: dark) {
-		.blatt {
+		.karte {
 			background: var(--flaeche);
 		}
 	}
@@ -148,14 +172,14 @@
 
 	.zahl {
 		margin: var(--raum-3) 0 0;
-		font: 700 3.4em/1 var(--schrift-menge);
+		font: 700 3.4rem/1 var(--schrift-menge);
 		letter-spacing: 0.04em;
 		font-variant-numeric: tabular-nums;
 	}
 
 	.satz {
 		margin: var(--raum-2) auto 0;
-		max-width: 22em;
+		max-width: 22rem;
 		color: var(--text-zweit);
 		text-wrap: balance;
 		overflow-wrap: anywhere;
@@ -209,6 +233,7 @@
 
 	@media (prefers-color-scheme: dark) {
 		.haken {
+			color: #1c1c1e;
 			box-shadow: 0 0 0 3px var(--flaeche);
 		}
 	}
@@ -226,63 +251,7 @@
 		transform: none;
 	}
 
-	/* Die Knöpfe darin, für beide Seiten gleich. */
-	.blatt > :global(:is(.erlauben, .leise)) {
-		display: block;
-		width: 100%;
-		padding: var(--raum-2) var(--raum-4);
-		border: 0;
-		border-radius: var(--radius-rund);
-		font: inherit;
-		font-size: var(--koerper);
-		cursor: pointer;
-		-webkit-tap-highlight-color: transparent;
-	}
-
-	.blatt > :global(.erlauben) {
-		min-height: var(--zeile);
-		margin-top: var(--raum-4);
-		background: var(--akzent-voll);
-		color: var(--text-auf-voll);
-		font-weight: 600;
-	}
-
-	.blatt > :global(.leise) {
-		min-height: var(--treffflaeche);
-		margin-top: var(--raum-2);
-		background: none;
-		color: var(--akzent);
-	}
-
-	.blatt > :global(ul) {
-		margin: var(--raum-4) 0 0;
-		padding: 0;
-		list-style: none;
-		text-align: left;
-		border-radius: var(--radius);
-		background: var(--flaeche);
-	}
-
-	@media (prefers-color-scheme: dark) {
-		.blatt > :global(ul) {
-			background: var(--flaeche-hoch);
-		}
-	}
-
 	@media (prefers-reduced-motion: no-preference) {
-		dialog[open] .blatt {
-			animation: herauf 0.32s cubic-bezier(0.2, 0.9, 0.3, 1);
-		}
-		dialog[open]::backdrop {
-			animation: abdunkeln 0.24s ease-out;
-		}
-		dialog:global(.schliesst) .blatt {
-			animation: hinunter 0.26s cubic-bezier(0.4, 0, 0.7, 0.6) forwards;
-		}
-		dialog:global(.schliesst)::backdrop {
-			animation: aufhellen 0.26s ease-in forwards;
-		}
-
 		.klopft .links {
 			animation: stups 1.5s infinite;
 		}
@@ -302,69 +271,6 @@
 		.punkte,
 		.haken {
 			transition: none;
-		}
-	}
-
-	@media (min-width: 768px) and (min-height: 500px) {
-		.blatt {
-			/* Dieselbe Mitte wie die anderen Blätter. */
-			left: calc(50% + var(--seitenleiste-platz, 0px) / 2);
-			right: auto;
-			bottom: auto;
-			top: 50%;
-			width: 27em;
-			max-height: calc(100% - 80px);
-			transform: translate(-50%, -50%);
-		}
-
-		@media (prefers-reduced-motion: no-preference) {
-			dialog[open] .blatt {
-				animation: auftauchen 0.24s ease-out;
-			}
-			dialog:global(.schliesst) .blatt {
-				animation: abtauchen 0.18s ease-in forwards;
-			}
-			dialog:global(.schliesst)::backdrop {
-				animation-duration: 0.18s;
-			}
-		}
-	}
-
-	@keyframes herauf {
-		from {
-			transform: translateY(calc(100% + 24px));
-		}
-	}
-
-	@keyframes hinunter {
-		to {
-			transform: translateY(calc(100% + 24px));
-		}
-	}
-
-	@keyframes auftauchen {
-		from {
-			opacity: 0;
-			transform: translate(-50%, -46%);
-		}
-	}
-
-	@keyframes abtauchen {
-		to {
-			opacity: 0;
-			transform: translate(-50%, -47%);
-		}
-	}
-
-	@keyframes abdunkeln {
-		from {
-			opacity: 0;
-		}
-	}
-
-	@keyframes aufhellen {
-		to {
-			opacity: 0;
 		}
 	}
 
@@ -396,9 +302,61 @@
 		}
 	}
 
-	.blatt > :global(.erlauben[aria-disabled='true']) {
+	/* Die Knöpfe darin, für beide Seiten gleich. */
+	.karte > :global(.erlauben) {
+		display: block;
+		width: 100%;
+		min-height: var(--zeile);
+		margin-top: var(--raum-4);
+		padding: var(--raum-2) var(--raum-4);
+		border: 0;
+		border-radius: var(--radius);
+		background: var(--akzent-voll);
+		color: var(--text-auf-voll);
+		font: inherit;
+		font-weight: 600;
+		cursor: pointer;
+	}
+
+	.karte > :global(.erlauben:is(:disabled, [aria-disabled='true'])) {
 		background: var(--ruhend);
 		color: var(--text-zweit);
 		cursor: default;
+	}
+
+	.karte > :global(.leise) {
+		display: block;
+		width: 100%;
+		min-height: var(--treffflaeche);
+		margin-top: var(--raum-2);
+		padding: var(--raum-2) var(--raum-4);
+		border: 0;
+		background: none;
+		color: var(--akzent);
+		font: inherit;
+		cursor: pointer;
+	}
+
+	.karte > :global(ul) {
+		margin: var(--raum-4) 0 0;
+		padding: 0;
+		list-style: none;
+		text-align: left;
+		border-radius: var(--radius);
+		background: var(--flaeche);
+	}
+
+	@media (prefers-color-scheme: dark) {
+		.karte > :global(ul) {
+			background: var(--flaeche-hoch);
+		}
+	}
+
+	@media (min-width: 768px) and (min-height: 500px) {
+		.blatt {
+			/* Dieselbe Mitte wie die anderen Blätter, neben der Seitenleiste. */
+			inset: 50% 0 auto var(--seitenleiste-platz, 0px);
+			transform: translateY(-50%);
+		}
 	}
 </style>

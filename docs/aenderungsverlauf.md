@@ -4,6 +4,8 @@ Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
 - 2027-01-02: **Testvorrat.** Die Beispieldaten enthalten gleich beim ersten Start Packungen mit Menge und Datum.
 
+- 2027-01-02: **Vorrat und Eingaben.** Ungesicherte Änderungen bleiben beim Schließen erhalten, bis du sie verwirfst. Packungen und Codes haben eigene Blätter. Ein Feld für Menge oder Name ist beim Öffnen gleich bereit.
+
 - 2027-01-02: **Wischaktion mit Tastatur.** Wer mit Tab zu „Löschen“ springt, sieht den Knopf auch dann, wenn die Seite dafür erst rollen muss.
 
 - 2027-01-02: **Wischen.** Eine Zeile lässt sich auf dem Rückweg wieder greifen. „Löschen“ bleibt auch mit der größten Schrift lesbar. VoiceOver kann die Liste ohne Ziehen aktualisieren.

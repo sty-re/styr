@@ -117,6 +117,7 @@
 {#if frage}
 	{@const name = NAMEN[frage.app]}
 	<Klopfblatt
+		bleibt
 		{offen}
 		von={frage.app}
 		bei="styr"

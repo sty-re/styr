@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import { enhance } from '$app/forms';
 	import { einheit_fuer, menge_genau, menge_zeigen, zahl_genau } from '#lib/menge';
 	import {
@@ -31,7 +32,7 @@
 	import { zuletzt } from '#lib/zuletzt.svelte';
 	import { hinweis_zeigen } from '#lib/hinweis.svelte';
 	import { langer_druck } from '#lib/druck';
-	import Blatt from '#lib/components/Blatt.svelte';
+	import Formblatt from '#lib/components/Formblatt.svelte';
 	import Kontextmenue, { type Eintrag } from '#lib/components/Kontextmenue.svelte';
 	import { onDestroy, onMount, tick } from 'svelte';
 	import { live_verbinden } from '#lib/live';
@@ -154,9 +155,9 @@
 			`„${w.zeile.name}“`
 		);
 		if (!r) return;
-		// Erledigt: auch das Blatt der Zeile darunter geht zu.
+		// Die Waage sichert nur das Gewicht. Was jemand darunter noch bearbeitet, bleibt offen.
 		wiegen = null;
-		blatt = null;
+		if (!vorrat_geaendert) blatt = null;
 		uebernommen_melden(w.zeile, typeof r.nachher === 'number' ? r.nachher : null, typeof r.buchung === 'string' ? r.buchung : null);
 		await neu_laden();
 	}
@@ -167,7 +168,7 @@
 		if (ende?.art !== 'uebernommen' || !wiegen) return;
 		const z = wiegen.zeile;
 		wiegen = null;
-		blatt = null;
+		if (!vorrat_geaendert) blatt = null;
 		uebernommen_melden(z, null, ende.buchung);
 	});
 
@@ -278,9 +279,8 @@
 
 	/* --- Codes eines Lebensmittels (styr-intern #68) ----------------------- */
 	let code_offen = $state<string | null>(null);
-	function code_bearbeiten(c: (typeof data.codes)[number]) {
-		code_offen = code_offen === c.id ? null : c.id;
-	}
+	const code = $derived(data.codes.find((c) => c.id === code_offen));
+	const code_gezeigt = zuletzt(() => code);
 	const codes_von = (lebensmittelId: string) => data.codes.filter((c) => c.lebensmittelId === lebensmittelId);
 	const vor = (iso: string) => {
 		const min = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
@@ -306,7 +306,6 @@
 		eingabe = name;
 		oc_fehler = null;
 		oc_offen = true;
-		setTimeout(() => eingabefeld?.focus(), 60);
 	}
 	const oc_zu = () => (oc_offen = false);
 
@@ -505,6 +504,16 @@
 	   (context-menus.md: nichts nur im Menü). */
 	type Eintrag_ = (typeof aufbereitet)[number];
 	let blatt = $state<Eintrag_ | null>(null);
+	let vorratsblatt: Formblatt;
+	let packungsblatt: Formblatt;
+	let eingangsblatt: Formblatt;
+	let ohnecodeblatt: Formblatt;
+
+	function hauscode_link(e: MouseEvent, formular: Formblatt) {
+		if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+		e.preventDefault();
+		formular.weg(() => goto(pfad('/vorrat/codes/hauscodes')));
+	}
 	let b_mindest = $state('');
 	let b_ort = $state(SONSTIGES);
 	let b_kategorie = $state('sonstiges');
@@ -526,10 +535,14 @@
 	 * Die übrigen Werte gehen trotzdem mit: Eine Fassung von Styr vor dem
 	 * 2026-12-27 leert, was fehlt.
 	 */
+	const aenderungen = $derived(blatt ? {
+		mindestmenge: b_mindest.trim() !== mindest_text(blatt),
+		ort: b_ort !== (blatt.ort ?? 'sonstiges'),
+		kategorie: b_kategorie !== blatt.kategorie
+	} : {});
+	const vorrat_geaendert = $derived(Object.values(aenderungen).some(Boolean));
 	function geaendertes_nennen(d: FormData) {
-		if (!blatt) return;
-		const neu = { mindestmenge: b_mindest.trim() !== mindest_text(blatt), ort: b_ort !== (blatt.ort ?? 'sonstiges'), kategorie: b_kategorie !== blatt.kategorie };
-		d.set('geaendert', Object.entries(neu).filter(([, ja]) => ja).map(([feld]) => feld).join(' '));
+		d.set('geaendert', Object.entries(aenderungen).filter(([, ja]) => ja).map(([feld]) => feld).join(' '));
 	}
 	/** Fürs Blatt: bleibt stehen, bis es hinausgefahren ist. */
 	const b_gezeigt = zuletzt(() => blatt);
@@ -918,9 +931,9 @@
 />
 
 <!-- --- Blatt: Vorrat ändern (2026-12-05) --- -->
-<Blatt offen={blatt !== null} titel={b_gezeigt.wert?.name ?? ''} klein onschliessen={blatt_zu} onweg={b_gezeigt.leeren}>
-	{#snippet links()}
-		<button type="button" class="kopfknopf" onclick={blatt_zu}>Abbrechen</button>
+<Formblatt bind:this={vorratsblatt} fragt ruht="unveraendert" offen={blatt !== null} titel={b_gezeigt.wert?.name ?? ''} klein onschliessen={blatt_zu} onweg={b_gezeigt.leeren}>
+	{#snippet links(weg)}
+		<button type="button" class="kopfknopf" onclick={weg}>Abbrechen</button>
 	{/snippet}
 	{#snippet rechts()}
 		<button type="submit" form="vorratsformular" class="kopfknopf fett">Sichern</button>
@@ -1050,17 +1063,14 @@
 		<p class="blatt-ueberschrift">Codes zum Scannen</p>
 		<div class="blatt-karte">
 				{#each codes as c (c.id)}
-					<button type="button" class="blatt-zeile code-zeile" aria-expanded={code_offen === c.id} onclick={() => code_bearbeiten(c)}>
-						{#if code_offen !== c.id}<ProduktFoto produktId={c.id} foto={c.foto} groesse={36} />{/if}
+					<button type="button" class="blatt-zeile code-zeile" aria-haspopup="dialog" onclick={() => (code_offen = c.id)}>
+						<ProduktFoto produktId={c.id} foto={c.foto} groesse={36} />
 						<span class="code-text">
 							<span>{c.bezeichnung ?? 'Ohne Namen'}</span>
 							<span class="code-nr">{c.haus ? `Hauscode ${c.code}` : c.code}</span>
 						</span>
 						<span class="code-menge">{menge_zeigen(c.menge, c.einheit)} je Scan</span>
 					</button>
-					{#if code_offen === c.id}
-						<CodeBearbeiten {c} platzhalter={b.name} liste="vorrat-bekannte" onfertig={() => (code_offen = null)} />
-					{/if}
 				{/each}
 				<!-- Mehrere Hauscodes je Lebensmittel sind gewollt: Eier gibt es
 				     zu 6 und zu 12 (2026-12-07). -->
@@ -1071,14 +1081,14 @@
 			</div>
 			<p class="blatt-fussnote">
 				{#if codes.length > 0}Eine falsche Zuordnung hier ändern. Gelöscht gilt der Code an der Station wieder als unbekannt; alte Buchungen bleiben.{/if}
-				Ohne Strichcode auf der Packung hilft ein <a href={pfad('/vorrat/codes/hauscodes')}>Hauscode</a> zum Ausdrucken.
+				Ohne Strichcode auf der Packung hilft ein <a href={pfad('/vorrat/codes/hauscodes')} onclick={(e) => hauscode_link(e, vorratsblatt)}>Hauscode</a> zum Ausdrucken.
 			</p>
 
 		<div class="blatt-karte" style="margin-top: var(--raum-5)">
 			<button
 				type="button"
 				class="blatt-zeile blatt-knopfzeile blatt-rot"
-				onclick={() => loesch_im_blatt?.requestSubmit()}
+				onclick={() => vorratsblatt.weg(() => loesch_im_blatt?.requestSubmit())}
 			>
 				Aus dem Vorrat entfernen
 			</button>
@@ -1098,18 +1108,33 @@
 			<input type="hidden" name="id" value={b.id} />
 		</form>
 	{/if}
-</Blatt>
+</Formblatt>
+
+<!-- Code und Vorrat werden getrennt gesichert. Änderungen am Vorrat bleiben im unteren Blatt stehen. -->
+<Formblatt offen={!!code} titel={code_gezeigt.wert?.bezeichnung || 'Code'} klein fragt ruht="unveraendert" onschliessen={() => (code_offen = null)} onweg={code_gezeigt.leeren}>
+	{#snippet links(weg)}
+		<button type="button" class="kopfknopf" onclick={weg}>Abbrechen</button>
+	{/snippet}
+	{#snippet rechts()}
+		<button type="submit" form="codeformular" class="kopfknopf fett">Sichern</button>
+	{/snippet}
+	{#if code_gezeigt.wert}
+		<div class="blatt-karte">
+			<CodeBearbeiten c={code_gezeigt.wert} platzhalter={b_gezeigt.wert?.name ?? ''} liste="vorrat-bekannte" onfertig={() => (code_offen = null)} />
+		</div>
+	{/if}
+</Formblatt>
 
 <!-- --- Blatt: eine Packung (2026-12-18, styr-intern #84) --- -->
-<Blatt
+<Formblatt bind:this={packungsblatt} fragt ruht="unveraendert"
 	offen={packung !== null}
 	titel={p_gezeigt.wert ? menge_zeigen(p_gezeigt.wert.c.menge, p_gezeigt.wert.zeile.einheit) : ''}
 	klein
 	onschliessen={packung_zu}
 	onweg={p_gezeigt.leeren}
 >
-	{#snippet links()}
-		<button type="button" class="kopfknopf" onclick={packung_zu}>Abbrechen</button>
+	{#snippet links(weg)}
+		<button type="button" class="kopfknopf" onclick={weg}>Abbrechen</button>
 	{/snippet}
 	{#snippet rechts()}
 		<button type="submit" form="packungsformular" class="kopfknopf fett">Sichern</button>
@@ -1169,10 +1194,10 @@
 			{/if}
 		</form>
 		<div class="blatt-karte" style="margin-top: var(--raum-5)">
-			<button type="button" class="blatt-zeile blatt-knopfzeile blatt-rot" onclick={() => packung_loeschen(z, c)}>Packung löschen</button>
+			<button type="button" class="blatt-zeile blatt-knopfzeile blatt-rot" onclick={() => packungsblatt.weg(() => packung_loeschen(z, c))}>Packung löschen</button>
 		</div>
 	{/if}
-</Blatt>
+</Formblatt>
 
 <Eingabedialog
 	offen={hc_fuer !== null}
@@ -1195,7 +1220,7 @@
 </datalist>
 
 <!-- --- Blatt: Scannen mit der Kamera (2026-12-06, styr-intern #76) --- -->
-<Blatt offen={kamera_offen} titel="Scannen" onschliessen={() => (kamera_offen = false)}>
+<Formblatt offen={kamera_offen} titel="Scannen" onschliessen={() => (kamera_offen = false)}>
 	{#snippet rechts()}
 		<button type="button" class="kopfknopf fett" onclick={() => (kamera_offen = false)}>Fertig</button>
 	{/snippet}
@@ -1210,12 +1235,12 @@
 	<p class="blatt-fussnote kamera-fuss">
 		{#if data.stationen}<a href={pfad('/vorrat/station')}>Scanstation</a> · <a href={pfad('/vorrat/station/karte')}>Befehlskarte und Prüfbogen</a> · {/if}<a href={pfad('/vorrat/codes')}>Alle Codes</a> · <a href={pfad('/vorrat/codes/hauscodes')}>Hauscodes</a>
 	</p>
-</Blatt>
+</Formblatt>
 
 <!-- --- Blatt: Ohne Code eintragen (2026-12-07) --- -->
-<Blatt offen={oc_offen} titel="Ohne Code" klein onschliessen={oc_zu}>
-	{#snippet links()}
-		<button type="button" class="kopfknopf" onclick={oc_zu}>Abbrechen</button>
+<Formblatt bind:this={ohnecodeblatt} fragt ruht="unveraendert" offen={oc_offen} titel="Ohne Code" klein tippen onschliessen={oc_zu}>
+	{#snippet links(weg)}
+		<button type="button" class="kopfknopf" onclick={weg}>Abbrechen</button>
 	{/snippet}
 	{#snippet rechts()}
 		<button type="submit" form="ohnecodeformular" class="kopfknopf fett" disabled={!eingabe.trim()}>Sichern</button>
@@ -1290,14 +1315,14 @@
 		<div class="blatt-karte" style="margin-top: var(--raum-4)">
 			<Schalter text="Hauscode anlegen" bind:checked={oc_hauscode} />
 		</div>
-		<p class="blatt-fussnote">Ein eigener Strichcode zum Ausdrucken; ein Scan an der Station zählt dann, was du hier einträgst. <a href={pfad('/vorrat/codes/hauscodes')}>Hauscodes</a></p>
+		<p class="blatt-fussnote">Ein eigener Strichcode zum Ausdrucken; ein Scan an der Station zählt dann, was du hier einträgst. <a href={pfad('/vorrat/codes/hauscodes')} onclick={(e) => hauscode_link(e, ohnecodeblatt)}>Hauscodes</a></p>
 	</form>
-</Blatt>
+</Formblatt>
 
 <!-- --- Blatt: Code aus dem Eingang zuordnen (2026-12-06) --- -->
-<Blatt offen={e_blatt !== null} titel="Zuordnen" klein onschliessen={e_zu} onweg={e_gezeigt.leeren}>
-	{#snippet links()}
-		<button type="button" class="kopfknopf" onclick={e_zu}>Abbrechen</button>
+<Formblatt bind:this={eingangsblatt} fragt ruht="unveraendert" offen={e_blatt !== null} titel="Zuordnen" klein tippen={!e_wahl && !e_name} onschliessen={e_zu} onweg={e_gezeigt.leeren}>
+	{#snippet links(weg)}
+		<button type="button" class="kopfknopf" onclick={weg}>Abbrechen</button>
 	{/snippet}
 	{#snippet rechts()}
 		<button type="submit" form="eingangsformular" class="kopfknopf fett" disabled={!e_wahl && !e_name.trim()}>Sichern</button>
@@ -1400,9 +1425,9 @@
 
 		<div class="blatt-karte" style="margin-top: var(--raum-5)">
 			{#if e_kamera}
-				<button type="button" class="blatt-zeile blatt-knopfzeile" onclick={kamera_spaeter}>Später zuordnen</button>
+				<button type="button" class="blatt-zeile blatt-knopfzeile" onclick={() => eingangsblatt.weg(kamera_spaeter)}>Später zuordnen</button>
 			{:else}
-				<button type="button" class="blatt-zeile blatt-knopfzeile blatt-rot" onclick={() => e_verwerfen?.requestSubmit()}>Verwerfen</button>
+				<button type="button" class="blatt-zeile blatt-knopfzeile blatt-rot" onclick={() => eingangsblatt.weg(() => e_verwerfen?.requestSubmit())}>Verwerfen</button>
 			{/if}
 		</div>
 		<form
@@ -1420,10 +1445,10 @@
 			<input type="hidden" name="produkt" value={p.id} />
 		</form>
 	{/if}
-</Blatt>
+</Formblatt>
 
 <!-- --- Blatt: mit der Waage wiegen (2026-12-18) --- -->
-<Blatt offen={wiegen !== null} titel={w_gezeigt.wert?.zeile.name ?? ''} klein onschliessen={wiegen_zu} onweg={w_gezeigt.leeren}>
+<Formblatt offen={wiegen !== null} titel={w_gezeigt.wert?.zeile.name ?? ''} klein onschliessen={wiegen_zu} onweg={w_gezeigt.leeren}>
 	{#snippet links()}
 		<button type="button" class="kopfknopf" onclick={wiegen_zu}>Abbrechen</button>
 	{/snippet}
@@ -1473,10 +1498,10 @@
 			<p class="blatt-fussnote">Das Gewicht ohne Leergewicht wird der neue Bestand.</p>
 		{/if}
 	{/if}
-</Blatt>
+</Formblatt>
 
 <!-- --- Blatt: wohin mit dem Gewicht von der Waage (2026-12-18) --- -->
-<Blatt offen={w_waehlen} titel={w_angebot ? gramm_zeigen(w_angebot.g) : 'Waage'} klein onschliessen={() => (w_waehlen = false)}>
+<Formblatt offen={w_waehlen} titel={w_angebot ? gramm_zeigen(w_angebot.g) : 'Waage'} klein onschliessen={() => (w_waehlen = false)}>
 	{#snippet links()}
 		<button type="button" class="kopfknopf" onclick={() => (w_waehlen = false)}>Abbrechen</button>
 	{/snippet}
@@ -1502,7 +1527,7 @@
 			Verwerfen
 		</button>
 	</div>
-</Blatt>
+</Formblatt>
 
 <style>
 	/* --- Mit der Waage wiegen (2026-12-18) ---

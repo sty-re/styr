@@ -138,23 +138,47 @@ test('Füllstand ist als Messwert lesbar', async ({ page }) => {
 	expect(Number(await meter.getAttribute('aria-valuenow') ?? (await meter.evaluate((m: HTMLMeterElement) => m.value)))).toBeGreaterThan(0);
 });
 
-test('Ändern öffnet ein Blatt, Abbrechen schließt es und lässt alles, wie es war', async ({ page }) => {
+test('Abbrechen fragt nur bei Änderungen und Weiter bearbeiten behält die Eingabe', async ({ page }) => {
 	await oeffnen(page, '/vorrat');
 	const ausloeser = page.getByRole('button', { name: /^Mehl .*ändern$/ });
 	await ausloeser.click();
 	const blatt = page.getByRole('dialog', { name: 'Mehl' });
-	await expect(blatt).toBeVisible();
-	await expect(blatt.getByRole('textbox', { name: 'Mindestmenge' })).toHaveValue('500');
+	const feld = blatt.getByRole('textbox', { name: 'Mindestmenge' });
+	await expect(feld).toHaveValue('500');
 	await expect(blatt.getByRole('combobox', { name: 'Ort' })).toHaveValue(/hwr/i);
-
-	await blatt.getByRole('textbox', { name: 'Mindestmenge' }).fill('999');
+	await feld.fill('999');
 	await blatt.getByRole('button', { name: 'Abbrechen' }).click();
+	await page.getByRole('button', { name: 'Weiter bearbeiten' }).click({ timeout: 3000 });
+	await expect(page.locator('dialog[open]')).toHaveCount(1);
+	await expect(feld).toHaveValue('999');
+	await feld.fill('500');
+	await page.keyboard.press('Escape');
 	await expect(blatt).toBeHidden();
 
 	await ausloeser.click();
-	await expect(page.getByRole('dialog', { name: 'Mehl' }).getByRole('textbox', { name: 'Mindestmenge' })).toHaveValue('500');
+	await feld.fill('800');
 	await page.keyboard.press('Escape');
-	await expect(page.getByRole('dialog', { name: 'Mehl' })).toBeHidden();
+	await page.getByRole('button', { name: 'Änderungen verwerfen' }).click();
+	await expect(blatt).toBeHidden();
+	await ausloeser.click();
+	await expect(feld).toHaveValue('500');
+});
+
+test('Über dem Vorrat schließt Escape nur die Packung und behält die Mindestmenge', async ({ page }) => {
+	await oeffnen(page, '/vorrat');
+	await page.getByRole('button', { name: /^Eier .*ändern$/ }).click();
+	const blatt = page.getByRole('dialog', { name: 'Eier' });
+	const feld = blatt.getByRole('textbox', { name: 'Mindestmenge' });
+	await feld.fill('42');
+	await blatt.locator('.packungen .packung').first().click();
+	const menge = page.locator('#packungsformular [name=menge]');
+	await menge.fill('123');
+	await page.keyboard.press('Escape');
+	await page.getByRole('button', { name: 'Änderungen verwerfen' }).click({ timeout: 3000 });
+	await expect(menge).toBeHidden();
+	await expect(feld).toHaveValue('42');
+	await page.keyboard.press('Escape');
+	await expect(page.getByRole('button', { name: 'Weiter bearbeiten' })).toBeVisible();
 });
 
 test('aus „Braucht Nachschub“ auf die Einkaufsliste', async ({ page }) => {
@@ -223,4 +247,22 @@ test('bei größter Schrift bleibt die ganze Wischaktion lesbar', async ({ page 
 		const knopf = k.getBoundingClientRect();
 		return text.left >= knopf.left && text.right <= knopf.right && text.height <= knopf.height;
 	})).toBe(true);
+});
+
+test('Der Hauscode markiert die Vorgabe und behält die Eingabe nach einem Fehler', async ({ page, erwartete_fehler }) => {
+	erwartete_fehler.push(/status of 400/);
+	await oeffnen(page, '/vorrat');
+	await page.getByRole('button', { name: /^Mehl .*ändern$/ }).click();
+	await page.getByRole('button', { name: 'Hauscode anlegen' }).click();
+	const blatt = page.getByRole('dialog', { name: 'Hauscode anlegen' });
+	const feld = blatt.getByRole('textbox');
+	await expect(feld).toBeFocused();
+	await expect(feld).toHaveValue('500 g');
+	expect(await feld.evaluate((e: HTMLInputElement) => [e.selectionStart, e.selectionEnd])).toEqual([0, 5]);
+	await feld.fill('keine Zahl');
+	await blatt.getByRole('button', { name: 'Anlegen' }).click();
+	await expect(blatt.getByRole('alert')).toBeVisible();
+	await expect(feld).toHaveValue('keine Zahl');
+	await page.keyboard.press('Escape');
+	await expect(page.getByRole('button', { name: 'Weiter bearbeiten' })).toBeVisible();
 });

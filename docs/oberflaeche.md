@@ -861,7 +861,9 @@ ein Tipp auf den Eintrag eine Detailansicht, langes Drücken ein Menü.
 
 - **Tipp auf den Text** öffnet ein kleines Blatt (sheets.md: kurze,
   in sich geschlossene Aufgabe, „Abbrechen“ links, „Sichern“ rechts).
-  Der Name/Titel ist dafür ein Knopf, der wie Text aussieht.
+  Der Name ist dafür ein Knopf, der wie Text aussieht.
+  Das [Formblatt](oberflaeche-glas.md#blätter-öffnen-und-schließen)
+  hält die Werte bis zum Sichern oder Verwerfen fest.
 - **Langes Drücken** (Mac: Rechtsklick) öffnet ein Kontextmenü mit den
   häufigen Wegen. context-menus.md: wenige Einträge, nichts nur im Menü
   – „Ändern“ (Blatt), Abhaken (Kreis), Löschen (Wischen, Blatt) und
