@@ -2,6 +2,8 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2027-01-02: **Wischaktion mit Tastatur.** Wer mit Tab zu „Löschen“ springt, sieht den Knopf auch dann, wenn die Seite dafür erst rollen muss.
+
 - 2027-01-02: **Wischen.** Eine Zeile lässt sich auf dem Rückweg wieder greifen. „Löschen“ bleibt auch mit der größten Schrift lesbar. VoiceOver kann die Liste ohne Ziehen aktualisieren.
 
 - 2027-01-02: **Seitenwechsel.** Beim Zurückwischen schließt zuerst das offene Blatt. Ein Tipp auf eine Zeile bleibt sichtbar, bis die neue Seite da ist. In niedrigen Fenstern schiebt sich das Rezept auch bei großer Breite herein.

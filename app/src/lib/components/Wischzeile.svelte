@@ -313,10 +313,12 @@
 		// Scrollen schließt ebenfalls: Die Zeile wandert sonst mit
 		// aufgedecktem Knopf aus dem Bild.
 		window.addEventListener('pointerdown', daneben, true);
-		window.addEventListener('scroll', zu, { passive: true });
+		// Tab und VoiceOver rollen den Knopf selbst ins Bild. Erst der nächste Zug schließt ihn.
+		const ab = requestAnimationFrame(() => window.addEventListener('scroll', zu, { passive: true }));
 
 		return () => {
 			window.removeEventListener('pointerdown', daneben, true);
+			cancelAnimationFrame(ab);
 			window.removeEventListener('scroll', zu);
 		};
 	});

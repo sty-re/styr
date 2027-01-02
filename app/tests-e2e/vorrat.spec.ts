@@ -208,10 +208,13 @@ test('bei größter Schrift bleibt die ganze Wischaktion lesbar', async ({ page 
 	await oeffnen(page, '/vorrat');
 	await page.addStyleTag({ content: ':root { font-size: 53px !important; }' });
 	const loeschen = page.getByRole('button', { name: 'Mehl aus dem Vorrat entfernen' });
-	await zeile(page, 'Mehl').evaluate((el) => el.scrollIntoView({ block: 'center' }));
-	await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))));
 	await loeschen.focus();
-	await expect(loeschen).toBeInViewport();
+	// Das automatische Rollen zum fokussierten Knopf darf die Zeile nicht wieder zuklappen.
+	await loeschen.evaluate(async (k) => {
+		await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
+		await Promise.allSettled(k.parentElement!.getAnimations().map((a) => a.finished));
+	});
+	await expect(loeschen).toBeInViewport({ ratio: 0.99 });
 	// Die Farbe reicht beim Durchwischen weit über den Knopf hinaus. Nur das Wort muss hineinpassen.
 	expect(await loeschen.evaluate((k) => {
 		const wort = document.createRange();
