@@ -184,3 +184,21 @@ test('bei größter Schrift öffnet der Name neben der Menge das richtige Lebens
 	await zeile(page, 'Mehl').getByRole('button', { name: /^Mehl .*ändern$/ }).click({ timeout: 3000 });
 	await expect(page.getByRole('dialog', { name: 'Mehl' })).toBeVisible();
 });
+
+test('die Suche zeigt den Fokus nach einem Klick erst wieder mit der Tastatur', async ({ page }) => {
+	await oeffnen(page, '/vorrat');
+	const suche = page.getByRole('searchbox', { name: 'Vorrat durchsuchen' });
+	const ring = () => suche.evaluate((feld) => {
+		const stil = getComputedStyle(feld.closest('label')!);
+		return stil.outlineStyle !== 'none' || stil.boxShadow !== 'none';
+	});
+	await suche.click();
+	expect(await ring()).toBe(false);
+	await page.keyboard.press('Meta+f');
+	await expect(suche).toBeFocused();
+	expect(await ring()).toBe(true);
+	await page.keyboard.press('Tab');
+	await page.keyboard.press('Shift+Tab');
+	await expect(suche).toBeFocused();
+	expect(await ring()).toBe(true);
+});

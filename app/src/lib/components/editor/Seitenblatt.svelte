@@ -167,8 +167,4 @@
 		justify-content: center;
 		font-size: 1.12rem;
 	}
-
-	.ed-voll:disabled {
-		opacity: 0.5;
-	}
 </style>

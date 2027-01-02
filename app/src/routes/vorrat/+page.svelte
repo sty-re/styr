@@ -657,7 +657,7 @@
 	</Seitenkopf>
 
 	{#if data.bestand.length > 0}
-		<label class="suche">
+		<label class="suchfeld">
 			<Symbol name="suche" groesse="1.15em" />
 			<span class="nur-vorlesen">Vorrat durchsuchen</span>
 			<input type="search" bind:value={suche} placeholder="Suchen" autocomplete="off" enterkeyhint="search" />
@@ -1738,33 +1738,8 @@
 	}
 
 	/* --- Suche (2026-12-07), wie bei den Rezepten --- */
-	.suche {
-		display: flex;
-		align-items: center;
-		gap: var(--raum-2);
-		padding: 0 var(--raum-4);
+	.suchfeld {
 		margin-bottom: var(--raum-5);
-		min-height: var(--treffflaeche);
-		border-radius: var(--radius-rund);
-		background: var(--ruhend);
-		color: var(--text-zweit);
-	}
-
-	.suche input {
-		flex: 1;
-		min-width: 0;
-		min-height: var(--treffflaeche);
-		border: none;
-		background: none;
-		outline: none;
-		color: var(--text);
-		font-size: var(--koerper);
-		-webkit-appearance: none;
-		appearance: none;
-	}
-
-	.suche input::placeholder {
-		color: var(--text-zweit);
 	}
 
 	.keine-treffer {

@@ -142,7 +142,7 @@
 						<span>{NAMEN[n.app]}</span>
 						<span class="klein adresse">{kurz(n.url)}</span>
 					</span>
-					<button type="button" class="verbinden" aria-label="{NAMEN[n.app]} verbinden" onclick={() => (n.klopfen ? (klopft_an = n) : void selbst_eintragen(n.url))}>Verbinden</button>
+					<button type="button" class="kapselknopf" aria-label="{NAMEN[n.app]} verbinden" onclick={() => (n.klopfen ? (klopft_an = n) : void selbst_eintragen(n.url))}>Verbinden</button>
 				</div>
 			{/each}
 			{#if pleje_nebenan}
@@ -448,19 +448,8 @@
 		overflow-wrap: anywhere;
 	}
 
-	.verbinden {
-		flex: none;
+	.kapselknopf {
 		margin-left: auto;
-		min-height: 34px;
-		padding: var(--raum-1) var(--raum-4);
-		border: 0;
-		border-radius: var(--radius-rund);
-		background: var(--akzent-leise);
-		color: var(--akzent);
-		font: inherit;
-		font-size: var(--unterzeile);
-		font-weight: 600;
-		cursor: pointer;
 	}
 
 	@media (prefers-reduced-motion: no-preference) {

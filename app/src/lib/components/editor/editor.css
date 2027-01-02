@@ -182,8 +182,8 @@ button.ed-zeile:active {
 	padding: 0 var(--raum-5);
 	border: none;
 	border-radius: var(--radius-rund);
-	background: var(--akzent);
-	color: var(--text-auf-akzent);
+	background: var(--akzent-voll);
+	color: var(--text-auf-voll);
 	font: inherit;
 	font-size: 1.12rem;
 	font-weight: 650;
@@ -191,7 +191,13 @@ button.ed-zeile:active {
 	-webkit-tap-highlight-color: transparent;
 }
 
-.ed-voll:active {
+.ed-voll:disabled {
+	background: var(--ruhend);
+	color: var(--text-zweit);
+	cursor: default;
+}
+
+.ed-voll:active:not(:disabled) {
 	opacity: 0.8;
 }
 

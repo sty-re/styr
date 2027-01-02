@@ -1965,8 +1965,8 @@
 		flex: 2;
 		border: none;
 		border-radius: var(--radius-rund);
-		background: var(--akzent);
-		color: var(--text-auf-akzent);
+		background: var(--akzent-voll);
+		color: var(--text-auf-voll);
 		font: inherit;
 		font-size: var(--k-knopf);
 		font-weight: 700;

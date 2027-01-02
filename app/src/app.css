@@ -35,7 +35,7 @@
 	   Akzent sieht nach defektem Knopf aus statt nach "noch nichts zu
 	   tun" – und der Kontrast reicht fuer das Symbol nicht. */
 	--ruhend: #e9e9ee;
-	--ruhend-inhalt: #8e8e93;
+	--ruhend-inhalt: var(--text-zweit);
 
 	/* --- Akzent: Petrol --------------------------------------------- */
 	/* Standard seit 2026-11-22 (vorher Blau #1b3fa8). Kein Rot, kein
@@ -182,7 +182,6 @@
 		--akzent-leise: #12343a; /* Akzent darauf 7.4:1 */
 
 		--ruhend: #2c2c2e;
-		--ruhend-inhalt: #8e8e93;
 
 		--schwere-behoben: #6fd97e;
 		--schwere-warnung: #ffb340;
@@ -444,9 +443,13 @@ textarea {
 
 /* Sichtbarer Fokus. accessibility.md verlangt eine vollstaendige
    Bedienung per Tastatur – auf dem Mac ist Styr eine Webseite. */
-:focus-visible {
+:focus-visible,
+html:not(.zeiger) .suchfeld:has(input:focus) {
 	outline: 3px solid var(--akzent);
 	outline-offset: 2px;
+}
+
+:focus-visible {
 	border-radius: var(--radius-klein);
 }
 
@@ -481,9 +484,8 @@ html.zeiger :focus-visible:not(input, textarea, select) {
 	border-end-end-radius: var(--radius);
 }
 
-/* Eingabefelder in einer Kapsel („Was fehlt?“, Suche)
-   tragen selbst keinen Ring; den Fokus zeigt die Kapsel (Issue #49). */
-:where(.eingabe, .suche):has(input:focus-visible) {
+/* „Was fehlt?“ zeigt den Fokus an der Kapsel. */
+.eingabe:has(input:focus-visible) {
 	box-shadow: 0 0 0 2px var(--akzent);
 }
 
@@ -505,6 +507,78 @@ html.zeiger :focus-visible:not(input, textarea, select) {
 /* Die roten Zeilen und Fehlermeldungen im Blatt. */
 .blatt :is(.blatt-rot, .blatt-fehler) {
 	--signal-leer: var(--schwere-kritisch);
+}
+
+.suchfeld {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--raum-2);
+	min-height: var(--treffflaeche);
+	margin-bottom: var(--raum-4);
+	padding: 0 var(--raum-4);
+	border-radius: var(--radius-rund);
+	background: var(--ruhend);
+	color: var(--text-zweit);
+}
+
+.suchfeld input {
+	flex: 1;
+	min-width: 0;
+	min-height: var(--treffflaeche);
+	padding: 0;
+	border: none;
+	background: none;
+	color: var(--text);
+	/* 16 px: darunter zoomt Safari beim Antippen hinein. */
+	font: inherit;
+	font-size: max(16px, 1em);
+	text-overflow: ellipsis;
+	outline: none;
+	-webkit-appearance: none;
+	appearance: none;
+}
+
+.suchfeld input::placeholder {
+	color: var(--text-zweit);
+	opacity: 1;
+}
+
+.kapselknopf {
+	position: relative;
+	flex: none;
+	min-height: 34px;
+	padding: 0 var(--raum-4);
+	border: 0;
+	border-radius: var(--radius-rund);
+	background: var(--akzent-leise);
+	color: var(--akzent);
+	font-size: var(--unterzeile);
+	font-weight: 600;
+	cursor: pointer;
+	-webkit-tap-highlight-color: transparent;
+}
+
+.kapselknopf::after {
+	content: '';
+	position: absolute;
+	inset: -6px -4px;
+}
+
+/* Meist ist die Antwort da, ehe man es sieht. Ohne den Aufschub blitzten alle Knöpfe der Liste kurz grau auf. */
+.kapselknopf:is(:disabled, [aria-disabled='true']) {
+	background: var(--ruhend);
+	color: var(--text-zweit);
+	transition:
+		background-color 0.2s 0.25s,
+		color 0.2s 0.25s;
+	cursor: default;
+}
+
+/* Im Blatt trägt die Hauptaktion dieselbe Füllung wie auf der Seite. */
+dialog .blatt .kopfknopf.fett:enabled {
+	background: var(--akzent-voll);
+	color: var(--text-auf-voll);
 }
 
 /* Kleine Knöpfe nutzen die Luft ringsum. Nur das fehlende Stück

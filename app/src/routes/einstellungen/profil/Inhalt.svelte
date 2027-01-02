@@ -192,8 +192,8 @@
 		min-height: var(--zeile);
 		border: none;
 		border-radius: var(--radius-rund);
-		background: var(--akzent);
-		color: var(--text-auf-akzent);
+		background: var(--akzent-voll);
+		color: var(--text-auf-voll);
 		font: inherit;
 		font-weight: 600;
 		cursor: pointer;

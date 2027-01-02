@@ -230,8 +230,8 @@
 	}
 
 	.knoepfe .haupt {
-		background: var(--akzent);
-		color: var(--text-auf-akzent);
+		background: var(--akzent-voll);
+		color: var(--text-auf-voll);
 		font-weight: 600;
 	}
 

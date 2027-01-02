@@ -409,8 +409,8 @@
 	}
 
 	.eingabe button.bereit {
-		background: var(--akzent);
-		color: var(--text-auf-akzent);
+		background: var(--akzent-voll);
+		color: var(--text-auf-voll);
 		cursor: pointer;
 	}
 

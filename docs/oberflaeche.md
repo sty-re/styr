@@ -58,17 +58,11 @@ Essensplan meldete „andere Einheit“. Verglichen wird überall mit
 styr-intern #10): Ein Posten „Hefe“ erbt zwar die Standardeinheit „Stück“, allein
 sagte die aber nichts.
 
-### Nachtrag 2026-12-04: Menge und Stepper im Vorrat
+### Menge und Stepper im Vorrat
 
-Im Vorrat steht die Menge rechtsbündig direkt vor dem Stepper, nicht
-zwischen Minus und Plus. Nur so bilden die Mengen aller Zeilen eine
-Spalte; zwischen zwei Knöpfen hing ihre Lage an der Breite der Zahl.
-Der Stepper ist ein Stück wie `UIStepper` (steppers.md): graue Kapsel,
-32 px hoch, zwei 44 px breite Hälften mit Trennstrich, Zeichen in
-Textfarbe. Zwei lose Kreise mit Rand wirkten wie zwei unabhängige
-Knöpfe und rahmten die Zahl ein. Ab 1024 px rücken „Auf die Liste“ und
-„Ändern“ in die Zeile, mit fester Breite, damit die Stepper auch dann
-untereinander stehen.
+Die Menge steht rechtsbündig vor dem Stepper. Die graue Kapsel ist
+32 px hoch, ihre beiden Hälften sind je 44 px breit. So stehen die
+Mengen auch bei unterschiedlich langen Namen untereinander.
 
 ## Farben
 
@@ -116,9 +110,10 @@ Weiß auf Grün nutzt `--erledigt` (5,11:1), Löschen beim Wischen
 Wischzeilen **innen**, weil deren `overflow: hidden` ihn außen
 abschneidet (`.zeilen`, `.karte`, `.blatt-karte`, `.kochbar`,
 `.huelle` in `app.css`). In der ersten und letzten Zeile folgt er den
-Ecken der Karte. Eingabefelder in einer Kapsel (`.eingabe`,
-`.suche`) zeigen den Fokus als 2-px-Rand an der Kapsel, das Feld selbst
-trägt keinen (styr-intern #49).
+Ecken der Karte. „Was fehlt?“ zeigt einen 2-px-Rand an der Kapsel.
+In Suchfeldern umschließt der Ring nach Tab und ⌘F die ganze Kapsel,
+auch im Blatt. Ein Tipp oder Klick lässt ihn weg. Das graue „Suchen“
+auf der Füllung erreicht 4,72:1 hell und 4,86:1 dunkel.
 
 ## Eigene Akzentfarbe (seit 2026-11-22)
 
@@ -168,31 +163,18 @@ kurz Petrol. `:root[data-akzent=…]` wiegt schwerer als das blanke
 `:root` in `app.css`, deshalb stehen dort alle vier Fassungen – sonst
 überstimmte die helle die dunkle.
 
-### Wo der Akzent steht (2026-12-13)
+### Wo der Akzent steht
 
-Die Farbe sollte „etwas mehr rauskommen“. Die Regel dahinter:
-**kräftig ist nur, was gewählt ist oder als Nächstes kommt; was heute
-gilt, ist zart getönt.**
-
-- **Gefüllt** (`--akzent-voll`, Schrift `--text-auf-voll`): der gewählte
-  Eintrag der Seitenleiste (offen die Zeile, schmal eine flache Kapsel
-  hinter dem Symbol, der Name darunter im Akzent). „Kochen“ im Rezept war
-  es vom 13. bis 14.12. auch; die Reihe soll ruhig sein. Im Dunkeln bleibt es die gesättigte
-  helle Fassung mit weißer Schrift; der helle Akzent leuchtete als Fläche
-  zu grell. Bei erhöhtem Kontrast gilt die jeweilige Kontrastfassung.
-- **Getönt** (`--akzent-leise`): das heutige Essen unter Heute und der
-  heutige Tag unter Essen. Ohne Plan bleibt die Kachel weiß. Orange und
-  Grün bleiben darauf lesbar (Test), Grau nicht bei jeder Farbe, dort
-  steht kräftigere Schrift.
-- **Grau** bleiben die übrigen Symbole der Seitenleiste. `sidebars.md`
-  sieht dort von Haus aus den Akzent vor; so war es am 2026-12-13 kurz,
-  aber dann hob sich der gewählte Eintrag nur noch durch Masse ab.
-
-Verworfen: ein Hauch Akzent auf Seite und Leiste (zu viel, dazu
-fiel graue Schrift auf 3,9:1), eine voll gefüllte Essen-Kachel (sah aus
-wie ein Knopf, die Warnung verlor ihr Orange), farbige Zahlen und in der
-schmalen Leiste der ganze Eintrag gefüllt (fast quadratisch, wie ein
-App-Symbol).
+- Der Hauptknopf und die Auswahl in der Seitenleiste tragen
+  `--akzent-voll` mit `--text-auf-voll`. Das gilt auch beim Anmelden
+  und im Kopf eines Blatts. Alle acht Farben behalten im Dunkeln
+  die kräftige Füllung mit weißer Schrift. Bei erhöhtem Kontrast
+  gilt die jeweilige Kontrastfassung.
+- Solange ein Knopf wartet, steht `--text-zweit` auf `--ruhend`.
+- Knöpfe in der Zeile tragen den Akzent auf `--akzent-leise`.
+  Dieselbe Tönung kennzeichnet das heutige Essen und den heutigen
+  Tag im Plan. Ohne Plan bleibt die Kachel weiß. Auf der Tönung
+  bleiben Orange und Grün bei allen acht Akzenten lesbar.
 
 ## Dunkle Fassung
 
@@ -271,28 +253,14 @@ immer gewählt aus. Das Symbol für Essen ist eine
 Servierglocke – ein Teller allein wäre nur ein Kreis, und Besteck wird
 bei 24 px zu Gekritzel.
 
-Dieselben Ziele erscheinen in zwei Darstellungen:
+Das Fenster bestimmt die Navigation (`layout.md › Size classes`).
 
-- **unter 768 px Breite oder 500 px Höhe** als schwebende Leiste am unteren Rand, mit
-  `backdrop-filter` auf der Bedienebene;
-- **ab 768 × 500 px** als Seitenleiste links.
+- Unter 768 px Breite oder 500 px Höhe schwebt die Leiste unten.
+- Ab 768 × 500 px steht die 84 px breite Leiste links.
+- Ab 1100 × 500 px nimmt sie 240 px ein und lässt sich auf 84 px
+  einklappen. Die Rezeptliste steht dann neben dem Inhalt.
 
-Seit dem 2026-12-10 schwebt die Leiste am iPhone als Kapsel. Am iPad und
-Mac steht die Seitenleiste seit dem 2026-12-13 fest an der Kante, ab
-1100 px mit Namen, darunter oder eingeklappt als schmale Leiste. Gestaltung und Belege:
-[oberflaeche-glas.md](oberflaeche-glas.md).
-
-Die Umschaltung hängt am Platz, nicht am Gerät. `layout.md › Size
-classes`: „Determine layout based on size classes, not device type or
-orientation.“ Ein schmales Fenster auf dem Mac bekommt deshalb dieselbe
-Leiste wie das iPhone.
-
-**Für die Zeilen zählt die Breite.** Unter 768 px steht „Ändern“
-unter der Zeile, sonst nimmt es dem Titel die Breite; darüber steht es
-wieder darin, sonst bleibt eine halbe Karte leer. Am 2026-11-17 waren
-beide Fassungen nötig – erst zeigte das iPhone das eine Problem, dann
-das iPad das andere. Keine der beiden Anordnungen ist für sich falsch,
-sie gehören nur zu verschiedenen Breiten.
+[Glas und Navigation](oberflaeche-glas.md) beschreibt die Einzelheiten.
 
 Der aktive Tab trägt ein gefülltes Symbol („Prefer filled symbols“),
 die übrigen eine Strichfassung. Die Symbole sind `aria-hidden`; die
@@ -538,13 +506,9 @@ Leiste aus (`visualViewport`), sonst schwebt sie über dem Feld.
 wie Widgets. Seit dem 2026-12-13 in einer eigenen Datei:
 [oberflaeche-heute.md](oberflaeche-heute.md).
 
-**Am iPhone nur Symbole** (seit 2026-12-06). Die Leiste ist
-49 px hoch wie die des Systems; die Namen der Bereiche stehen weiter im
-Link, nur unsichtbar (`.name`), VoiceOver liest „Liste, 9“. In der
-Seitenleiste ab 768 × 500 px bleiben die Namen sichtbar. Abweichung von
-`tab-bars.md`, das Beschriftungen empfiehlt: Bei fünf festen Bereichen,
-die jeder im Haushalt kennt, trägt das Symbol allein.
-
+Die schwebende Leiste ist 58 px hoch und zeigt nur die Symbole.
+Die Namen bleiben für VoiceOver im Link. In der Seitenleiste stehen
+sie unter oder neben den Symbolen.
 
 Treffflächen sind mindestens 44 × 44 px groß. Bei kleinen Knöpfen
 ergänzt `.treffziel::after` die fehlende Fläche im freien Raum. Bei

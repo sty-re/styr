@@ -242,8 +242,8 @@
 	.blatt > :global(.erlauben) {
 		min-height: var(--zeile);
 		margin-top: var(--raum-4);
-		background: var(--akzent);
-		color: var(--text-auf-akzent);
+		background: var(--akzent-voll);
+		color: var(--text-auf-voll);
 		font-weight: 600;
 	}
 
@@ -394,5 +394,11 @@
 			opacity: 1;
 			transform: scale(1.35);
 		}
+	}
+
+	.blatt > :global(.erlauben[aria-disabled='true']) {
+		background: var(--ruhend);
+		color: var(--text-zweit);
+		cursor: default;
 	}
 </style>

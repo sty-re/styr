@@ -174,7 +174,7 @@
 	<!-- Ab 1100 × 500 px steht die Liste links in der Spalte (+layout.svelte). -->
 	<div class="nur-schmal">
 	{#if data.rezepte.length >= 6}
-		<label class="suche">
+		<label class="suchfeld">
 			<Symbol name="suche" groesse="1.15em" />
 			<span class="nur-vorlesen">Rezepte durchsuchen</span>
 			<input type="search" bind:value={suche} placeholder="Suchen" autocomplete="off" enterkeyhint="search" />
@@ -275,36 +275,6 @@
 
 	.neu:active {
 		opacity: 0.6;
-	}
-
-	/* --- Suche --- */
-	.suche {
-		display: flex;
-		align-items: center;
-		gap: var(--raum-2);
-		padding: 0 var(--raum-4);
-		margin-bottom: var(--raum-4);
-		min-height: var(--treffflaeche);
-		border-radius: var(--radius-rund);
-		background: var(--ruhend);
-		color: var(--text-zweit);
-	}
-
-	.suche input {
-		flex: 1;
-		min-width: 0;
-		min-height: var(--treffflaeche);
-		border: none;
-		background: none;
-		outline: none;
-		color: var(--text);
-		font-size: var(--koerper);
-		-webkit-appearance: none;
-		appearance: none;
-	}
-
-	.suche input::placeholder {
-		color: var(--text-zweit);
 	}
 
 	.keine-treffer {

@@ -232,20 +232,23 @@
 		if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
 		// Die Scanstation hört selbst auf die Tastatur; ⌘1–⌘5 führten dort weg.
 		if (station) return;
-		if (document.querySelector('dialog[open]')) return;
+		const taste = e.key.toLowerCase();
+		const blatt = document.activeElement?.closest('dialog[open]') ?? document.querySelector('dialog[open]');
+		if (blatt && taste !== 'f') return;
 		const nr = Number(e.key);
 		if (nr >= 1 && nr <= bereiche.length) {
 			e.preventDefault();
 			void goto(pfad(bereiche[nr - 1].pfad));
 			return;
 		}
-		const taste = e.key.toLowerCase();
 		const felder =
-			taste === 'n' ? 'main form.eingabe input[name]:not([type=hidden]), main #vorschlagsfeld' : taste === 'f' ? 'main input[type=search]' : null;
+			taste === 'n' ? 'form.eingabe input[name]:not([type=hidden]), #vorschlagsfeld' : taste === 'f' ? 'input[type=search]' : null;
 		// Nur ein sichtbares: Die Spalte mit den Rezepten ist im schmalen Fenster ausgeblendet, ihr Suchfeld steht trotzdem zuerst da.
-		const ziel = felder && [...document.querySelectorAll<HTMLInputElement>(felder)].find((x) => x.getClientRects().length > 0);
+		const bereich = blatt ?? document.querySelector('main');
+		const ziel = felder && bereich && [...bereich.querySelectorAll<HTMLInputElement>(felder)].find((x) => x.getClientRects().length > 0);
 		if (!ziel) return;
 		e.preventDefault();
+		document.documentElement.classList.remove('zeiger');
 		ziel.focus();
 		ziel.select();
 	}

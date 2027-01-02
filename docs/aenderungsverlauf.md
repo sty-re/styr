@@ -2,6 +2,8 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2027-01-02: **Suche und Knöpfe.** Tab und ⌘F zeigen den Fokus um das ganze Suchfeld. Hauptknöpfe tragen auch im Dunkeln weiße Schrift auf der kräftigen Farbe. Beim Warten sind sie grau.
+
 - 2027-01-02: **Zustandsfarben.** Vorrat, Scanstation und Rezepteditor zeigen Warnungen und Fehler in denselben Farben. Die Zahl der fehlenden Zutaten ist auf Orange besser lesbar.
 
 - 2027-01-02: **Große Schrift.** Im Vorrat bleibt der Name neben oder über der Menge antippbar. Auch in der Einkaufsliste und in der Rezeptübersicht brechen lange Namen um.

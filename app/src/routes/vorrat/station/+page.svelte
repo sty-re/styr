@@ -673,7 +673,7 @@
 			<label class="nur-vorlesen" for="hand-code">Code</label>
 			<!-- svelte-ignore a11y_autofocus -->
 			<input id="hand-code" bind:value={hand_code} inputmode="numeric" autocomplete="off" placeholder="EAN oder Befehl (STREIN …)" autofocus />
-			<button type="submit" class="knopf treffziel voll">Scannen</button>
+			<button type="submit" class="kapselknopf voll">Scannen</button>
 		</form>
 	{/if}
 
@@ -730,9 +730,9 @@
 
 			<div class="fuss">
 				{#if p.vorschlaege.length > 0 || p.neuerName}
-					<button type="button" class="knopf treffziel voll" disabled={!wahl} onclick={zuordnen}>Zuordnen und buchen</button>
+					<button type="button" class="kapselknopf voll" disabled={!wahl} onclick={zuordnen}>Zuordnen und buchen</button>
 				{/if}
-				<button type="button" class="knopf treffziel" onclick={spaeter}>Später zuordnen</button>
+				<button type="button" class="kapselknopf" onclick={spaeter}>Später zuordnen</button>
 				<span class="klein">landet im Eingang des Vorrats</span>
 			</div>
 		</section>
@@ -768,7 +768,7 @@
 								<button type="button" aria-label="Einer mehr" disabled={!b.jeScan} onclick={() => anzahl_setzen(b, b.anzahl + 1)}><Symbol name="plus" groesse="1em" /></button>
 							</div>
 							<span class="klein">Menge</span>
-							<button type="button" class="knopf treffziel" onclick={() => rueckgaengig(b)}>Rückgängig</button>
+							<button type="button" class="kapselknopf" onclick={() => rueckgaengig(b)}>Rückgängig</button>
 							{#if b.produktId}
 								<button type="button" class="textknopf treffziel" onclick={() => falsches_produkt(b)}>Falsches Produkt?</button>
 							{/if}
@@ -780,7 +780,7 @@
 						<p class="klein">{anzeige.text}</p>
 						{#if anzeige.nochmal}
 							{@const n = anzeige.nochmal}
-							<button type="button" class="knopf treffziel" onclick={() => trotzdem_entnehmen(n)}>Trotzdem entnehmen</button>
+							<button type="button" class="kapselknopf" onclick={() => trotzdem_entnehmen(n)}>Trotzdem entnehmen</button>
 						{/if}
 					</div>
 				{:else}
@@ -792,7 +792,7 @@
 						{:else}
 							<p class="gross">Zum Entnehmen scannen</p>
 							<p class="klein">Einräumen startet von selbst, sobald du etwas scannst, das gerade eingekauft wurde.</p>
-							<button type="button" class="knopf treffziel" onclick={runde_starten}><Symbol name="pfeil-runter" groesse="1.1em" /> Einräumen starten</button>
+							<button type="button" class="kapselknopf" onclick={runde_starten}><Symbol name="pfeil-runter" groesse="1.1em" /> Einräumen starten</button>
 						{/if}
 					</div>
 				{/if}
@@ -808,7 +808,7 @@
 					</ul>
 					<div class="fuss">
 						<span class="klein">Endet nach {rest_runde > 60 ? '2 Min.' : `${rest_runde} s`} Ruhe</span>
-						<button type="button" class="knopf treffziel voll" onclick={runde_beenden}>Fertig</button>
+						<button type="button" class="kapselknopf voll" onclick={runde_beenden}>Fertig</button>
 					</div>
 				{:else}
 					<h2 id="liste-titel">Zuletzt</h2>
@@ -1100,19 +1100,11 @@
 	.stepper button:disabled { color: var(--text-dritt); cursor: default; }
 	.stepper .trenner { width: 1px; height: 20px; background: var(--linie-stark); }
 
-	.knopf {
-		border: none;
-		border-radius: var(--radius-rund);
-		padding: 0 var(--raum-4);
-		font-size: var(--unterzeile);
-		font-weight: 600;
-		color: var(--akzent);
-		background: var(--akzent-leise);
-		cursor: pointer;
-		white-space: nowrap;
+	.kapselknopf.voll:enabled {
+		background: var(--akzent-voll);
+		color: var(--text-auf-voll);
 	}
-	.knopf.voll { background: var(--akzent); color: var(--text-auf-akzent); }
-	.knopf:disabled { opacity: 0.45; cursor: default; }
+
 	.textknopf {
 		border: none;
 		background: none;

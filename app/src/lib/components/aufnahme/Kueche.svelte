@@ -433,8 +433,8 @@
 	.kamera {
 		width: 104px;
 		height: 104px;
-		background: var(--akzent);
-		color: var(--text-auf-akzent);
+		background: var(--akzent-voll);
+		color: var(--text-auf-voll);
 	}
 
 	.rund:active {

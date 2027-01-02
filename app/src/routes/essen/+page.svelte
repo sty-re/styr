@@ -757,8 +757,8 @@
 		padding: 0 var(--raum-5);
 		border: none;
 		border-radius: var(--radius-rund);
-		background: var(--akzent);
-		color: var(--text-auf-akzent);
+		background: var(--akzent-voll);
+		color: var(--text-auf-voll);
 		font-size: var(--koerper);
 		font-weight: 500;
 		cursor: pointer;

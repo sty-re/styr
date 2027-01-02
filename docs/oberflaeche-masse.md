@@ -18,6 +18,7 @@ Werte von hier und keine eigenen. Farben, Schrift und Navigation stehen in
 | Zeile mit zwei Zeilen Text | 60 hoch | innen 9 px oben und unten |
 | Knopf über die ganze Breite, Feld der Anmeldung | 52 | `--zeile` |
 | Suchfeld, Knopf im Kopf eines Blatts | 44 | `--treffflaeche` |
+| Knopf in der Zeile | 34 sichtbar, mindestens 44 zu treffen | `.kapselknopf` |
 | Umschalter | 36 | `.segmente` |
 | Schalter | 64 × 28, Griff 39 × 24 | `Schalter.svelte` |
 | von Karte zu Karte über eine Überschrift | 56 | |

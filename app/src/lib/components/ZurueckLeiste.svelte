@@ -239,8 +239,8 @@
 		position: relative;
 		min-height: 34px;
 		padding: 0 var(--raum-4);
-		background: var(--akzent);
-		color: var(--text-auf-akzent);
+		background: var(--akzent-voll);
+		color: var(--text-auf-voll);
 		font-weight: 600;
 	}
 

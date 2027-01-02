@@ -60,7 +60,7 @@
 	<ZurueckLeiste zurueck={{ text: 'Vorrat', href: '/vorrat' }} />
 	<Seitenkopf titel="Codes" />
 
-	<label class="suche">
+	<label class="suchfeld">
 		<Symbol name="suche" groesse="1.15em" />
 		<span class="nur-vorlesen">Codes durchsuchen</span>
 		<input type="search" placeholder="Suchen" bind:value={suche} autocomplete="off" enterkeyhint="search" />
@@ -130,31 +130,8 @@
 
 <style>
 	/* Suche wie im Vorrat und bei den Rezepten */
-	.suche {
-		display: flex;
-		align-items: center;
-		gap: var(--raum-2);
-		padding: 0 var(--raum-4);
+	.suchfeld {
 		margin-bottom: var(--raum-5);
-		min-height: var(--treffflaeche);
-		border-radius: var(--radius-rund);
-		background: var(--ruhend);
-		color: var(--text-zweit);
-	}
-	.suche input {
-		flex: 1;
-		min-width: 0;
-		min-height: var(--treffflaeche);
-		border: none;
-		background: none;
-		outline: none;
-		color: var(--text);
-		font-size: var(--koerper);
-		-webkit-appearance: none;
-		appearance: none;
-	}
-	.suche input::placeholder {
-		color: var(--text-zweit);
 	}
 	section {
 		margin-bottom: var(--raum-5);

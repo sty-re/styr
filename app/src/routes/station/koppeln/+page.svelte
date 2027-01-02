@@ -108,8 +108,8 @@
 		padding: 0 var(--raum-5);
 		border: none;
 		border-radius: var(--radius-rund);
-		background: var(--akzent);
-		color: var(--text-auf-akzent);
+		background: var(--akzent-voll);
+		color: var(--text-auf-voll);
 		font: inherit;
 		font-weight: 600;
 		cursor: pointer;
@@ -117,5 +117,11 @@
 	.fehler {
 		color: var(--schwere-kritisch);
 		font-size: var(--unterzeile);
+	}
+
+	button:disabled {
+		background: var(--ruhend);
+		color: var(--text-zweit);
+		cursor: default;
 	}
 </style>

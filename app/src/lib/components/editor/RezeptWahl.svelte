@@ -23,7 +23,7 @@
 		<button type="button" class="kopfknopf" onclick={onschliessen}>Abbrechen</button>
 	{/snippet}
 	{#if rezepte.length >= 6}
-		<label class="suche">
+		<label class="suchfeld">
 			<Symbol name="suche" groesse="1.15em" />
 			<input type="search" bind:value={suche} placeholder="Suchen" aria-label="Rezepte durchsuchen" autocomplete="off" enterkeyhint="search" />
 		</label>
@@ -48,26 +48,8 @@
 </Blatt>
 
 <style>
-	.suche {
-		display: flex;
-		align-items: center;
-		gap: var(--raum-2);
-		min-height: 44px;
+	.suchfeld {
 		margin-bottom: var(--raum-3);
-		padding: 0 var(--raum-4);
-		border-radius: var(--radius-rund);
-		background: var(--linse);
-		color: var(--text-zweit);
-	}
-
-	.suche input {
-		flex: 1;
-		min-width: 0;
-		border: none;
-		background: none;
-		outline: none;
-		color: var(--text);
-		font: inherit;
 	}
 
 	li:first-child .rezept {

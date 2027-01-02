@@ -275,9 +275,4 @@
 		align-items: center;
 		padding-top: var(--raum-4);
 	}
-
-	.wiegen .ed-voll:disabled {
-		background: var(--ruhend);
-		color: var(--ruhend-inhalt);
-	}
 </style>
