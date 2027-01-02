@@ -2,6 +2,8 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2027-01-02: **Einstellungen.** Das Blatt folgt dem Finger auch dann, wenn es noch in Bewegung ist. Die Untermenüs wechseln wie die anderen Seiten.
+
 - 2027-01-02: **Rezeptaufnahme.** Beim Abbrechen bleibt die Eingabe erhalten, bis du sie verwirfst. Das gilt auch beim Wechsel des Verbs und beim Löschen einer bearbeiteten Zutat.
 
 - 2027-01-02: **Plan, Liste und Mengen.** Beim Abbrechen fragt Styr auch nach geänderten Mengen, Ladenzuordnungen und Freigaben. VoiceOver liest die Zutat samt Einheit vor.

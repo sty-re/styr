@@ -828,7 +828,8 @@ html.einstellungen-offen body {
 
 @media (prefers-reduced-motion: no-preference) {
 	html[data-richtung]::view-transition-old(root),
-	html[data-richtung]::view-transition-new(root) {
+	html[data-richtung]::view-transition-new(root),
+	html.einstellungen-offen .ebene {
 		animation-duration: 0.38s;
 		animation-timing-function: cubic-bezier(0.22, 0.15, 0.16, 1);
 		animation-fill-mode: both;

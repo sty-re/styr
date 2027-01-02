@@ -1,9 +1,11 @@
 <script lang="ts">
-	import { onMount, setContext, tick, untrack } from 'svelte';
-	import { fade, fly } from 'svelte/transition';
-	import { cubicOut, quintOut } from 'svelte/easing';
+	import { setContext, tick, untrack } from 'svelte';
+	import { blattzug } from '#lib/blattzug';
+	import { BLATT, HINAUS } from '#lib/dialog';
+	import { blenden, Lauf, ruhig } from '#lib/lauf';
+	import { zuletzt } from '#lib/zuletzt.svelte';
 	import { page } from '$app/state';
-	import { goto, preloadData, pushState } from '$app/navigation';
+	import { goto, onNavigate, preloadData, pushState } from '$app/navigation';
 	import { neu_laden as seite_laden } from '#lib/netz';
 	import { pfad as mit_basis } from '#lib/pfad';
 	import {
@@ -54,8 +56,10 @@
 	 */
 
 	const offen = $derived(!!page.state.einstellungen);
+	// Styr hat mehrere Ebenen im Blatt. Die letzte bleibt sichtbar, bis es ganz oben ist.
+	const ebene = zuletzt(() => offen ? page.state : null);
 	const unter = $derived.by(() => {
-		const u = page.state.einstellungen_unter;
+		const u = ebene.wert?.einstellungen_unter;
 		return u && UNTERMENUES[u] ? u : null;
 	});
 
@@ -162,16 +166,14 @@
 	/** Wie tief der Avatar steht: daran richtet sich der Kopf aus. */
 	let anker_oben = $state(16);
 
-	let ruhig = $state(false);
-	onMount(() => {
-		ruhig = matchMedia('(prefers-reduced-motion: reduce)').matches;
-	});
+	let huelle: HTMLDivElement | undefined = $state();
+	let grund: HTMLDivElement | undefined = $state();
+	const sichtbar = $derived(offen && daten !== null);
 
 	$effect(() => {
 		if (!offen) return;
 		untrack(() => {
 			daten = page.state.einstellungen ?? daten;
-			zug = 0;
 			const a = document.querySelector('[data-avatar]')?.getBoundingClientRect();
 			if (a) anker_oben = Math.max(8, a.top - 4);
 		});
@@ -200,7 +202,7 @@
 		'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 	function fokus_halten(e: KeyboardEvent) {
 		if (!blatt) return;
-		const ziele = [...blatt.querySelectorAll<HTMLElement>(FOKUSSIERBAR)].filter((el) => el.getClientRects().length > 0);
+		const ziele = [...blatt.querySelectorAll<HTMLElement>(FOKUSSIERBAR)].filter((el) => !el.closest('[inert]') && el.getClientRects().length > 0);
 		if (ziele.length === 0) return;
 		const erstes = ziele[0];
 		const letztes = ziele[ziele.length - 1];
@@ -231,225 +233,213 @@
 		} else if (e.key === 'Tab') fokus_halten(e);
 	}
 
-	/* --- Hochschieben zum Schließen ------------------------------------- */
-
-	/** Versatz in px: negativ = nach oben geschoben. */
-	let zug = $state(0);
-	let zieht = $state(false);
-	let start_y = 0;
-	let verlauf_y: { y: number; t: number }[] = [];
-
-	function zug_start(y: number) {
-		zieht = true;
-		start_y = y;
-		verlauf_y = [{ y, t: performance.now() }];
-	}
-
-	function zug_weiter(y: number) {
-		const d = y - start_y;
-		// Nach unten nur ein Stück, mit Widerstand: Das Blatt ist schon ganz offen.
-		zug = d < 0 ? d : Math.min(40, d * 0.25);
-		verlauf_y.push({ y, t: performance.now() });
-		if (verlauf_y.length > 5) verlauf_y.shift();
-	}
-
-	/** Das System hat den Finger übernommen, etwa für die Mitteilungen: kein Loslassen, das Blatt bleibt. */
-	function zug_abbruch() {
-		zieht = false;
-		zug = 0;
-	}
-
-	function zug_ende() {
-		if (!zieht) return;
-		zieht = false;
-		const a = verlauf_y[0];
-		const b = verlauf_y[verlauf_y.length - 1];
-		const tempo = a && b && b.t > a.t ? (b.y - a.y) / (b.t - a.t) : 0; // px/ms
-		const hoehe = blatt?.offsetHeight ?? 400;
-		if (zug < -Math.min(120, hoehe * 0.25) || (zug < -16 && tempo < -0.5)) {
-			schliessen();
-		} else {
-			zug = 0;
-		}
-	}
-
-	// Am Kopf und am Griff: Zeiger (Finger und Maus), das Blatt folgt sofort.
-	function zeiger_runter(e: PointerEvent) {
-		if (e.button !== 0) return;
-		if ((e.target as HTMLElement).closest('button, a, input, select, textarea')) return;
-		(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-		zug_start(e.clientY);
-	}
-	function zeiger_weiter(e: PointerEvent) {
-		if (zieht) zug_weiter(e.clientY);
-	}
-
-	/*
-	 * Im Inhalt: Finger, die nach oben wischen, wenn nichts mehr zu
-	 * scrollen ist – dann schiebt das Wischen das Blatt weg statt ins
-	 * Leere zu scrollen. Ein Tipp bleibt ein Tipp (erst ab 8 px Weg).
-	 */
-	function inhalt_wischen(knoten: HTMLDivElement) {
-		let y0: number | null = null;
-		let am_ende = false;
-		const start = (e: TouchEvent) => {
-			if (e.touches.length !== 1 || (e.target as Element).closest('dialog')) return;
-			y0 = e.touches[0].clientY;
-			am_ende = knoten.scrollTop + knoten.clientHeight >= knoten.scrollHeight - 1;
-		};
-		const weiter = (e: TouchEvent) => {
-			if (y0 === null) return;
-			const y = e.touches[0].clientY;
-			if (!zieht) {
-				if (am_ende && y - y0 < -8) zug_start(y0);
-				else return;
-			}
-			e.preventDefault();
-			zug_weiter(Math.min(y, start_y));
-		};
-		const ende = () => {
-			y0 = null;
-			zug_ende();
-		};
-		const abbruch = () => {
-			y0 = null;
-			if (zieht) zug_abbruch();
-		};
-		knoten.addEventListener('touchstart', start, { passive: true });
-		knoten.addEventListener('touchmove', weiter, { passive: false });
-		knoten.addEventListener('touchend', ende);
-		knoten.addEventListener('touchcancel', abbruch);
-		return {
-			destroy() {
-				knoten.removeEventListener('touchstart', start);
-				knoten.removeEventListener('touchmove', weiter);
-				knoten.removeEventListener('touchend', ende);
-				knoten.removeEventListener('touchcancel', abbruch);
-			}
-		};
+	/** Innerhalb des Blatts laufen dieselben Seitenbewegungen wie in der App (app.css). */
+	function wechseln(knoten: HTMLElement, _: unknown, { direction }: { direction: 'in' | 'out' | 'both' }) {
+		if (ruhig()) return { duration: 0 };
+		const hinein = direction === 'in';
+		knoten.inert = !hinein;
+		knoten.style.animationName = hinein
+			? vorwaerts ? 'seite-kommt' : 'seite-kehrt-wieder'
+			: vorwaerts ? 'seite-weicht' : 'seite-geht';
+		knoten.style.zIndex = hinein === vorwaerts ? '1' : '0';
+		return { duration: 380 };
 	}
 
 	/* --- Herunter- und Hochfahren ---------------------------------------- */
 
-	function fahren(knoten: HTMLElement, { rein }: { rein: boolean }) {
-		if (ruhig) return { duration: 180, css: (t: number) => `opacity: ${t}` };
-		const weg = knoten.offsetHeight + 40;
-		const von = rein ? 0 : zug; // weggeschoben: dort weiter, wo der Finger losließ
-		return {
-			duration: rein ? 420 : von < 0 ? 220 : 280,
-			easing: rein ? quintOut : von < 0 ? (t: number) => t : cubicOut,
-			css: (t: number) => `transform: translateY(${von * t - (1 - t) * weg}px)`
-		};
+	/** Im Baum: von den ersten Daten, bis es ganz hinausgefahren ist. */
+	let da = $state(false);
+	let geht = false;
+	let draussen = false;
+	/** So hoch muss es, bis es samt Schatten draußen ist. */
+	let weit = 400;
+	const messen = () => (weit = (blatt?.offsetHeight ?? 360) + 40);
+
+	const lauf = new Lauf(() => [
+		{ knoten: blatt, bild: (l) => ({ translate: `0 ${l}px` }) },
+		{ knoten: grund, bild: (l) => ({ opacity: String(Math.min(1, Math.max(0, 1 + l / weit))) }) }
+	]);
+
+	/** Kommt oder geht das Blatt mit der Seite, fährt es nicht selbst: Dann schiebt sie schon, oder Safari hat es beim Zurückwischen längst gezeigt. */
+	let mit_der_seite = false;
+	onNavigate(() => {
+		mit_der_seite = true;
+		return () => (mit_der_seite = false);
+	});
+
+	$effect(() => {
+		if (sichtbar) untrack(() => void kommen(mit_der_seite));
+		else untrack(() => void gehen(mit_der_seite));
+	});
+
+	async function kommen(gleich = false) {
+		const neu = !da;
+		da = true;
+		geht = draussen = false;
+		if (neu) await tick();
+		if (!blatt || !sichtbar) return;
+		blatt.inert = false;
+		if (neu) lauf.setzen(gleich || ruhig() ? 0 : -messen());
+		void lauf.fahren(0, { feder: BLATT, neu });
+		if (ruhig() && !gleich) void blenden([blatt, grund], true, 200);
 	}
 
-	const grund_deckt = $derived(zug < 0 && blatt ? Math.max(0, 1 + zug / blatt.offsetHeight) : 1);
+	/** Hinaus. Falsch, wenn es unterwegs gegriffen oder wieder geöffnet wurde. */
+	async function raus(tempo?: number): Promise<boolean> {
+		if (draussen) return true;
+		geht = true;
+		if (blatt) blatt.inert = true;
+		const jetzt = lauf.halt();
+		messen();
+		if (ruhig()) await blenden([blatt, grund], false, 180);
+		else if (!(await lauf.fahren(-weit * 1.15, { feder: HINAUS, tempo: tempo ?? jetzt.tempo, ende: -weit }))) return false;
+		draussen = geht;
+		return geht;
+	}
+
+	async function gehen(gleich = false) {
+		if (gleich) lauf.halt();
+		if (!da || (!gleich && !(await raus())) || sichtbar) return;
+		da = geht = draussen = false;
+	}
+
+	function zurueck(tempo: number) {
+		geht = false;
+		if (blatt) blatt.inert = false;
+		void lauf.fahren(0, { feder: BLATT, tempo });
+	}
+
+	/** Erst hinaus, dann den Eintrag im Verlauf zurück: Bis dahin lässt es sich greifen und zurückholen. */
+	async function hinausziehen(tempo: number) {
+		if (!(await raus(tempo))) return;
+		blatt_schliessen();
+		// Kommt der Verlauf nicht zurück, stünde die Seite sonst still, und niemand sähe, warum.
+		setTimeout(() => offen && draussen && void kommen(), 1200);
+	}
+
+	$effect(() => {
+		if (!huelle || !blatt || !inhalt) return;
+		return blattzug({
+			// Unterwegs hinaus ist das Blatt inert, und der Finger landet auf dem Grund.
+			knoten: huelle,
+			blatt,
+			inhalt,
+			lauf,
+			zu: -1,
+			// So weit reicht der Streifen über dem Blatt.
+			platz: () => 90,
+			weit: messen,
+			zaeh: () => false,
+			offen: () => offen,
+			hinausziehen: (tempo) => void hinausziehen(tempo),
+			zurueck,
+			weiter_hinaus: () => void gehen()
+		});
+	});
 </script>
 
 <svelte:window onkeydown={taste} />
 
-{#if offen && daten}
-	<!-- Der Grund ist nur eine Abkürzung: Avatar, Escape und Zurück tun dasselbe. -->
-	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-	<div class="grund" transition:fade={{ duration: 260 }} style:opacity={grund_deckt} onclick={schliessen}></div>
+{#if da && daten}
+	<div class="huelle" bind:this={huelle}>
+		<!-- Der Grund ist nur eine Abkürzung: Avatar, Escape und Zurück tun dasselbe. -->
+		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+		<div class="grund" bind:this={grund} onclick={schliessen}></div>
 
-	<div
-		class="blatt"
-		class:zieht
-		role="dialog"
-		aria-modal="true"
-		aria-labelledby="einstellungen-blatt-titel"
-		tabindex="-1"
-		bind:this={blatt}
-		in:fahren={{ rein: true }}
-		out:fahren={{ rein: false }}
-		style:--anker-oben="{anker_oben}px"
-		style:transform={zug ? `translateY(${zug}px)` : undefined}
-	>
-		<!-- svelte-ignore a11y_no_static_element_interactions -->
-		<header
-			class="kopf"
-			onpointerdown={zeiger_runter}
-			onpointermove={zeiger_weiter}
-			onpointerup={zug_ende}
-			onpointercancel={zug_abbruch}
-		>
-			{#if unter}
-				<button
-					type="button"
-					class="zurueck"
-					aria-label="Zurück zu {page.state.einstellungen_zurueck ?? 'Einstellungen'}"
-					title={page.state.einstellungen_zurueck ?? 'Einstellungen'}
-					onclick={() => history.back()}
-				>
-					<span class="winkel"><Symbol name="winkel-links" groesse="1.4em" /></span>
-					<span class="wohin" aria-hidden="true">{page.state.einstellungen_zurueck ?? 'Einstellungen'}</span>
-				</button>
-			{:else}
-				<h2 id="einstellungen-blatt-titel">Einstellungen</h2>
-			{/if}
-		</header>
-
-		<div class="inhalt" bind:this={inhalt} use:inhalt_wischen>
-			{#key unter ?? ''}
-				<div
-					class="ebene"
-					in:fly={{ x: ruhig ? 0 : vorwaerts ? 48 : -48, opacity: 0, duration: ruhig ? 150 : 260, easing: cubicOut }}
-				>
-					{#if unter}
-						<h2 class="untertitel" id="einstellungen-blatt-titel">{UNTERMENUES[unter]}</h2>
-						{#if !unter_daten[unter]}
-							<p class="laedt" aria-live="polite">Einen Moment …</p>
-						{:else if unter === '/einstellungen/mitteilungen'}
-							<Mitteilungen data={unter_daten[unter]} />
-						{:else if unter === '/einstellungen/kalender'}
-							<Kalender data={unter_daten[unter]} />
-						{:else if unter === '/einstellungen/verbindungen'}
-							<!-- eslint-disable-next-line @typescript-eslint/no-explicit-any -->
-							<Verbindungen data={unter_daten[unter]} form={form as any} />
-						{:else if unter === '/einstellungen/lagerorte'}
-							<!-- eslint-disable-next-line @typescript-eslint/no-explicit-any -->
-							<Lagerorte data={unter_daten[unter]} form={form as any} />
-						{:else if unter === '/einstellungen/stationen'}
-							<!-- eslint-disable-next-line @typescript-eslint/no-explicit-any -->
-							<Stationen data={unter_daten[unter]} form={form as any} />
-						{:else if unter === '/einstellungen/personen'}
-							<!-- eslint-disable-next-line @typescript-eslint/no-explicit-any -->
-							<Personen data={unter_daten[unter]} form={form as any} />
-						{:else if unter === '/einstellungen/profil'}
-							<!-- eslint-disable-next-line @typescript-eslint/no-explicit-any -->
-							<Profil data={unter_daten[unter]} form={form as any} />
-						{:else if unter === '/einstellungen/waagen'}
-							<!-- eslint-disable-next-line @typescript-eslint/no-explicit-any -->
-							<Waagen data={unter_daten[unter]} form={form as any} />
-						{:else}
-							<!-- eslint-disable-next-line @typescript-eslint/no-explicit-any -->
-							<Kurzbefehle data={unter_daten[unter]} form={form as any} />
-						{/if}
-					{:else}
-						<EinstellungenInhalt {daten} kompakt />
-					{/if}
-				</div>
-			{/key}
-		</div>
-
-		<!-- svelte-ignore a11y_no_static_element_interactions -->
 		<div
-			class="griffzone"
-			onpointerdown={zeiger_runter}
-			onpointermove={zeiger_weiter}
-			onpointerup={zug_ende}
-			onpointercancel={zug_abbruch}
+			class="blatt"
+			role="dialog"
+			aria-modal="true"
+			aria-label={unter ? UNTERMENUES[unter] : 'Einstellungen'}
+			tabindex="-1"
+			bind:this={blatt}
+			style:--anker-oben="{anker_oben}px"
 		>
-			<span class="griff" aria-hidden="true"></span>
+			<header class="kopf">
+				{#if unter}
+					<button
+						type="button"
+						class="zurueck"
+						aria-label="Zurück zu {ebene.wert?.einstellungen_zurueck ?? 'Einstellungen'}"
+						title={ebene.wert?.einstellungen_zurueck ?? 'Einstellungen'}
+						onclick={() => history.back()}
+					>
+						<span class="winkel"><Symbol name="winkel-links" groesse="1.4em" /></span>
+						<span class="wohin" aria-hidden="true">{ebene.wert?.einstellungen_zurueck ?? 'Einstellungen'}</span>
+					</button>
+				{:else}
+					<h2>Einstellungen</h2>
+				{/if}
+			</header>
+
+			<div class="inhalt" bind:this={inhalt}>
+				{#key unter ?? ''}
+					<div class="ebene" in:wechseln out:wechseln>
+						{#if unter}
+							<h2 class="untertitel">{UNTERMENUES[unter]}</h2>
+							{#if !unter_daten[unter]}
+								<p class="laedt" aria-live="polite">Einen Moment …</p>
+							{:else if unter === '/einstellungen/mitteilungen'}
+								<Mitteilungen data={unter_daten[unter]} />
+							{:else if unter === '/einstellungen/kalender'}
+								<Kalender data={unter_daten[unter]} />
+							{:else if unter === '/einstellungen/verbindungen'}
+								<!-- eslint-disable-next-line @typescript-eslint/no-explicit-any -->
+								<Verbindungen data={unter_daten[unter]} form={form as any} />
+							{:else if unter === '/einstellungen/lagerorte'}
+								<!-- eslint-disable-next-line @typescript-eslint/no-explicit-any -->
+								<Lagerorte data={unter_daten[unter]} form={form as any} />
+							{:else if unter === '/einstellungen/stationen'}
+								<!-- eslint-disable-next-line @typescript-eslint/no-explicit-any -->
+								<Stationen data={unter_daten[unter]} form={form as any} />
+							{:else if unter === '/einstellungen/personen'}
+								<!-- eslint-disable-next-line @typescript-eslint/no-explicit-any -->
+								<Personen data={unter_daten[unter]} form={form as any} />
+							{:else if unter === '/einstellungen/profil'}
+								<!-- eslint-disable-next-line @typescript-eslint/no-explicit-any -->
+								<Profil data={unter_daten[unter]} form={form as any} />
+							{:else if unter === '/einstellungen/waagen'}
+								<!-- eslint-disable-next-line @typescript-eslint/no-explicit-any -->
+								<Waagen data={unter_daten[unter]} form={form as any} />
+							{:else}
+								<!-- eslint-disable-next-line @typescript-eslint/no-explicit-any -->
+								<Kurzbefehle data={unter_daten[unter]} form={form as any} />
+							{/if}
+						{:else}
+							<EinstellungenInhalt {daten} kompakt />
+						{/if}
+					</div>
+				{/key}
+			</div>
+
+			<div class="griffzone">
+				<span class="griff" aria-hidden="true"></span>
+			</div>
 		</div>
 	</div>
 {/if}
 
 <style>
+	.huelle {
+		display: contents;
+	}
+
+	.ebene {
+		position: relative;
+		background: var(--flaeche-tief);
+	}
+
+	.ebene:global([inert]) {
+		position: absolute;
+		inset: 0 0 auto;
+	}
+
 	.grund {
 		position: fixed;
 		inset: 0;
 		z-index: 30;
+		touch-action: pinch-zoom;
+		will-change: opacity;
 		background: rgb(0 0 0 / 0.35);
 		-webkit-tap-highlight-color: transparent;
 	}
@@ -457,6 +447,7 @@
 	.blatt {
 		position: fixed;
 		z-index: 31;
+		will-change: transform;
 		top: 0;
 		left: 0;
 		right: 0;
@@ -483,10 +474,8 @@
 		background: var(--flaeche-tief);
 	}
 
-	@media (prefers-reduced-motion: no-preference) {
-		.blatt:not(.zieht) {
-			transition: transform 0.3s cubic-bezier(0.2, 0.9, 0.3, 1);
-		}
+	.blatt:global(.kommt) > .inhalt {
+		overflow-y: hidden;
 	}
 
 	/* Titel auf der Höhe des Avatars, rechts Platz für ihn – er steht
@@ -498,7 +487,7 @@
 		padding-top: var(--anker-oben);
 		padding-right: calc(var(--treffflaeche) + var(--raum-4));
 		padding-bottom: var(--raum-4);
-		touch-action: none;
+		touch-action: pinch-zoom;
 		user-select: none;
 		-webkit-user-select: none;
 	}
@@ -559,6 +548,8 @@
 	}
 
 	.inhalt {
+		position: relative;
+		overflow-x: hidden;
 		flex: 1 1 auto;
 		min-height: 0;
 		overflow-y: auto;
@@ -572,7 +563,7 @@
 		place-items: center;
 		height: 28px;
 		cursor: grab;
-		touch-action: none;
+		touch-action: pinch-zoom;
 	}
 
 	.griff {

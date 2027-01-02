@@ -711,16 +711,18 @@ Glas und Deckel bleiben auch klein eine klare Silhouette, der Haken ist
   auf den Grund, Escape, Zurück-Geste. Alle laufen über
   `history.back()`, damit der Verlauf stimmt.
 - **Hochschieben folgt dem Finger**, darunter wird der Grund heller.
-  Losgelassen schließt es ab einem Viertel der Höhe (höchstens 120 px)
-  oder bei schnellem Schnippen, sonst federt es zurück. Nach unten
-  gibt es nur ein Stück mit Widerstand nach.
+  Wie beim Formblatt zählen Weg und Geschwindigkeit zusammen. Bei
+  langsamem Ziehen liegt die Schwelle bei einem Drittel der Höhe, höchstens
+  90 px. Die Feder lässt sich unterwegs wieder greifen. Nach unten gibt es
+  nur ein Stück mit Widerstand nach.
 - **Kompakt:** ohne großes Profilbild und Erklärzeilen, die drei
   Verweise in einer Karte – passt auf 375 × 812 ohne Scrollen. Reicht
   der Platz nicht, scrollt der Inhalt; erst am Ende schiebt ein
   Wischen nach oben das Blatt weg.
 - **Untermenüs bleiben im Blatt** (Befund vom 2026-12-04: auf einer eigenen
   Seite ließ sich nichts mehr wegschieben). Sie werden von rechts
-  eingeschoben wie in einer iOS-Navigation, links oben steht
+  eingeschoben wie die Seiten (380 ms, die vorige weicht um 30 % aus).
+  Links oben steht
   „‹ Einstellungen“ (bzw. „‹ Mitteilungen“ beim Kalender-Abo), darunter
   der große Titel. Der Avatar bleibt rechts oben und schließt alles.
 - **Dunkel eine Stufe höher:** Das Blatt liegt auf #1c1c1e, die Karten

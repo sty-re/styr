@@ -160,3 +160,30 @@ test('in niedrigen Fenstern bleiben Profil und Rezeptliste auch quer erreichbar'
 		await expect(page.getByRole('link', { name: /^Lasagne/ }).first()).toBeVisible();
 	}
 });
+
+test('Einstellungen behalten das Untermenü hinter einer Rückfrage und geben den Fokus zurück', async ({ page }, info) => {
+	test.skip(!ist_iphone(info), 'nur am iPhone öffnen sich die Einstellungen als Blatt');
+	await oeffnen(page, '/liste');
+	const avatar = page.locator('[data-avatar]:visible');
+	await avatar.click();
+	const einstellungen = page.getByRole('dialog', { name: 'Einstellungen', exact: true });
+	await einstellungen.getByRole('link', { name: /Kurzbefehle/ }).click();
+	const neu = page.getByRole('button', { name: /Neuer Schlüssel/ });
+	await neu.press('Enter');
+	const name = page.getByRole('dialog', { name: 'Neuer Schlüssel' }).getByLabel('Name');
+	await expect(name).toBeFocused();
+	await name.fill('Einkauf');
+	await page.keyboard.press('Escape');
+	await page.getByRole('button', { name: 'Weiter bearbeiten' }).click();
+	await expect(page.locator('dialog[open]')).toHaveCount(1);
+	await expect(name).toHaveValue('Einkauf');
+	await page.keyboard.press('Escape');
+	await page.getByRole('button', { name: 'Änderungen verwerfen' }).click();
+	await expect(page.locator('dialog[open]')).toHaveCount(0);
+	await expect(neu).toBeFocused();
+	await page.getByRole('button', { name: 'Zurück zu Einstellungen' }).click();
+	await expect(einstellungen).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(einstellungen).toBeHidden();
+	await expect(avatar).toBeFocused();
+});
