@@ -2,6 +2,8 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2027-01-02: **Navigation im Test.** Die Prüfungen unterscheiden ein offenes Blatt vom Kochmodus und prüfen den Doppelklick auch beim Seitenwechsel.
+
 - 2027-01-02: **VoiceOver.** Hinweise, Schritte und Scan-Ergebnisse werden im vordersten Blatt angesagt. Bei „Rückgängig“ liest Styr die Aktion zusammen mit dem Hinweis vor.
 
 - 2027-01-02: **Einstellungen.** Das Blatt folgt dem Finger auch dann, wenn es noch in Bewegung ist. Die Untermenüs wechseln wie die anderen Seiten.

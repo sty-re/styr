@@ -7,7 +7,7 @@ const fenster = /<svelte:window([\s\S]*?)\n\/>/.exec(layout)![1];
 
 describe('Am Fenster', () => {
 	it('gilt der zweite Klick eines Doppelklicks nur dem, was der erste traf', () => {
-		expect(fenster).toContain('onclickcapture={doppelklick}');
+		expect(fenster).toMatch(/onclickcapture=\{\(e\) => \{\s*doppelklick\(e\);\s*if \(!e\.defaultPrevented\) tipp_weiterreichen\(e\);/);
 		expect(fenster).toMatch(/onpointerdowncapture=\{\(e\) => \{\s*aufgesetzt\(e\);/);
 	});
 
