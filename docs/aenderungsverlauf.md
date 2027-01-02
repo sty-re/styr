@@ -2,6 +2,8 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2027-01-02: **0.3.9 · Zugriff einschränken und Blätter, die nichts verlieren.** Eingeschränkte Freigaben für Home Assistant werden gespeichert. **Hast du einen Zugang seit 0.3.7 eingeschränkt, stell es unter „Einstellungen › Siri und Kurzbefehle“ noch einmal ein.** Blätter folgen dem Finger und fragen nach, bevor Eingaben verloren gehen. Knöpfe, Suche und Warnfarben sind hell und dunkel besser lesbar, auch bei großer Schrift.
+
 - 2027-01-02: **Abbrechen während des Sicherns.** Wer ein Blatt schließt, bevor die Antwort da ist, bleibt auf der Seite und sieht trotzdem, was eingetragen, gebucht oder gelöscht wurde, mit „Rückgängig“. Nach einem Fehler geht das Tippen im Feld gleich weiter.
 
 - 2027-01-02: **Zugriff einschränken.** „Sichern“ bei den Freigaben eines Schlüssels für Home Assistant kommt an. Bisher schloss sich das Blatt, und der Schlüssel behielt seinen alten Zugriff.
