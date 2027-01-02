@@ -2,6 +2,8 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2027-01-02: **0.3.10 · Weiterscannen, Umbenennen und Doppeltippen.** Als Fassung und als Abbild. Die drei Einträge darunter beschreiben es einzeln.
+
 - 2027-01-02: **Schnell weiterscannen.** Brichst du beim Zuordnen ab, während Styr noch sichert, sind die Felder für den nächsten Code gleich frei.
 
 - 2027-01-02: **Umbenennen.** Gibt es den Namen schon und du brichst danach ab, fragt Styr nach, bevor deine Eingabe verloren geht.
