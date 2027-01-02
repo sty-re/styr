@@ -228,6 +228,8 @@ test('Vom leeren Rezept im Editor zur Aufnahme, zurück in den Editor und fertig
 	await knopf('Fertig').click();
 	await page.waitForURL(`**/rezepte/${id}/aufnehmen`);
 	await bereit(page);
+	// Die Adresse wechselt vor der Ansicht, und der Editor hat mehrere davon.
+	await expect(page.locator('.text')).toHaveCount(1);
 	await expect(page.locator('.text')).toContainText('Alles ganz fein schneiden.');
 	await expect(page.getByRole('timer')).toBeVisible();
 
