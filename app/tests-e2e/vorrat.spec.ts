@@ -311,7 +311,7 @@ test('Der Hauscode markiert die Vorgabe und behält die Eingabe nach einem Fehle
 	await oeffnen(page, '/vorrat');
 	await page.getByRole('button', { name: /^Mehl .*ändern$/ }).click();
 	await page.getByRole('button', { name: 'Hauscode anlegen' }).click();
-	const blatt = page.getByRole('dialog', { name: 'Hauscode anlegen' });
+	const blatt = page.getByRole('dialog', { name: 'Hauscode', exact: true });
 	const feld = blatt.getByRole('textbox');
 	await expect(feld).toBeFocused();
 	await expect(feld).toHaveValue('500 g');

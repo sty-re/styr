@@ -1203,7 +1203,7 @@
 
 <Eingabedialog
 	offen={hc_fuer !== null}
-	titel="Hauscode anlegen"
+	titel="Hauscode"
 	text="Was zählt ein Scan an der Station?"
 	wert={hc_fuer?.wert ?? ''}
 	platzhalter="1 Stück"

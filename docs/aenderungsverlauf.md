@@ -2,6 +2,8 @@
 
 Neue Einträge **oben** anfügen, Format: `- JJJJ-MM-TT: **Titel.** Text`
 
+- 2027-01-02: **Hauscode und Lagerort.** Die kurzen Titel passen auf dem iPhone zwischen die Knöpfe. „Anlegen“ und „Hinzufügen“ stehen jeweils auf dem Knopf rechts.
+
 - 2027-01-02: **Tastatur und Finger.** Nach Escape gilt der erste Tipp auf „Änderungen verwerfen“ auch dann, wenn darunter gerade ein Knopf an derselben Stelle stand. Das automatische Rollen zu „Löschen“ lässt die Aktion offen.
 
 - 2027-01-02: **Codes.** Vor dem Löschen fragt Styr, ob ungesicherte Änderungen am Code verworfen werden dürfen.

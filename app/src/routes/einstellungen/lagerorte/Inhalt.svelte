@@ -303,7 +303,7 @@
 
 <Eingabedialog
 	offen={dialog !== null}
-	titel={dialog?.art === 'umbenennen' ? 'Umbenennen' : 'Lagerort hinzufügen'}
+	titel={dialog?.art === 'umbenennen' ? 'Umbenennen' : 'Lagerort'}
 	text={dialog?.art === 'umbenennen'
 		? 'Der neue Name gilt überall, auch für alles, was schon dort liegt.'
 		: 'Wie heißt er? Am besten grob: ein Raum oder ein Gerät, kein einzelnes Regal.'}

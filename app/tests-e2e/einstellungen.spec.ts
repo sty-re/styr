@@ -116,8 +116,8 @@ test('Lagerorte: hinzufügen, umbenennen, Vorauswahl, verschieben, entfernen', a
 	const namen = () => main.locator('.zeile .name').allInnerTexts();
 
 	await main.getByRole('button', { name: 'Lagerort hinzufügen …' }).click();
-	await page.getByRole('dialog', { name: 'Lagerort hinzufügen' }).getByRole('textbox').fill('Keller');
-	await page.getByRole('dialog', { name: 'Lagerort hinzufügen' }).getByRole('button', { name: 'Hinzufügen' }).click();
+	await page.getByRole('dialog', { name: 'Lagerort', exact: true }).getByRole('textbox').fill('Keller');
+	await page.getByRole('dialog', { name: 'Lagerort', exact: true }).getByRole('button', { name: 'Hinzufügen' }).click();
 	await expect(main.getByRole('button', { name: /^Keller/ })).toBeVisible();
 
 	await main.getByRole('button', { name: /^Keller/ }).click();
